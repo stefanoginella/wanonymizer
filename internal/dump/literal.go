@@ -83,6 +83,30 @@ func unescape(s []byte, q byte) []byte {
 	return out
 }
 
+// appendQuoted appends v to dst as a single-quoted string, with the
+// backslash escapes that mysqldump writes: \0 \n \r \\ \' \" \Z. Every
+// other byte is written as it is, so unescape gives v back.
+func appendQuoted(dst, v []byte) []byte {
+	dst = append(dst, '\'')
+	for _, c := range v {
+		switch c {
+		case 0:
+			dst = append(dst, '\\', '0')
+		case '\n':
+			dst = append(dst, '\\', 'n')
+		case '\r':
+			dst = append(dst, '\\', 'r')
+		case '\\', '\'', '"':
+			dst = append(dst, '\\', c)
+		case 0x1a:
+			dst = append(dst, '\\', 'Z')
+		default:
+			dst = append(dst, c)
+		}
+	}
+	return append(dst, '\'')
+}
+
 // hexBytes decodes hex digits, with a 0 before an odd count.
 func hexBytes(d []byte) []byte {
 	out := make([]byte, (len(d)+1)/2)

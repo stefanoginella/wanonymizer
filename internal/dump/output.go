@@ -2,7 +2,14 @@
 // the output dump.
 package dump
 
-import "os"
+import (
+	"bufio"
+	"bytes"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+)
 
 // SameFile reports whether the paths a and b name one existing file,
 // however each is spelled: through a relative path, a symbolic link, or
@@ -19,4 +26,286 @@ func SameFile(a, b string) bool {
 		return false
 	}
 	return os.SameFile(fa, fb)
+}
+
+// WriteError is a failure to write an output: the dump or the report.
+// It names the output, "stdout" or the path as given, and holds no byte
+// of the dump (D-15).
+type WriteError struct {
+	Output string
+	Reason string
+	Err    error
+}
+
+// Error reads <output>: <reason>: <cause>.
+func (e *WriteError) Error() string {
+	return e.Output + ": " + e.Reason + ": " + e.Err.Error()
+}
+
+func (e *WriteError) Unwrap() error { return e.Err }
+
+// The reasons of the write errors: fixed text.
+const (
+	reasonCreate = "cannot create the output"
+	reasonWrite  = "cannot write the output"
+	reasonCommit = "cannot save the output"
+)
+
+// File is an output file that appears at its path only when it is
+// committed (D-02). It is written to a temporary file in the folder of
+// its path, which Commit syncs and renames onto the path, and which
+// Abort removes, so that a failed run leaves no file.
+type File struct {
+	path string
+	f    *os.File // nil once committed or aborted
+}
+
+// CreateFile creates the temporary file of the output at path, in the
+// folder of path. It creates no folder.
+func CreateFile(path string) (*File, error) {
+	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.tmp")
+	if err != nil {
+		return nil, &WriteError{Output: path, Reason: reasonCreate, Err: unwrapPath(err)}
+	}
+	return &File{path: path, f: f}, nil
+}
+
+// Write writes to the temporary file.
+func (f *File) Write(p []byte) (int, error) {
+	if f.f == nil {
+		return 0, &WriteError{Output: f.path, Reason: reasonWrite, Err: os.ErrClosed}
+	}
+	n, err := f.f.Write(p)
+	if err != nil {
+		return n, &WriteError{Output: f.path, Reason: reasonWrite, Err: unwrapPath(err)}
+	}
+	return n, nil
+}
+
+// Commit syncs and closes the temporary file and renames it onto the
+// path. When a step fails, it removes the temporary file.
+func (f *File) Commit() error {
+	if f.f == nil {
+		return &WriteError{Output: f.path, Reason: reasonCommit, Err: os.ErrClosed}
+	}
+	tmp := f.f.Name()
+	err := f.f.Sync()
+	if e := f.f.Close(); err == nil {
+		err = e
+	}
+	f.f = nil
+	if err == nil {
+		err = os.Rename(tmp, f.path)
+	}
+	if err != nil {
+		_ = os.Remove(tmp)
+		return &WriteError{Output: f.path, Reason: reasonCommit, Err: unwrapLink(err)}
+	}
+	return nil
+}
+
+// Abort closes and removes the temporary file. After Commit or another
+// Abort it does nothing.
+func (f *File) Abort() error {
+	if f.f == nil {
+		return nil
+	}
+	tmp := f.f.Name()
+	_ = f.f.Close()
+	f.f = nil
+	if err := os.Remove(tmp); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return &WriteError{Output: f.path, Reason: "cannot remove the temporary output", Err: unwrapPath(err)}
+	}
+	return nil
+}
+
+// unwrapLink returns the cause of a rename error, whose text would name
+// the temporary file.
+func unwrapLink(err error) error {
+	var le *os.LinkError
+	if errors.As(err, &le) {
+		return le.Err
+	}
+	return unwrapPath(err)
+}
+
+// writeBufferSize is the size of the output's write buffer.
+const writeBufferSize = 64 << 10
+
+// The failure line of D-14: a comment line, then a statement that MySQL
+// and MariaDB reject at the top level, inside a half-written INSERT, and
+// inside a compound statement. The current delimiter and a line end
+// follow it.
+const (
+	failureComment = "-- wanonymizer: the run failed; this dump is incomplete\n"
+	failureLine    = "wanonymizer: run failed, dump incomplete"
+)
+
+// Output is the output dump: stdout, or the File of an -o path. It
+// writes whole tokens, raw or as a replaced value, so that the bytes
+// written so far end at a token's end: outside any string, name, or
+// /* */ comment. It keeps in memory its write buffer and the largest
+// replaced value, never a statement.
+type Output struct {
+	// Name is how errors name the output (D-15): "stdout" or the -o path.
+	Name string
+	bw   *bufio.Writer
+	file *File // nil for stdout
+	err  error // the first write error; every later write returns it
+	done bool  // committed or failed
+
+	// What Fail needs to end the output: the delimiter of the last
+	// DELIMITER line, a conditional comment that is still open, and how
+	// the last token ends.
+	delim       []byte
+	inCond      bool
+	lineComment bool // the last token is a -- or # comment, without its line end
+	last        byte // the last byte written; 0 before the first
+	scratch     []byte
+}
+
+// CreateOutput returns the output of a run: stdout when path is "",
+// else the File of path, a temporary file in its folder (D-02).
+func CreateOutput(path string, stdout io.Writer) (*Output, error) {
+	o := &Output{Name: "stdout", delim: []byte(";")}
+	w := stdout
+	if path != "" {
+		f, err := CreateFile(path)
+		if err != nil {
+			return nil, err
+		}
+		o.Name, o.file, w = path, f, f
+	}
+	o.bw = bufio.NewWriterSize(w, writeBufferSize)
+	return o, nil
+}
+
+// WriteToken writes the token's raw bytes as they are.
+func (o *Output) WriteToken(t Token) error {
+	if err := o.write(t.Raw); err != nil {
+		return err
+	}
+	o.lineComment = t.Type == TokComment && len(t.Raw) > 0 && t.Raw[0] != '/'
+	switch t.Type {
+	case TokCondOpen:
+		o.inCond = true
+	case TokCondClose:
+		o.inCond = false
+	case TokDelimiterCommand:
+		// The reader checked the line: DELIMITER and one delimiter.
+		if len(t.Raw) < len("DELIMITER") {
+			break
+		}
+		if f := bytes.Fields(t.Raw[len("DELIMITER"):]); len(f) == 1 {
+			o.delim = append(o.delim[:0], f[0]...)
+		}
+	}
+	return nil
+}
+
+// WriteValue writes v, a replaced value, in place of a row value token:
+// a single-quoted string whose backslash escapes, as mysqldump writes
+// them, decode back to v.
+func (o *Output) WriteValue(v []byte) error {
+	o.scratch = appendQuoted(o.scratch[:0], v)
+	if err := o.write(o.scratch); err != nil {
+		return err
+	}
+	o.lineComment = false
+	return nil
+}
+
+func (o *Output) write(p []byte) error {
+	if o.err != nil {
+		return o.err
+	}
+	if o.done {
+		return &WriteError{Output: o.Name, Reason: reasonWrite, Err: os.ErrClosed}
+	}
+	if len(p) == 0 {
+		return nil
+	}
+	if _, err := o.bw.Write(p); err != nil {
+		return o.fail(err)
+	}
+	o.last = p[len(p)-1]
+	return nil
+}
+
+// fail keeps the first write error, named with the output.
+func (o *Output) fail(err error) error {
+	var we *WriteError
+	if !errors.As(err, &we) {
+		we = &WriteError{Output: o.Name, Reason: reasonWrite, Err: unwrapPath(err)}
+	}
+	o.err = we
+	return we
+}
+
+// Commit ends a run that succeeded: it flushes the output and, for an
+// -o path, renames the temporary file onto it.
+func (o *Output) Commit() error {
+	if o.err != nil {
+		o.abort()
+		return o.err
+	}
+	if o.done {
+		return &WriteError{Output: o.Name, Reason: reasonCommit, Err: os.ErrClosed}
+	}
+	o.done = true
+	if err := o.bw.Flush(); err != nil {
+		o.abort()
+		return o.fail(err)
+	}
+	if o.file != nil {
+		return o.file.Commit()
+	}
+	return nil
+}
+
+// Fail ends a run that failed (D-02). For an -o path, it removes the
+// temporary file, so no file is left. On stdout, while it is still
+// writable, it ends the output with the failure line of D-14: it closes
+// a conditional comment that is still open, ends the line, and writes
+// the comment line and the line that makes an import fail, in the
+// current delimiter. After Commit or another Fail it does nothing.
+func (o *Output) Fail() error {
+	if o.done {
+		return nil
+	}
+	if o.file != nil {
+		o.done = true
+		return o.file.Abort()
+	}
+	if o.err != nil {
+		o.done = true
+		return o.err
+	}
+	if o.inCond {
+		if o.lineComment {
+			_ = o.write([]byte("\n"))
+		}
+		_ = o.write([]byte(" */"))
+	}
+	if o.last != 0 && o.last != '\n' {
+		_ = o.write([]byte("\n"))
+	}
+	_ = o.write([]byte(failureComment + failureLine))
+	_ = o.write(o.delim)
+	_ = o.write([]byte("\n"))
+	o.done = true
+	if o.err != nil {
+		return o.err
+	}
+	if err := o.bw.Flush(); err != nil {
+		return o.fail(err)
+	}
+	return nil
+}
+
+func (o *Output) abort() {
+	o.done = true
+	if o.file != nil {
+		_ = o.file.Abort()
+	}
 }
