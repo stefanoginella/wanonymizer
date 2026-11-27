@@ -14,6 +14,10 @@ id: M-002
 - [ ] review
 - [ ] verify
 
+## AC tests
+
+- d321508: go test ./... → 2 packages fail to build: cmd/wanonymizer (undefined: run), internal/pseudo (no non-test Go files)
+
 ## Decisions
 
 | ID | Decision | Why | Rejected alternative |
@@ -23,3 +27,4 @@ id: M-002
 | D-14 | The failure line on stdout: a line end when the output does not end in one, the comment line `-- wanonymizer: the run failed; this dump is incomplete`, then the line `wanonymizer: run failed, dump incomplete` followed by the current delimiter and a line end | An identifier followed by a colon is a syntax error in MySQL and MariaDB at the top level, inside a half-written INSERT, and inside a compound statement (a label needs BEGIN, LOOP, REPEAT, or WHILE) | A bare word such as `WANONYMIZER_FAILED;`: inside some half-written statements it can read as a column name |
 | D-15 | Errors read `wanonymizer: <input>:<line>: <kind>: <reason>`, where `<input>` is the FILE as given or `stdin`, and `<kind>` the statement's leading keywords (`INSERT`, `UPDATE`, `LOAD DATA`, `SET NAMES`, …); an error outside a statement reads `wanonymizer: <input>: <reason>`, and a write error also names the output (`stdout` or the `-o` path) | The `file:line` form that editors and CI logs link | `line <n>` in prose: no link, and harder for scripts |
 | D-16 | The INSERT of a table without a rule is removed from its first keyword through its delimiter; every byte outside it stays, the line end after it included | The smallest removal that leaves valid SQL, so every other byte equals the input (AC-01) | Also remove the line end after it: a tidier output, and one more rule to get right in CRLF and ` ;` dumps |
+| D-17 | AC-06 is traced by its written manual procedure, `cmd/wanonymizer/testdata/uat/M-002.AC-06-import-check.md` (d2db8d4, before any production code); `uat` runs it. The CLI records one AC-test commit per approval, so d2db8d4 is not a recorded AC-test commit and the tamper check does not watch the file | The spec and the test design make AC-06 a hand check (I-001 D-10), and `specstral check` needs a test path that names each AC | A gate-3 re-approval only to record a commit that holds no automated test; an automated import test: I-001 D-10 declined a real import in CI |
