@@ -14,6 +14,7 @@
 ## Backlog
 
 - B-001: Rule: the Definition of Done in `constitution.md` names the `make check` steps as the Makefile runs them: gofmt on the files that `./...` walks, vet, lint, and the dependency check per release target and on the host, and `go build -o /dev/null ./...` (added 2026-11-27)
+- B-002: Rule: the M-004 row of the I-001 plan names the columns of a ruled table that no rule covers, so M-004 sweeps them and ends the temporary exception of M-002 D-09 before the first release (added 2026-11-27)
 
 ## Deferred
 

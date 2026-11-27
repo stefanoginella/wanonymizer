@@ -47,7 +47,7 @@ A stream filter in Go: it reads a dump statement by statement, rewrites values b
 | ID | Slug | Type | Rigor | Goal | Scope sketch |
 |---|---|---|---|---|---|
 | M-001 | guardrails | | | → spec.md | |
-| M-002 | users-slice | feature | strict | The user pipes a dump through the tool and gets a dump whose `wp_users` rows hold no personal data: the thinnest run that proves the whole pipeline. | The CLI entry point and the CLI rule; the streaming tokenizer and writer (extended inserts, escapes, charsets, table prefix); the per-run key and replacement values; the pack format, with a core pack that covers `wp_users`; the run report and exit codes. Tables without a rule are emptied and reported until M-004. Out: serialized and JSON values, meta tables, config, sweep. |
+| M-002 | users-slice | | | → spec.md | |
 | M-003 | wp-core-pack | feature | strict | A plain WordPress dump comes out with no personal data and no secrets in any core table, and still imports. | Rules for usermeta (names, sessions, application passwords), comments, options (salts, keys, SMTP passwords, admin email, transients), links, and multisite tables; rewriting inside PHP-serialized and JSON values with correct lengths. Option and meta keys without a rule are dropped and reported until M-004. Out: plugin data, theme-specific rules. |
 | M-004 | sweep | feature | strict | Data that no rule covers is no longer dropped or missed: the site stays whole, and the report shows what the detectors did. | Detectors for emails, phone numbers, IP addresses, keys and tokens, and values already seen in ruled columns, over tables and keys without a rule, also inside serialized and JSON values. Sweep-and-keep becomes the default; `--strict` empties such tables. The report names each swept table and key. Out: detection by a language model or any network service. |
 | M-005 | woocommerce-pack | feature | strict | A shop's dump comes out without customer data or keys, and the imported shop still calculates shipping and tax. | Rules for HPOS tables and legacy order meta, order addresses, the customer lookup, sessions, API keys, webhooks, payment tokens, download logs, order notes, and Action Scheduler arguments. Tax and shipping tables stay unchanged, and order and customer addresses keep matching their rules. Out: WooCommerce extensions (M-007). |
@@ -57,10 +57,6 @@ A stream filter in Go: it reads a dump statement by statement, rewrites values b
 
 ## Open questions
 
-- M-002: Which CLI rule do the commands, verbs, flags, and exit codes follow?
-- M-002: Which file format do packs use?
-- M-002: Which dump dialects are supported: mysqldump, mariadb-dump, `wp db export`, phpMyAdmin exports, gzip input?
-- M-002: Are replacement values realistic (a plausible name and address) or clearly synthetic?
 - M-003: What happens to free text by default: comment bodies and post content?
 - M-003: Is the site domain replaced?
 - M-003: How does the user log in after an import into a blank site?
