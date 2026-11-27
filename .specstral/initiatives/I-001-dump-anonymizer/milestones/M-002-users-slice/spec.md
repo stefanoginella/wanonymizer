@@ -4,7 +4,7 @@ title: users slice
 type: feature
 rigor: strict
 uat: yes
-status: defined
+status: building
 spec_hash: 3db00ca8e8d44d2f13f71867d51c2dc58e77de204135d30b5afe10b2ca01459f
 ---
 
