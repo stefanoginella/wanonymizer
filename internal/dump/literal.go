@@ -1,0 +1,118 @@
+package dump
+
+// Decode returns the bytes that a literal token stands for: a string
+// without its introducer, quotes, and escapes; the bytes of a hex or a
+// bit literal; and a number's text. It returns nil for NULL and for
+// every other token. A value is decoded only when a caller asks for it.
+func (t Token) Decode() []byte { return decode(t.Type, t.Raw) }
+
+func decode(t TokenType, raw []byte) []byte {
+	switch t {
+	case TokString, TokNumber, TokHex, TokBit:
+	default:
+		return nil
+	}
+	raw = skipIntroducer(raw)
+	switch t {
+	case TokString:
+		return unescape(raw[1:len(raw)-1], raw[0])
+	case TokHex:
+		return hexBytes(literalDigits(raw))
+	case TokBit:
+		return bitBytes(literalDigits(raw))
+	}
+	return append([]byte(nil), raw...)
+}
+
+// skipIntroducer returns raw without a leading _charset introducer and
+// the spaces after it.
+func skipIntroducer(raw []byte) []byte {
+	if len(raw) == 0 || raw[0] != '_' {
+		return raw
+	}
+	i := 0
+	for i < len(raw) && isIdent(raw[i]) {
+		i++
+	}
+	for i < len(raw) && isSpace(raw[i]) {
+		i++
+	}
+	return raw[i:]
+}
+
+// literalDigits returns the digits of 0x…, 0b…, X'…', or b'…'.
+func literalDigits(raw []byte) []byte {
+	if raw[0] == '0' {
+		return raw[2:]
+	}
+	return raw[2 : len(raw)-1]
+}
+
+// unescape undoes the escapes of a string body in quote q as MySQL
+// reads them: \0 \b \n \r \t \Z, \% and \_ kept with their backslash,
+// any other escaped byte as itself, and a doubled quote as one.
+func unescape(s []byte, q byte) []byte {
+	out := make([]byte, 0, len(s))
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c == '\\' && i+1 < len(s):
+			i++
+			c = s[i]
+			switch c {
+			case '0':
+				c = 0
+			case 'b':
+				c = '\b'
+			case 'n':
+				c = '\n'
+			case 'r':
+				c = '\r'
+			case 't':
+				c = '\t'
+			case 'Z':
+				c = 0x1a
+			case '%', '_':
+				out = append(out, '\\')
+			}
+		case c == q && i+1 < len(s) && s[i+1] == q:
+			i++
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+// hexBytes decodes hex digits, with a 0 before an odd count.
+func hexBytes(d []byte) []byte {
+	out := make([]byte, (len(d)+1)/2)
+	j := len(out) - 1
+	for i := len(d) - 1; i >= 0; i -= 2 {
+		b := nibble(d[i])
+		if i > 0 {
+			b |= nibble(d[i-1]) << 4
+		}
+		out[j] = b
+		j--
+	}
+	return out
+}
+
+func nibble(c byte) byte {
+	if isDigit(c) {
+		return c - '0'
+	}
+	return c | 0x20 - 'a' + 10
+}
+
+// bitBytes decodes bits into the fewest bytes that hold them.
+func bitBytes(d []byte) []byte {
+	out := make([]byte, (len(d)+7)/8)
+	for i := range d {
+		pos := len(d) - 1 - i // the bit's place from the right
+		if d[i] == '1' {
+			out[len(out)-1-pos/8] |= 1 << (pos % 8)
+		}
+	}
+	return out
+}
