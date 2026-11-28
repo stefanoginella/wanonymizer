@@ -8,6 +8,7 @@ status: building
 spec_hash: 6906cf34a86661b750d82093806c9f7222b518827b3766fca4c54007ed06ae01
 ac_test_commits:
   - d321508c8e4d1aea10657db829467875517ccef5 3db00ca8e8d4
+  - f6060ccf014b356b9f7edf5ab62de5a85c62cb5a 6906cf34a866
 ---
 
 ## Goal

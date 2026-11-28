@@ -21,6 +21,7 @@ M-002 (feature, strict, uat) builds `wanonymizer anonymize` end to end on the us
 ## AC tests
 
 - d321508: go test ./... → 2 packages fail to build: cmd/wanonymizer (undefined: run), internal/pseudo (no non-test Go files)
+- f6060cc: go test -count=1 -run 'TestAnonymizeRealisticDisplayNameIsNeverTheRowsOwnOriginal|TestAnonymizeLaterShorterUsersTableCutsTheReplacementAndKeepsItsTag' ./cmd/wanonymizer/ → 1 failing: M-002.AC-01 (D-30) gives each row its own original display_name back and no not-checked line names display_name; M-002.AC-02 (D-31) green: with no clash the cut login already keeps its tag; the AC-06 procedure fix (D-32) is a manual uat check
 
 ## Decisions
 
