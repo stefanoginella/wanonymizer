@@ -1,0 +1,66 @@
+# The core pack: the rules for the tables of WordPress core.
+#
+# Each table names a suffix, the columns that make a table of the dump
+# one of its tables (match), and one rule per column. A table of the
+# dump is the pack table when its name ends in the suffix (or, with
+# --prefix, is exactly the prefix plus the suffix) and its columns hold
+# every match column (M-002 D-07). A column that a table does not name
+# stays as it is and the report names it as not checked (M-002 D-09).
+#
+# The rules: keep, empty, login, slug, email, url, display-name,
+# password. An empty or NULL value stays as it is under every rule
+# (M-002 D-10).
+format: 1
+
+tables:
+  # wp_users, and the users table of every other install in the dump:
+  # one row per account, with the login, email, and name of a person.
+  - suffix: users
+    # Every column of core's single-site users table. A table without
+    # one of them is not a users table, and its rows are removed
+    # with the other tables without a rule. Multisite's spam and deleted
+    # are not here, so a single-site table matches too.
+    match:
+      - ID
+      - user_login
+      - user_pass
+      - user_nicename
+      - user_email
+      - user_url
+      - user_registered
+      - user_activation_key
+      - user_status
+      - display_name
+    columns:
+      # The row's key: usermeta, posts, and comments point at it, and it
+      # names no one.
+      ID: keep
+      # The login names the person: a new unique login, and the same new
+      # login for the same original, also across users tables.
+      user_login: login
+      # The password hash can be cracked offline: one fixed value that
+      # matches no password.
+      user_pass: password
+      # The author slug in profile URLs is built from the login: the slug
+      # of the new login.
+      user_nicename: slug
+      # The email names the person: a new unique address at example.com,
+      # the same for the same original in any case.
+      user_email: email
+      # The profile link often names the person or their site: an address
+      # under example.com, so profile pages keep a link.
+      user_url: url
+      # The sign-up date names no one on its own; M-005 decides on dates.
+      user_registered: keep
+      # A password reset key has no use in a copy and can still be live on
+      # the site: emptied.
+      user_activation_key: empty
+      # A status number that core no longer uses, and it names no one.
+      user_status: keep
+      # The public name of the person: the name that the new login is
+      # built from.
+      display_name: display-name
+      # Multisite marks spam and deleted accounts with these flags: a
+      # copy of the network needs them, and they name no one.
+      spam: keep
+      deleted: keep
