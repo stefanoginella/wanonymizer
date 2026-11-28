@@ -347,58 +347,59 @@ func TestReaderStopsOnAStatementItCannotRead(t *testing.T) {
 		before string
 		stmt   string
 		kind   string
+		reason string // the fixed text of the stop
 		delim  string // the delimiter at the stop, ";" when empty
 		held   bool   // no token of the statement is returned
 	}
 	cases := []stopCase{
-		{name: "EOF inside a row", stmt: "INSERT INTO `wp_users` VALUES (2,'rcnry_trunc',", kind: "INSERT"},
-		{name: "EOF after a row", stmt: "INSERT INTO `wp_users` VALUES (2,'rcnry_a'),", kind: "INSERT"},
-		{name: "EOF before the delimiter", stmt: "UNLOCK TABLES\n", kind: "UNLOCK TABLES"},
-		{name: "unclosed quote", kind: "INSERT",
+		{name: "EOF inside a row", reason: "the input ends inside the statement", stmt: "INSERT INTO `wp_users` VALUES (2,'rcnry_trunc',", kind: "INSERT"},
+		{name: "EOF after a row", reason: "the input ends inside the statement", stmt: "INSERT INTO `wp_users` VALUES (2,'rcnry_a'),", kind: "INSERT"},
+		{name: "EOF before the delimiter", reason: "the input ends inside the statement", stmt: "UNLOCK TABLES\n", kind: "UNLOCK TABLES"},
+		{name: "unclosed quote", reason: "the input ends inside a quoted string", kind: "INSERT",
 			stmt: "INSERT INTO `wp_users` VALUES (3,'rcnry_open);\n/*!40101 SET SQL_MODE=@OLD_SQL_MODE */;\n-- Dump completed\n"},
-		{name: "unclosed quoted name", stmt: "INSERT INTO `wp_users VALUES (4,'rcnry');\n", kind: "INSERT", held: true},
-		{name: "unclosed comment", stmt: "/* rcnry comment\nUNLOCK TABLES;\n", kind: "comment", held: true},
-		{name: "UPDATE", stmt: "UPDATE `wp_users` SET `user_login` = 'rcnry_up' WHERE `ID` = 1;\n", kind: "UPDATE", held: true},
-		{name: "DELETE", stmt: "DELETE FROM `wp_users` WHERE `user_login` = 'rcnry_del';\n", kind: "DELETE", held: true},
-		{name: "LOAD DATA", stmt: "LOAD DATA INFILE '/tmp/rcnry.txt' INTO TABLE `wp_users`;\n", kind: "LOAD DATA", held: true},
-		{name: "INSERT SELECT", stmt: "INSERT INTO `wp_users` SELECT * FROM `x` WHERE `a` = 'rcnry';\n", kind: "INSERT", held: true},
-		{name: "INSERT with a column list and SELECT", stmt: "INSERT INTO `wp_users` (`ID`) SELECT 'rcnry';\n", kind: "INSERT", held: true},
-		{name: "INSERT SET", stmt: "INSERT INTO `wp_users` SET `user_login` = 'rcnry';\n", kind: "INSERT", held: true},
-		{name: "INSERT DELAYED", stmt: "INSERT DELAYED INTO `wp_users` VALUES (5,'rcnry');\n", kind: "INSERT", held: true},
-		{name: "REPLACE SELECT", stmt: "REPLACE INTO `wp_users` SELECT 'rcnry';\n", kind: "REPLACE", held: true},
-		{name: "a literal in ON DUPLICATE KEY UPDATE", kind: "INSERT",
+		{name: "unclosed quoted name", reason: "the input ends inside a quoted name", stmt: "INSERT INTO `wp_users VALUES (4,'rcnry');\n", kind: "INSERT", held: true},
+		{name: "unclosed comment", reason: "the input ends inside a comment", stmt: "/* rcnry comment\nUNLOCK TABLES;\n", kind: "comment", held: true},
+		{name: "UPDATE", reason: "a statement of a kind that the run does not read", stmt: "UPDATE `wp_users` SET `user_login` = 'rcnry_up' WHERE `ID` = 1;\n", kind: "UPDATE", held: true},
+		{name: "DELETE", reason: "a statement of a kind that the run does not read", stmt: "DELETE FROM `wp_users` WHERE `user_login` = 'rcnry_del';\n", kind: "DELETE", held: true},
+		{name: "LOAD DATA", reason: "a statement of a kind that the run does not read", stmt: "LOAD DATA INFILE '/tmp/rcnry.txt' INTO TABLE `wp_users`;\n", kind: "LOAD DATA", held: true},
+		{name: "INSERT SELECT", reason: "an INSERT ... SELECT copies rows that the run cannot see", stmt: "INSERT INTO `wp_users` SELECT * FROM `x` WHERE `a` = 'rcnry';\n", kind: "INSERT", held: true},
+		{name: "INSERT with a column list and SELECT", reason: "an INSERT ... SELECT copies rows that the run cannot see", stmt: "INSERT INTO `wp_users` (`ID`) SELECT 'rcnry';\n", kind: "INSERT", held: true},
+		{name: "INSERT SET", reason: "an INSERT ... SET, whose values the run does not read", stmt: "INSERT INTO `wp_users` SET `user_login` = 'rcnry';\n", kind: "INSERT", held: true},
+		{name: "INSERT DELAYED", reason: "a form of the statement that the run does not read", stmt: "INSERT DELAYED INTO `wp_users` VALUES (5,'rcnry');\n", kind: "INSERT", held: true},
+		{name: "REPLACE SELECT", reason: "an INSERT ... SELECT copies rows that the run cannot see", stmt: "REPLACE INTO `wp_users` SELECT 'rcnry';\n", kind: "REPLACE", held: true},
+		{name: "a literal in ON DUPLICATE KEY UPDATE", reason: "a literal value in its ON DUPLICATE KEY UPDATE clause", kind: "INSERT",
 			stmt: "INSERT INTO `wp_users` (`ID`, `user_login`) VALUES (6,'a') ON DUPLICATE KEY UPDATE `user_login` = 'rcnry_dup';\n"},
-		{name: "NULL in ON DUPLICATE KEY UPDATE", kind: "INSERT",
+		{name: "NULL in ON DUPLICATE KEY UPDATE", reason: "a literal value in its ON DUPLICATE KEY UPDATE clause", kind: "INSERT",
 			stmt: "INSERT INTO `wp_users` VALUES (6,'a') ON DUPLICATE KEY UPDATE `ID` = VALUES(`ID`), `user_login` = NULL;\n"},
-		{name: "an expression in ON DUPLICATE KEY UPDATE", kind: "INSERT",
+		{name: "an expression in ON DUPLICATE KEY UPDATE", reason: "an ON DUPLICATE KEY UPDATE clause other than column = VALUES(column)", kind: "INSERT",
 			stmt: "INSERT INTO `wp_users` VALUES (6,'a') ON DUPLICATE KEY UPDATE `user_login` = CONCAT('rcnry', `user_login`);\n"},
-		{name: "REPLACE with ON DUPLICATE KEY UPDATE", kind: "REPLACE",
+		{name: "REPLACE with ON DUPLICATE KEY UPDATE", reason: "a form of the statement that the run does not read", kind: "REPLACE",
 			stmt: "REPLACE INTO `wp_users` VALUES (6,'a') ON DUPLICATE KEY UPDATE `ID` = VALUES(`ID`);\n"},
-		{name: "a function as a row value", stmt: "INSERT INTO `wp_users` VALUES (7, CONCAT('rcnry'));\n", kind: "INSERT"},
-		{name: "an expression as a row value", stmt: "INSERT INTO `wp_users` VALUES (7, 1+1);\n", kind: "INSERT"},
-		{name: "rows of different lengths", stmt: "INSERT INTO `wp_users` VALUES (8,'a'),(9);\n", kind: "INSERT"},
-		{name: "a row longer than its column list", stmt: "INSERT INTO `wp_users` (`ID`) VALUES (10,'rcnry');\n", kind: "INSERT"},
-		{name: "an INSERT in a conditional comment", stmt: "/*!40000 INSERT INTO `wp_users` VALUES (11,'rcnry') */;\n", kind: "INSERT", held: true},
-		{name: "a table name with a database name", stmt: "INSERT INTO `db`.`wp_users` VALUES (12,'rcnry');\n", kind: "INSERT", held: true},
-		{name: "an introducer it does not know", stmt: "INSERT INTO `wp_users` VALUES (13,_sjis'rcnry');\n", kind: "INSERT"},
-		{name: "a hex literal with an odd number of digits", stmt: "INSERT INTO `wp_users` VALUES (14,X'abc');\n", kind: "INSERT"},
-		{name: "CREATE TABLE SELECT", stmt: "CREATE TABLE `wp_copy` SELECT * FROM `wp_users` WHERE `a` = 'rcnry';\n",
+		{name: "a function as a row value", reason: "a row value that is not a literal", stmt: "INSERT INTO `wp_users` VALUES (7, CONCAT('rcnry'));\n", kind: "INSERT"},
+		{name: "an expression as a row value", reason: "a row value that is not a literal", stmt: "INSERT INTO `wp_users` VALUES (7, 1+1);\n", kind: "INSERT"},
+		{name: "rows of different lengths", reason: "a row whose number of values differs from the first row's", stmt: "INSERT INTO `wp_users` VALUES (8,'a'),(9);\n", kind: "INSERT"},
+		{name: "a row longer than its column list", reason: "a row whose number of values differs from its column list", stmt: "INSERT INTO `wp_users` (`ID`) VALUES (10,'rcnry');\n", kind: "INSERT"},
+		{name: "an INSERT in a conditional comment", reason: "an INSERT with a conditional comment", stmt: "/*!40000 INSERT INTO `wp_users` VALUES (11,'rcnry') */;\n", kind: "INSERT", held: true},
+		{name: "a table name with a database name", reason: "a table name with a database name", stmt: "INSERT INTO `db`.`wp_users` VALUES (12,'rcnry');\n", kind: "INSERT", held: true},
+		{name: "an introducer it does not know", reason: "a charset introducer that the run does not know", stmt: "INSERT INTO `wp_users` VALUES (13,_sjis'rcnry');\n", kind: "INSERT"},
+		{name: "a hex literal with an odd number of digits", reason: "a hex literal with an odd number of digits or a byte that is not a hex digit", stmt: "INSERT INTO `wp_users` VALUES (14,X'abc');\n", kind: "INSERT"},
+		{name: "CREATE TABLE SELECT", reason: "a CREATE TABLE ... SELECT copies rows that the run cannot see", stmt: "CREATE TABLE `wp_copy` SELECT * FROM `wp_users` WHERE `a` = 'rcnry';\n",
 			kind: "CREATE TABLE", held: true},
-		{name: "CREATE TABLE AS SELECT after its columns", kind: "CREATE TABLE",
+		{name: "CREATE TABLE AS SELECT after its columns", reason: "a CREATE TABLE ... SELECT copies rows that the run cannot see", kind: "CREATE TABLE",
 			stmt: "CREATE TABLE `wp_copy` (`a` int) AS SELECT 'rcnry';\n"},
-		{name: "CREATE INDEX", stmt: "CREATE INDEX `i` ON `wp_users` (`user_login`);\n", kind: "CREATE INDEX", held: true},
-		{name: "a statement it does not know", stmt: "rcnry_word ('rcnry');\n", kind: "statement", held: true},
-		{name: "a backslash command", stmt: "\\! echo rcnry\n", kind: "statement", held: true},
-		{name: "a delimiter inside a conditional comment", stmt: "/*!40101 SET @a = 'rcnry'; */;\n", kind: "SET"},
-		{name: "a DELIMITER line with a quote", stmt: "DELIMITER '$$'\n", kind: "DELIMITER", held: true},
-		{name: "UPDATE in a DELIMITER ;; block", before: stopBase + "DELIMITER ;;\n", kind: "UPDATE", delim: ";;", held: true,
+		{name: "CREATE INDEX", reason: "a statement of a kind that the run does not read", stmt: "CREATE INDEX `i` ON `wp_users` (`user_login`);\n", kind: "CREATE INDEX", held: true},
+		{name: "a statement it does not know", reason: "a statement of a kind that the run does not read", stmt: "rcnry_word ('rcnry');\n", kind: "statement", held: true},
+		{name: "a backslash command", reason: "a backslash outside a string", stmt: "\\! echo rcnry\n", kind: "statement", held: true},
+		{name: "a delimiter inside a conditional comment", reason: "the statement ends inside a conditional comment", stmt: "/*!40101 SET @a = 'rcnry'; */;\n", kind: "SET"},
+		{name: "a DELIMITER line with a quote", reason: "a DELIMITER line without one delimiter of plain characters", stmt: "DELIMITER '$$'\n", kind: "DELIMITER", held: true},
+		{name: "UPDATE in a DELIMITER ;; block", reason: "a statement of a kind that the run does not read", before: stopBase + "DELIMITER ;;\n", kind: "UPDATE", delim: ";;", held: true,
 			stmt: "UPDATE `wp_users` SET `user_login` = 'rcnry_delim';;\nDELIMITER ;\n"},
-		{name: "UPDATE after CRLF lines", before: "SET a = 1;\r\nSET b = 2;\r\n", kind: "UPDATE", held: true,
+		{name: "UPDATE after CRLF lines", reason: "a statement of a kind that the run does not read", before: "SET a = 1;\r\nSET b = 2;\r\n", kind: "UPDATE", held: true,
 			stmt: "UPDATE `wp_users` SET `user_login` = 'rcnry';\r\n"},
-		{name: "SET character_set_client", stmt: "/*!40101 SET character_set_client = gbk */;\n", kind: "SET"},
-		{name: "SET @@session.character_set_client", stmt: "SET @@session.character_set_client = 'sjis';\n", kind: "SET"},
-		{name: "SET character_set_client after another variable", stmt: "SET sql_mode = '', character_set_client = big5;\n", kind: "SET"},
-		{name: "SET CHARACTER SET", stmt: "SET CHARACTER SET utf16;\n", kind: "SET CHARACTER SET"},
+		{name: "SET character_set_client", reason: "the charset gbk can hold a backslash byte inside a character", stmt: "/*!40101 SET character_set_client = gbk */;\n", kind: "SET"},
+		{name: "SET @@session.character_set_client", reason: "the charset sjis can hold a backslash byte inside a character", stmt: "SET @@session.character_set_client = 'sjis';\n", kind: "SET"},
+		{name: "SET character_set_client after another variable", reason: "the charset big5 can hold a backslash byte inside a character", stmt: "SET sql_mode = '', character_set_client = big5;\n", kind: "SET"},
+		{name: "SET CHARACTER SET", reason: "the charset utf16 is not byte-based", stmt: "SET CHARACTER SET utf16;\n", kind: "SET CHARACTER SET"},
 	}
 	// Every charset of D-11, in the plain and the conditional form.
 	for i, cs := range []string{"big5", "cp932", "gb18030", "gbk", "sjis", "ucs2", "utf16", "utf16le", "utf32"} {
@@ -406,7 +407,11 @@ func TestReaderStopsOnAStatementItCannotRead(t *testing.T) {
 		if i%2 == 0 {
 			stmt = "/*!40101 SET NAMES " + cs + " */;\n"
 		}
-		cases = append(cases, stopCase{name: "SET NAMES " + cs, stmt: stmt, kind: "SET NAMES"})
+		reason := "the charset " + cs + " can hold a backslash byte inside a character"
+		if i >= 5 {
+			reason = "the charset " + cs + " is not byte-based"
+		}
+		cases = append(cases, stopCase{name: "SET NAMES " + cs, stmt: stmt, kind: "SET NAMES", reason: reason})
 	}
 
 	for _, c := range cases {
@@ -425,6 +430,9 @@ func TestReaderStopsOnAStatementItCannotRead(t *testing.T) {
 			line := strings.Count(c.before, "\n") + 1
 			if e.Input != "dump.sql" || e.Line != line || e.Kind != c.kind {
 				t.Errorf("error at %s:%d kind %q, want dump.sql:%d kind %q: %v", e.Input, e.Line, e.Kind, line, c.kind, e)
+			}
+			if e.Reason != c.reason {
+				t.Errorf("reason %q, want %q", e.Reason, c.reason)
 			}
 			if prefix := fmt.Sprintf("dump.sql:%d: %s: ", line, c.kind); !strings.HasPrefix(e.Error(), prefix) {
 				t.Errorf("error %q does not start with %q", e.Error(), prefix)
