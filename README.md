@@ -122,7 +122,10 @@ Flags:
 An empty or NULL value stays as it is. Each replacement fits the length
 that its column declares. Within one run, the same login gets the same
 new login, and the same email, compared without case, gets the same new
-email, also across users tables. Each run makes a new random key and
+email, also across users tables, with one exception: in a later users
+table whose column declares fewer characters than the earlier value,
+that value is cut to fit, with the same tag, such as `maria.k7q2` for
+`maria.rossi.k7q2`. Each run makes a new random key and
 never stores it, so a second run on the same dump gives other values.
 No replacement is a plain hash of its original.
 

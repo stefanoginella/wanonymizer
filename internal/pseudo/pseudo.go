@@ -190,16 +190,23 @@ func (g *Generator) identity(login, email string, lengths Lengths) (identity, er
 	key := digestOf(sum)
 	limit, column := loginLimit(lengths)
 	id, seen := g.logins[key]
-	if seen && fits(id.login, limit) {
+	if seen {
+		if fits(id.login, limit) {
+			return id, nil
+		}
+		// D-31: a shorter column cuts the memo login and keeps its tag.
+		login, ok := g.cut(key, sum, id.login, "", limit)
+		if !ok {
+			return identity{}, tooShort(column, limit)
+		}
+		id.login = login
 		return id, nil
 	}
-	if !seen {
-		seed := email
-		if seed == "" {
-			seed = orig
-		}
-		id.first, id.last = g.name(seed)
+	seed := email
+	if seed == "" {
+		seed = orig
 	}
+	id.first, id.last = g.name(seed)
 	login, ok := g.issue(key, sum, func(tag string) (string, bool) {
 		if g.style == Synthetic {
 			v := "user-" + tag
@@ -211,7 +218,7 @@ func (g *Generator) identity(login, email string, lengths Lengths) (identity, er
 		return identity{}, tooShort(column, limit)
 	}
 	id.login = login
-	if !seen && kind != kindLoginOfRow {
+	if kind != kindLoginOfRow {
 		g.logins[key] = id
 	}
 	return id, nil
@@ -224,8 +231,17 @@ func (g *Generator) email(email string, id identity, limit int) (string, error) 
 	sum := g.sum(kindEmail, email)
 	key := digestOf(sum)
 	prev, seen := g.emails[key]
-	if seen && fits(prev, limit) {
-		return prev, nil
+	if seen {
+		if fits(prev, limit) {
+			return prev, nil
+		}
+		// D-31: a shorter column cuts the earlier email and keeps its
+		// tag, also when it is not the tag of this row's login.
+		v, ok := g.cut(key, sum, strings.TrimSuffix(prev, atDomain), atDomain, limit)
+		if !ok {
+			return "", tooShort("user_email", limit)
+		}
+		return v, nil
 	}
 	v, ok := id.login+atDomain, false
 	if fits(v, limit) {
@@ -246,10 +262,55 @@ func (g *Generator) email(email string, id identity, limit int) (string, error) 
 	if !ok {
 		return "", tooShort("user_email", limit)
 	}
-	if !seen {
-		g.emails[key] = v
-	}
+	g.emails[key] = v
 	return v, nil
+}
+
+// cut returns the form of prev, an earlier login or the local part of an
+// earlier email, followed by suffix, that fits limit and that no other
+// original holds, and records it as the value of owner (D-31). It keeps
+// prev's tag and the longest prefix of prev's name part that fits; when
+// another original holds that form, a shorter prefix with the same tag;
+// and only when every prefix is taken, the tag made longer by characters
+// of sum, the owner's own HMAC. It fails when no form fits.
+func (g *Generator) cut(owner digest, sum [sha256.Size]byte, prev, suffix string, limit int) (string, bool) {
+	i := strings.LastIndexAny(prev, ".-") // first.last.tag, or user-tag
+	if i <= 0 {
+		return "", false
+	}
+	name, tag := prev[:i], prev[i:]
+	last := ""
+	for n := min(limit-len(tag+suffix), len(name)); n >= 1; n-- {
+		p := strings.TrimSuffix(name[:n], ".")
+		if p == last {
+			continue
+		}
+		last = p
+		if v := p + tag + suffix; g.claim(v, owner) {
+			return v, true
+		}
+	}
+	more := tagEncoding.EncodeToString(sum[:])
+	for k := 1; k <= len(more); k++ {
+		v, ok := fitName(name, tag+more[:k]+suffix, limit)
+		if !ok {
+			return "", false
+		}
+		if g.claim(v, owner) {
+			return v, true
+		}
+	}
+	return "", false
+}
+
+// claim records v as the value of owner, unless another original holds
+// it, and reports whether owner holds it now.
+func (g *Generator) claim(v string, owner digest) bool {
+	if o, taken := g.issued[v]; taken && o != owner {
+		return false
+	}
+	g.issued[v] = owner
+	return true
 }
 
 // issue returns the first value that build makes from a tag of sum, at
@@ -272,11 +333,12 @@ func (g *Generator) issue(owner digest, sum [sha256.Size]byte, build func(tag st
 }
 
 // displayName returns First Last, or User <tag> of the login in the
-// synthetic style, cut to limit.
+// synthetic style, cut to limit. The tag is what follows the login's
+// last "-", so that a cut login (D-31) gives the same display name.
 func (g *Generator) displayName(id identity, limit int) string {
 	v := firstNames[id.first] + " " + lastNames[id.last]
 	if g.style == Synthetic {
-		v = "User " + strings.TrimPrefix(id.login, "user-")
+		v = "User " + id.login[strings.LastIndexByte(id.login, '-')+1:]
 	}
 	if limit > 0 && len(v) > limit {
 		v = strings.TrimRight(v[:limit], " ")
