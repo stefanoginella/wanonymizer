@@ -67,9 +67,15 @@ func peakHeapRun(t *testing.T, in io.Reader) (result, uint64) {
 }
 
 const (
-	capBytes   = 64 << 20         // the cap of D-24
-	pastCap    = capBytes + 8<<20 // an input past it
-	heapBound  = 3 * capBytes     // the cap, its growth, and the read and write buffers
+	capBytes = 64 << 20 // the cap of D-24
+	// pastCap is an input four times the cap: a run that stops at the
+	// cap reads a quarter of it, and one that holds it all needs more
+	// than heapBound.
+	pastCap = 4 * capBytes
+	// heapBound is the cap, the growth of the buffer that holds it, the
+	// garbage of that growth, and the read and write buffers: a bound
+	// set by the cap, not by the input.
+	heapBound  = 5 * capBytes
 	usersStart = "CREATE TABLE `wp_users` (\n  `ID` bigint unsigned NOT NULL AUTO_INCREMENT,\n"
 	usersCols  = "  `user_login` varchar(60) NOT NULL DEFAULT '',\n" +
 		"  `user_pass` varchar(255) NOT NULL DEFAULT '',\n" +
@@ -107,7 +113,7 @@ func checkCapStop(t *testing.T, r result, peak uint64, prefix, reason string) {
 // holding the whole row.
 func TestAUsersRowHeadPastTheCapStopsTheRun(t *testing.T) {
 	if testing.Short() {
-		t.Skip("streams 72 MiB; runs without -short")
+		t.Skip("streams up to 256 MiB; runs without -short")
 	}
 	const plugins = 6
 	cols := usersStart
@@ -128,7 +134,7 @@ func TestAUsersRowHeadPastTheCapStopsTheRun(t *testing.T) {
 // capped at 64 MiB; past it, the run stops instead of holding it whole.
 func TestACommentPastTheCapStopsTheRun(t *testing.T) {
 	if testing.Short() {
-		t.Skip("streams 72 MiB; runs without -short")
+		t.Skip("streams up to 256 MiB; runs without -short")
 	}
 	in := io.MultiReader(strings.NewReader("/*!40101 SET NAMES utf8mb4 */;\n/* "), repeated(pastCap, 'x'), strings.NewReader(" */\n"))
 	r, peak := peakHeapRun(t, in)
