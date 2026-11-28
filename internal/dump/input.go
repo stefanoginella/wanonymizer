@@ -19,14 +19,22 @@ type Input struct {
 	file *os.File
 }
 
+// InputName returns how errors name the input at path (D-15): the path
+// as given, or "stdin" when path is "".
+func InputName(path string) string {
+	if path == "" {
+		return "stdin"
+	}
+	return path
+}
+
 // OpenInput opens the dump at path, or reads stdin when path is "". It
 // detects gzip by the input's first two bytes (1f 8b), and then reads
 // every gzip member in turn, as UpdraftPlus writes several.
 func OpenInput(path string, stdin io.Reader) (*Input, error) {
-	in := &Input{Name: "stdin"}
+	in := &Input{Name: InputName(path)}
 	src := stdin
 	if path != "" {
-		in.Name = path
 		f, err := os.Open(path) //nolint:gosec // G304: the user names the input file
 		if err != nil {
 			return nil, &Error{Input: path, Reason: "cannot open the input", Err: unwrapPath(err)}

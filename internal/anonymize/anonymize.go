@@ -47,7 +47,8 @@ const (
 // no -o or --report file. The error's text names the input or the
 // output, and holds no value of the dump.
 func Run(opts Options, stdin io.Reader, stdout, stderr io.Writer, random io.Reader) error {
-	out, err := dump.CreateOutput(opts.Output, stdout)
+	input := dump.InputName(opts.Input)
+	out, err := dump.CreateOutput(opts.Output, input, stdout)
 	if err != nil {
 		return err
 	}
@@ -60,7 +61,7 @@ func Run(opts Options, stdin io.Reader, stdout, stderr io.Writer, random io.Read
 		return err
 	}
 	if opts.Report != "" {
-		if reportFile, err = dump.CreateFile(opts.Report); err != nil {
+		if reportFile, err = dump.CreateFile(opts.Report, input); err != nil {
 			return fail(err)
 		}
 	}

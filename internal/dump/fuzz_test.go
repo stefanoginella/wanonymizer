@@ -89,7 +89,7 @@ func FuzzOutputCopiesAReadDumpByteForByte(f *testing.F) {
 
 	f.Fuzz(func(t *testing.T, input []byte) {
 		var buf bytes.Buffer
-		out, err := dump.CreateOutput("", &buf)
+		out, err := dump.CreateOutput("", "fuzz.sql", &buf)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -139,7 +139,7 @@ func FuzzOutputReplacedValueDecodesToItself(f *testing.F) {
 
 	f.Fuzz(func(t *testing.T, v []byte) {
 		var buf bytes.Buffer
-		out, err := dump.CreateOutput("", &buf)
+		out, err := dump.CreateOutput("", "fuzz.sql", &buf)
 		if err != nil {
 			t.Fatal(err)
 		}

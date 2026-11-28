@@ -28,18 +28,20 @@ func SameFile(a, b string) bool {
 	return os.SameFile(fa, fb)
 }
 
-// WriteError is a failure to write an output: the dump or the report.
-// It names the output, "stdout" or the path as given, and holds no byte
-// of the dump (D-15).
+// WriteError is a failure to create or write an output: the dump or
+// the report. It names the input of the run, the FILE as given or
+// "stdin", and the output, "stdout" or the path as given, and holds no
+// byte of the dump (D-15).
 type WriteError struct {
+	Input  string
 	Output string
 	Reason string
 	Err    error
 }
 
-// Error reads <output>: <reason>: <cause>.
+// Error reads <input>: <output>: <reason>: <cause>.
 func (e *WriteError) Error() string {
-	return e.Output + ": " + e.Reason + ": " + e.Err.Error()
+	return e.Input + ": " + e.Output + ": " + e.Reason + ": " + e.Err.Error()
 }
 
 func (e *WriteError) Unwrap() error { return e.Err }
@@ -56,28 +58,34 @@ const (
 // its path, which Commit syncs and renames onto the path, and which
 // Abort removes, so that a failed run leaves no file.
 type File struct {
-	path string
-	f    *os.File // nil once committed or aborted
+	path  string
+	input string   // the input of the run, as errors name it
+	f     *os.File // nil once committed or aborted
 }
 
 // CreateFile creates the temporary file of the output at path, in the
-// folder of path. It creates no folder.
-func CreateFile(path string) (*File, error) {
+// folder of path. It creates no folder. input is how errors name the
+// input of the run: the FILE as given, or "stdin".
+func CreateFile(path, input string) (*File, error) {
 	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.tmp")
 	if err != nil {
-		return nil, &WriteError{Output: path, Reason: reasonCreate, Err: unwrapPath(err)}
+		return nil, &WriteError{Input: input, Output: path, Reason: reasonCreate, Err: unwrapPath(err)}
 	}
-	return &File{path: path, f: f}, nil
+	return &File{path: path, input: input, f: f}, nil
+}
+
+func (f *File) error(reason string, err error) *WriteError {
+	return &WriteError{Input: f.input, Output: f.path, Reason: reason, Err: err}
 }
 
 // Write writes to the temporary file.
 func (f *File) Write(p []byte) (int, error) {
 	if f.f == nil {
-		return 0, &WriteError{Output: f.path, Reason: reasonWrite, Err: os.ErrClosed}
+		return 0, f.error(reasonWrite, os.ErrClosed)
 	}
 	n, err := f.f.Write(p)
 	if err != nil {
-		return n, &WriteError{Output: f.path, Reason: reasonWrite, Err: unwrapPath(err)}
+		return n, f.error(reasonWrite, unwrapPath(err))
 	}
 	return n, nil
 }
@@ -86,7 +94,7 @@ func (f *File) Write(p []byte) (int, error) {
 // path. When a step fails, it removes the temporary file.
 func (f *File) Commit() error {
 	if f.f == nil {
-		return &WriteError{Output: f.path, Reason: reasonCommit, Err: os.ErrClosed}
+		return f.error(reasonCommit, os.ErrClosed)
 	}
 	tmp := f.f.Name()
 	err := f.f.Sync()
@@ -99,7 +107,7 @@ func (f *File) Commit() error {
 	}
 	if err != nil {
 		_ = os.Remove(tmp)
-		return &WriteError{Output: f.path, Reason: reasonCommit, Err: unwrapLink(err)}
+		return f.error(reasonCommit, unwrapLink(err))
 	}
 	return nil
 }
@@ -114,7 +122,7 @@ func (f *File) Abort() error {
 	_ = f.f.Close()
 	f.f = nil
 	if err := os.Remove(tmp); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return &WriteError{Output: f.path, Reason: "cannot remove the temporary output", Err: unwrapPath(err)}
+		return f.error("cannot remove the temporary output", unwrapPath(err))
 	}
 	return nil
 }
@@ -148,8 +156,9 @@ const (
 // replaced value, never a statement.
 type Output struct {
 	// Name is how errors name the output (D-15): "stdout" or the -o path.
-	Name string
-	bw   *bufio.Writer
+	Name  string
+	input string // the input of the run, as errors name it
+	bw    *bufio.Writer
 	file *File // nil for stdout
 	err  error // the first write error; every later write returns it
 	done bool  // committed or failed
@@ -165,12 +174,14 @@ type Output struct {
 }
 
 // CreateOutput returns the output of a run: stdout when path is "",
-// else the File of path, a temporary file in its folder (D-02).
-func CreateOutput(path string, stdout io.Writer) (*Output, error) {
-	o := &Output{Name: "stdout", delim: []byte(";")}
+// else the File of path, a temporary file in its folder (D-02). input
+// is how errors name the input of the run: the FILE as given, or
+// "stdin".
+func CreateOutput(path, input string, stdout io.Writer) (*Output, error) {
+	o := &Output{Name: "stdout", input: input, delim: []byte(";")}
 	w := stdout
 	if path != "" {
-		f, err := CreateFile(path)
+		f, err := CreateFile(path, input)
 		if err != nil {
 			return nil, err
 		}
@@ -220,7 +231,7 @@ func (o *Output) write(p []byte) error {
 		return o.err
 	}
 	if o.done {
-		return &WriteError{Output: o.Name, Reason: reasonWrite, Err: os.ErrClosed}
+		return o.error(reasonWrite, os.ErrClosed)
 	}
 	if len(p) == 0 {
 		return nil
@@ -232,11 +243,15 @@ func (o *Output) write(p []byte) error {
 	return nil
 }
 
+func (o *Output) error(reason string, err error) *WriteError {
+	return &WriteError{Input: o.input, Output: o.Name, Reason: reason, Err: err}
+}
+
 // fail keeps the first write error, named with the output.
 func (o *Output) fail(err error) error {
 	var we *WriteError
 	if !errors.As(err, &we) {
-		we = &WriteError{Output: o.Name, Reason: reasonWrite, Err: unwrapPath(err)}
+		we = o.error(reasonWrite, unwrapPath(err))
 	}
 	o.err = we
 	return we
@@ -250,7 +265,7 @@ func (o *Output) Commit() error {
 		return o.err
 	}
 	if o.done {
-		return &WriteError{Output: o.Name, Reason: reasonCommit, Err: os.ErrClosed}
+		return o.error(reasonCommit, os.ErrClosed)
 	}
 	o.done = true
 	if err := o.bw.Flush(); err != nil {
