@@ -1,8 +1,9 @@
 # wanonymizer
 
-> **Work in progress: not ready for use.** There is no release yet,
-> and the current binary only prints its version. Do not use it on
-> real data.
+> **Work in progress: not ready for real data.** There is no release
+> yet. The current binary changes only the users tables of a dump and
+> removes the rows of every other table. Do not use it on real data
+> before the first release.
 
 wanonymizer is meant to be a command-line filter for WordPress SQL
 dumps: it will read a dump from a file or stdin and write a dump in
@@ -18,9 +19,199 @@ your decision.
 
 ## Status
 
-No release yet. The current code is a placeholder that prints its
-version and exits; it changes no dump. The features above are planned,
-not shipped.
+No release yet, and the tool is not ready for real data before the
+release. The `anonymize` command works on the users tables only
+(`wp_users`, and the users table of each other install in the dump).
+For now, it removes the rows of every other table. It does not rewrite
+values inside PHP-serialized or JSON data yet. The rest of the features
+above is planned, not shipped. See
+[What it does not cover yet](#what-it-does-not-cover-yet).
+
+## Usage
+
+The command line has one form:
+
+```text
+wanonymizer <command> [flags] [args]
+```
+
+Long flags are `--kebab-case`. Only `-o` and `-h` have a one-letter
+form. Flags go before or after the arguments. `wanonymizer --help`
+prints the commands, and `wanonymizer --version` prints
+`wanonymizer <version>`. Both exit 0.
+
+### anonymize
+
+```text
+wanonymizer anonymize [FILE] [-o FILE] [--style realistic|synthetic]
+                      [--prefix PREFIX] [--report FILE]
+```
+
+It reads FILE, or stdin when FILE is absent or `-`. It writes the dump
+to stdout, and the run report to stderr:
+
+```sh
+wanonymizer anonymize dump.sql > safe.sql
+wanonymizer anonymize dump.sql -o safe.sql --report report.json
+wp db export - | wanonymizer anonymize > safe.sql
+```
+
+It reads dumps from mysqldump (MySQL 8.4 and 9.x) and mariadb-dump
+(MariaDB 11.4 and 11.8), which covers `wp db export`, exports of
+phpMyAdmin 5.2 and Adminer, and UpdraftPlus backups. It also reads a
+gzip-compressed dump of any of them: it detects gzip by the first bytes
+of the input, not by the file name. It writes no compressed output.
+Pipe the output through gzip instead:
+
+```sh
+wanonymizer anonymize dump.sql.gz | gzip > safe.sql.gz
+```
+
+Flags:
+
+- `-o FILE`, `--output FILE`: write the dump to FILE instead of stdout.
+  The run writes a temporary file in the same folder and renames it to
+  FILE only when it succeeds, so a failed run leaves no file. The file
+  gets mode 0600 (read and write by you only). An `-o` path that names
+  the input file is refused.
+- `--style realistic|synthetic`: the look of the replacements, all in
+  ASCII, with every email at `example.com`. `realistic`, the default,
+  uses names from built-in word lists: `Maria Rossi`,
+  `maria.rossi.k7q2`, `maria.rossi.k7q2@example.com`. `synthetic`
+  makes the replaced data easy to see: `User k7q2`, `user-k7q2`,
+  `user-k7q2@example.com`.
+- `--prefix PREFIX`: apply the rules only to the users table of
+  PREFIX, such as `wp_`. Without it, the rules apply to each table whose
+  name ends in `users` and that has the columns of a WordPress users
+  table, for any prefix. With it, a users table of another prefix is a
+  table without a rule, and its rows are removed.
+- `--report FILE`: also write the run report to FILE as JSON. The file
+  is written like `-o`, with mode 0600, and a path that names the input
+  file is refused.
+- `-h`, `--help`: print the usage of `anonymize` to stdout.
+
+### Exit codes
+
+- 0: the run succeeded.
+- 1: the run failed: the input holds a statement that the tool stops
+  on, or the input cannot be read, or the output cannot be written.
+- 2: a usage error: no command, an unknown command or flag, a flag
+  without its value, a `--style` other than `realistic` or
+  `synthetic`, a second FILE, or an `-o` or `--report` path that names
+  the input file. The usage goes to stderr.
+
+### What a run changes in a users table
+
+| Column | In the output |
+|---|---|
+| `user_login` | a new login, unique in the run |
+| `user_nicename` | the slug of the new login, such as `maria-rossi-k7q2` |
+| `user_email` | a new address at `example.com`, unique in the run |
+| `user_url` | an address under `example.com`, such as `https://example.com/maria-rossi-k7q2` |
+| `display_name` | the name that the new login is built from |
+| `user_pass` | one fixed value that matches no password |
+| `user_activation_key` | emptied |
+| `ID`, `user_registered`, `user_status`, `spam`, `deleted` | kept as they are |
+
+An empty or NULL value stays as it is. Each replacement fits the length
+that its column declares. Within one run, the same login gets the same
+new login, and the same email, compared without case, gets the same new
+email, also across users tables. Each run makes a new random key and
+never stores it, so a second run on the same dump gives other values.
+No replacement is a plain hash of its original.
+
+Because of the fixed `user_pass`, no one can log in with an old
+password after an import of the output. Logging in to the imported
+site is not handled yet.
+
+### What a run stops on
+
+A run stops with exit 1 when the input holds:
+
+- a statement cut short, or a quote that is never closed;
+- `UPDATE`, `INSERT ... SELECT`, `LOAD DATA`, or any other statement
+  that carries data in a form the tool does not read;
+- an `INSERT ... ON DUPLICATE KEY UPDATE` with a literal value in its
+  update clause (`col = VALUES(col)` is fine);
+- a charset, declared by `SET NAMES` or the like, in which a
+  backslash byte can sit inside a character (`big5`, `cp932`,
+  `gb18030`, `gbk`, `sjis`), or that is not byte-based (`ucs2`,
+  `utf16`, `utf16le`, `utf32`);
+- rows of a table named like a users table whose columns are unknown
+  (no `CREATE TABLE` before them and no column list).
+
+`REPLACE INTO`, `INSERT IGNORE`, and an `ON DUPLICATE KEY UPDATE`
+clause without a literal value are read like an `INSERT`.
+
+The error goes to stderr. It names the input and, for a statement, its
+line and kind, and holds no value from the dump:
+
+```text
+wanonymizer: dump.sql:1: UPDATE: a statement of a kind that the run does not read
+```
+
+A failed run never leaves output that looks complete. With `-o`, it
+leaves no file, and with `--report`, no report file. On stdout, while
+stdout is still writable, the output ends with these lines, so an
+import of it fails:
+
+```sql
+-- wanonymizer: the run failed; this dump is incomplete
+wanonymizer: run failed, dump incomplete;
+```
+
+The last line ends in the dump's current delimiter. So
+`wanonymizer anonymize dump.sql | mysql db` fails at that line, also
+without `set -o pipefail`.
+
+### The report
+
+At the end of a successful run, the text report goes to stderr. A
+failed run prints only its error. The report lists:
+
+- each users table, with its row count and its replaced, emptied, and
+  kept columns;
+- each column of a users table that no rule names, as not checked;
+- each table without a rule, with the number of rows removed;
+- the lines on what the run did not check.
+
+For example:
+
+```text
+wanonymizer <version> report, realistic style
+users table wp_users: 4 rows
+  replaced: user_login, user_pass, user_nicename, user_email, user_url, display_name
+  emptied: user_activation_key
+  kept: ID, user_registered, user_status
+  not checked: acme_note
+table without a rule wp_acme_visits: 3 rows removed
+not checked by this run:
+  - ...
+```
+
+With `--report FILE`, the JSON report holds the same facts, under the
+keys `format`, `version`, `style`, `users_tables` (each with `name`,
+`rows`, `replaced`, `emptied`, `kept`, and `not_checked`),
+`tables_without_rule` (each with `name` and `rows_removed`), and
+`not_checked` (the lines on what the run did not check).
+
+Neither report holds a value from the dump: only table names, column
+names, and counts.
+
+### What it does not cover yet
+
+- The other WordPress core tables, such as usermeta, posts, comments,
+  and options: their rows are removed for now. Also values inside
+  PHP-serialized or JSON data, and logging in after an import.
+- A sweep of the tables and columns that no rule names.
+- WooCommerce data.
+- A project config, for rules of your own plugins' tables and columns.
+- The columns of a users table that no rule names, such as a plugin's
+  column. They are kept as they are, and the report names them as not
+  checked: they can still hold personal data.
+
+Until these are done, check the output yourself before you share it.
+What is fit to share with a given recipient remains your decision.
 
 ## Install
 
