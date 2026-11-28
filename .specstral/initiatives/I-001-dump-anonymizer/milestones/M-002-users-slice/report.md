@@ -22,12 +22,6 @@ M-002 (feature, strict, uat) builds `wanonymizer anonymize` end to end on the us
 
 - d321508: go test ./... → 2 packages fail to build: cmd/wanonymizer (undefined: run), internal/pseudo (no non-test Go files)
 
-## Blockers
-
-- Gate 3: F-06: a realistic `display_name` comes from fixed name lists with no tag, so it can equal an original display name of the dump (another user's, or 1 in 106,096 the row's own), against AC-01's "no original value of these columns". Amend AC-01 to "no original value of the same row" for `display_name`, with a redraw when the row's own name comes out and a README and report line on the risk that stays, or tag the realistic display name (D-04's look changes), or keep AC-01 as is?
-- Gate 3: F-07 and F-24: one original login or email in two users tables whose columns declare different lengths gets the earlier replacement cut to fit the shorter column (D-19), against AC-02's "equal original logins get equal replacement logins and slugs … also across users tables"; a single streaming pass cannot know a later table's lengths. Amend AC-02 with D-19's exception (and keep the tag on a cut value, F-24), stop the run on such a dump, or always issue the shortest form?
-- Gate 3: F-21: the AC-06 manual procedure deletes all outputs inside its per-output loop (step 5), so it cannot be finished as written. Move "Delete the exports and the outputs" to a final step after the loop, keeping DROP DATABASE in the loop?
-
 ## Decisions
 
 | ID | Decision | Why | Rejected alternative |
