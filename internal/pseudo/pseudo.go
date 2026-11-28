@@ -1,0 +1,377 @@
+// Package pseudo gives the replacement values of the users rules (M-002
+// D-10) in the styles of D-04. It is the only holder of the run key: 32
+// bytes from the random reader of New, kept in memory only, never stored
+// or printed. Every replacement comes from HMAC-SHA256 of the run key,
+// the rule kind, and the decoded original, never from a plain hash of
+// the original, so a guessed original cannot be confirmed without the
+// key.
+//
+// Equal originals get equal replacements through memo tables, and
+// different originals get different logins, slugs, and emails through a
+// table of the issued values, where a clash takes a longer tag. The
+// tables are keyed by a digest of the original, never by the original
+// itself, and they grow with the number of distinct logins and emails,
+// not with the size of the dump.
+package pseudo
+
+import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base32"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"hash"
+	"io"
+	"strconv"
+	"strings"
+)
+
+// Style is the look of the replacements (D-04).
+type Style int
+
+// The styles of D-04.
+const (
+	Realistic Style = iota // Maria Rossi, maria.rossi.k7q2, maria.rossi.k7q2@example.com
+	Synthetic              // User k7q2, user-k7q2, user-k7q2@example.com
+)
+
+// Password is the user_pass of every row (D-10). It has no hash form
+// that WordPress checks (phpass and bcrypt start with $, MD5 is 32 hex
+// characters), so no password matches it.
+const Password = "!wanonymizer-locked" //nolint:gosec // G101: a fixed value that matches no password, not a credential
+
+// Original is the decoded bytes of a row's user_login and user_email.
+type Original struct {
+	Login string // user_login
+	Email string // user_email
+}
+
+// Lengths are the declared lengths of the replaced columns, in
+// characters. Zero means that the column declares no length.
+type Lengths struct {
+	Login       int // user_login
+	Slug        int // user_nicename
+	Email       int // user_email
+	URL         int // user_url
+	DisplayName int // display_name
+}
+
+// User is the replacement of one row. Every value is printable ASCII and
+// fits its length in Lengths.
+type User struct {
+	Login       string // user_login; empty when the original login is empty
+	Slug        string // user_nicename: the login with "-" for "."
+	Email       string // user_email; empty when the original email is empty
+	URL         string // user_url: https://example.com/<slug>, cut to fit
+	DisplayName string // display_name: the name that the login is built from
+}
+
+// The rule kinds of the HMAC input kind || 0x00 || original.
+const (
+	kindLogin        = "login"          // a user_login
+	kindLoginOfEmail = "login-of-email" // the user_email of a row with an empty user_login
+	kindLoginOfRow   = "login-of-row"   // a row counter, for a row with neither
+	kindEmail        = "email"          // a user_email in ASCII lower case
+	kindName         = "name"           // the seed of a realistic name
+)
+
+const (
+	keySize   = 32 // the bytes of the run key
+	minTag    = 4  // the characters of a tag without a clash
+	domain    = "example.com"
+	atDomain  = "@" + domain
+	urlPrefix = "https://" + domain
+)
+
+// tagEncoding writes a tag: lowercase base32 of a digest.
+var tagEncoding = base32.NewEncoding("abcdefghijklmnopqrstuvwxyz234567").WithPadding(base32.NoPadding)
+
+// The name indexes are uint16: a list over 65535 names fails to compile.
+const _, _ = uint16(len(firstNames)), uint16(len(lastNames))
+
+// Generator gives the replacements of one run. It is not safe for
+// concurrent use.
+type Generator struct {
+	mac   hash.Hash // HMAC-SHA256 keyed with the run key
+	style Style
+	rows  uint64 // the rows so far with neither a login nor an email
+
+	logins map[digest]identity // by the digest of the original login
+	emails map[digest]string   // by the digest of the lowered original email
+	issued map[string]digest   // each issued login and email, to the digest of its original
+}
+
+// digest is the first 16 bytes of the HMAC of an original: the key of
+// the memo tables, so that no table holds an original.
+type digest [16]byte
+
+// identity is the memo of one original login.
+type identity struct {
+	login       string // the first issued login
+	first, last uint16 // the realistic name: indexes into firstNames and lastNames
+}
+
+// New reads the 32-byte run key from random and returns a generator of
+// the given style. The key stays in the HMAC state only.
+func New(random io.Reader, style Style) (*Generator, error) {
+	if style != Realistic && style != Synthetic {
+		return nil, errors.New("pseudo: unknown style")
+	}
+	var key [keySize]byte
+	if _, err := io.ReadFull(random, key[:]); err != nil {
+		return nil, fmt.Errorf("pseudo: read the run key: %w", err)
+	}
+	mac := hmac.New(sha256.New, key[:])
+	clear(key[:])
+	return &Generator{
+		mac:    mac,
+		style:  style,
+		logins: map[digest]identity{},
+		emails: map[digest]string{},
+		issued: map[string]digest{},
+	}, nil
+}
+
+// Format prints the generator as pseudo.Generator{...} in every verb, so
+// that no fmt call prints the HMAC state or the tables.
+func (Generator) Format(f fmt.State, _ rune) {
+	_, _ = io.WriteString(f, "pseudo.Generator{...}")
+}
+
+// User returns the replacement of the row with the original login and
+// email, fitted to the declared lengths. Equal logins get equal logins,
+// slugs, and display names, and equal emails (compared in ASCII lower
+// case) get equal emails, as long as the earlier value fits the lengths;
+// a shorter length gets the value cut to fit, with the name part cut and
+// the tag kept. The realistic name comes from the email, or from the
+// login when the email is empty. The error names a column and its
+// length, never a value.
+func (g *Generator) User(orig Original, lengths Lengths) (User, error) {
+	email := lowerASCII(orig.Email)
+	id, err := g.identity(orig.Login, email, lengths)
+	if err != nil {
+		return User{}, err
+	}
+	u := User{
+		Slug:        strings.ReplaceAll(id.login, ".", "-"),
+		DisplayName: g.displayName(id, lengths.DisplayName),
+	}
+	if orig.Login != "" {
+		u.Login = id.login
+	}
+	if u.URL, err = fitURL(u.Slug, lengths.URL); err != nil {
+		return User{}, err
+	}
+	if email != "" {
+		if u.Email, err = g.email(email, id, lengths.Email); err != nil {
+			return User{}, err
+		}
+	}
+	return u, nil
+}
+
+// identity returns the identity of a row: from its login, else from its
+// email, else from a row counter, so that a row with an empty login
+// still gets a slug, a URL, and a display name.
+func (g *Generator) identity(login, email string, lengths Lengths) (identity, error) {
+	kind, orig := kindLogin, login
+	switch {
+	case login != "":
+	case email != "":
+		kind, orig = kindLoginOfEmail, email
+	default:
+		kind, orig = kindLoginOfRow, strconv.FormatUint(g.rows, 10)
+		g.rows++
+	}
+	sum := g.sum(kind, orig)
+	key := digestOf(sum)
+	limit, column := loginLimit(lengths)
+	id, seen := g.logins[key]
+	if seen && fits(id.login, limit) {
+		return id, nil
+	}
+	if !seen {
+		seed := email
+		if seed == "" {
+			seed = orig
+		}
+		id.first, id.last = g.name(seed)
+	}
+	login, ok := g.issue(key, sum, func(tag string) (string, bool) {
+		if g.style == Synthetic {
+			v := "user-" + tag
+			return v, fits(v, limit)
+		}
+		return fitName(g.loginName(id), "."+tag, limit)
+	})
+	if !ok {
+		return identity{}, tooShort(column, limit)
+	}
+	id.login = login
+	if !seen && kind != kindLoginOfRow {
+		g.logins[key] = id
+	}
+	return id, nil
+}
+
+// email returns the replacement of a lowered original email: the earlier
+// one of an equal email, else <login>@example.com, else, when that is
+// taken by another email or does not fit, a form with its own tag.
+func (g *Generator) email(email string, id identity, limit int) (string, error) {
+	sum := g.sum(kindEmail, email)
+	key := digestOf(sum)
+	prev, seen := g.emails[key]
+	if seen && fits(prev, limit) {
+		return prev, nil
+	}
+	v, ok := id.login+atDomain, false
+	if fits(v, limit) {
+		if owner, taken := g.issued[v]; !taken || owner == key {
+			g.issued[v] = key
+			ok = true
+		}
+	}
+	if !ok {
+		v, ok = g.issue(key, sum, func(tag string) (string, bool) {
+			if g.style == Synthetic {
+				v := "user-" + tag + atDomain
+				return v, fits(v, limit)
+			}
+			return fitName(g.loginName(id), "."+tag+atDomain, limit)
+		})
+	}
+	if !ok {
+		return "", tooShort("user_email", limit)
+	}
+	if !seen {
+		g.emails[key] = v
+	}
+	return v, nil
+}
+
+// issue returns the first value that build makes from a tag of sum, at
+// 4 characters and one more on each clash, that no other original holds,
+// and records it as the value of owner. It fails when build cannot fit
+// the value or the tags run out.
+func (g *Generator) issue(owner digest, sum [sha256.Size]byte, build func(tag string) (string, bool)) (string, bool) {
+	tags := tagEncoding.EncodeToString(sum[:])
+	for n := minTag; n <= len(tags); n++ {
+		v, ok := build(tags[:n])
+		if !ok {
+			return "", false
+		}
+		if o, taken := g.issued[v]; !taken || o == owner {
+			g.issued[v] = owner
+			return v, true
+		}
+	}
+	return "", false
+}
+
+// displayName returns First Last, or User <tag> of the login in the
+// synthetic style, cut to limit.
+func (g *Generator) displayName(id identity, limit int) string {
+	v := firstNames[id.first] + " " + lastNames[id.last]
+	if g.style == Synthetic {
+		v = "User " + strings.TrimPrefix(id.login, "user-")
+	}
+	if limit > 0 && len(v) > limit {
+		v = strings.TrimRight(v[:limit], " ")
+	}
+	return v
+}
+
+// loginName returns first.last of a realistic name, in lower case.
+func (g *Generator) loginName(id identity) string {
+	return strings.ToLower(firstNames[id.first] + "." + lastNames[id.last])
+}
+
+// name returns the realistic name of a seed.
+func (g *Generator) name(seed string) (first, last uint16) {
+	s := g.sum(kindName, seed)
+	first = uint16(binary.BigEndian.Uint64(s[0:8]) % uint64(len(firstNames)))
+	last = uint16(binary.BigEndian.Uint64(s[8:16]) % uint64(len(lastNames)))
+	return first, last
+}
+
+// sum returns the HMAC of kind || 0x00 || orig under the run key.
+func (g *Generator) sum(kind, orig string) [sha256.Size]byte {
+	var s [sha256.Size]byte
+	g.mac.Reset()
+	_, _ = io.WriteString(g.mac, kind)
+	_, _ = g.mac.Write([]byte{0})
+	_, _ = io.WriteString(g.mac, orig)
+	g.mac.Sum(s[:0])
+	return s
+}
+
+func digestOf(sum [sha256.Size]byte) digest {
+	var d digest
+	copy(d[:], sum[:])
+	return d
+}
+
+// fitName returns name followed by suffix, with name cut so that the
+// whole fits limit, and a "." left at the end of the cut dropped.
+func fitName(name, suffix string, limit int) (string, bool) {
+	if fits(name+suffix, limit) {
+		return name + suffix, true
+	}
+	room := limit - len(suffix)
+	if room < 1 {
+		return "", false
+	}
+	return strings.TrimSuffix(name[:room], ".") + suffix, true
+}
+
+// fitURL returns https://example.com/<slug>, cut to limit.
+func fitURL(slug string, limit int) (string, error) {
+	v := urlPrefix + "/" + slug
+	if fits(v, limit) {
+		return v, nil
+	}
+	if limit < len(urlPrefix) {
+		return "", tooShort("user_url", limit)
+	}
+	return v[:limit], nil
+}
+
+// loginLimit returns the length that a login fits, the smaller of
+// user_login and user_nicename, since the slug is as long as the login,
+// and the column that declares it.
+func loginLimit(l Lengths) (int, string) {
+	if l.Slug > 0 && (l.Login == 0 || l.Slug < l.Login) {
+		return l.Slug, "user_nicename"
+	}
+	return l.Login, "user_login"
+}
+
+// fits reports whether v fits limit; zero is no limit.
+func fits(v string, limit int) bool {
+	return limit == 0 || len(v) <= limit
+}
+
+func tooShort(column string, limit int) error {
+	if limit == 0 {
+		return fmt.Errorf("pseudo: %s: no unique replacement left", column)
+	}
+	return fmt.Errorf("pseudo: %s declares %d characters, too few for a replacement", column, limit)
+}
+
+// lowerASCII returns s with A to Z in lower case and every other byte
+// as it is.
+func lowerASCII(s string) string {
+	for i := 0; i < len(s); i++ {
+		if c := s[i]; 'A' <= c && c <= 'Z' {
+			b := []byte(s)
+			for j := i; j < len(b); j++ {
+				if 'A' <= b[j] && b[j] <= 'Z' {
+					b[j] += 'a' - 'A'
+				}
+			}
+			return string(b)
+		}
+	}
+	return s
+}
