@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sync"
 )
 
 // SameFile reports whether the paths a and b name one existing file,
@@ -203,8 +204,11 @@ const (
 // writes whole tokens, raw or as a replaced value, so that the bytes
 // written so far end at a token's end: outside any string, name, or
 // /* */ comment. It keeps in memory its write buffer and the largest
-// replaced value, never a statement.
+// replaced value, never a statement. Its methods are safe for
+// concurrent use, so that Fail on a signal (D-28) waits for the token
+// that is being written and never cuts it.
 type Output struct {
+	mu sync.Mutex
 	// Name is how errors name the output (D-15): "stdout" or the -o path.
 	Name  string
 	input string // the input of the run, as errors name it
@@ -243,6 +247,8 @@ func CreateOutput(path, input string, stdout io.Writer) (*Output, error) {
 
 // WriteToken writes the token's raw bytes as they are.
 func (o *Output) WriteToken(t Token) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
 	if err := o.write(t.Raw); err != nil {
 		return err
 	}
@@ -268,6 +274,8 @@ func (o *Output) WriteToken(t Token) error {
 // a single-quoted string whose backslash escapes, as mysqldump writes
 // them, decode back to v.
 func (o *Output) WriteValue(v []byte) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
 	o.scratch = appendQuoted(o.scratch[:0], v)
 	if err := o.write(o.scratch); err != nil {
 		return err
@@ -310,6 +318,8 @@ func (o *Output) fail(err error) error {
 // Commit ends a run that succeeded: it flushes the output and, for an
 // -o path, renames the temporary file onto it.
 func (o *Output) Commit() error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
 	if o.err != nil {
 		o.abort()
 		return o.err
@@ -335,6 +345,8 @@ func (o *Output) Commit() error {
 // the comment line and the line that makes an import fail, in the
 // current delimiter. After Commit or another Fail it does nothing.
 func (o *Output) Fail() error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
 	if o.done {
 		return nil
 	}

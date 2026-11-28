@@ -14,7 +14,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strings"
+	"sync"
 
 	"github.com/stefanoginella/wanonymizer/internal/dump"
 	"github.com/stefanoginella/wanonymizer/internal/pseudo"
@@ -30,6 +32,14 @@ type Options struct {
 	Prefix  string // the --prefix PREFIX, or "" for every prefix
 	Style   pseudo.Style
 	Version string // the tool's version, for the report
+
+	// Stop, when it is not nil, delivers the signals that end the run
+	// (D-28). On one, the failure path runs at once, also while the run
+	// waits in a read, and then Stopped is called with the error. The
+	// caller's Stopped is expected to exit the process; Run keeps the
+	// outputs closed until it returns.
+	Stop    <-chan os.Signal
+	Stopped func(error)
 }
 
 // The reasons of the run's own stops: fixed text, never a byte of the
@@ -39,45 +49,98 @@ const (
 		"(no CREATE TABLE before them and no column list)"
 	reasonValueCount = "a row whose number of values differs from its CREATE TABLE"
 	reasonReplace    = "cannot replace a value of the users row"
+	reasonStopped    = "the run was stopped by a signal"
 )
+
+// outputs are the -o or stdout output and the --report file of a run,
+// which the run and a stop end once, under one lock: committed, or
+// failed (D-02).
+type outputs struct {
+	mu     sync.Mutex
+	input  string // the input, as errors name it
+	out    *dump.Output
+	report *dump.File // nil without --report
+	ended  bool
+}
+
+// fail runs the failure path once: it ends the output as D-02 says and
+// removes the report's temporary file. It returns err.
+func (o *outputs) fail(err error) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.failLocked()
+	return err
+}
+
+func (o *outputs) failLocked() {
+	if o.ended {
+		return
+	}
+	o.ended = true
+	_ = o.out.Fail()
+	if o.report != nil {
+		_ = o.report.Abort()
+	}
+}
+
+// watch runs the failure path on a signal of stop, until done is
+// closed. It holds the lock through stopped, so that the run, which
+// may still be reading, cannot end the outputs another way.
+func (o *outputs) watch(input string, stop <-chan os.Signal, stopped func(error), done <-chan struct{}) {
+	select {
+	case sig := <-stop:
+		o.mu.Lock()
+		defer o.mu.Unlock()
+		if o.ended {
+			return // committed, or failed on its own
+		}
+		o.failLocked()
+		if stopped != nil {
+			stopped(&dump.Error{Input: input, Reason: reasonStopped, Err: errors.New(sig.String())})
+		}
+	case <-done:
+	}
+}
 
 // Run anonymizes the input of opts into its output. On success it saves
 // the --report file, if any, then the output, and then writes the text
-// report to stderr. On
-// failure it returns the error, ends the output as D-02 says, and leaves
-// no -o or --report file. The error's text names the input or the
-// output, and holds no value of the dump.
+// report to stderr. On failure it returns the error, ends the output as
+// D-02 says, and leaves no -o or --report file. The error's text names
+// the input or the output, and holds no value of the dump.
 func Run(opts Options, stdin io.Reader, stdout, stderr io.Writer, random io.Reader) error {
 	input := dump.InputName(opts.Input)
 	out, err := dump.CreateOutput(opts.Output, input, stdout)
 	if err != nil {
 		return err
 	}
-	var reportFile *dump.File
-	fail := func(err error) error {
-		_ = out.Fail()
-		if reportFile != nil {
-			_ = reportFile.Abort()
-		}
-		return err
+	o := &outputs{input: input, out: out}
+	if opts.Stop != nil {
+		done := make(chan struct{})
+		defer close(done)
+		go o.watch(input, opts.Stop, opts.Stopped, done)
 	}
 	if opts.Report != "" {
-		if reportFile, err = dump.CreateFile(opts.Report, input); err != nil {
-			return fail(err)
+		o.mu.Lock()
+		if !o.ended {
+			o.report, err = dump.CreateFile(opts.Report, input)
+		}
+		o.mu.Unlock()
+		if err != nil {
+			return o.fail(err)
 		}
 	}
 	in, err := dump.OpenInput(opts.Input, stdin)
 	if err != nil {
-		return fail(err)
+		return o.fail(err)
 	}
 	defer func() { _ = in.Close() }()
 	gen, err := pseudo.New(random, opts.Style)
 	if err != nil {
-		return fail(err)
+		return o.fail(err)
 	}
 	pack, err := packs.Core()
 	if err != nil {
-		return fail(err)
+		return o.fail(err)
 	}
 
 	r := &run{
@@ -91,28 +154,44 @@ func Run(opts Options, stdin io.Reader, stdout, stderr io.Writer, random io.Read
 		tables: map[string][]column{},
 	}
 	if err := r.stream(); err != nil {
-		return fail(err)
+		return o.fail(err)
 	}
-	// D-29: the report first, so that a report that cannot be saved
-	// fails the run before the dump looks complete; a dump that cannot
-	// be saved takes the saved report with it.
-	if reportFile != nil {
-		if err := r.rep.WriteJSON(reportFile); err != nil {
-			return fail(err)
-		}
-		if err := reportFile.Commit(); err != nil {
-			return fail(err)
-		}
-	}
-	if err := out.Commit(); err != nil {
-		if reportFile != nil {
-			_ = reportFile.Remove()
-		}
-		return fail(err)
+	if err := o.commit(r.rep); err != nil {
+		return err
 	}
 	// D-28: the run is committed; a text report that stderr cannot take
 	// does not change its outcome.
 	_ = r.rep.WriteText(stderr)
+	return nil
+}
+
+// commit ends a run that succeeded. D-29: the report first, so that a
+// report that cannot be saved fails the run before the dump looks
+// complete; a dump that cannot be saved takes the saved report with it.
+func (o *outputs) commit(rep *report.Report) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.ended {
+		return &dump.WriteError{Input: o.input, Output: o.out.Name, Reason: reasonStopped, Err: os.ErrClosed}
+	}
+	if o.report != nil {
+		if err := rep.WriteJSON(o.report); err != nil {
+			o.failLocked()
+			return err
+		}
+		if err := o.report.Commit(); err != nil {
+			o.failLocked()
+			return err
+		}
+	}
+	if err := o.out.Commit(); err != nil {
+		if o.report != nil {
+			_ = o.report.Remove()
+		}
+		o.failLocked()
+		return err
+	}
+	o.ended = true
 	return nil
 }
 

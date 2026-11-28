@@ -43,17 +43,38 @@ Run 'wanonymizer anonymize --help' for the flags of anonymize.
 // main runs the command line with the system's random source, so each
 // run has its own key.
 //
-// SIGPIPE is ignored (D-28), so a write to a closed pipe returns an
-// error: the run fails with exit 1 and an error that names the output,
-// instead of dying without a word.
+// The signals of D-28: SIGPIPE is ignored, so a write to a closed pipe
+// returns an error, and the run fails with exit 1 and an error that
+// names the output, instead of dying without a word. SIGINT, SIGTERM,
+// and SIGHUP end a run through its failure path: no temporary file is
+// left, stdout ends in the failure line, and the exit code is 1.
 func main() {
 	signal.Ignore(syscall.SIGPIPE)
-	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr, rand.Reader))
+	sigs := make(chan os.Signal, 1)
+	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	stop := &stopper{signals: sigs, stopped: func(err error) {
+		_, _ = fmt.Fprintf(os.Stderr, "wanonymizer: %v\n", err)
+		os.Exit(exitFail)
+	}}
+	os.Exit(runStoppable(os.Args[1:], os.Stdin, os.Stdout, os.Stderr, rand.Reader, stop))
+}
+
+// stopper is how signals end a run: the signals, and what to do once
+// the failure path has run.
+type stopper struct {
+	signals <-chan os.Signal
+	stopped func(error)
 }
 
 // run runs the command line args, os.Args[1:], and returns the exit
 // code. random is the source of the run key.
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer, random io.Reader) int {
+	return runStoppable(args, stdin, stdout, stderr, random, nil)
+}
+
+// runStoppable is run, with the signals that end a run when stop is not
+// nil.
+func runStoppable(args []string, stdin io.Reader, stdout, stderr io.Writer, random io.Reader, stop *stopper) int {
 	fs := newFlagSet("wanonymizer")
 	showVersion := fs.Bool("version", false, "")
 	if err := fs.Parse(args); err != nil {
@@ -71,7 +92,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, random io.Rea
 	}
 	switch rest[0] {
 	case "anonymize":
-		return runAnonymize(rest[1:], stdin, stdout, stderr, random)
+		return runAnonymize(rest[1:], stdin, stdout, stderr, random, stop)
 	default:
 		return usageError(stderr, rootHelp, fmt.Sprintf("unknown command %q", rest[0]))
 	}

@@ -48,7 +48,7 @@ type anonymizeOptions struct {
 // the exit code.
 // random is the source of the run key. An error names the input or the
 // output itself (D-15).
-func runAnonymize(args []string, stdin io.Reader, stdout, stderr io.Writer, random io.Reader) int {
+func runAnonymize(args []string, stdin io.Reader, stdout, stderr io.Writer, random io.Reader, stop *stopper) int {
 	opts, err := parseAnonymize(args)
 	if err != nil {
 		return parseFailed(err, anonymizeHelp, stdout, stderr)
@@ -60,14 +60,18 @@ func runAnonymize(args []string, stdin io.Reader, stdout, stderr io.Writer, rand
 	if opts.style == styleSynthetic {
 		style = pseudo.Synthetic
 	}
-	err = anonymize.Run(anonymize.Options{
+	ao := anonymize.Options{
 		Input:   opts.input,
 		Output:  opts.output,
 		Report:  opts.report,
 		Prefix:  opts.prefix,
 		Style:   style,
 		Version: buildVersion(),
-	}, stdin, stdout, stderr, random)
+	}
+	if stop != nil {
+		ao.Stop, ao.Stopped = stop.signals, stop.stopped
+	}
+	err = anonymize.Run(ao, stdin, stdout, stderr, random)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "wanonymizer: %v\n", err)
 		return exitFail
