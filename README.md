@@ -129,6 +129,11 @@ that value is cut to fit, with the same tag, such as `maria.k7q2` for
 never stores it, so a second run on the same dump gives other values.
 No replacement is a plain hash of its original.
 
+A realistic `display_name` is a name from built-in lists of common
+names. It is never the row's own original display name, compared
+without case and without the spaces around it, but it can equal the
+original display name of another row by chance. The report says so in its not-checked lines.
+
 The kept `ID` and `user_registered` can still link a row to the live
 site: on a public WordPress site, `/?author=<ID>` and
 `/wp-json/wp/v2/users/<ID>` show the original author's name and slug.
@@ -174,8 +179,8 @@ A run stops with exit 1 when the input holds:
   `DROP TABLE`, since. With `--prefix`, this holds for a users table of
   any prefix;
 - a comment, a run of spaces, a name, or a `DELIMITER` line longer than
-  64 MiB, or a users row whose values before its login and email take
-  more than 64 MiB.
+  64 MiB, or a users row whose values before its login, email, and
+  display name take more than 64 MiB.
 
 A dump cut exactly between two statements is not detected: it reads as
 a complete dump that ends early.

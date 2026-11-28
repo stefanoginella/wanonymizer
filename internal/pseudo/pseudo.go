@@ -41,10 +41,12 @@ const (
 // characters), so no password matches it.
 const Password = "!wanonymizer-locked" //nolint:gosec // G101: a fixed value that matches no password, not a credential
 
-// Original is the decoded bytes of a row's user_login and user_email.
+// Original is the decoded bytes of a row's user_login, user_email, and
+// display_name.
 type Original struct {
-	Login string // user_login
-	Email string // user_email
+	Login       string // user_login
+	Email       string // user_email
+	DisplayName string // display_name: only compared, so that the row never gets it back (D-30)
 }
 
 // Lengths are the declared lengths of the replaced columns, in
@@ -74,11 +76,13 @@ const (
 	kindLoginOfRow   = "login-of-row"   // a row counter, for a row with neither
 	kindEmail        = "email"          // a user_email in ASCII lower case
 	kindName         = "name"           // the seed of a realistic name
+	kindNameAgain    = "name-again"     // the seed and draw number of a name drawn again (D-30)
 )
 
 const (
 	keySize   = 32 // the bytes of the run key
 	minTag    = 4  // the characters of a tag without a clash
+	maxDraws  = 64 // the draws of a realistic name that may equal the row's own original
 	domain    = "example.com"
 	atDomain  = "@" + domain
 	urlPrefix = "https://" + domain
@@ -147,17 +151,29 @@ func (Generator) Format(f fmt.State, _ rune) {
 // the tag kept. For a login seen before, the realistic name is that
 // login's: the login memo wins over the row's email (D-22). For a new
 // login, the name comes from the row's email, or from the login when
-// the email is empty. The error names a column and its length, never a
-// value.
+// the email is empty. A realistic name whose display name equals the
+// row's own original display name is drawn again (D-30): for a new
+// login before its login is built, so that the login and the email
+// follow it; for a login seen before, in this row's display name only,
+// so that equal logins keep equal replacements. The error names a
+// column and its length, never a value.
 func (g *Generator) User(orig Original, lengths Lengths) (User, error) {
 	email := lowerASCII(orig.Email)
-	id, err := g.identity(orig.Login, email, lengths)
+	id, err := g.identity(orig.Login, email, orig.DisplayName, lengths)
+	if err != nil {
+		return User{}, err
+	}
+	seed := orig.Login
+	if seed == "" {
+		seed = email
+	}
+	named, err := g.redraw(id, seed, orig.DisplayName, lengths.DisplayName)
 	if err != nil {
 		return User{}, err
 	}
 	u := User{
 		Slug:        strings.ReplaceAll(id.login, ".", "-"),
-		DisplayName: g.displayName(id, lengths.DisplayName),
+		DisplayName: g.displayName(named, lengths.DisplayName),
 	}
 	if orig.Login != "" {
 		u.Login = id.login
@@ -175,8 +191,10 @@ func (g *Generator) User(orig Original, lengths Lengths) (User, error) {
 
 // identity returns the identity of a row: from its login, else from its
 // email, else from a row counter, so that a row with an empty login
-// still gets a slug, a URL, and a display name.
-func (g *Generator) identity(login, email string, lengths Lengths) (identity, error) {
+// still gets a slug, a URL, and a display name. The realistic name of a
+// new identity is drawn again while its display name equals own, the
+// row's original display name (D-30).
+func (g *Generator) identity(login, email, own string, lengths Lengths) (identity, error) {
 	kind, orig := kindLogin, login
 	switch {
 	case login != "":
@@ -207,6 +225,10 @@ func (g *Generator) identity(login, email string, lengths Lengths) (identity, er
 		seed = orig
 	}
 	id.first, id.last = g.name(seed)
+	id, err := g.redraw(id, seed, own, lengths.DisplayName)
+	if err != nil {
+		return identity{}, err
+	}
 	login, ok := g.issue(key, sum, func(tag string) (string, bool) {
 		if g.style == Synthetic {
 			v := "user-" + tag
@@ -353,7 +375,33 @@ func (g *Generator) loginName(id identity) string {
 
 // name returns the realistic name of a seed.
 func (g *Generator) name(seed string) (first, last uint16) {
-	s := g.sum(kindName, seed)
+	return nameOf(g.sum(kindName, seed))
+}
+
+// redraw returns id with its realistic name drawn again from seed, the
+// n-th time from the HMAC of seed || 0x00 || n, until its display name
+// cut to limit differs from own, the row's original display name (D-30).
+// The names compare without case and without the spaces around own: a
+// reader, and a case-insensitive or PAD SPACE collation, sees the same
+// name. A synthetic display name holds the login's tag and is not drawn.
+// The error comes after maxDraws draws, which only a display_name of a
+// character or two can need.
+func (g *Generator) redraw(id identity, seed, own string, limit int) (identity, error) {
+	own = strings.TrimSpace(own)
+	if g.style != Realistic || own == "" {
+		return id, nil
+	}
+	for n := 1; strings.EqualFold(g.displayName(id, limit), own); n++ {
+		if n > maxDraws {
+			return identity{}, tooShort("display_name", limit)
+		}
+		id.first, id.last = nameOf(g.sum(kindNameAgain, seed+"\x00"+strconv.Itoa(n)))
+	}
+	return id, nil
+}
+
+// nameOf returns the indexes of a realistic name in a sum.
+func nameOf(s [sha256.Size]byte) (first, last uint16) {
 	first = uint16(binary.BigEndian.Uint64(s[0:8]) % uint64(len(firstNames)))
 	last = uint16(binary.BigEndian.Uint64(s[8:16]) % uint64(len(lastNames)))
 	return first, last

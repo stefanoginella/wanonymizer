@@ -4,8 +4,8 @@
 // the rows of the tables without a rule, counts into internal/report,
 // and writes the result through internal/dump.
 //
-// It holds in memory the head of the current users row (up to its login
-// and email), the column names and lengths of each CREATE TABLE, and the
+// It holds in memory the head of the current users row (up to its login,
+// email, and display name), the column names and lengths of each CREATE TABLE, and the
 // report's names and counts, never a statement or a row of a table
 // without a rule.
 package anonymize
@@ -50,11 +50,11 @@ const (
 	reasonValueCount = "a row whose number of values differs from its CREATE TABLE"
 	reasonReplace    = "cannot replace a value of the users row"
 	reasonStopped    = "the run was stopped by a signal"
-	reasonHeld       = "a users row whose values before its login and email take more than 64 MiB"
+	reasonHeld       = "a users row whose values before its login, email, and display name take more than 64 MiB"
 )
 
 // maxHeld caps the bytes of a users row that the run holds until its
-// login and email are read (D-24): far beyond any WordPress row, and a
+// login, email, and display name are read (D-24, D-30): far beyond any WordPress row, and a
 // bound on memory that does not grow with a plugin's columns.
 const maxHeld = 64 << 20
 
@@ -248,7 +248,7 @@ type run struct {
 	// The current users INSERT.
 	cols     []column // by value position
 	identity bool     // a rule needs the row's replacement
-	idCols   int      // the columns of the login and the email
+	idCols   int      // the columns of the login, the email, and the display name
 	lengths  pseudo.Lengths
 	password []byte
 
@@ -257,11 +257,11 @@ type run struct {
 }
 
 // usersRow is a users row whose replacement is not known yet: its tokens
-// are held, with their raw bytes in arena, until its login and email are
-// read.
+// are held, with their raw bytes in arena, until its login, email, and
+// display name are read.
 type usersRow struct {
 	resolved bool
-	seen     int // the login and email columns read so far
+	seen     int // the login, email, and display name columns read so far
 	values   int // the values read so far
 	orig     pseudo.Original
 	user     pseudo.User
@@ -365,6 +365,7 @@ func (r *run) usersInsert(st *dump.Statement, table *packs.Table, defs []column)
 			r.lengths.URL = c.length
 		case packs.DisplayName:
 			r.lengths.DisplayName = c.length
+			r.idCols++
 		case packs.Password:
 			if c.length > 0 && c.length < len(r.password) {
 				r.password = r.password[:c.length]
@@ -532,8 +533,9 @@ func (r *run) rowToken(tok dump.Token) error {
 }
 
 // hold keeps a token of a row whose replacement is not known yet, and
-// takes the original login and email from their values. Once both are
-// read, the row is resolved.
+// takes the original login, email, and display name from their values;
+// the display name only so that the row never gets it back (D-30). Once
+// all are read, the row is resolved.
 func (r *run) hold(tok dump.Token) error {
 	row := &r.row
 	if len(row.arena)+len(tok.Raw) > maxHeld {
@@ -550,6 +552,8 @@ func (r *run) hold(tok dump.Token) error {
 		row.orig.Login = string(tok.Decode())
 	case packs.Email:
 		row.orig.Email = string(tok.Decode())
+	case packs.DisplayName:
+		row.orig.DisplayName = string(tok.Decode())
 	default:
 		return nil
 	}

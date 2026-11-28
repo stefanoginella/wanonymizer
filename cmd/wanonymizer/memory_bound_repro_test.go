@@ -108,9 +108,9 @@ func checkCapStop(t *testing.T, r result, peak uint64, prefix, reason string) {
 	}
 }
 
-// F-16 (b), D-24: the values of a users row before its login and email
-// are held until both are read; past 64 MiB, the run stops instead of
-// holding the whole row.
+// F-16 (b), D-24: the values of a users row before its login, email,
+// and display name are held until all are read (D-30); past 64 MiB, the
+// run stops instead of holding the whole row.
 func TestAUsersRowHeadPastTheCapStopsTheRun(t *testing.T) {
 	if testing.Short() {
 		t.Skip("streams up to 256 MiB; runs without -short")
@@ -127,7 +127,7 @@ func TestAUsersRowHeadPastTheCapStopsTheRun(t *testing.T) {
 	}
 	parts = append(parts, strings.NewReader(","+userValues+");\n"))
 	r, peak := peakHeapRun(t, io.MultiReader(parts...))
-	checkCapStop(t, r, peak, "wanonymizer: stdin:", "INSERT: a users row whose values before its login and email take more than 64 MiB")
+	checkCapStop(t, r, peak, "wanonymizer: stdin:", "INSERT: a users row whose values before its login, email, and display name take more than 64 MiB")
 }
 
 // F-16 (c), D-24: a token that is not a value, here a comment, is

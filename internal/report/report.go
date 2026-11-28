@@ -41,6 +41,8 @@ const (
 		"and views, were kept as they are, not checked."
 	lineLinked = "The ID and user_registered of each users row were kept: they can link the row " +
 		"to the live site's public author data, such as /?author=<ID> and /wp-json/wp/v2/users/<ID>."
+	lineDisplayName = "Each realistic display_name is a name from a list of common names, never its row's own " +
+		"original, but it can equal another row's original display_name by chance."
 )
 
 // Report is the report of one run.
@@ -144,6 +146,9 @@ func (r *Report) notChecked() []string {
 	lines := []string{lineOtherTables}
 	if len(r.users) > 0 {
 		lines = append(lines, lineLinked)
+		if r.style == "realistic" {
+			lines = append(lines, lineDisplayName)
+		}
 	}
 	if len(r.without) > 0 {
 		lines = append(lines, lineRemoved)

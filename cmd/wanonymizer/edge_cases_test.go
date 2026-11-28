@@ -192,6 +192,7 @@ func TestTheNotCheckedLinesSayWhatTheRunDidNotCheck(t *testing.T) {
 		serialized = "PHP-serialized or JSON"
 		statements = "Statements without rows"
 		linked     = "/?author=<ID>"
+		display    = "another row's original display_name" // D-30
 	)
 	plugin := strings.Replace(stopUsersTable, "  PRIMARY KEY", "  `acme_note` text,\n  PRIMARY KEY", 1)
 	pluginRow := strings.Replace(stopUsersRow, "'Rcnry Stop Display')", "'Rcnry Stop Display','kcnry')", 1)
@@ -200,10 +201,10 @@ func TestTheNotCheckedLinesSayWhatTheRunDidNotCheck(t *testing.T) {
 		topics     []string
 	}{
 		{"a users table only", stopHeader + stopUsersTable + stopUsersRow,
-			[]string{other, linked, serialized, statements}},
+			[]string{other, linked, display, serialized, statements}},
 		{"a plugin column and a table without a rule", stopHeader + plugin + pluginRow +
 			"CREATE TABLE `wp_acme` (`id` int);\nINSERT INTO `wp_acme` VALUES (1);\n",
-			[]string{other, linked, removed, columns, serialized, statements}},
+			[]string{other, linked, display, removed, columns, serialized, statements}},
 		{"no users table", stopHeader + "CREATE TABLE `wp_acme` (`id` int);\n",
 			[]string{other, removed, serialized, statements}},
 	} {
