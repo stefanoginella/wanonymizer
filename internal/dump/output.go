@@ -28,6 +28,41 @@ func SameFile(a, b string) bool {
 	return os.SameFile(fa, fb)
 }
 
+// SamePath reports whether the paths a and b name one output: one
+// existing file, compared as SameFile does, or, when neither exists, one
+// cleaned absolute path.
+func SamePath(a, b string) bool {
+	fa, errA := os.Stat(a)
+	fb, errB := os.Stat(b)
+	switch {
+	case errA == nil && errB == nil:
+		return os.SameFile(fa, fb)
+	case errA == nil || errB == nil:
+		return false
+	}
+	absA, errA := filepath.Abs(a)
+	absB, errB := filepath.Abs(b)
+	return errA == nil && errB == nil && absA == absB
+}
+
+// IsStdinFile reports whether stdin is a file, such as the file of
+// "< in.sql", and path names that existing file.
+func IsStdinFile(stdin io.Reader, path string) bool {
+	st, ok := stdin.(interface{ Stat() (os.FileInfo, error) })
+	if !ok {
+		return false
+	}
+	fs, err := st.Stat()
+	if err != nil {
+		return false
+	}
+	fp, err := os.Stat(path)
+	if err != nil {
+		return false
+	}
+	return os.SameFile(fs, fp)
+}
+
 // WriteError is a failure to create or write an output: the dump or
 // the report. It names the input of the run, the FILE as given or
 // "stdin", and the output, "stdout" or the path as given, and holds no

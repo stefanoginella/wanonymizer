@@ -53,6 +53,9 @@ func runAnonymize(args []string, stdin io.Reader, stdout, stderr io.Writer, rand
 	if err != nil {
 		return parseFailed(err, anonymizeHelp, stdout, stderr)
 	}
+	if reason := sameOutputs(opts, stdin); reason != "" {
+		return usageError(stderr, anonymizeHelp, reason)
+	}
 	style := pseudo.Realistic
 	if opts.style == styleSynthetic {
 		style = pseudo.Synthetic
@@ -120,4 +123,22 @@ func parseAnonymize(args []string) (anonymizeOptions, error) {
 		}
 	}
 	return opts, nil
+}
+
+// sameOutputs returns the reason of a usage error when an output names
+// the file on stdin (D-02) or -o and --report name one file (D-27), and
+// "" otherwise.
+func sameOutputs(opts anonymizeOptions, stdin io.Reader) string {
+	if opts.input == "" {
+		if opts.output != "" && dump.IsStdinFile(stdin, opts.output) {
+			return "-o names the input file on stdin, " + opts.output
+		}
+		if opts.report != "" && dump.IsStdinFile(stdin, opts.report) {
+			return "--report names the input file on stdin, " + opts.report
+		}
+	}
+	if opts.output != "" && opts.report != "" && dump.SamePath(opts.output, opts.report) {
+		return "-o and --report name the same file " + opts.output
+	}
+	return ""
 }
