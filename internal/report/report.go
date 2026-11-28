@@ -273,11 +273,12 @@ func count(n int, one, many string) string {
 	return strconv.Itoa(n) + " " + many
 }
 
-// printable returns a name with each control byte as '?', so that a
-// name cannot move the cursor or end a line of the text report.
+// printable returns a name with each control character as '?', C0,
+// DEL, and C1 (U+0080 to U+009F), so that a name cannot move the cursor
+// or end a line of the text report.
 func printable(s string) string {
 	return strings.Map(func(r rune) rune {
-		if r < 0x20 || r == 0x7f {
+		if r < 0x20 || r >= 0x7f && r <= 0x9f {
 			return '?'
 		}
 		return r
