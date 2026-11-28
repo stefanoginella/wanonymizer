@@ -471,7 +471,7 @@ func (r *Reader) between() (Token, error) {
 // delimiterCommand reads the rest of a DELIMITER line, the mysql
 // client's command that sets the delimiter.
 func (r *Reader) delimiterCommand() (Token, error) {
-	if err := r.lx.lineComment(); err != nil {
+	if err := r.lx.lineComment("DELIMITER"); err != nil {
 		return Token{}, err
 	}
 	f := bytes.Fields(r.lx.buf[len("DELIMITER"):])

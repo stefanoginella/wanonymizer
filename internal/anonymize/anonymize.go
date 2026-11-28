@@ -50,7 +50,13 @@ const (
 	reasonValueCount = "a row whose number of values differs from its CREATE TABLE"
 	reasonReplace    = "cannot replace a value of the users row"
 	reasonStopped    = "the run was stopped by a signal"
+	reasonHeld       = "a users row whose values before its login and email take more than 64 MiB"
 )
+
+// maxHeld caps the bytes of a users row that the run holds until its
+// login and email are read (D-24): far beyond any WordPress row, and a
+// bound on memory that does not grow with a plugin's columns.
+const maxHeld = 64 << 20
 
 // outputs are the -o or stdout output and the --report file of a run,
 // which the run and a stop end once, under one lock: committed, or
@@ -530,6 +536,9 @@ func (r *run) rowToken(tok dump.Token) error {
 // read, the row is resolved.
 func (r *run) hold(tok dump.Token) error {
 	row := &r.row
+	if len(row.arena)+len(tok.Raw) > maxHeld {
+		return r.stop(reasonHeld, nil)
+	}
 	start := len(row.arena)
 	row.arena = append(row.arena, tok.Raw...)
 	row.toks = append(row.toks, heldToken{typ: tok.Type, col: tok.Column, start: start, end: len(row.arena)})

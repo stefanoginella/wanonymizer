@@ -11,6 +11,14 @@ import (
 // single token of the dump, it bounds the memory that reading takes.
 const readBufferSize = 64 << 10
 
+// maxTokenSize caps a token that is not a value: a comment, a run of
+// spaces, a word or a quoted name, or a DELIMITER line (D-24). A value
+// can be as long as its column allows; these have no reason to be.
+const maxTokenSize = 64 << 20
+
+// reasonTooLong is the stop on a token past maxTokenSize.
+const reasonTooLong = "a comment, space run, name, or DELIMITER line longer than 64 MiB"
+
 var (
 	newline    = []byte{'\n'}
 	commentEnd = []byte("*/")
@@ -89,6 +97,36 @@ func (l *lexer) end(err error) error {
 	return err
 }
 
+// tooLong returns the stop on a token past maxTokenSize, of the kind
+// that the reader names outside a statement, or nil.
+func (l *lexer) tooLong(kind string) error {
+	if len(l.buf) <= maxTokenSize {
+		return nil
+	}
+	return &lexError{kind: kind, reason: reasonTooLong}
+}
+
+// runCapped takes the bytes for which ok holds, up to maxTokenSize.
+func (l *lexer) runCapped(ok func(byte) bool) error {
+	for {
+		w := l.window()
+		if w == nil {
+			return nil
+		}
+		i := 0
+		for i < len(w) && ok(w[i]) {
+			i++
+		}
+		l.take(i)
+		if err := l.tooLong(""); err != nil {
+			return err
+		}
+		if i < len(w) {
+			return nil
+		}
+	}
+}
+
 // run takes the bytes for which ok holds.
 func (l *lexer) run(ok func(byte) bool) {
 	for {
@@ -131,12 +169,11 @@ func (l *lexer) next(delim string, inCond bool) (TokenType, error) {
 	c := b[0]
 	switch {
 	case isSpace(c):
-		l.run(isSpace)
-		return TokSpace, nil
+		return TokSpace, l.runCapped(isSpace)
 	case c == '#':
-		return TokComment, l.lineComment()
+		return TokComment, l.lineComment("comment")
 	case c == '-' && len(b) >= 2 && b[1] == '-' && (len(b) == 2 || b[2] <= ' '):
-		return TokComment, l.lineComment()
+		return TokComment, l.lineComment("comment")
 	case c == '/' && len(b) >= 2 && b[1] == '*':
 		if len(b) >= 3 && b[2] == '!' || len(b) >= 4 && b[2] == 'M' && b[3] == '!' {
 			return l.condOpen(inCond)
@@ -157,8 +194,7 @@ func (l *lexer) next(delim string, inCond bool) (TokenType, error) {
 		t := l.numeric()
 		if p := l.peek(1); len(p) == 1 && isIdent(p[0]) && !l.atDelim(delim) {
 			// An identifier that starts with digits.
-			l.identRun(delim)
-			return TokWord, nil
+			return TokWord, l.identRun(delim)
 		}
 		return t, nil
 	case isIdent(c):
@@ -205,8 +241,9 @@ func (l *lexer) value(delim string, inCond bool) (TokenType, error) {
 	return 0, stop(reasonNotLiteral)
 }
 
-// lineComment takes the bytes up to the line end, which it leaves.
-func (l *lexer) lineComment() error {
+// lineComment takes the bytes up to the line end, which it leaves:
+// those of a comment or a DELIMITER line, the kind of its errors.
+func (l *lexer) lineComment(kind string) error {
 	for {
 		w := l.window()
 		if w == nil {
@@ -214,9 +251,12 @@ func (l *lexer) lineComment() error {
 		}
 		if i := bytes.IndexByte(w, '\n'); i >= 0 {
 			l.take(i)
-			return nil
+			return l.tooLong(kind)
 		}
 		l.take(len(w))
+		if err := l.tooLong(kind); err != nil {
+			return err
+		}
 	}
 }
 
@@ -237,6 +277,9 @@ func (l *lexer) commentRest() error {
 		}
 		if n > 0 {
 			l.take(n)
+			if err := l.tooLong("comment"); err != nil {
+				return err
+			}
 			continue
 		}
 		if len(l.peek(2)) < 2 {
@@ -257,7 +300,9 @@ func (l *lexer) condOpen(inCond bool) (TokenType, error) {
 	} else {
 		l.take(4)
 	}
-	l.run(isDigit)
+	if err := l.runCapped(isDigit); err != nil {
+		return 0, err
+	}
 	if b := l.peek(2); len(b) == 2 && b[0] == '\\' && b[1] == '-' {
 		return TokComment, l.commentRest()
 	}
@@ -312,15 +357,20 @@ func (l *lexer) name() error {
 				l.take(1)
 				continue
 			}
-			return nil
+			return l.tooLong("")
 		}
 		l.take(len(w))
+		if err := l.tooLong(""); err != nil {
+			return err
+		}
 	}
 }
 
 // word takes a keyword or an unquoted name, or an X'…' or b'…' literal.
 func (l *lexer) word(delim string) (TokenType, error) {
-	l.identRun(delim)
+	if err := l.identRun(delim); err != nil {
+		return 0, err
+	}
 	if len(l.buf) == 1 && (l.buf[0]|0x20 == 'x' || l.buf[0]|0x20 == 'b') {
 		if p := l.peek(1); len(p) == 1 && p[0] == '\'' {
 			return l.quotedLiteral()
@@ -330,24 +380,27 @@ func (l *lexer) word(delim string) (TokenType, error) {
 }
 
 // identRun takes identifier bytes, up to a delimiter that starts with
-// one (such as $$).
-func (l *lexer) identRun(delim string) {
+// one (such as $$), and up to maxTokenSize.
+func (l *lexer) identRun(delim string) error {
 	identDelim := delim != "" && isIdent(delim[0])
 	for {
 		w := l.window()
 		if w == nil {
-			return
+			return nil
 		}
 		i := 0
 		for i < len(w) && isIdent(w[i]) && (!identDelim || w[i] != delim[0]) {
 			i++
 		}
 		l.take(i)
+		if err := l.tooLong(""); err != nil {
+			return err
+		}
 		if i == len(w) {
 			continue
 		}
 		if !identDelim || w[i] != delim[0] || l.atDelim(delim) {
-			return
+			return nil
 		}
 		l.take(1)
 	}
@@ -441,11 +494,15 @@ var introducers = map[string]bool{
 // introduced takes a row value with a charset introducer, such as
 // _binary '…': the introducer, the spaces after it, and its literal.
 func (l *lexer) introduced() (TokenType, error) {
-	l.run(isIdent)
+	if err := l.runCapped(isIdent); err != nil {
+		return 0, err
+	}
 	if !introducers[string(bytes.ToLower(l.buf))] {
 		return 0, stop(reasonIntroducer)
 	}
-	l.run(isSpace)
+	if err := l.runCapped(isSpace); err != nil {
+		return 0, err
+	}
 	b := l.peek(3)
 	switch {
 	case len(b) >= 1 && (b[0] == '\'' || b[0] == '"'):
