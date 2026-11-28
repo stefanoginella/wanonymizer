@@ -213,9 +213,9 @@ type Output struct {
 	Name  string
 	input string // the input of the run, as errors name it
 	bw    *bufio.Writer
-	file *File // nil for stdout
-	err  error // the first write error; every later write returns it
-	done bool  // committed or failed
+	file  *File // nil for stdout
+	err   error // the first write error; every later write returns it
+	done  bool  // committed or failed
 
 	// What Fail needs to end the output: the delimiter of the last
 	// DELIMITER line, a conditional comment that is still open, and how
