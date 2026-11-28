@@ -32,8 +32,10 @@ tables:
       - user_status
       - display_name
     columns:
-      # The row's key: usermeta, posts, and comments point at it, and it
-      # names no one.
+      # The row's key: usermeta, posts, and comments point at it, so it
+      # is kept. It still links the row to the live site's public author
+      # data: /?author=<ID> and /wp-json/wp/v2/users/<ID> show the
+      # original author's name and slug there.
       ID: keep
       # The login names the person: a new unique login, and the same new
       # login for the same original, also across users tables.
@@ -50,7 +52,8 @@ tables:
       # The profile link often names the person or their site: an address
       # under example.com, so profile pages keep a link.
       user_url: url
-      # The sign-up date names no one on its own; M-005 decides on dates.
+      # The sign-up date: kept until M-005 decides on dates. With the ID,
+      # it can link the row to the live site's public author data.
       user_registered: keep
       # A password reset key has no use in a copy and can still be live on
       # the site: emptied.

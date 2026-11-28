@@ -120,6 +120,11 @@ email, also across users tables. Each run makes a new random key and
 never stores it, so a second run on the same dump gives other values.
 No replacement is a plain hash of its original.
 
+The kept `ID` and `user_registered` can still link a row to the live
+site: on a public WordPress site, `/?author=<ID>` and
+`/wp-json/wp/v2/users/<ID>` show the original author's name and slug.
+The report says so in its not-checked lines.
+
 Because of the fixed `user_pass`, no one can log in with an old
 password after an import of the output. Logging in to the imported
 site is not handled yet.

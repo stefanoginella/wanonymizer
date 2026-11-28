@@ -39,6 +39,8 @@ const (
 	lineSerialized = "Values inside PHP-serialized or JSON data were not rewritten."
 	lineStatements = "Statements without rows, such as table definitions, triggers, " +
 		"and views, were kept as they are, not checked."
+	lineLinked = "The ID and user_registered of each users row were kept: they can link the row " +
+		"to the live site's public author data, such as /?author=<ID> and /wp-json/wp/v2/users/<ID>."
 )
 
 // Report is the report of one run.
@@ -140,6 +142,9 @@ func (r *Report) RowsRemoved(table string, n int) {
 // notChecked returns the lines on what the run did not check.
 func (r *Report) notChecked() []string {
 	lines := []string{lineOtherTables}
+	if len(r.users) > 0 {
+		lines = append(lines, lineLinked)
+	}
 	if len(r.without) > 0 {
 		lines = append(lines, lineRemoved)
 	}
