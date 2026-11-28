@@ -36,9 +36,11 @@ wanonymizer <command> [flags] [args]
 ```
 
 Long flags are `--kebab-case`. Only `-o` and `-h` have a one-letter
-form. Flags go before or after the arguments. `wanonymizer --help`
-prints the commands, and `wanonymizer --version` prints
-`wanonymizer <version>`. Both exit 0.
+form. A command's flags go before or after its arguments. `--version`
+and `--help` go before the command: `wanonymizer --help` prints the
+commands, and `wanonymizer --version` prints `wanonymizer <version>`.
+Both exit 0. `wanonymizer anonymize --help` prints the flags of
+`anonymize`.
 
 ### anonymize
 
@@ -51,9 +53,9 @@ It reads FILE, or stdin when FILE is absent or `-`. It writes the dump
 to stdout, and the run report to stderr:
 
 ```sh
-wanonymizer anonymize dump.sql > safe.sql
-wanonymizer anonymize dump.sql -o safe.sql --report report.json
-wp db export - | wanonymizer anonymize > safe.sql
+wanonymizer anonymize dump.sql > out.sql
+wanonymizer anonymize dump.sql -o out.sql --report report.json
+wp db export - | wanonymizer anonymize > out.sql
 ```
 
 It reads dumps from mysqldump (MySQL 8.4 and 9.x) and mariadb-dump
@@ -64,7 +66,7 @@ of the input, not by the file name. It writes no compressed output.
 Pipe the output through gzip instead:
 
 ```sh
-wanonymizer anonymize dump.sql.gz | gzip > safe.sql.gz
+wanonymizer anonymize dump.sql.gz | gzip > out.sql.gz
 ```
 
 Flags:
@@ -73,7 +75,8 @@ Flags:
   The run writes a temporary file in the same folder and renames it to
   FILE only when it succeeds, so a failed run leaves no file. The file
   gets mode 0600 (read and write by you only). An `-o` path that names
-  the input file is refused.
+  the input file is refused, also when the input comes on stdin from
+  that file (`< dump.sql`).
 - `--style realistic|synthetic`: the look of the replacements, all in
   ASCII, with every email at `example.com`. `realistic`, the default,
   uses names from built-in word lists: `Maria Rossi`,
@@ -87,18 +90,21 @@ Flags:
   table without a rule, and its rows are removed.
 - `--report FILE`: also write the run report to FILE as JSON. The file
   is written like `-o`, with mode 0600, and a path that names the input
-  file is refused.
+  file, or the same file as `-o`, is refused. A successful run saves the
+  report first, then the dump.
 - `-h`, `--help`: print the usage of `anonymize` to stdout.
 
 ### Exit codes
 
 - 0: the run succeeded.
 - 1: the run failed: the input holds a statement that the tool stops
-  on, or the input cannot be read, or the output cannot be written.
+  on, or the input cannot be read, or the output cannot be written (a
+  closed pipe included), or SIGINT, SIGTERM, or SIGHUP stopped it.
 - 2: a usage error: no command, an unknown command or flag, a flag
   without its value, a `--style` other than `realistic` or
-  `synthetic`, a second FILE, or an `-o` or `--report` path that names
-  the input file. The usage goes to stderr.
+  `synthetic`, a second FILE, an `-o` or `--report` path that names the
+  input file, or `-o` and `--report` that name the same file. The usage
+  goes to stderr.
 
 ### What a run changes in a users table
 
@@ -133,32 +139,63 @@ site is not handled yet.
 
 A run stops with exit 1 when the input holds:
 
-- a statement cut short, or a quote that is never closed;
-- `UPDATE`, `INSERT ... SELECT`, `LOAD DATA`, or any other statement
-  that carries data in a form the tool does not read;
+- a statement cut short, or a quote, a quoted name, or a comment that
+  is never closed;
+- `UPDATE`, `DELETE`, `INSERT ... SELECT`, `INSERT ... SET`,
+  `LOAD DATA`, `CREATE TABLE ... SELECT`, or any other statement that
+  carries data in a form the tool does not read, or whose kind it does
+  not know;
 - an `INSERT ... ON DUPLICATE KEY UPDATE` with a literal value in its
   update clause (`col = VALUES(col)` is fine);
+- an `INSERT` with a conditional comment, a table name with a database
+  name, a row value that is not a literal, or a row whose number of
+  values differs from the first row's, from its column list, or from
+  the `CREATE TABLE` of its users table;
 - a charset, declared by `SET NAMES` or the like, in which a
   backslash byte can sit inside a character (`big5`, `cp932`,
   `gb18030`, `gbk`, `sjis`), or that is not byte-based (`ucs2`,
-  `utf16`, `utf16le`, `utf32`);
-- rows of a table named like a users table whose columns are unknown
-  (no `CREATE TABLE` before them and no column list).
+  `utf16`, `utf16le`, `utf32`), or a charset value that is not a plain
+  name or string, `DEFAULT`, or a charset saved before;
+- a `SET` of `sql_mode` that turns on `NO_BACKSLASH_ESCAPES` or
+  `ANSI_QUOTES` (also through `ANSI` and the other modes that hold
+  it), or whose value is not a plain string or a mode saved before;
+- under a `DELIMITER` other than `;`, a second statement before the
+  delimiter: a `;` followed by more than spaces and comments, outside
+  the `BEGIN ... END` of a trigger, a routine, or an event;
+- a backslash outside a string, a comment inside a conditional
+  comment, or a `DELIMITER` line without one delimiter of plain
+  characters;
+- rows of a table named like a users table whose columns are unknown:
+  no column list, and no `CREATE TABLE` before them, or an
+  `ALTER TABLE` that adds, drops, renames, or moves a column, or a
+  `DROP TABLE`, since. With `--prefix`, this holds for a users table of
+  any prefix;
+- a comment, a run of spaces, a name, or a `DELIMITER` line longer than
+  64 MiB, or a users row whose values before its login and email take
+  more than 64 MiB.
+
+A dump cut exactly between two statements is not detected: it reads as
+a complete dump that ends early.
 
 `REPLACE INTO`, `INSERT IGNORE`, and an `ON DUPLICATE KEY UPDATE`
 clause without a literal value are read like an `INSERT`.
 
 The error goes to stderr. It names the input and, for a statement, its
-line and kind, and holds no value from the dump:
+line and kind; an error of an output also names the output. It holds no
+value from the dump:
 
 ```text
 wanonymizer: dump.sql:1: UPDATE: a statement of a kind that the run does not read
+wanonymizer: dump.sql: cannot open the input: no such file or directory
+wanonymizer: stdin: out/out.sql: cannot create the output: no such file or directory
+wanonymizer: dump.sql: stdout: cannot write the output: broken pipe
 ```
 
 A failed run never leaves output that looks complete. With `-o`, it
 leaves no file, and with `--report`, no report file. On stdout, while
 stdout is still writable, the output ends with these lines, so an
-import of it fails:
+import of it fails. SIGINT, SIGTERM, and SIGHUP end a run the same way,
+also while it waits for input:
 
 ```sql
 -- wanonymizer: the run failed; this dump is incomplete

@@ -11,10 +11,17 @@ import (
 
 const anonymizeHelp = `Usage: wanonymizer anonymize [FILE] [flags]
 
-Replaces the personal data in the users tables of a WordPress SQL dump
-and removes the rows of every other table. It reads FILE, or stdin
-when FILE is absent or -, plain or gzip-compressed, and writes the dump
-to stdout. The run report goes to stderr.
+In the users tables of a WordPress SQL dump, it replaces each login,
+slug, email, URL, display name, and password hash, and empties the
+password reset key. It removes the rows of every other table and keeps
+their other statements. It reads FILE, or stdin when FILE is absent or
+-, plain or gzip-compressed, and writes the dump to stdout. The run
+report goes to stderr.
+
+What stays: the IDs and sign-up dates, which can link a row to the
+live site's public author data, and the users-table columns that no
+rule names, which can still hold personal data. Check the output
+before you share it.
 
 Flags:
   -o, --output FILE    write the dump to FILE instead of stdout
