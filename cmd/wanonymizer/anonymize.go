@@ -1,11 +1,12 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"io"
 
+	"github.com/stefanoginella/wanonymizer/internal/anonymize"
 	"github.com/stefanoginella/wanonymizer/internal/dump"
+	"github.com/stefanoginella/wanonymizer/internal/pseudo"
 )
 
 const anonymizeHelp = `Usage: wanonymizer anonymize [FILE] [flags]
@@ -43,23 +44,29 @@ type anonymizeOptions struct {
 	report string // the --report FILE, or "" for none
 }
 
-// inputName is how errors name the input (D-15).
-func (o anonymizeOptions) inputName() string {
-	if o.input == "" {
-		return "stdin"
-	}
-	return o.input
-}
-
 // runAnonymize parses the arguments of anonymize, runs it, and returns
 // the exit code.
-func runAnonymize(args []string, _ io.Reader, stdout, stderr io.Writer, _ io.Reader) int {
+// random is the source of the run key. An error names the input or the
+// output itself (D-15).
+func runAnonymize(args []string, stdin io.Reader, stdout, stderr io.Writer, random io.Reader) int {
 	opts, err := parseAnonymize(args)
 	if err != nil {
 		return parseFailed(err, anonymizeHelp, stdout, stderr)
 	}
-	if err := anonymize(opts); err != nil {
-		_, _ = fmt.Fprintf(stderr, "wanonymizer: %s: %v\n", opts.inputName(), err)
+	style := pseudo.Realistic
+	if opts.style == styleSynthetic {
+		style = pseudo.Synthetic
+	}
+	err = anonymize.Run(anonymize.Options{
+		Input:   opts.input,
+		Output:  opts.output,
+		Report:  opts.report,
+		Prefix:  opts.prefix,
+		Style:   style,
+		Version: buildVersion(),
+	}, stdin, stdout, stderr, random)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "wanonymizer: %v\n", err)
 		return exitFail
 	}
 	return exitOK
@@ -113,12 +120,4 @@ func parseAnonymize(args []string) (anonymizeOptions, error) {
 		}
 	}
 	return opts, nil
-}
-
-// errNotBuilt is the error of anonymize until the run is built.
-var errNotBuilt = errors.New("anonymize is not built yet")
-
-// anonymize runs one anonymization with opts.
-func anonymize(anonymizeOptions) error {
-	return errNotBuilt
 }
