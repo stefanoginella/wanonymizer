@@ -269,6 +269,9 @@ func TestReaderReadsEachLiteralForm(t *testing.T) {
 			if got := v.Decode(); !bytes.Equal(got, c.want) || (got == nil) != (c.want == nil) {
 				t.Errorf("Decode() = %q, want %q", got, c.want)
 			}
+			if got, want := v.Empty(), c.want != nil && len(c.want) == 0; got != want {
+				t.Errorf("Empty() = %v, want %v", got, want)
+			}
 		})
 	}
 }

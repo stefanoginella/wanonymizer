@@ -594,7 +594,7 @@ func (r *run) value(tok dump.Token, c column) error {
 	if c.rule == "" || c.rule == packs.Keep || tok.Type == dump.TokNull {
 		return r.out.WriteToken(tok)
 	}
-	if len(tok.Decode()) == 0 {
+	if tok.Empty() {
 		return r.out.WriteToken(tok)
 	}
 	u := &r.row.user

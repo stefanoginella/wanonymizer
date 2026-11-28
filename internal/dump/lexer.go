@@ -51,7 +51,13 @@ type lexer struct {
 	rerr  error  // the read error that ended the input, other than io.EOF
 }
 
+// newLexer returns a lexer of r. On an Input, it reads through the
+// Input's own read buffer when the input is plain, so that plain input
+// has one buffer, not two.
 func newLexer(r io.Reader) *lexer {
+	if in, ok := r.(*Input); ok {
+		r = in.r
+	}
 	return &lexer{br: bufio.NewReaderSize(r, readBufferSize), line: 1}
 }
 

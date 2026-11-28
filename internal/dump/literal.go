@@ -6,6 +6,21 @@ package dump
 // every other token. A value is decoded only when a caller asks for it.
 func (t Token) Decode() []byte { return decode(t.Type, t.Raw) }
 
+// Empty reports whether a literal token stands for no bytes: an empty
+// string, hex, or bit literal, with or without an introducer. Unlike
+// Decode, it reads no more than the token's ends, so a long value is
+// not copied to tell.
+func (t Token) Empty() bool {
+	raw := skipIntroducer(t.Raw)
+	switch t.Type {
+	case TokString:
+		return len(raw) == 2
+	case TokHex, TokBit:
+		return len(raw) == 3 && raw[1] == '\''
+	}
+	return false
+}
+
 func decode(t TokenType, raw []byte) []byte {
 	switch t {
 	case TokString, TokNumber, TokHex, TokBit:
