@@ -19,13 +19,13 @@
 - `make check`: gofmt, go vet, golangci-lint, `go mod tidy -diff`, tests with the race detector, the build, and the dependency check of M-001 D-08. Vet, lint, and the dependency check run once per release target (`scripts/each-target.sh`) and once on the host (M-001 D-13).
 - `make snapshot`: the release build into `dist/`, publishing nothing.
 - `go test ./...`: all tests.
-- `go test -short ./...`: all tests but the memory test, which streams a generated 512 MB INSERT and 50,000 users through `run` and needs the peak heap under 64 MB (about 5 s under `-race`).
+- `go test -short ./...`: all tests but the memory tests, which stream a generated 512 MB INSERT and 50,000 users through `run` with the peak heap under 64 MB, and the capped tokens of M-002 report D-24 (5 to 15 s each under `-race`, by machine).
 - `go test -run <name> ./internal/<package>/`: one test.
-- `go test -fuzz <Fuzz…> ./internal/dump/`: one fuzz target of the tokenizer and writer; committed seeds that once failed are in `internal/dump/testdata/fuzz/`.
+- `go test -run '^$' -fuzz <Fuzz…> ./internal/dump/`: one fuzz target of the tokenizer and writer (four: every byte read back, the same through a split reader, a byte-identical copy, a replaced value decoding to itself); CI replays only their seeds, so run them by hand after a change to `internal/dump`; committed seeds that once failed are in `internal/dump/testdata/fuzz/`.
 
 ## Fixtures
 
-- `cmd/wanonymizer/testdata/<tool>.sql`: synthetic dumps written by hand from [R-003](research/R-003-dump-formats.md), one per input of M-002 D-06 (mysqldump 8.4, mariadb-dump 11.8, phpMyAdmin 5.2, Adminer, UpdraftPlus, and a REPLACE and INSERT IGNORE dump in latin1). Each puts a canary value in every users column, and holds a second users table with another prefix, a plugin column, and a table without a rule.
+- `cmd/wanonymizer/testdata/<tool>.sql`: synthetic dumps written by hand from [R-003](research/R-003-dump-formats.md), for the inputs of M-002 D-06 (mysqldump 8.4, mariadb-dump 11.8, phpMyAdmin 5.2, Adminer, UpdraftPlus, and a REPLACE and INSERT IGNORE dump in latin1; MySQL 9.x and MariaDB 11.4 have no fixture of their own, R-003 found the same syntax). Each puts a canary value in every ruled users column (in three fixtures the plugin column holds a bit or hex value with no text canary; the inline dumps of `cmd/wanonymizer` report tests cover each literal form), and holds a second users table with another prefix, a plugin column, and a table without a rule.
 - `cmd/wanonymizer/testdata/<tool>.want.sql`: the expected template of each dump: kept bytes literal, each replaced value a `{{…}}` placeholder that `internal/testutil` checks against its style, length, and the D-10 relations (M-002 report D-12).
 - `cmd/wanonymizer/testdata/uat/`: the manual checks that `uat` runs, such as the import into MySQL or MariaDB (M-002.AC-06).
 - Tests call `run` with a seeded random reader (`internal/testutil`), so one seed gives one output; the shipped binary always uses `crypto/rand`.
