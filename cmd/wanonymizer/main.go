@@ -13,7 +13,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"runtime/debug"
+	"syscall"
 )
 
 // version is set at release time with -ldflags "-X main.version=...".
@@ -40,7 +42,12 @@ Run 'wanonymizer anonymize --help' for the flags of anonymize.
 
 // main runs the command line with the system's random source, so each
 // run has its own key.
+//
+// SIGPIPE is ignored (D-28), so a write to a closed pipe returns an
+// error: the run fails with exit 1 and an error that names the output,
+// instead of dying without a word.
 func main() {
+	signal.Ignore(syscall.SIGPIPE)
 	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr, rand.Reader))
 }
 
