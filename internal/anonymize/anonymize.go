@@ -41,8 +41,9 @@ const (
 	reasonReplace    = "cannot replace a value of the users row"
 )
 
-// Run anonymizes the input of opts into its output. On success it writes
-// the --report file, if any, and then the text report to stderr. On
+// Run anonymizes the input of opts into its output. On success it saves
+// the --report file, if any, then the output, and then writes the text
+// report to stderr. On
 // failure it returns the error, ends the output as D-02 says, and leaves
 // no -o or --report file. The error's text names the input or the
 // output, and holds no value of the dump.
@@ -92,19 +93,25 @@ func Run(opts Options, stdin io.Reader, stdout, stderr io.Writer, random io.Read
 	if err := r.stream(); err != nil {
 		return fail(err)
 	}
+	// D-29: the report first, so that a report that cannot be saved
+	// fails the run before the dump looks complete; a dump that cannot
+	// be saved takes the saved report with it.
 	if reportFile != nil {
 		if err := r.rep.WriteJSON(reportFile); err != nil {
 			return fail(err)
 		}
-	}
-	if err := out.Commit(); err != nil {
-		return fail(err)
-	}
-	if reportFile != nil {
 		if err := reportFile.Commit(); err != nil {
-			return err
+			return fail(err)
 		}
 	}
+	if err := out.Commit(); err != nil {
+		if reportFile != nil {
+			_ = reportFile.Remove()
+		}
+		return fail(err)
+	}
+	// D-28: the run is committed; a text report that stderr cannot take
+	// does not change its outcome.
 	_ = r.rep.WriteText(stderr)
 	return nil
 }

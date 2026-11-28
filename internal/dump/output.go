@@ -96,6 +96,7 @@ type File struct {
 	path  string
 	input string   // the input of the run, as errors name it
 	f     *os.File // nil once committed or aborted
+	saved bool     // Commit renamed the file onto the path
 }
 
 // CreateFile creates the temporary file of the output at path, in the
@@ -144,6 +145,7 @@ func (f *File) Commit() error {
 		_ = os.Remove(tmp)
 		return f.error(reasonCommit, unwrapLink(err))
 	}
+	f.saved = true
 	return nil
 }
 
@@ -158,6 +160,19 @@ func (f *File) Abort() error {
 	f.f = nil
 	if err := os.Remove(tmp); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return f.error("cannot remove the temporary output", unwrapPath(err))
+	}
+	return nil
+}
+
+// Remove removes the file that Commit saved at the path, for a run that
+// fails after it (D-29). Before Commit it does nothing.
+func (f *File) Remove() error {
+	if !f.saved {
+		return nil
+	}
+	f.saved = false
+	if err := os.Remove(f.path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return f.error("cannot remove the output", unwrapPath(err))
 	}
 	return nil
 }
