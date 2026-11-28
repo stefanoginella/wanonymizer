@@ -57,10 +57,6 @@ type Table struct {
 	rules  map[string]Rule // keyed by the column name in lower case
 }
 
-// Suffix returns the suffix that the names of the table's dump tables
-// end in, such as "users".
-func (t *Table) Suffix() string { return t.suffix }
-
 // Rule returns the rule of a column, compared without case, and false
 // when the table names no rule for it: the column is not checked
 // (D-09).

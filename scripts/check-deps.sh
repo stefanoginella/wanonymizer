@@ -8,7 +8,7 @@
 set -eu
 
 main_pkg=./cmd/wanonymizer
-denied="net net/http crypto/tls os/exec database/sql"
+denied="net net/http crypto/tls os/exec database/sql github.com/stefanoginella/wanonymizer/internal/testutil"
 
 target=$(go env GOOS)/$(go env GOARCH)
 graph=$(go list -deps -f '{{.ImportPath}}: {{join .Imports " "}}' "$main_pkg")

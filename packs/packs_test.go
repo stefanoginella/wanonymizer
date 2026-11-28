@@ -30,7 +30,7 @@ func TestLoadRejectsAnUnknownKeyOrRule(t *testing.T) {
 	}{
 		{"unknown top-level key", "format: 1\n", "format: 1\nversion: 2\n", "version"},
 		{"unknown table key", "    columns:\n", "    colums:\n", "colums"},
-		{"unknown rule", "user_email: email", "user_email: mail", "mail"},
+		{"unknown rule", "user_email: email", "user_email: scramble", "scramble"},
 		{"empty rule", "user_email: email", "user_email:", "user_email"},
 		{"match column without a rule", "[user_login, user_email]", "[user_login, user_mail]", "user_mail"},
 		{"column named twice in another case", "      ID: keep\n", "      ID: keep\n      id: empty\n", "id"},
