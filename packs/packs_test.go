@@ -82,7 +82,7 @@ func TestCoreMatchesTheUsersTable(t *testing.T) {
 		{"--prefix: another prefix's table", "wp_users", "wp2_", coreUsersColumns, packs.NoRule},
 		{"--prefix: a longer prefix ending in it", "xwp_users", "wp_", coreUsersColumns, packs.NoRule},
 		{"--prefix: its own table, columns unknown", "wp2_users", "wp2_", nil, packs.ColumnsUnknown},
-		{"--prefix: another prefix's table, columns unknown", "wp_users", "wp2_", nil, packs.NoRule},
+		{"--prefix: another prefix's table, columns unknown (D-26)", "wp_users", "wp2_", nil, packs.ColumnsUnknown},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			table, got := core.Match(c.table, c.prefix, c.columns)

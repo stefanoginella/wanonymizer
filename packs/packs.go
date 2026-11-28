@@ -88,21 +88,21 @@ const (
 // column names: those of its CREATE TABLE, else those of the INSERT's
 // column list. Empty columns mean that the dump gives neither. With a
 // non-empty prefix, only the table named exactly prefix plus suffix
-// matches. The pack table is returned for Matched and ColumnsUnknown,
-// and nil for NoRule.
+// matches. A table whose name ends in a suffix and whose columns are
+// unknown is ColumnsUnknown, with a prefix too (D-26): whether it is a
+// pack table cannot be told, so the run stops rather than guess. The
+// pack table is returned for Matched and ColumnsUnknown, and nil for
+// NoRule.
 func (p *Pack) Match(name, prefix string, columns []string) (*Table, Match) {
 	var named *Table
 	for _, t := range p.tables {
-		if !t.names(name, prefix) {
-			continue
-		}
 		if len(columns) == 0 {
-			if named == nil {
+			if named == nil && t.names(name, "") {
 				named = t
 			}
 			continue
 		}
-		if t.holds(columns) {
+		if t.names(name, prefix) && t.holds(columns) {
 			return t, Matched
 		}
 	}
