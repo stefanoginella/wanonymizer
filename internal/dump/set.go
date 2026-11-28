@@ -1,0 +1,359 @@
+package dump
+
+import (
+	"strings"
+)
+
+// The reasons of the SET stops: fixed text, never a byte of the dump.
+const (
+	reasonSQLMode      = "a sql_mode that turns on NO_BACKSLASH_ESCAPES or ANSI_QUOTES, in which strings end where the run does not see"
+	reasonSQLModeValue = "a sql_mode value other than a plain string or a saved mode"
+	reasonCharsetValue = "a charset value other than a plain name or string"
+)
+
+// deniedModes are the sql_mode words that change where a string or a
+// quoted name ends (D-23): NO_BACKSLASH_ESCAPES and ANSI_QUOTES, and the
+// combination modes of MySQL and MariaDB that hold ANSI_QUOTES.
+var deniedModes = map[string]bool{
+	"NO_BACKSLASH_ESCAPES": true, "ANSI_QUOTES": true, "ANSI": true, "DB2": true,
+	"MAXDB": true, "MSSQL": true, "ORACLE": true, "POSTGRESQL": true,
+}
+
+// The limits of the user variables that the reader follows. MySQL
+// refuses a user variable name longer than 64 characters.
+const (
+	maxSavedVars   = 4096
+	maxVarNameSize = 64
+)
+
+// savedValue is what the reader knows of a user variable that a SET
+// assigned: whether it holds a sql_mode or a charset that the run reads.
+type savedValue struct {
+	mode    bool
+	charset bool
+}
+
+// The targets of an assignment of a SET.
+const (
+	targetOther   uint8 = iota // a variable that the reader does not check
+	targetUser                 // a user variable, @name
+	targetSQLMode              // the sql_mode system variable
+	targetCharset              // the character_set_client system variable
+	targetNames                // SET NAMES, SET CHARSET, SET CHARACTER SET
+)
+
+// The shapes of an assigned value.
+const (
+	valNone   uint8 = iota // no token yet
+	valString              // one plain '…' or "…" string
+	valWord                // one plain word
+	valName                // one `quoted` name
+	valAt                  // @
+	valUser                // @name: a user variable
+	valAtAt                // @@
+	valSys                 // @@name or @@scope.name: a system variable
+	valSysDot              // @@scope.
+	valOther               // any other value
+)
+
+// setState follows the assignments of a SET: the charsets that it
+// declares (D-11) through SET NAMES, SET CHARACTER SET, SET CHARSET, and
+// the character_set_client system variable; the sql_mode system
+// variable (D-23); and the user variables that save and restore them.
+type setState struct {
+	phase  uint8
+	depth  int
+	ats    int    // the @ before the variable's name: 1 for a user variable
+	name   string // the variable's name so far, in lower case
+	target uint8
+	user   string // the user variable of targetUser, in lower case
+	val    setValue
+}
+
+// setValue is the shape of an assigned value, as far as the checks need
+// it.
+type setValue struct {
+	shape   uint8
+	text    string // valString, valWord, valName: the value; valUser, valSys: the variable's name, in lower case
+	scope   string // valSys: the word before the '.', in lower case
+	collate uint8  // targetNames: 1 after COLLATE, 2 after its name
+}
+
+const (
+	setStart     uint8 = iota // at an assignment
+	setLHS                    // in a variable's name
+	setCharacter              // after CHARACTER, before SET
+	setRHS                    // in an assigned value
+)
+
+func (r *Reader) setTok(t TokenType, raw []byte) error {
+	s := &r.set
+	switch s.phase {
+	case setStart:
+		if t == TokWord {
+			switch upper(raw) {
+			case "NAMES", "CHARSET":
+				s.rhs(targetNames)
+				return nil
+			case "CHARACTER":
+				s.phase = setCharacter
+				return nil
+			}
+		}
+		*s = setState{phase: setLHS}
+		s.lhs(t, raw)
+	case setLHS:
+		s.lhs(t, raw)
+	case setCharacter:
+		if t == TokWord && isKeyword(raw, "SET") {
+			s.rhs(targetNames)
+			return nil
+		}
+		s.rhs(targetOther)
+		return r.setValueTok(t, raw)
+	default:
+		return r.setValueTok(t, raw)
+	}
+	return nil
+}
+
+// rhs starts the value of an assignment to target.
+func (s *setState) rhs(target uint8) {
+	s.phase, s.target, s.val = setRHS, target, setValue{}
+}
+
+// lhs follows a token of a variable's name, up to its = or :=.
+func (s *setState) lhs(t TokenType, raw []byte) {
+	switch t {
+	case TokWord, TokName:
+		s.name = strings.ToLower(nameOf(t, raw))
+	case TokPunct:
+		switch raw[0] {
+		case '@':
+			if s.name == "" {
+				s.ats++
+			}
+		case '.', ':':
+		case '=':
+			switch {
+			case s.ats == 1:
+				s.rhs(targetUser)
+				s.user = s.name
+			case s.name == "sql_mode":
+				s.rhs(targetSQLMode)
+			case s.name == "character_set_client":
+				s.rhs(targetCharset)
+			default:
+				s.rhs(targetOther)
+			}
+		default:
+			s.rhs(targetOther)
+		}
+	default:
+		s.rhs(targetOther)
+	}
+}
+
+// setValueTok follows a token of an assigned value. A comma outside
+// parentheses ends the assignment.
+func (r *Reader) setValueTok(t TokenType, raw []byte) error {
+	s := &r.set
+	if t == TokPunct {
+		switch raw[0] {
+		case '(':
+			s.depth++
+		case ')':
+			s.depth--
+		case ',':
+			if s.depth == 0 {
+				if err := r.setAssigned(); err != nil {
+					return err
+				}
+				*s = setState{}
+				return nil
+			}
+		}
+	}
+	if s.target == targetOther {
+		return nil
+	}
+	s.val.add(t, raw, s.target == targetNames)
+	return s.check()
+}
+
+// add follows a token of a value. names allows the COLLATE clause of
+// SET NAMES.
+func (v *setValue) add(t TokenType, raw []byte, names bool) {
+	name := t == TokWord || t == TokName
+	switch v.shape {
+	case valNone:
+		switch {
+		case t == TokString && raw[0] != '_':
+			v.shape, v.text = valString, string(decode(t, raw))
+		case t == TokWord:
+			v.shape, v.text = valWord, string(raw)
+		case t == TokName:
+			v.shape, v.text = valName, nameOf(t, raw)
+		case isPunct(t, raw, '@'):
+			v.shape = valAt
+		default:
+			v.shape = valOther
+		}
+	case valAt:
+		switch {
+		case isPunct(t, raw, '@'):
+			v.shape = valAtAt
+		case name || t == TokString:
+			v.shape, v.text = valUser, strings.ToLower(varName(t, raw))
+		default:
+			v.shape = valOther
+		}
+	case valAtAt, valSysDot:
+		v.shape = valOther
+		if name {
+			v.shape, v.text = valSys, strings.ToLower(nameOf(t, raw))
+		}
+	case valSys:
+		v.shape = valOther
+		if isPunct(t, raw, '.') && v.scope == "" {
+			v.shape, v.scope = valSysDot, v.text
+		}
+	case valString, valWord, valName:
+		switch {
+		case names && v.collate == 0 && t == TokWord && isKeyword(raw, "COLLATE"):
+			v.collate = 1
+		case v.collate == 1 && (name || t == TokString):
+			v.collate = 2
+		default:
+			v.shape = valOther
+		}
+	default:
+		v.shape = valOther
+	}
+}
+
+// varName returns the name of a user variable after its @: a word, a
+// `quoted` name, or a quoted string.
+func varName(t TokenType, raw []byte) string {
+	if t == TokString {
+		return string(decode(t, raw))
+	}
+	return nameOf(t, raw)
+}
+
+// check stops, as soon as the value shows it, on a value of sql_mode or
+// of a charset that the run does not read.
+func (s *setState) check() error {
+	v := &s.val
+	switch s.target {
+	case targetSQLMode:
+		switch v.shape {
+		case valOther:
+			return stop(reasonSQLModeValue)
+		case valString:
+			if !modeReadable(v.text) {
+				return stop(reasonSQLMode)
+			}
+		}
+	case targetCharset, targetNames:
+		switch v.shape {
+		case valOther:
+			return stop(reasonCharsetValue)
+		case valString, valWord, valName:
+			if reason, ok := deniedCharsets[strings.ToLower(v.text)]; ok {
+				return stop(reason)
+			}
+		}
+	}
+	return nil
+}
+
+// setEnd ends the last assignment of a SET at its delimiter.
+func (r *Reader) setEnd() error {
+	if r.set.phase != setRHS {
+		return nil
+	}
+	return r.setAssigned()
+}
+
+// setAssigned ends an assignment: it stops on a sql_mode or a charset
+// whose value is not one the run reads, and records what a user
+// variable holds.
+func (r *Reader) setAssigned() error {
+	s := &r.set
+	v := &s.val
+	switch s.target {
+	case targetSQLMode:
+		switch {
+		case v.shape == valString:
+		case v.shape == valUser && r.savedVar(v.text).mode:
+		default:
+			return stop(reasonSQLModeValue)
+		}
+	case targetCharset, targetNames:
+		switch {
+		case (v.shape == valString || v.shape == valWord || v.shape == valName) && v.collate != 1:
+		case v.shape == valUser && s.target == targetCharset && r.savedVar(v.text).charset:
+		default:
+			return stop(reasonCharsetValue)
+		}
+	case targetUser:
+		r.saveVar(s.user, v)
+	}
+	return nil
+}
+
+// savedVar returns what a user variable holds. A variable that no SET
+// assigned holds NULL, which the server refuses for sql_mode and for a
+// charset, so the import fails there. Once the reader stops following
+// new variables, it knows nothing of them.
+func (r *Reader) savedVar(name string) savedValue {
+	if sv, ok := r.vars[name]; ok {
+		return sv
+	}
+	if r.varsFull {
+		return savedValue{}
+	}
+	return savedValue{mode: true, charset: true}
+}
+
+// saveVar records what the value v gives the user variable name: the
+// session's sql_mode or charset, a plain string, or anything else.
+func (r *Reader) saveVar(name string, v *setValue) {
+	var sv savedValue
+	switch v.shape {
+	case valSys:
+		session := v.scope == "" || v.scope == "session" || v.scope == "local"
+		sv.mode = session && v.text == "sql_mode"
+		sv.charset = session && v.text == "character_set_client"
+	case valString:
+		sv.mode = modeReadable(v.text)
+		_, denied := deniedCharsets[strings.ToLower(v.text)]
+		sv.charset = !denied
+	}
+	if _, ok := r.vars[name]; !ok && (len(r.vars) >= maxSavedVars || len(name) > maxVarNameSize) {
+		r.varsFull = true
+		return
+	}
+	if r.vars == nil {
+		r.vars = map[string]savedValue{}
+	}
+	r.vars[name] = sv
+}
+
+// modeReadable reports whether a sql_mode string is a list of mode
+// words without a denied one.
+func modeReadable(s string) bool {
+	for _, m := range strings.Split(s, ",") {
+		m = strings.TrimSpace(m)
+		for i := 0; i < len(m); i++ {
+			if c := m[i] | 0x20; m[i] != '_' && (c < 'a' || c > 'z') {
+				return false
+			}
+		}
+		if deniedModes[strings.ToUpper(m)] {
+			return false
+		}
+	}
+	return true
+}

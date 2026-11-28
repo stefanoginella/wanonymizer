@@ -219,7 +219,7 @@ type sub uint8
 
 const (
 	subNone   sub = iota
-	subSet        // SET: the charset check
+	subSet        // SET: the charset and sql_mode checks
 	subCreate     // CREATE TABLE: the columns
 )
 
@@ -246,6 +246,10 @@ type Reader struct {
 
 	set setState
 	ct  createState
+
+	// The user variables that the SETs so far assigned (D-23).
+	vars     map[string]savedValue
+	varsFull bool // a variable was not recorded: the limits were reached
 }
 
 // NewReader returns a Reader of the dump in r. name is how errors name
@@ -852,8 +856,13 @@ func (r *Reader) passTok(t TokenType, raw []byte) error {
 		if r.inCond {
 			return stop(reasonCondEnd)
 		}
-		if r.sub == subCreate {
+		switch r.sub {
+		case subCreate:
 			if err := r.createEnd(); err != nil {
+				return err
+			}
+		case subSet:
+			if err := r.setEnd(); err != nil {
 				return err
 			}
 		}
@@ -1048,109 +1057,6 @@ func updateStop(t TokenType, raw []byte) error {
 		return stop(reasonUpdateLiteral)
 	}
 	return stop(reasonUpdateForm)
-}
-
-// setState follows the assignments of a SET to find the charsets that
-// it declares (D-11): SET NAMES, SET CHARACTER SET, SET CHARSET, and
-// an assignment to the character_set_client system variable.
-type setState struct {
-	phase uint8
-	depth int
-	ats   int    // the @ before the variable's name: 1 for a user variable
-	name  string // the variable's name so far, in lower case
-}
-
-const (
-	setStart     uint8 = iota // at an assignment
-	setLHS                    // in a variable's name
-	setCharacter              // after CHARACTER, before SET
-	setCharset                // at a charset name
-	setRHS                    // in an assigned value
-)
-
-func (r *Reader) setTok(t TokenType, raw []byte) error {
-	s := &r.set
-	switch s.phase {
-	case setStart:
-		if t == TokWord {
-			switch upper(raw) {
-			case "NAMES", "CHARSET":
-				s.phase = setCharset
-				return nil
-			case "CHARACTER":
-				s.phase = setCharacter
-				return nil
-			}
-		}
-		*s = setState{phase: setLHS}
-		s.lhs(t, raw)
-	case setLHS:
-		s.lhs(t, raw)
-	case setCharacter:
-		s.phase = setRHS
-		if t == TokWord && isKeyword(raw, "SET") {
-			s.phase = setCharset
-		}
-	case setCharset:
-		s.phase = setRHS
-		return checkCharset(t, raw)
-	default:
-		if t == TokPunct {
-			switch raw[0] {
-			case '(':
-				s.depth++
-			case ')':
-				s.depth--
-			case ',':
-				if s.depth == 0 {
-					s.phase = setStart
-				}
-			}
-		}
-	}
-	return nil
-}
-
-// lhs follows a token of a variable's name, up to its = or :=.
-func (s *setState) lhs(t TokenType, raw []byte) {
-	switch t {
-	case TokWord, TokName:
-		s.name = strings.ToLower(nameOf(t, raw))
-	case TokPunct:
-		switch raw[0] {
-		case '@':
-			if s.name == "" {
-				s.ats++
-			}
-		case '.', ':':
-		case '=':
-			s.phase = setRHS
-			if s.ats != 1 && s.name == "character_set_client" {
-				s.phase = setCharset
-			}
-		default:
-			s.phase = setRHS
-		}
-	default:
-		s.phase = setRHS
-	}
-}
-
-// checkCharset stops on a charset name of D-11.
-func checkCharset(t TokenType, raw []byte) error {
-	var name string
-	switch t {
-	case TokWord, TokName:
-		name = nameOf(t, raw)
-	case TokString:
-		name = string(decode(t, raw))
-	default:
-		return nil
-	}
-	if reason, ok := deniedCharsets[strings.ToLower(name)]; ok {
-		return stop(reason)
-	}
-	return nil
 }
 
 // createState follows a CREATE TABLE to read its columns.
