@@ -13,6 +13,8 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v4"
@@ -193,7 +195,10 @@ func newTable(tf tableFile) (*Table, error) {
 	if len(tf.Columns) == 0 {
 		return nil, fmt.Errorf("%s: no column rules", tf.Suffix)
 	}
-	for column, rule := range tf.Columns {
+	// In sorted order, so that the error of a column named twice is the
+	// same on every load.
+	for _, column := range slices.Sorted(maps.Keys(tf.Columns)) {
+		rule := tf.Columns[column]
 		if column == "" {
 			return nil, fmt.Errorf("%s: a column without a name", tf.Suffix)
 		}
