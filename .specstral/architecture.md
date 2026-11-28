@@ -7,23 +7,26 @@
 ## Stack
 
 - Go 1.27, one static binary per OS and CPU.
+- One module outside the standard library: `go.yaml.in/yaml/v4` v4.0.0, which reads the packs (M-002 D-05).
 - No fake-data library with locales exists for Go ([R-001](research/R-001-prior-art.md)): the tool ships its own word lists.
 
 ## Structure
 
-- `cmd/wanonymizer/`: the CLI entry point.
-- `internal/dump/`: the SQL dump tokenizer and writer.
-- `internal/rewrite/`: rewriting inside PHP-serialized and JSON values.
-- `internal/pseudo/`: the run key and the replacement values.
-- `internal/sweep/`: the detectors for data without a rule.
-- `packs/`: the built-in rule packs, as data files embedded in the binary.
+- `cmd/wanonymizer/`: the CLI entry point: the verb dispatcher and flags on the standard `flag` package, and `run(args, stdin, stdout, stderr, random)`, which tests call with a seeded random reader (M-002 D-08).
+- `internal/anonymize/`: one run: it reads tokens from `internal/dump`, matches tables through `packs`, asks `internal/pseudo` for replacements, removes the rows of tables without a rule, counts into `internal/report`, and writes through `internal/dump`.
+- `internal/dump/`: the SQL dump tokenizer (a statement allowlist; gzip detected by its first bytes) and writer (whole tokens; the failure line; `-o` and `--report` through a temp file renamed on success).
+- `internal/report/`: the run report, text on stderr and JSON with `--report`; its API takes table names, column names, and counts, never a value.
+- `internal/rewrite/`: rewriting inside PHP-serialized and JSON values (not built yet: M-003).
+- `internal/pseudo/`: the run key and the replacement values: HMAC-SHA256 of the run key, the rule kind, and the original; the ASCII word lists.
+- `internal/sweep/`: the detectors for data without a rule (not built yet: M-004).
+- `packs/`: the built-in rule packs, as YAML files embedded in the binary (`core.yaml`: the users table), the strict decode (`go.yaml.in/yaml/v4`, unknown keys rejected), and the table matcher (M-002 D-07, report D-20).
 
 ## Boundaries
 
 - The data flow is one stream: `internal/dump` reads statements, the rules of the matching packs pick a replacement for each value, `internal/dump` writes the result.
 - Only `internal/dump` reads the input and writes the output. Only `internal/pseudo` holds the run key.
 - A pack is data, not code: the built-in packs and the project config use the same format.
-- The CLI rule (the form of commands, verbs, flags, and exit codes): M-002 sets it with the first command and writes it here.
+- The CLI rule (M-002 D-01): `wanonymizer <verb> [flags] [args]`. Long flags in `--kebab-case`; a one-letter alias only for the most common (`-o`, `-h`); flags before or after the arguments. A FILE argument absent or `-` means stdin. Exit 0 on success, 1 when the run fails (parse, read, or write error), 2 on a usage error (usage on stderr). `--help` prints the usage to stdout; `--version` and `--help` stay on the root; `--version` prints `wanonymizer <version>`. Errors read `wanonymizer: <input>:<line>: <kind>: <reason>`, or `wanonymizer: <input>: <reason>` without a line, and never hold a value from the dump (M-002 report D-15).
 
 ## Data storage
 
@@ -52,4 +55,4 @@
 
 ## Logs and monitoring
 
-- None: progress and errors go to stderr, and each run writes a report of what was replaced, removed, and swept. Neither holds an original value.
+- None: errors and the text run report go to stderr, and `--report FILE` also writes the report as JSON: what was replaced, emptied, kept, removed, and not checked. Neither holds an original value. There is no progress output.
