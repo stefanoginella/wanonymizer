@@ -58,6 +58,20 @@ type Statement struct {
 	// Defs is the columns of a CREATE TABLE. It is complete when the
 	// statement's TokDelimiter token is returned.
 	Defs []Column
+	// IfNotExists is set for a CREATE TABLE IF NOT EXISTS.
+	IfNotExists bool
+	// Like is set for a CREATE TABLE ... LIKE, whose columns are those of
+	// LikeTable; LikeTable is "" when the source is in another database.
+	Like      bool
+	LikeTable string
+	// Forget names the tables whose columns the statement may change in
+	// number or order (D-25): the table of an ALTER TABLE that adds,
+	// drops, renames, or moves a column, or that the reader cannot
+	// classify, and the tables of a DROP TABLE. ForgetAll is set when the
+	// reader cannot tell which tables. Both are complete when the
+	// statement's TokDelimiter token is returned.
+	Forget    []string
+	ForgetAll bool
 }
 
 // Column is a column of a CREATE TABLE.
@@ -222,6 +236,8 @@ const (
 	subNone   sub = iota
 	subSet        // SET: the charset and sql_mode checks
 	subCreate     // CREATE TABLE: the columns
+	subAlter      // ALTER TABLE: whether it changes the columns
+	subDrop       // DROP TABLE: its tables
 )
 
 // Reader reads a dump as a stream of tokens. It keeps in memory the
@@ -247,6 +263,8 @@ type Reader struct {
 
 	set setState
 	ct  createState
+	alt alterState
+	drp dropState
 
 	// A statement under a delimiter other than ";" (F-14): a top-level
 	// ";" seen, and the BEGIN and CASE blocks open in a routine's body.
@@ -681,7 +699,7 @@ func (r *Reader) createHead(w string) error {
 		if w == "CREATE" {
 			return r.createTableHead()
 		}
-		r.state = stPass
+		r.state, r.sub, r.alt = stPass, subAlter, alterState{}
 		return nil
 	case "VIEW", "PROCEDURE", "FUNCTION", "EVENT":
 		r.st.Kind = w + " " + obj
@@ -786,6 +804,7 @@ func (r *Reader) createTableHead() error {
 		if err := r.expect("NOT", "EXISTS"); err != nil {
 			return err
 		}
+		r.st.IfNotExists = true
 		if t, err = r.sig(); err != nil {
 			return err
 		}
@@ -823,7 +842,7 @@ func (r *Reader) dropHead() error {
 	switch obj {
 	case "TABLE", "TABLES":
 		r.st.Kind = "DROP TABLE"
-		r.state = stPass
+		r.state, r.sub, r.drp = stPass, subDrop, dropState{}
 		return nil
 	case "VIEW", "TRIGGER", "PROCEDURE", "FUNCTION", "EVENT":
 		r.st.Kind = "DROP " + obj
@@ -878,6 +897,10 @@ func (r *Reader) passTok(t TokenType, raw []byte) error {
 			if err := r.setEnd(); err != nil {
 				return err
 			}
+		case subAlter:
+			r.alterEnd()
+		case subDrop:
+			r.dropEnd()
 		}
 		r.end()
 		return nil
@@ -892,6 +915,10 @@ func (r *Reader) passTok(t TokenType, raw []byte) error {
 		return r.setTok(t, raw)
 	case subCreate:
 		return r.createTok(t, raw)
+	case subAlter:
+		r.alterTok(t, raw)
+	case subDrop:
+		r.dropTok(t, raw)
 	}
 	return nil
 }
@@ -1128,17 +1155,47 @@ func updateStop(t TokenType, raw []byte) error {
 
 // createState follows a CREATE TABLE to read its columns.
 type createState struct {
-	phase uint8
-	depth int
-	item  uint8
-	not   bool // NOT came before
-	def   defaultCapture
+	phase  uint8
+	phase2 uint8 // in (LIKE source): ctLike or ctLikeName
+	depth  int
+	item   uint8
+	not    bool // NOT came before
+	def    defaultCapture
+}
+
+// likeTok follows a token of the source of CREATE TABLE ... LIKE: its
+// name, and a "." that makes it a table of another database, whose
+// columns are unknown.
+func (r *Reader) likeTok(t TokenType, raw []byte) {
+	c := &r.ct
+	at := &c.phase
+	if c.item == itemLike {
+		at = &c.phase2
+	}
+	switch *at {
+	case ctLike:
+		*at = ctLikeName
+		if t == TokName || t == TokWord {
+			r.st.LikeTable = nameOf(t, raw)
+		}
+	case ctLikeName:
+		if isPunct(t, raw, '.') {
+			r.st.LikeTable = ""
+		}
+		if c.item == itemLike {
+			c.item = itemSkip
+		} else {
+			c.phase = ctAfter
+		}
+	}
 }
 
 const (
-	ctStart uint8 = iota // after the table name
-	ctDefs               // in the column list
-	ctAfter              // after the column list: the table options
+	ctStart    uint8 = iota // after the table name
+	ctDefs                  // in the column list
+	ctAfter                 // after the column list: the table options
+	ctLike                  // after LIKE: at the source table
+	ctLikeName              // after the source table's name
 )
 
 const (
@@ -1149,6 +1206,7 @@ const (
 	itemLengthEnd              // in the rest of the type's ()
 	itemAttrs                  // in its attributes
 	itemSkip                   // in an index, a key, or a constraint
+	itemLike                   // after the LIKE of CREATE TABLE ... (LIKE source)
 )
 
 func (r *Reader) createTok(t TokenType, raw []byte) error {
@@ -1161,8 +1219,19 @@ func (r *Reader) createTok(t TokenType, raw []byte) error {
 		}
 		c.phase = ctAfter
 		if t == TokWord && isKeyword(raw, "LIKE") {
+			r.st.Like, c.phase = true, ctLike
 			return nil
 		}
+		return c.options(t, raw)
+	case ctLike:
+		r.likeTok(t, raw)
+		return nil
+	case ctLikeName:
+		if isPunct(t, raw, '.') {
+			r.likeTok(t, raw)
+			return nil
+		}
+		c.phase = ctAfter
 		return c.options(t, raw)
 	case ctAfter:
 		return c.options(t, raw)
@@ -1205,8 +1274,15 @@ func (r *Reader) defItem(t TokenType, raw []byte) error {
 	}
 	col := r.column()
 	switch c.item {
+	case itemLike:
+		r.likeTok(t, raw)
+		return nil
 	case itemStart:
 		c.item = itemSkip
+		if c.depth == 1 && len(r.st.Defs) == 0 && t == TokWord && isKeyword(raw, "LIKE") {
+			r.st.Like, c.item, c.phase2 = true, itemLike, ctLike
+			return nil
+		}
 		if c.depth == 1 && (t == TokName || t == TokWord && !constraintWords[upper(raw)]) {
 			if len(r.st.Defs) == maxColumns {
 				return stop(reasonColumns)

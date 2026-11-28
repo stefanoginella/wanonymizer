@@ -46,7 +46,7 @@ type Options struct {
 // dump (D-15).
 const (
 	reasonUnknownColumns = "rows of a table named like a users table whose columns are unknown " +
-		"(no CREATE TABLE before them and no column list)"
+		"(no column list, and no CREATE TABLE before them, or an ALTER TABLE or DROP TABLE since)"
 	reasonValueCount = "a row whose number of values differs from its CREATE TABLE"
 	reasonReplace    = "cannot replace a value of the users row"
 	reasonStopped    = "the run was stopped by a signal"
@@ -229,6 +229,11 @@ type run struct {
 	rep    *report.Report
 	tables map[string][]column // the columns of each CREATE TABLE so far
 
+	// The tables that a CREATE TABLE declared, named like a users table,
+	// whose columns are unknown: listed at the end when no INSERT listed
+	// them (D-21).
+	unlisted []string
+
 	// The current statement.
 	stmt *dump.Statement
 	mode mode
@@ -269,6 +274,11 @@ func (r *run) stream() error {
 	for {
 		tok, err := r.rd.Next()
 		if errors.Is(err, io.EOF) {
+			for _, name := range r.unlisted {
+				if !r.rep.Listed(name) {
+					r.rep.TableWithoutRule(name)
+				}
+			}
 			return nil
 		}
 		if err != nil {
@@ -371,20 +381,60 @@ func (r *run) end(st *dump.Statement) {
 	case r.mode == modeUsers:
 		r.rep.Rows(st.Table, r.rows)
 	}
+	r.forget(st)
 	r.stmt, r.mode, r.rows = nil, modeCopy, 0
 }
 
-// createTable keeps the columns of a CREATE TABLE and lists the table in
-// the report.
-func (r *run) createTable(st *dump.Statement) {
-	if len(st.Defs) == 0 {
-		// CREATE TABLE ... LIKE: the columns are unknown.
-		delete(r.tables, st.Table)
+// forget drops the known columns of the tables that st may change in
+// number or order (D-25), so that a later INSERT without a column list
+// into one of them stops as columns unknown. Table names compare
+// without case, which fails closed where the server compares with it.
+func (r *run) forget(st *dump.Statement) {
+	if st.ForgetAll {
+		clear(r.tables)
 		return
 	}
-	defs := make([]column, len(st.Defs))
-	for i, d := range st.Defs {
-		defs[i] = column{name: d.Name, length: d.Length}
+	for _, name := range st.Forget {
+		for known := range r.tables {
+			if strings.EqualFold(known, name) {
+				delete(r.tables, known)
+			}
+		}
+	}
+}
+
+// createTable keeps the columns of a CREATE TABLE and lists the table in
+// the report (D-21). A CREATE TABLE ... LIKE copies the known columns of
+// its source, and a CREATE TABLE IF NOT EXISTS of a known table keeps
+// the earlier ones (D-25).
+func (r *run) createTable(st *dump.Statement) {
+	var defs []column
+	known := false
+	switch {
+	case st.Like:
+		if src, ok := r.tables[st.LikeTable]; ok && st.LikeTable != "" {
+			defs, known = append([]column(nil), src...), true
+		}
+	case len(st.Defs) > 0:
+		defs, known = make([]column, len(st.Defs)), true
+		for i, d := range st.Defs {
+			defs[i] = column{name: d.Name, length: d.Length}
+		}
+	}
+	if prev, ok := r.tables[st.Table]; ok && st.IfNotExists {
+		defs, known = prev, true
+	}
+	if !known {
+		delete(r.tables, st.Table)
+		if _, match := r.pack.Match(st.Table, r.prefix, nil); match == packs.ColumnsUnknown {
+			// Named like a users table: its rows would stop the run, so
+			// it is listed at the end, as a table without a rule, unless
+			// an INSERT with a column list matched it first.
+			r.unlisted = append(r.unlisted, st.Table)
+			return
+		}
+		r.rep.TableWithoutRule(st.Table)
+		return
 	}
 	r.tables[st.Table] = defs
 	table, match := r.pack.Match(st.Table, r.prefix, namesOf(defs))

@@ -124,6 +124,14 @@ func (r *Report) tableWithoutRule(name string) *tableWithoutRule {
 	return w
 }
 
+// Listed reports whether the report lists a table of the name, as a
+// users table or as a table without a rule.
+func (r *Report) Listed(name string) bool {
+	_, users := r.usersOf[name]
+	_, without := r.withOf[name]
+	return users || without
+}
+
 // RowsRemoved adds n removed rows to a table without a rule.
 func (r *Report) RowsRemoved(table string, n int) {
 	r.tableWithoutRule(table).removed += n
