@@ -144,9 +144,11 @@ func (Generator) Format(f fmt.State, _ rune) {
 // slugs, and display names, and equal emails (compared in ASCII lower
 // case) get equal emails, as long as the earlier value fits the lengths;
 // a shorter length gets the value cut to fit, with the name part cut and
-// the tag kept. The realistic name comes from the email, or from the
-// login when the email is empty. The error names a column and its
-// length, never a value.
+// the tag kept. For a login seen before, the realistic name is that
+// login's: the login memo wins over the row's email (D-22). For a new
+// login, the name comes from the row's email, or from the login when
+// the email is empty. The error names a column and its length, never a
+// value.
 func (g *Generator) User(orig Original, lengths Lengths) (User, error) {
 	email := lowerASCII(orig.Email)
 	id, err := g.identity(orig.Login, email, lengths)
