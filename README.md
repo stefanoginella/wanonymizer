@@ -242,9 +242,10 @@ A run stops with exit 1 when the input holds:
   then read it in `latin1`, also inside a UTF-8 character, and in a
   UTF-8 dump, such a byte that is not part of a UTF-8 character;
 - outside a string, a quoted name, or a comment, `--` before a byte
-  from `0x7F` to `0xA0` or `0xFF`, which a client in `latin1` or
-  another charset that the dump does not show, or the server, may read
-  as a space or a control byte, so that a comment starts there;
+  of `0x7F` or more, which a client in `latin1` or another charset
+  that the dump does not show, or the server (in `latin2`, `hebrew`,
+  `hp8`, `latin7`, `macroman`, and others), may read as a space or a
+  control byte, so that a comment starts there;
 - a `SET` of `sql_mode` that turns on `NO_BACKSLASH_ESCAPES` or
   `ANSI_QUOTES` (also through `ANSI` and the other modes that hold
   it), or whose value is not a plain string or a mode saved before;
