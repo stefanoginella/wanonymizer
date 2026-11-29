@@ -44,10 +44,15 @@ const reasonDashControl = "a -- before a control byte other than a space, after 
 // first two, and the mysql client inside an optimizer hint (F-94).
 const reasonCommentCommand = "a backslash inside a /*!, /*M!, or /*+ comment, which the import client may run as a command"
 
-// sandboxLine is the first line of a mariadb-dump export, its \- the
+// sandboxLines are the first line of a mariadb-dump export, its \- the
 // mariadb client's sandbox command: a comment for every server, and the
-// one backslash inside a /*M! comment that passes (F-94).
-const sandboxLine = "/*M!999999\\- enable the sandbox mode */"
+// one backslash inside a /*! or /*M! comment that passes (F-94).
+// mariadb-dump 11.4.2 and 10.11.8 write the /*! form, later ones the
+// /*M! form (F-96).
+var sandboxLines = [...]string{
+	"/*M!999999\\- enable the sandbox mode */",
+	"/*!999999\\- enable the sandbox mode */",
+}
 
 // reasonAtLiteral is the stop on a hex or bit literal right after @:
 // the servers end the variable name at the quote of an X'…' or B'…'
@@ -386,17 +391,20 @@ func (l *lexer) commentRest() error {
 }
 
 // condOpen takes the /*! or /*M! and the version of a conditional
-// comment. mariadb-dump's sandbox line, exactly, is a comment for the
-// server, so it is taken whole; a backslash right after the version
-// stops, as the mariadb client may run it as a command (F-94), and so
-// does one later in the comment, which the reader lexes as code.
+// comment. mariadb-dump's sandbox line, exactly, in either form, is a
+// comment for the server, so it is taken whole; a backslash right after
+// the version stops, as the mariadb client may run it as a command
+// (F-94), and so does one later in the comment, which the reader lexes
+// as code.
 func (l *lexer) condOpen(inCond bool) (TokenType, error) {
 	if inCond {
 		return 0, stop(reasonCondNested)
 	}
-	if b := l.peek(len(sandboxLine)); string(b) == sandboxLine {
-		l.take(len(sandboxLine))
-		return TokComment, nil
+	for _, line := range sandboxLines {
+		if b := l.peek(len(line)); string(b) == line {
+			l.take(len(line))
+			return TokComment, nil
+		}
 	}
 	if b := l.peek(3); b[2] == '!' {
 		l.take(3)

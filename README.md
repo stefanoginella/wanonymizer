@@ -323,7 +323,9 @@ A run stops with exit 1 when the input holds:
 - a backslash inside a `/*!...*/` or `/*M!...*/` comment, where the
   `mariadb` client may run it as a command such as `\C`, or inside a
   `/*+...*/` optimizer hint, where the `mysql` client may; mariadb-dump's
-  first line, exactly `/*M!999999\- enable the sandbox mode */`, is fine;
+  first line, exactly `/*M!999999\- enable the sandbox mode */` or, as
+  mariadb-dump 11.4.2 and 10.11.8 write it,
+  `/*!999999\- enable the sandbox mode */`, is fine;
 - rows of a table named like a users table whose columns are unknown:
   no column list, and no `CREATE TABLE` before them, or an
   `ALTER TABLE` that adds, drops, renames, moves, or changes a column
