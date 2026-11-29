@@ -376,18 +376,18 @@ func (g *Generator) displayName(id identity, limit int) string {
 
 // syntheticDisplayName returns the synthetic display name of id cut to
 // limit, User <tag>, unless it equals own, the row's original display
-// name, as foldName compares them (D-40); then the first of U <tag> and
+// name, as foldNames compares them (D-40); then the first of U <tag> and
 // <tag>, cut to limit, that differs from own, so that the tag stays as
 // far as the length allows. The error comes when every form equals own,
 // which only a display_name of a character or two can give.
 func syntheticDisplayName(id identity, own string, limit int) (string, error) {
-	own = foldName(own)
+	folds := foldNames(own)
 	tag := id.login[strings.LastIndexByte(id.login, '-')+1:]
 	for _, v := range [...]string{"User " + tag, "U " + tag, tag} {
 		if limit > 0 && len(v) > limit {
 			v = strings.TrimRight(v[:limit], " ")
 		}
-		if own == "" || foldName(v) != own {
+		if folds[0] == "" || !folds.same(v) {
 			return v, nil
 		}
 	}
@@ -407,18 +407,19 @@ func (g *Generator) name(seed string) (first, last uint16) {
 // redraw returns id with its realistic name drawn again from seed, the
 // n-th time from the HMAC of seed || 0x00 || n, until its display name
 // cut to limit differs from own, the row's original display name (D-30).
-// The names compare as foldName folds them, without accents, case, and
-// the spaces around them (D-40): a reader, and the accent- and
-// case-insensitive collations of WordPress, see the same name. A
+// The names compare as foldNames folds them, under each reading of ß,
+// without accents, case, ignored characters, and the spaces around them,
+// each Unicode space an ASCII space (D-40): a reader, and the accent-
+// and case-insensitive collations of WordPress, see the same name. A
 // synthetic display name is not drawn again. The error comes after
 // maxDraws draws, which only a display_name of a character or two can
 // need.
 func (g *Generator) redraw(id identity, seed, own string, limit int) (identity, error) {
-	own = foldName(own)
-	if g.style != Realistic || own == "" {
+	folds := foldNames(own)
+	if g.style != Realistic || folds[0] == "" {
 		return id, nil
 	}
-	for n := 1; foldName(g.displayName(id, limit)) == own; n++ {
+	for n := 1; folds.same(g.displayName(id, limit)); n++ {
 		if n > maxDraws {
 			return identity{}, tooShort("display_name", limit)
 		}

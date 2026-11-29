@@ -128,15 +128,66 @@ func foldRune(r rune) (string, bool) {
 	return "", false
 }
 
-// foldName returns a display name as the WordPress collations compare
-// it (D-40): the spaces around it trimmed, the Latin letters with
+// sharpS holds the readings of ß, one per WordPress collation family:
+// "ss" under utf8mb4_unicode_ci, utf8mb4_unicode_520_ci, and
+// utf8mb4_0900_ai_ci, and "s" under utf8mb4_general_ci. A collation reads
+// each ß of both names alike, so two names are one name when they fold
+// alike under one reading. No other letter of foldBlocks has a
+// general_ci weight that is an ASCII letter other than its base.
+var sharpS = [...]string{"ss", "s"}
+
+// nameFolds holds a display name as foldName folds it under each reading
+// of sharpS.
+type nameFolds [len(sharpS)]string
+
+// foldNames returns the folds of a display name under each reading.
+func foldNames(s string) nameFolds {
+	var f nameFolds
+	for i, sharp := range sharpS {
+		f[i] = foldNameAs(s, sharp)
+	}
+	return f
+}
+
+// same reports whether the display name v folds as f under one reading,
+// so that a WordPress collation can read v and f's name as one name.
+func (f nameFolds) same(v string) bool {
+	for i, sharp := range sharpS {
+		if foldNameAs(v, sharp) == f[i] {
+			return true
+		}
+	}
+	return false
+}
+
+// foldName returns a display name as the unicode collations of
+// WordPress compare it (D-40), ß read as "ss".
+func foldName(s string) string {
+	return foldNameAs(s, sharpS[0])
+}
+
+// foldNameAs returns a display name as the WordPress collations compare
+// it (D-40), ß read as sharp: the spaces around it trimmed, each Unicode
+// space in it an ASCII space, the zero-width, format, and control
+// characters that the collations ignore dropped, the Latin letters with
 // diacritics or variant forms folded to their base letters, the
 // combining accents dropped, and the rest in lower case.
-func foldName(s string) string {
-	s = strings.TrimSpace(s)
+func foldNameAs(s, sharp string) string {
 	var b strings.Builder
 	b.Grow(len(s))
 	for _, r := range s {
+		switch {
+		case unicode.IsSpace(r):
+			// Such as U+00A0, U+2000 to U+200A, U+202F, U+205F, U+3000.
+			b.WriteByte(' ')
+			continue
+		case r == 'ß':
+			b.WriteString(sharp)
+			continue
+		case unicode.Is(unicode.Cf, r) || unicode.IsControl(r):
+			// Such as U+200B, U+00AD, U+2060, U+FEFF, or U+0001.
+			continue
+		}
 		if base, ok := foldRune(r); ok {
 			b.WriteString(base)
 			continue
@@ -147,5 +198,7 @@ func foldName(s string) string {
 		}
 		b.WriteRune(unicode.ToLower(r))
 	}
-	return b.String()
+	// Trimmed last, so that a space next to a dropped character at an
+	// end goes too.
+	return strings.TrimSpace(b.String())
 }

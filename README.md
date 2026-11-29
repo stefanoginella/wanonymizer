@@ -154,9 +154,16 @@ or the Romanian `ș` and `ț`), U+1E00 to U+1EFF (Latin Extended
 Additional, such as `ễ` in `Nguyễn`), and the fullwidth Latin letters
 U+FF21 to U+FF5A. So `María` and `Maria`, or `Nguyễn` and `Nguyen`,
 are one name. A letter of two, such as `ǆ`, `ǈ`, or `ẞ`, folds to
-`dz`, `lj`, or `ss`. The compare also drops combining accent marks,
-such as U+0301 after an `a`. A letter with no base letter, such as a
-schwa `ə` or a click letter, is compared as it is.
+`dz`, `lj`, or `ss`. The `ß` is read both ways: as `ss`, as the
+unicode collations compare it, and as `s`, as `utf8mb4_general_ci`
+does, so `Lißa` is one name with `Lissa` and with `Lisa`. Each Unicode
+space in the name, such as the no-break space U+00A0 or the
+ideographic space U+3000, compares as a plain space, and the
+characters that the collations skip, such as the zero-width space
+U+200B, the soft hyphen, or a control character, are dropped. The
+compare also drops combining accent marks, such as U+0301 after an
+`a`. A letter with no base letter, such as a schwa `ə` or a click
+letter, is compared as it is.
 
 The kept `ID` and `user_registered` can still link a row to the live
 site: on a public WordPress site, `/?author=<ID>` and
