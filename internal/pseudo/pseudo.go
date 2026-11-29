@@ -46,7 +46,7 @@ const Password = "!wanonymizer-locked" //nolint:gosec // G101: a fixed value tha
 type Original struct {
 	Login       string // user_login
 	Email       string // user_email
-	DisplayName string // display_name: only compared, so that the row never gets it back (D-30)
+	DisplayName string // display_name, in the dump's charset: only compared, so that the row never gets it back (D-30)
 }
 
 // Lengths are the declared lengths of the replaced columns, in
@@ -376,7 +376,7 @@ func (g *Generator) displayName(id identity, limit int) string {
 
 // syntheticDisplayName returns the synthetic display name of id cut to
 // limit, User <tag>, unless it equals own, the row's original display
-// name, as foldNames compares them (D-40); then the first of U <tag> and
+// name, as foldNames compares them (D-40, D-46); then the first of U <tag> and
 // <tag>, cut to limit, that differs from own, so that the tag stays as
 // far as the length allows. The error comes when every form equals own,
 // which only a display_name of a character or two can give.
@@ -387,7 +387,7 @@ func syntheticDisplayName(id identity, own string, limit int) (string, error) {
 		if limit > 0 && len(v) > limit {
 			v = strings.TrimRight(v[:limit], " ")
 		}
-		if folds[0] == "" || !folds.same(v) {
+		if !folds.same(v) {
 			return v, nil
 		}
 	}
@@ -407,16 +407,19 @@ func (g *Generator) name(seed string) (first, last uint16) {
 // redraw returns id with its realistic name drawn again from seed, the
 // n-th time from the HMAC of seed || 0x00 || n, until its display name
 // cut to limit differs from own, the row's original display name (D-30).
-// The names compare as foldNames folds them, under each reading of ß,
-// without accents, case, ignored characters, and the spaces around them,
-// each Unicode space an ASCII space (D-40): a reader, and the accent-
-// and case-insensitive collations of WordPress, see the same name. A
-// synthetic display name is not drawn again. The error comes after
-// maxDraws draws, which only a display_name of a character or two can
-// need.
+// The names compare as foldNames folds them, under each reading of the
+// bytes and of the letters, without accents, case, ignored characters,
+// and the spaces around them, each Unicode space an ASCII space (D-40,
+// D-46): a reader, and the accent- and case-insensitive collations, see
+// the same name. A synthetic display name is not drawn again, and an own
+// name with no ASCII fold equals no draw. The error comes after maxDraws
+// draws, which only a display_name of a character or two can need.
 func (g *Generator) redraw(id identity, seed, own string, limit int) (identity, error) {
+	if g.style != Realistic {
+		return id, nil
+	}
 	folds := foldNames(own)
-	if g.style != Realistic || folds[0] == "" {
+	if len(folds) == 0 {
 		return id, nil
 	}
 	for n := 1; folds.same(g.displayName(id, limit)); n++ {

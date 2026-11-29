@@ -148,22 +148,45 @@ display name is drawn again: it is then not the name that the login is
 built from, and the new login and email stay the same.
 
 The compare folds the Latin letters with accents or variant forms to
-their base letters, as the WordPress collations can: U+00C0 to U+024F
-(Latin-1 Supplement, Latin Extended-A and B, such as `í` in `María`
-or the Romanian `ș` and `ț`), U+1E00 to U+1EFF (Latin Extended
-Additional, such as `ễ` in `Nguyễn`), and the fullwidth Latin letters
-U+FF21 to U+FF5A. So `María` and `Maria`, or `Nguyễn` and `Nguyen`,
-are one name. A letter of two, such as `ǆ`, `ǈ`, or `ẞ`, folds to
-`dz`, `lj`, or `ss`. The `ß` is read both ways: as `ss`, as the
-unicode collations compare it, and as `s`, as `utf8mb4_general_ci`
-does, so `Lißa` is one name with `Lissa` and with `Lisa`. Each Unicode
-space in the name, such as the no-break space U+00A0 or the
+their base letters, as the collations of MySQL and MariaDB can: U+00C0
+to U+024F (Latin-1 Supplement, Latin Extended-A and B, such as `í` in
+`María` or the Romanian `ș` and `ț`) and U+1E00 to U+1EFF (Latin
+Extended Additional, such as `ễ` in `Nguyễn`). So `María` and `Maria`,
+or `Nguyễn` and `Nguyen`, are one name. A letter of two, such as `ǆ`,
+`ǈ`, or `ẞ`, folds to `dz`, `lj`, or `ss`. A character whose Unicode
+compatibility decomposition is ASCII letters or digits folds to them,
+as the unicode collations compare it: the fullwidth, circled, math,
+letterlike, and Roman numeral forms, the ordinal and modifier letters,
+and the ligatures, so `Ⓛⓘⓢⓐ`, `ℒisa`, `Lisª`, and `𝐋𝐢𝐬𝐚` are `Lisa`,
+and `ﬆ` is `st`. So do the digits of every script, and the letters
+that the collations read as ASCII without such a decomposition, such
+as the combining small letter `a` U+0363 or the insular `ꝺ`. Each
+Unicode space in the name, such as the no-break space U+00A0 or the
 ideographic space U+3000, compares as a plain space, and the
 characters that the collations skip, such as the zero-width space
-U+200B, the soft hyphen, or a control character, are dropped. The
-compare also drops combining accent marks, such as U+0301 after an
-`a`. A letter with no base letter, such as a schwa `ə` or a click
+U+200B, the soft hyphen, a control character, or the Arabic tatweel
+U+0640, are dropped. The compare also drops combining accent marks,
+such as U+0301 after an `a`, and enclosing marks, such as the circle
+U+20DD. A letter with no base letter, such as a schwa `ə` or a click
 letter, is compared as it is.
+
+A draw that equals the original under any collation's reading of it
+is drawn again. The `ß` is read as `ss`, as the unicode collations
+compare it, and as `s`, as `utf8mb4_general_ci` does, so `Lißa` is one
+name with `Lissa` and with `Lisa`. The Swedish and Danish collations
+read `ü` as `y`, the Danish ones also `ű` as `y` and `å` as `aa`, the
+German phone-book ones (`german2`, `de_pb`) `ä`, `ö`, and `ü` as `ae`,
+`oe`, and `ue`, and `latin1_german1_ci` and `latin1_spanish_ci` `æ` as
+`a`. The Lithuanian collations read `y` as `i` and `ch` as `c`, and
+the Latin ones (`roman`, `la`) `j` as `i` and `v` as `u`. The bytes of
+the name are read as UTF-8, and also as latin1 (which MySQL reads as
+cp1252) and as each other single-byte charset with Latin letters
+(latin2, latin5, latin7, cp1250, cp1257, cp850, cp852, macce,
+macroman, hp8), since a dump can declare one: in a `SET NAMES latin1`
+dump, the bytes of `María` are latin1, not UTF-8. The readings are
+those of MariaDB 11.8 and of the collations that MySQL shares with it.
+The bytes of a name in another charset, such as dec8, keybcs2, swe7,
+or the multi-byte ujis and euckr, are not read in that charset.
 
 The kept `ID` and `user_registered` can still link a row to the live
 site: on a public WordPress site, `/?author=<ID>` and
