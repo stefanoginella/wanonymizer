@@ -19,3 +19,7 @@
 ## Deferred
 
 - Decide again on a real import into WordPress with WooCommerce in CI (due M-005)
+
+## Manual actions
+
+- M-002: Push the unit branch with `git push origin i-001-dump-anonymizer` (this repository's `push-needs-approval` remote helper asks you first), then check that CI is green on draft PR #1.
