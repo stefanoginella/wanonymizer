@@ -7,7 +7,8 @@ package dump
 // top-level, which stops the run, and it opens a block only on a word
 // that the server reads as one, a BEGIN, IF, WHILE, LOOP, REPEAT, or
 // CASE in keyword position. The action of a DECLARE ... HANDLER is a
-// statement, so it starts as a body statement does.
+// statement, so it starts as a body statement does, and a token of its
+// condition list that is no condition form stops the run.
 type bodyState struct {
 	phase   uint8
 	depth   int     // the parentheses open in the head
@@ -65,7 +66,9 @@ const (
 	hdSQLState               // after SQLSTATE: VALUE or the string
 	hdValue                  // after SQLSTATE VALUE: the string
 	hdNot                    // after NOT: FOUND
+	hdPlus                   // after MariaDB's + of an error code: the number
 	hdNext                   // after a condition: a comma, or the action
+	hdBad                    // a token after FOR that is no condition: a stop
 )
 
 // blockWords are the words after END that close each block.
@@ -125,6 +128,9 @@ func (r *Reader) chunkTok(t TokenType, raw []byte) error {
 		return nil
 	}
 	r.semi = b.bodyTok(t, raw)
+	if b.handler == hdBad {
+		return stop(reasonHandler)
+	}
 	return nil
 }
 
@@ -353,9 +359,11 @@ func (b *bodyState) bodyTok(t TokenType, raw []byte) bool {
 // start, and reports whether it belongs to the head of a handler:
 // DECLARE {CONTINUE | EXIT | UNDO} HANDLER FOR and its conditions,
 // SQLSTATE [VALUE] '…', a condition name, SQLWARNING, NOT FOUND,
-// SQLEXCEPTION, or an error code, separated by commas. The first token
-// after the conditions starts the handler's action, a statement. A
-// token that leaves the form ends the head, and is read as before.
+// SQLEXCEPTION, or an error code (decimal, 0x hex, or MariaDB's +<code>),
+// separated by commas. The first token after the conditions starts the
+// handler's action, a statement. Before FOR, a token that leaves the form
+// ends the head, and is read as before (DECLARE of a variable, a cursor,
+// or a condition); after FOR, it sets hdBad, which stops the run.
 func (b *bodyState) handlerTok(t TokenType, raw []byte) bool {
 	word := t == TokWord
 	phase := b.handler
@@ -379,8 +387,12 @@ func (b *bodyState) handlerTok(t TokenType, raw []byte) bool {
 			b.handler = hdSQLState
 		case word && isKeyword(raw, "NOT"):
 			b.handler = hdNot
-		case word, t == TokName, t == TokNumber:
+		case isPunct(t, raw, '+'):
+			b.handler = hdPlus
+		case word, t == TokName, t == TokNumber, t == TokHex:
 			b.handler = hdNext
+		default:
+			b.handler = hdBad
 		}
 	case hdSQLState, hdValue:
 		switch {
@@ -388,9 +400,17 @@ func (b *bodyState) handlerTok(t TokenType, raw []byte) bool {
 			b.handler = hdValue
 		case t == TokString:
 			b.handler = hdNext
+		default:
+			b.handler = hdBad
 		}
 	case hdNot:
+		b.handler = hdBad
 		if word && isKeyword(raw, "FOUND") {
+			b.handler = hdNext
+		}
+	case hdPlus:
+		b.handler = hdBad
+		if t == TokNumber {
 			b.handler = hdNext
 		}
 	case hdNext:

@@ -206,7 +206,11 @@ A run stops with exit 1 when the input holds:
 - under a `DELIMITER` other than `;`, a second statement before the
   delimiter: a `;` followed by more than spaces and comments, outside
   a compound block (`BEGIN ... END`, `IF`, `WHILE`, `LOOP`, `REPEAT`,
-  or `CASE`) of the body of a trigger, a routine, or an event;
+  or `CASE`) of the body of a trigger, a routine, or an event; and in
+  such a body, a `DECLARE ... HANDLER FOR` condition that is not
+  `SQLSTATE [VALUE] '...'`, a condition name, `SQLWARNING`,
+  `NOT FOUND`, `SQLEXCEPTION`, or an error code (`1062`, `0x426`, or
+  MariaDB's `+1062`);
 - a conditional comment that a supported server may skip (`/*M!...`,
   which MySQL skips, or `/*!...` with a version other than five digits
   below `50700`, which MariaDB skips) around part of a statement, or

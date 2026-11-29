@@ -189,6 +189,7 @@ const (
 	reasonDelimiter     = "a DELIMITER line without one delimiter of plain characters"
 	reasonIntroducer    = "a charset introducer that the run does not know"
 	reasonChunk         = "a second statement before the delimiter"
+	reasonHandler       = "a handler condition that the run does not read"
 	reasonHexDigits     = "a hex literal with an odd number of digits or a byte that is not a hex digit"
 	reasonBitDigits     = "a bit literal with a byte other than 0 and 1"
 )
