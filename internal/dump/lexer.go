@@ -39,6 +39,16 @@ const reasonDashByte = "a -- before a byte of 0x7F or more, which a client or a 
 // clients do not, and run the backslash commands after it (F-92).
 const reasonDashControl = "a -- before a control byte other than a space, after which the import client may run a command"
 
+// reasonCommentCommand is the stop on a backslash inside a /*!, /*M!,
+// or /*+ comment: the mariadb client runs backslash commands inside the
+// first two, and the mysql client inside an optimizer hint (F-94).
+const reasonCommentCommand = "a backslash inside a /*!, /*M!, or /*+ comment, which the import client may run as a command"
+
+// sandboxLine is the first line of a mariadb-dump export, its \- the
+// mariadb client's sandbox command: a comment for every server, and the
+// one backslash inside a /*M! comment that passes (F-94).
+const sandboxLine = "/*M!999999\\- enable the sandbox mode */"
+
 // reasonAtLiteral is the stop on a hex or bit literal right after @:
 // the servers end the variable name at the quote of an X'…' or B'…'
 // literal, while the reader would take the literal, and the word after
@@ -261,8 +271,15 @@ func (l *lexer) token(delim string, inCond bool) (TokenType, error) {
 		if inCond {
 			return 0, stop(reasonCondComment)
 		}
+		hint := len(b) >= 3 && b[2] == '+'
 		l.take(2)
-		return TokComment, l.commentRest()
+		if err := l.commentRest(); err != nil {
+			return 0, err
+		}
+		if hint && bytes.IndexByte(l.buf, '\\') >= 0 {
+			return 0, stop(reasonCommentCommand)
+		}
+		return TokComment, nil
 	case c == '*' && inCond && len(b) >= 2 && b[1] == '/':
 		l.take(2)
 		return TokCondClose, nil
@@ -369,11 +386,17 @@ func (l *lexer) commentRest() error {
 }
 
 // condOpen takes the /*! or /*M! and the version of a conditional
-// comment. The MariaDB sandbox line, /*M!999999\- … */ or its /*!
-// form, is a comment for the server, so it is taken whole.
+// comment. mariadb-dump's sandbox line, exactly, is a comment for the
+// server, so it is taken whole; a backslash right after the version
+// stops, as the mariadb client may run it as a command (F-94), and so
+// does one later in the comment, which the reader lexes as code.
 func (l *lexer) condOpen(inCond bool) (TokenType, error) {
 	if inCond {
 		return 0, stop(reasonCondNested)
+	}
+	if b := l.peek(len(sandboxLine)); string(b) == sandboxLine {
+		l.take(len(sandboxLine))
+		return TokComment, nil
 	}
 	if b := l.peek(3); b[2] == '!' {
 		l.take(3)
@@ -383,8 +406,8 @@ func (l *lexer) condOpen(inCond bool) (TokenType, error) {
 	if err := l.runCapped(isDigit); err != nil {
 		return 0, err
 	}
-	if b := l.peek(2); len(b) == 2 && b[0] == '\\' && b[1] == '-' {
-		return TokComment, l.commentRest()
+	if b := l.peek(1); len(b) == 1 && b[0] == '\\' {
+		return 0, stop(reasonCommentCommand)
 	}
 	return TokCondOpen, nil
 }

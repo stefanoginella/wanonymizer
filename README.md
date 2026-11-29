@@ -319,6 +319,10 @@ A run stops with exit 1 when the input holds:
   inside a conditional comment, a statement that ends inside a
   conditional comment, or a `DELIMITER` line without one delimiter of
   plain characters;
+- a backslash inside a `/*!...*/` or `/*M!...*/` comment, where the
+  `mariadb` client may run it as a command such as `\C`, or inside a
+  `/*+...*/` optimizer hint, where the `mysql` client may; mariadb-dump's
+  first line, exactly `/*M!999999\- enable the sandbox mode */`, is fine;
 - rows of a table named like a users table whose columns are unknown:
   no column list, and no `CREATE TABLE` before them, or an
   `ALTER TABLE` that adds, drops, renames, moves, or changes a column
