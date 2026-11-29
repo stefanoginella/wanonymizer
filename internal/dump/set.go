@@ -6,11 +6,12 @@ import (
 
 // The reasons of the SET stops: fixed text, never a byte of the dump.
 const (
-	reasonSQLMode      = "a sql_mode that turns on NO_BACKSLASH_ESCAPES or ANSI_QUOTES, in which strings end where the run does not see"
-	reasonSQLModeValue = "a sql_mode value other than a plain string or a saved mode"
-	reasonCharsetValue = "a charset value other than a plain name or string"
-	reasonCondSet      = "a sql_mode or a charset set in a conditional comment that some supported servers skip"
-	reasonVarName      = "a variable name with a byte of 0x80 or more, or a quoted one that starts or ends with a space"
+	reasonSQLMode        = "a sql_mode that turns on NO_BACKSLASH_ESCAPES or ANSI_QUOTES, in which strings end where the run does not see"
+	reasonSQLModeValue   = "a sql_mode value other than a plain string or a saved mode"
+	reasonCharsetValue   = "a charset value other than a plain name or string"
+	reasonCharsetDefault = "a charset of DEFAULT, the server's global charset, which the dump does not show"
+	reasonCondSet        = "a sql_mode or a charset set in a conditional comment that some supported servers skip"
+	reasonVarName        = "a variable name with a byte of 0x80 or more, or a quoted one that starts or ends with a space"
 )
 
 // deniedModes are the sql_mode words that change where a string or a
@@ -334,6 +335,11 @@ func (s *setState) check() error {
 		case valOther:
 			return stop(reasonCharsetValue)
 		case valString, valWord, valName:
+			if v.shape == valWord && isKeyword([]byte(v.text), "DEFAULT") {
+				// F-86: the global character_set_client, which can be latin1
+				// or a denied charset.
+				return stop(reasonCharsetDefault)
+			}
 			if reason, ok := deniedCharsets[lower([]byte(v.text))]; ok {
 				return stop(reason)
 			}
@@ -357,13 +363,11 @@ func (r *Reader) setEnd() error {
 }
 
 // charsetClass returns the class of the charset that a plain value
-// names (F-81): UTF-8, the default one for DEFAULT, or another.
+// names (F-81): UTF-8 or another.
 func charsetClass(v *setValue) uint8 {
-	switch name := lower([]byte(v.text)); {
-	case name == "utf8mb4" || name == "utf8mb3" || name == "utf8":
+	switch lower([]byte(v.text)) {
+	case "utf8mb4", "utf8mb3", "utf8":
 		return csUTF8
-	case v.shape == valWord && name == "default":
-		return csUnknown
 	}
 	return csOther
 }

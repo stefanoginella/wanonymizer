@@ -31,7 +31,7 @@ const reasonSpaceByte = "a byte 0xA0 or 0xFF outside a string, a quoted name, or
 // joins every byte of 0x80 or more to a word. A lower class is stricter.
 const (
 	csOther   uint8 = iota // a charset other than UTF-8: 0xA0 and 0xFF stop
-	csUnknown              // none declared, or DEFAULT: 0xA0 and 0xFF stop outside a UTF-8 character
+	csUnknown              // none declared: 0xA0 and 0xFF stop outside a UTF-8 character
 	csUTF8                 // utf8mb4, utf8mb3, or utf8: no byte stops
 )
 

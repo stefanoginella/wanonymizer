@@ -230,7 +230,9 @@ A run stops with exit 1 when the input holds:
   backslash byte can sit inside a character (`big5`, `cp932`,
   `gb18030`, `gbk`, `sjis`), or that is not byte-based (`ucs2`,
   `utf16`, `utf16le`, `utf32`), or a charset value that is not a plain
-  name or string, `DEFAULT`, or a charset saved before;
+  name or string or a charset saved before, or `DEFAULT`
+  (`SET NAMES DEFAULT`), which is the server's global charset, not one
+  that the dump shows;
 - outside a string, a quoted name, or a comment, a byte `0xA0` or
   `0xFF`, which `latin1` and other charsets read as a space, in a dump
   whose charset is not UTF-8, or, in a dump that declares no charset,

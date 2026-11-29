@@ -91,8 +91,9 @@ func TestReaderStopsOnASQLModeThatMovesStringEnds(t *testing.T) {
 
 // F-13, D-11: a value of NAMES, CHARSET, CHARACTER SET, or
 // character_set_client that is not one plain name, quoted name, plain
-// string, DEFAULT, or a saved charset stops the run; the forms that the
-// dump tools write pass.
+// string, or a saved charset stops the run, and so does DEFAULT, the
+// server's global charset (F-86); the forms that the dump tools write
+// pass.
 func TestReaderStopsOnACharsetValueItCannotRead(t *testing.T) {
 	for _, stmt := range []string{
 		"SET CHARSET sjis;\n",
@@ -102,6 +103,8 @@ func TestReaderStopsOnACharsetValueItCannotRead(t *testing.T) {
 		"SET character_set_client = @@character_set_results;\n",
 		"SET @c = 'sjis';\nSET character_set_client = @c;\n",
 		"SET @c = 0x736a6973;\nSET character_set_client = @c;\n",
+		"SET NAMES DEFAULT;\n",
+		"SET character_set_client = DEFAULT;\n",
 	} {
 		t.Run(stmt, func(t *testing.T) {
 			res := readAll(t, []byte(stopBase+stmt))
@@ -117,9 +120,7 @@ func TestReaderStopsOnACharsetValueItCannotRead(t *testing.T) {
 	for _, stmt := range []string{
 		"SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;\n",
 		"SET NAMES 'utf8mb4' COLLATE 'utf8mb4_bin', @a = 1;\n",
-		"SET NAMES DEFAULT;\n",
 		"SET CHARSET `latin1`;\n",
-		"SET character_set_client = DEFAULT;\n",
 		"/*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;\n" +
 			"/*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;\n",
 		"SET @c = 'utf8mb4';\nSET character_set_client = @c;\n",
