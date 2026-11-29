@@ -190,9 +190,9 @@ cp1252) and as each other single-byte charset with Latin letters
 macroman, hp8), since a dump can declare one: in a `SET NAMES latin1`
 dump, the bytes of `María` are latin1, not UTF-8. The readings are
 those of MariaDB 11.8 and of the collations that MySQL shares with it.
-The bytes of a name in another charset, such as dec8, keybcs2, swe7,
-or the multi-byte gb2312, ujis, eucjpms, and euckr, are not read in
-that charset.
+The bytes of a name in another charset, such as dec8, keybcs2, or the
+multi-byte gb2312, ujis, eucjpms, and euckr, are not read in that
+charset.
 
 The kept `ID` and `user_registered` can still link a row to the live
 site: on a public WordPress site, `/?author=<ID>` and
@@ -229,7 +229,10 @@ A run stops with exit 1 when the input holds:
 - a charset, declared by `SET NAMES` or the like, in which a
   backslash byte can sit inside a character (`big5`, `cp932`,
   `gb18030`, `gbk`, `sjis`), or that is not byte-based (`ucs2`,
-  `utf16`, `utf16le`, `utf32`), or a charset value that is not a plain
+  `utf16`, `utf16le`, `utf32`), or `swe7`, also in another
+  `character_set_...` variable, which reads ASCII punctuation, such as
+  `` ` ``, `{`, and `|`, as letters, so that a word or a name ends where
+  the run does not see, or a charset value that is not a plain
   name or string or a charset saved before, or `DEFAULT`
   (`SET NAMES DEFAULT`), which is the server's global charset, not one
   that the dump shows, or a charset or collation name, also of another

@@ -230,6 +230,12 @@ func (r *Reader) setValueTok(t TokenType, raw []byte) error {
 		// the reader does not see, such as big5 for big5\xff or big5\0.
 		return stop(reasonCharsetName)
 	}
+	if s.target == targetOther && s.charsetValue() && (t == TokWord || t == TokName || t == TokString) &&
+		lower([]byte(varName(t, raw))) == "swe7" {
+		// F-90: swe7 stops in every character_set_* variable, also one
+		// that does not change how the server reads the dump.
+		return stop(reasonSwe7)
+	}
 	if s.target == targetOther {
 		return nil
 	}

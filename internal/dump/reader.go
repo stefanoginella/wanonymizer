@@ -198,9 +198,15 @@ const (
 // maxColumns is MySQL's limit of columns in a table.
 const maxColumns = 4096
 
-// deniedCharsets maps each charset of D-11 to the reason of its stop.
+// reasonSwe7 is the stop on swe7, whose ctype table marks @ [ \ ] ^ `
+// { | } ~ as letters, so that a server's word or variable name runs on
+// across them where the reader ends it (F-90).
+const reasonSwe7 = "the charset swe7 reads ASCII punctuation as letters, so the run cannot tell where a word or a name ends"
+
+// deniedCharsets maps each charset of D-11, and swe7 (F-90), to the
+// reason of its stop.
 var deniedCharsets = func() map[string]string {
-	m := map[string]string{}
+	m := map[string]string{"swe7": reasonSwe7}
 	for _, cs := range []string{"big5", "cp932", "gb18030", "gbk", "sjis"} {
 		m[cs] = "the charset " + cs + " can hold a backslash byte inside a character"
 	}
