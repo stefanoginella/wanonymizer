@@ -40,7 +40,7 @@ func TestReproAtThenSpaceThenEndClosesTheBlock(t *testing.T) {
 	}
 	// After the "." of a qualified name, the next word stays an identifier
 	// on both servers, also after a space.
-	for _, body := range []string{"SELECT t. end FROM t;", "SELECT @x.end, @x.y.end;"} {
+	for _, body := range []string{"SELECT t. end FROM t;", "SELECT @x.end, @x.y.end;", "SELECT @@case;", "SELECT @@end;"} {
 		t.Run("passes "+body, func(t *testing.T) {
 			chunk := "CREATE PROCEDURE p() BEGIN " + body + " END;;"
 			dump := []byte(stopBase + "DELIMITER ;;\n" + chunk + "\nDELIMITER ;\n")
