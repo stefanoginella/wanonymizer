@@ -19,7 +19,7 @@ func TestSyntheticDisplayNameSharpSAsSGeneralCI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if foldNames(own).same(u.DisplayName) {
+	if foldNames(own, len(u.DisplayName)).same(u.DisplayName) {
 		t.Errorf("own display name %q got %q back, equal under a collation reading", own, u.DisplayName)
 	}
 }

@@ -381,12 +381,17 @@ func (g *Generator) displayName(id identity, limit int) string {
 // far as the length allows. The error comes when every form equals own,
 // which only a display_name of a character or two can give.
 func syntheticDisplayName(id identity, own string, limit int) (string, error) {
-	folds := foldNames(own)
 	tag := id.login[strings.LastIndexByte(id.login, '-')+1:]
-	for _, v := range [...]string{"User " + tag, "U " + tag, tag} {
+	forms := [...]string{"User " + tag, "U " + tag, tag}
+	longest := 0
+	for i, v := range forms {
 		if limit > 0 && len(v) > limit {
-			v = strings.TrimRight(v[:limit], " ")
+			forms[i] = strings.TrimRight(v[:limit], " ")
 		}
+		longest = max(longest, len(forms[i]))
+	}
+	folds := foldNames(own, longest)
+	for _, v := range forms {
 		if !folds.same(v) {
 			return v, nil
 		}
@@ -413,12 +418,18 @@ func (g *Generator) name(seed string) (first, last uint16) {
 // D-46): a reader, and the accent- and case-insensitive collations, see
 // the same name. A synthetic display name is not drawn again, and an own
 // name with no ASCII fold equals no draw. The error comes after maxDraws
-// draws, which only a display_name of a character or two can need.
+// draws, which only a display_name of a character or two can need. A
+// draw is at most the longest name cut to limit, so a fold of own longer
+// than that equals no draw and is not kept (D-24).
 func (g *Generator) redraw(id identity, seed, own string, limit int) (identity, error) {
 	if g.style != Realistic {
 		return id, nil
 	}
-	folds := foldNames(own)
+	longest := longestName
+	if limit > 0 {
+		longest = min(longest, limit)
+	}
+	folds := foldNames(own, longest)
 	if len(folds) == 0 {
 		return id, nil
 	}
@@ -430,6 +441,19 @@ func (g *Generator) redraw(id identity, seed, own string, limit int) (identity, 
 	}
 	return id, nil
 }
+
+// longestName is the length of the longest realistic display name,
+// First Last, which no draw cut to a length exceeds.
+var longestName = func() int {
+	first, last := 0, 0
+	for _, n := range firstNames {
+		first = max(first, len(n))
+	}
+	for _, n := range lastNames {
+		last = max(last, len(n))
+	}
+	return first + len(" ") + last
+}()
 
 // nameOf returns the indexes of a realistic name in a sum.
 func nameOf(s [sha256.Size]byte) (first, last uint16) {

@@ -3,6 +3,7 @@ package pseudo
 import (
 	"cmp"
 	"fmt"
+	"iter"
 	"slices"
 	"strings"
 	"unicode"
@@ -230,55 +231,115 @@ var asciiReading = strings.NewReplacer("ch", "c", "y", "i", "j", "i", "v", "u")
 // asciiRead is the number of asciiReading, after those of letterReadings.
 const asciiRead = len(letterReadings)
 
-// composed writes each letter of letterReadings that is written as its
-// base letter and a combining mark as one letter, for a collation that
-// reads the two as that letter.
-var composed = strings.NewReplacer(
-	"ä", "ä", "Ä", "Ä", "ö", "ö", "Ö", "Ö", "ü", "ü", "Ü", "Ü",
-	"ű", "ű", "Ű", "Ű", "å", "å", "Å", "Å",
-)
-
-// reads reports whether l reads a letter of s.
-func (l letterReading) reads(s string) bool {
-	for _, r := range s {
-		if _, ok := l[unicode.ToLower(r)]; ok {
-			return true
+// compose returns the letter of letterReadings that base and mark write
+// as a base letter and a combining mark, for a collation that reads the
+// two as that letter.
+func compose(base, mark rune) (rune, bool) {
+	switch mark {
+	case 0x0308: // combining diaeresis
+		switch base {
+		case 'a':
+			return 'ä', true
+		case 'A':
+			return 'Ä', true
+		case 'o':
+			return 'ö', true
+		case 'O':
+			return 'Ö', true
+		case 'u':
+			return 'ü', true
+		case 'U':
+			return 'Ü', true
+		}
+	case 0x030B: // combining double acute
+		switch base {
+		case 'u':
+			return 'ű', true
+		case 'U':
+			return 'Ű', true
+		}
+	case 0x030A: // combining ring above
+		switch base {
+		case 'a':
+			return 'å', true
+		case 'A':
+			return 'Å', true
 		}
 	}
-	return false
+	return 0, false
+}
+
+// composed returns the code points of rs with each pair of compose as
+// its one letter.
+func composed(rs iter.Seq[rune]) iter.Seq[rune] {
+	return func(yield func(rune) bool) {
+		var prev rune
+		held := false
+		for r := range rs {
+			if held {
+				if c, ok := compose(prev, r); ok {
+					held = false
+					if !yield(c) {
+						return
+					}
+					continue
+				}
+				if !yield(prev) {
+					return
+				}
+			}
+			prev, held = r, true
+		}
+		if held {
+			yield(prev)
+		}
+	}
 }
 
 // byteReadings returns the readings of a display name's bytes, which are
 // characters of the dump's charset: as UTF-8 when they are valid UTF-8,
 // and as each charset of singleByteCharsets, since the run does not
 // follow which charset the dump declares. An ASCII name reads the same
-// in each.
-func byteReadings(s string) []string {
+// in each. Each reading gives its code points from s on each pass, so
+// that no reading is a copy of s (D-24).
+func byteReadings(s string) []iter.Seq[rune] {
 	if isASCII(s) {
-		return []string{s}
+		return []iter.Seq[rune]{utf8Runes(s)}
 	}
-	r := make([]string, 0, 1+len(singleByteCharsets))
+	r := make([]iter.Seq[rune], 0, 1+len(singleByteCharsets))
 	if utf8.ValidString(s) {
-		r = append(r, s)
+		r = append(r, utf8Runes(s))
 	}
 	for i := range singleByteCharsets {
-		r = append(r, singleByteCharsets[i].decode(s))
+		r = append(r, singleByteCharsets[i].runes(s))
 	}
 	return r
 }
 
-// decode returns the characters of s's bytes in c, as UTF-8.
-func (c *singleByteCharset) decode(s string) string {
-	var b strings.Builder
-	b.Grow(2 * len(s))
-	for i := 0; i < len(s); i++ {
-		if s[i] < utf8.RuneSelf {
-			b.WriteByte(s[i])
-		} else {
-			b.WriteRune(c.high[s[i]-0x80])
+// utf8Runes returns the code points of s as UTF-8.
+func utf8Runes(s string) iter.Seq[rune] {
+	return func(yield func(rune) bool) {
+		for _, r := range s {
+			if !yield(r) {
+				return
+			}
 		}
 	}
-	return b.String()
+}
+
+// runes returns the characters of s's bytes in c.
+func (c *singleByteCharset) runes(s string) iter.Seq[rune] {
+	return func(yield func(rune) bool) {
+		for i := 0; i < len(s); i++ {
+			r := rune(s[i])
+			if r >= utf8.RuneSelf {
+				r = c.high[r-0x80]
+			}
+			if !yield(r) {
+				return
+			}
+		}
+	}
 }
 
 // nameFold is a fold of a display name under one reading: an index into
@@ -295,19 +356,35 @@ type nameFold struct {
 // never a replacement.
 type nameFolds []nameFold
 
-// foldNames returns the folds of a display name's bytes.
-func foldNames(s string) nameFolds {
+// foldNames returns the folds of a display name's bytes that a draw of
+// at most longest characters can fold as. A draw is ASCII, and its fold
+// under each reading is no longer than the draw, so a fold that grows
+// past longest, or past ASCII, stops there and is not kept: the folds
+// take O(longest) memory, and no reading is held whole (D-24, D-46).
+func foldNames(s string, longest int) nameFolds {
 	var f nameFolds
 	for _, d := range byteReadings(s) {
-		f.add(0, foldName(d))
-		f.add(asciiRead, foldNameAs(d, asciiRead))
-		c := composed.Replace(d)
-		for k := 1; k < len(letterReadings); k++ {
-			if letterReadings[k].reads(d) {
-				f.add(k, foldNameAs(d, k))
+		// asciiReading reads "ch" as "c" and no spelling shorter than
+		// half, so a unicode fold up to twice longest can still give an
+		// ASCII-reading fold that a draw can fold as.
+		if u, _, ok := foldRunes(d, 0, 2*longest); ok {
+			if len(u) <= longest {
+				f.add(0, u)
 			}
-			if c != d && letterReadings[k].reads(c) {
-				f.add(k, foldNameAs(c, k))
+			if a := asciiReading.Replace(u); len(a) <= longest {
+				f.add(asciiRead, a)
+			}
+		}
+		// A reading of letters folds a name only when it reads one of its
+		// letters, written as one letter or as its base letter and a
+		// combining mark.
+		c := composed(d)
+		for k := 1; k < len(letterReadings); k++ {
+			if v, read, ok := foldRunes(d, k, longest); ok && read {
+				f.add(k, v)
+			}
+			if v, read, ok := foldRunes(c, k, longest); ok && read {
+				f.add(k, v)
 			}
 		}
 	}
@@ -346,33 +423,45 @@ func foldName(s string) string {
 	return foldNameAs(s, 0)
 }
 
-// foldAs returns a display name as the collations of a reading compare it
-// (D-40, D-46): the spaces around it trimmed, each Unicode space in it an
-// ASCII space, the zero-width, format, and control characters and the
-// others that the collations ignore dropped, the letters with diacritics,
-// variant, or compatibility forms folded to ASCII, the combining and
-// enclosing marks dropped, and the rest in lower case.
+// foldNameAs returns a display name as the collations of a reading
+// compare it (D-40, D-46), whole.
 func foldNameAs(s string, reading int) string {
 	if reading == asciiRead {
 		return asciiReading.Replace(foldNameAs(s, 0))
 	}
+	fold, _, _ := foldRunes(utf8Runes(s), reading, -1)
+	return fold
+}
+
+// foldRunes returns the code points of rs as the collations of a reading
+// of letterReadings compare them (D-40, D-46): the spaces around them
+// trimmed, each Unicode space an ASCII space, the zero-width, format, and
+// control characters and the others that the collations ignore dropped,
+// the letters with diacritics, variant, or compatibility forms folded to
+// ASCII, the combining and enclosing marks dropped, and the rest in lower
+// case. read reports whether the reading read a letter of its own. With
+// a longest of 0 or more, the fold stops, and ok is false, once it is
+// longer than longest or not ASCII.
+func foldRunes(rs iter.Seq[rune], reading, longest int) (fold string, read, ok bool) {
 	over := letterReadings[reading]
-	var b strings.Builder
-	b.Grow(len(s))
-	for _, r := range s {
+	w := foldWriter{longest: longest}
+	for r := range rs {
+		if w.over {
+			return "", false, false
+		}
 		if r < utf8.RuneSelf {
 			switch {
 			case unicode.IsSpace(r):
-				b.WriteByte(' ')
+				w.space()
 			case !unicode.IsControl(r):
-				b.WriteRune(unicode.ToLower(r))
+				w.rune(unicode.ToLower(r))
 			}
 			continue
 		}
 		switch {
 		case unicode.IsSpace(r):
 			// Such as U+00A0, U+2000 to U+200A, U+202F, U+205F, U+3000.
-			b.WriteByte(' ')
+			w.space()
 			continue
 		case unicode.Is(unicode.Cf, r) || unicode.IsControl(r):
 			// Such as U+200B, U+00AD, U+2060, U+FEFF, or U+0085.
@@ -383,11 +472,12 @@ func foldNameAs(s string, reading int) string {
 			continue
 		}
 		if o, ok := over[unicode.ToLower(r)]; ok {
-			b.WriteString(o)
+			read = true
+			w.string(o)
 			continue
 		}
 		if base, ok := foldRune(r); ok {
-			b.WriteString(base)
+			w.string(base)
 			continue
 		}
 		if unicode.In(r, unicode.Mn, unicode.Me) {
@@ -395,11 +485,51 @@ func foldNameAs(s string, reading int) string {
 			// enclosing one, such as U+20DD.
 			continue
 		}
-		b.WriteRune(unicode.ToLower(r))
+		w.rune(unicode.ToLower(r))
 	}
-	// Trimmed last, so that a space next to a dropped character at an
-	// end goes too.
-	return strings.TrimSpace(b.String())
+	if w.over {
+		return "", false, false
+	}
+	return w.b.String(), read, true
+}
+
+// foldWriter writes a fold with the spaces around it trimmed: a space is
+// written only when a character follows it.
+type foldWriter struct {
+	b       strings.Builder
+	spaces  int  // the spaces after the last character written
+	longest int  // the longest fold, or below 0 for no limit
+	over    bool // the fold is longer than longest or not ASCII
+}
+
+// space writes a space, unless no character is written yet.
+func (w *foldWriter) space() {
+	if w.b.Len() > 0 {
+		w.spaces++
+	}
+}
+
+// rune writes r, which is no space, after the spaces before it.
+func (w *foldWriter) rune(r rune) {
+	if w.longest >= 0 && (r >= utf8.RuneSelf || w.b.Len()+w.spaces+1 > w.longest) {
+		w.over = true
+		return
+	}
+	for ; w.spaces > 0; w.spaces-- {
+		w.b.WriteByte(' ')
+	}
+	w.b.WriteRune(r)
+}
+
+// string writes s, the ASCII fold of a letter.
+func (w *foldWriter) string(s string) {
+	for i := 0; i < len(s); i++ {
+		if s[i] == ' ' {
+			w.space()
+		} else {
+			w.rune(rune(s[i]))
+		}
+	}
 }
 
 // isASCII reports whether s is ASCII.
