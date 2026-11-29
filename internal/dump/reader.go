@@ -300,6 +300,11 @@ type Reader struct {
 	condHeadUnsure bool
 	condClosed     bool
 
+	// The SET @@GLOBAL.GTID_PURGED form of mysqldump (F-67): its phase,
+	// and whether its conditional comment was taken.
+	gtid     uint8
+	gtidCond bool
+
 	// The user variables that the SETs so far assigned (D-23, D-36), the
 	// ones assigned where the reader cannot evaluate them, and whether
 	// an assignment that the reader cannot name was seen.
@@ -445,8 +450,9 @@ func condUnsure(raw []byte) bool {
 // first token (D-35). A comment that some supported server skips must
 // hold the whole statement, so that each server runs all of it or none
 // of it; in a statement that sets a mode, a charset, or a variable, or
-// that changes a table (r.sub), no comment may open or close inside it.
-// The INSERT family stops on any conditional comment on its own.
+// that changes a table (r.sub), no comment may open or close inside it,
+// except the one of mysqldump's GTID_PURGED line (gtidTok). The INSERT
+// family stops on any conditional comment on its own.
 func (r *Reader) condTrack(t TokenType) error {
 	if r.st == nil || r.st.Class == ClassInsert {
 		return nil
@@ -454,6 +460,13 @@ func (r *Reader) condTrack(t TokenType) error {
 	switch t {
 	case TokSpace, TokComment, TokDelimiter:
 		return nil
+	}
+	if r.gtid != gtidNone {
+		if taken, err := r.gtidTok(t, r.lx.buf); taken || err != nil {
+			return err
+		}
+	}
+	switch t {
 	case TokCondOpen:
 		r.condOpens++
 		if condUnsure(r.lx.buf) {
@@ -548,6 +561,7 @@ func (r *Reader) end() {
 	r.semi, r.body = false, bodyState{stack: r.body.stack[:0]}
 	r.bodyAts = 0
 	r.condOpens, r.condHead, r.condHeadUnsure, r.condClosed = 0, false, false, false
+	r.gtid, r.gtidCond = gtidNone, false
 }
 
 func (r *Reader) between() (Token, error) {
@@ -769,6 +783,7 @@ func (r *Reader) setHead() error {
 	if err := r.condWhole(); err != nil {
 		return err
 	}
+	r.gtid = gtidAt
 	t, err := r.sig()
 	if err != nil {
 		return err

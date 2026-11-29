@@ -428,6 +428,88 @@ func (r *Reader) bodyTok(t TokenType, raw []byte) {
 	}
 }
 
+// The phases of mysqldump's GTID_PURGED line (F-67, D-41), SET
+// @@GLOBAL.GTID_PURGED=/*!80000 '+'*/ '<gtid set>';, at its next
+// significant token after SET.
+const (
+	gtidNone    uint8 = iota // not the form
+	gtidAt                   // the first @
+	gtidAtAt                 // the second @
+	gtidScope                // GLOBAL
+	gtidDot                  // the "."
+	gtidName                 // GTID_PURGED
+	gtidEq                   // the =
+	gtidValue                // the conditional comment or the literal
+	gtidPlus                 // the '+' in the comment
+	gtidClose                // the comment's */
+	gtidLiteral              // the literal after the comment
+	gtidEnd                  // after the literal: the delimiter only
+)
+
+// gtidTok follows a significant token of a SET that may be mysqldump's
+// GTID_PURGED line, and reports whether the token belongs to its
+// conditional comment or follows it. That one comment passes inside a
+// SET: whether a server runs it or not, the SET assigns only the
+// GTID_PURGED system variable, from a plain string, and sets no mode,
+// charset, or user variable. Once the comment is taken, a token that
+// leaves the form stops.
+func (r *Reader) gtidTok(t TokenType, raw []byte) (bool, error) {
+	taken := r.gtidCond
+	next := gtidNone
+	switch r.gtid {
+	case gtidAt, gtidAtAt:
+		if isPunct(t, raw, '@') {
+			next = r.gtid + 1
+		}
+	case gtidScope:
+		if t == TokWord && isKeyword(raw, "GLOBAL") {
+			next = gtidDot
+		}
+	case gtidDot:
+		if isPunct(t, raw, '.') {
+			next = gtidName
+		}
+	case gtidName:
+		if t == TokWord && isKeyword(raw, "GTID_PURGED") {
+			next = gtidEq
+		}
+	case gtidEq:
+		if isPunct(t, raw, '=') {
+			next = gtidValue
+		}
+	case gtidValue:
+		switch {
+		case t == TokCondOpen && string(raw) == "/*!80000" && r.condOpens == 0:
+			next, r.gtidCond, taken = gtidPlus, true, true
+		case plainString(t, raw):
+			next = gtidEnd
+		}
+	case gtidPlus:
+		if t == TokString && string(raw) == "'+'" {
+			next = gtidClose
+		}
+	case gtidClose:
+		if t == TokCondClose {
+			next = gtidLiteral
+		}
+	case gtidLiteral:
+		if plainString(t, raw) {
+			next = gtidEnd
+		}
+	}
+	r.gtid = next
+	if taken && next == gtidNone {
+		return true, stop(reasonCondSplit)
+	}
+	return taken, nil
+}
+
+// plainString reports whether a token is a quoted string without an
+// introducer.
+func plainString(t TokenType, raw []byte) bool {
+	return t == TokString && (raw[0] == '\'' || raw[0] == '"')
+}
+
 // modeReadable reports whether a sql_mode string is a list of mode
 // words without a denied one.
 func modeReadable(s string) bool {

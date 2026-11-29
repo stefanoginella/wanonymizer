@@ -214,7 +214,9 @@ A run stops with exit 1 when the input holds:
   value is not trusted for a restore;
 - any conditional comment that opens or closes inside a `SET`,
   `CREATE TABLE`, `ALTER TABLE`, `DROP TABLE`, or `USE` (one that holds
-  the whole statement, as `/*!40101 SET ... */`, is fine);
+  the whole statement, as `/*!40101 SET ... */`, is fine, and so is the
+  `/*!80000 '+'*/` of mysqldump's
+  `SET @@GLOBAL.GTID_PURGED=/*!80000 '+'*/ '...';`);
 - a backslash outside a string, a comment or a conditional comment
   inside a conditional comment, a statement that ends inside a
   conditional comment, or a `DELIMITER` line without one delimiter of
