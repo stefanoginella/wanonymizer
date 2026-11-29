@@ -38,7 +38,8 @@ tables:
       # original author's name and slug there.
       ID: keep
       # The login names the person: a new unique login, and the same new
-      # login for the same original, also across users tables.
+      # login for the same original, also across users tables, where a
+      # shorter column cuts it to fit and keeps its tag.
       user_login: login
       # The password hash can be cracked offline: one fixed value that
       # matches no password.
@@ -47,7 +48,9 @@ tables:
       # of the new login.
       user_nicename: slug
       # The email names the person: a new unique address at example.com,
-      # the same for the same original in any case.
+      # the same for the same original, also across users tables, cut to
+      # fit like the login. Emails compare without case for A to Z only:
+      # other letters compare as they are.
       user_email: email
       # The profile link often names the person or their site: an address
       # under example.com, so profile pages keep a link.
@@ -61,7 +64,10 @@ tables:
       # A status number that core no longer uses, and it names no one.
       user_status: keep
       # The public name of the person: the name that the new login is
-      # built from.
+      # built from. One exception: in a row whose login came earlier in
+      # the run, when that login's name is the row's own original
+      # display_name, only this row's name is drawn again, so it is not
+      # the login's name.
       display_name: display-name
       # Multisite marks spam and deleted accounts with these flags: a
       # copy of the network needs them, and they name no one.

@@ -117,19 +117,23 @@ Flags:
 | `user_nicename` | the slug of the new login, such as `maria-rossi-k7q2` |
 | `user_email` | a new address at `example.com`, unique in the run |
 | `user_url` | an address under `example.com`, such as `https://example.com/maria-rossi-k7q2` |
-| `display_name` | the name that the new login is built from |
+| `display_name` | the name that the new login is built from, except in one rare row (see below) |
 | `user_pass` | one fixed value that matches no password |
 | `user_activation_key` | emptied |
 | `ID`, `user_registered`, `user_status`, `spam`, `deleted` | kept as they are |
 
 An empty or NULL value stays as it is. Each replacement fits the length
 that its column declares. Within one run, the same login gets the same
-new login, and the same email, compared without case, gets the same new
-email, also across users tables, with one exception: in a later users
-table whose column declares fewer characters than the earlier value,
-that value is cut to fit, with the same tag, such as `maria.k7q2` for
-`maria.rossi.k7q2`. Each run makes a new random key and
-never stores it, so a second run on the same dump gives other values.
+new login, and the same email gets the same new email, also across
+users tables. Emails compare without case for the ASCII letters A to Z
+only: other letters compare as they are, so `ÉMILE@example.org` and
+`émile@example.org` get two different new emails. There is one
+exception: in a later users table whose column declares fewer
+characters than the earlier value, that value is cut to fit and keeps
+its tag, such as `maria.k7q2` for `maria.rossi.k7q2`. In the rare case
+that another value already holds the cut form, the cut is shorter, or
+the tag longer. Each run makes a new random key and never stores it,
+so a second run on the same dump gives other values.
 No replacement is a plain hash of its original.
 
 A realistic `display_name` is a name from built-in lists of common
@@ -138,12 +142,17 @@ without case and without the spaces around it, but it can equal the
 original display name of another row by chance. The report says so in
 its not-checked lines.
 
+A row whose login came earlier in the run gets the name of that login.
+When that name is the row's own original display name, only this row's
+display name is drawn again: it is then not the name that the login is
+built from, and the new login and email stay the same.
+
 The compare ignores the accents of the Latin letters U+00C0 to U+017F
 (`María` and `Maria` are one name), and it drops combining accent
 marks, such as U+0301 after an `a`. Other accented letters are
 compared as they are, such as `ễ` in `Nguyễn` or the Romanian `ș` and
 `ț`. So a row whose name holds such a letter can get its own name
-back without the accents, such as `Nguyen` for `Nguyễn`.
+back without the accents, such as `Maria Nguyen` for `Maria Nguyễn`.
 
 The kept `ID` and `user_registered` can still link a row to the live
 site: on a public WordPress site, `/?author=<ID>` and
@@ -165,12 +174,17 @@ A run stops with exit 1 when the input holds:
   carries data in a form the tool does not read, or whose kind it does
   not know;
 - a `CREATE TEMPORARY TABLE`, which hides the table of its name;
-- an `INSERT ... ON DUPLICATE KEY UPDATE` with a literal value in its
-  update clause (`col = VALUES(col)` is fine);
+- an `INSERT ... ON DUPLICATE KEY UPDATE` whose update clause holds
+  anything other than items of the form `col = VALUES(col)`, such as a
+  literal value or `col = other_col`;
 - an `INSERT` with a conditional comment, a table name with a database
-  name, a row value that is not a literal, or a row whose number of
-  values differs from the first row's, from its column list, or from
-  the `CREATE TABLE` of its users table;
+  name, a row value that is not a literal (a charset introducer other
+  than `_binary`, `_utf8mb4`, `_utf8mb3`, `_utf8`, `_latin1`, or
+  `_ascii` included), or a row whose number of values differs from the
+  first row's, from its column list, or from the `CREATE TABLE` of its
+  users table;
+- a hex or bit literal that is not well formed, such as `X'abc'`, or a
+  column list or `CREATE TABLE` of more than 4096 columns;
 - a charset, declared by `SET NAMES` or the like, in which a
   backslash byte can sit inside a character (`big5`, `cp932`,
   `gb18030`, `gbk`, `sjis`), or that is not byte-based (`ucs2`,
@@ -197,9 +211,10 @@ A run stops with exit 1 when the input holds:
 - any conditional comment that opens or closes inside a `SET`,
   `CREATE TABLE`, `ALTER TABLE`, `DROP TABLE`, or `USE` (one that holds
   the whole statement, as `/*!40101 SET ... */`, is fine);
-- a backslash outside a string, a comment inside a conditional
-  comment, or a `DELIMITER` line without one delimiter of plain
-  characters;
+- a backslash outside a string, a comment or a conditional comment
+  inside a conditional comment, a statement that ends inside a
+  conditional comment, or a `DELIMITER` line without one delimiter of
+  plain characters;
 - rows of a table named like a users table whose columns are unknown:
   no column list, and no `CREATE TABLE` before them, or an
   `ALTER TABLE` that adds, drops, renames, moves, or changes a column
@@ -209,14 +224,16 @@ A run stops with exit 1 when the input holds:
   `CREATE TABLE` of a table, which the server may not use. With
   `--prefix`, this holds for a users table of any prefix;
 - a comment, a run of spaces, a name, or a `DELIMITER` line longer than
-  64 MiB, or a users row whose values before its login, email, and
-  display name take more than 64 MiB.
+  64 MiB, or a users row whose values, up to the last of its login,
+  email, and display name, take more than 64 MiB;
+- a users column that declares too few characters for its replacement,
+  such as a `user_url` shorter than `https://example.com`.
 
 A dump cut exactly between two statements is not detected: it reads as
 a complete dump that ends early.
 
 `REPLACE INTO`, `INSERT IGNORE`, and an `ON DUPLICATE KEY UPDATE`
-clause without a literal value are read like an `INSERT`.
+clause of `col = VALUES(col)` items only are read like an `INSERT`.
 
 The error goes to stderr. It names the input and, for a statement, its
 line and kind; an error of an output also names the output. It holds no
