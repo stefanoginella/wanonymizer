@@ -305,6 +305,11 @@ type Reader struct {
 	gtid     uint8
 	gtidCond bool
 
+	// The /*!80016 of a CREATE DATABASE (encryptionCond): open, and the
+	// bytes in it so far.
+	encryption     bool
+	encryptionText []byte
+
 	// The user variables that the SETs so far assigned (D-23, D-36), the
 	// ones assigned where the reader cannot evaluate them, and whether
 	// an assignment that the reader cannot name was seen.
@@ -433,7 +438,9 @@ func (r *Reader) lex() (TokenType, error) {
 // MariaDB 11.4 and 11.8) may skip the content of the conditional
 // comment that raw opens, or read its version otherwise (D-35): a
 // /*M! comment, which MySQL skips, and a /*! comment whose version is
-// not five digits up to 80400. A /*! without a version runs everywhere.
+// not five digits below 50700, as MariaDB runs a five-digit /*! only
+// below 50700 and MySQL only from its version. A /*! without a version
+// runs everywhere.
 func condUnsure(raw []byte) bool {
 	if len(raw) < 3 || raw[2] != '!' {
 		return true
@@ -443,7 +450,37 @@ func condUnsure(raw []byte) bool {
 		return false
 	}
 	n, err := strconv.Atoi(string(v))
-	return len(v) != 5 || err != nil || n > 80400
+	return len(v) != 5 || err != nil || n >= 50700
+}
+
+// encryptionCond is the conditional comment that mysqldump 8.0.16 and
+// later writes in the CREATE DATABASE of --databases and
+// --all-databases, after its /*!80016: MariaDB skips it, and it changes
+// no table, so it passes (D-35).
+var encryptionCond = [...]string{" DEFAULT ENCRYPTION='N' ", " DEFAULT ENCRYPTION='Y' "}
+
+// encryptionTok follows a token inside the /*!80016 of a CREATE
+// DATABASE, which must hold exactly encryptionCond.
+func (r *Reader) encryptionTok(t TokenType, raw []byte) error {
+	if t == TokCondClose {
+		r.encryption = false
+		for _, f := range encryptionCond {
+			if string(r.encryptionText) == f {
+				return nil
+			}
+		}
+		return stop(reasonCondPart)
+	}
+	if len(r.encryptionText)+len(raw) > len(encryptionCond[0]) {
+		return stop(reasonCondPart)
+	}
+	r.encryptionText = append(r.encryptionText, raw...)
+	for _, f := range encryptionCond {
+		if strings.HasPrefix(f, string(r.encryptionText)) {
+			return nil
+		}
+	}
+	return stop(reasonCondPart)
 }
 
 // condTrack follows the conditional comments of a statement after its
@@ -457,6 +494,11 @@ func (r *Reader) condTrack(t TokenType) error {
 	if r.st == nil || r.st.Class == ClassInsert {
 		return nil
 	}
+	if r.encryption {
+		if err := r.encryptionTok(t, r.lx.buf); err != nil || t != TokCondClose {
+			return err
+		}
+	}
 	switch t {
 	case TokSpace, TokComment, TokDelimiter:
 		return nil
@@ -469,6 +511,10 @@ func (r *Reader) condTrack(t TokenType) error {
 	switch t {
 	case TokCondOpen:
 		r.condOpens++
+		if r.st.Kind == "CREATE DATABASE" && string(r.lx.buf) == "/*!80016" {
+			r.encryption, r.encryptionText = true, r.encryptionText[:0]
+			return nil
+		}
 		if condUnsure(r.lx.buf) {
 			return stop(reasonCondPart)
 		}
@@ -562,6 +608,7 @@ func (r *Reader) end() {
 	r.bodyAts = 0
 	r.condOpens, r.condHead, r.condHeadUnsure, r.condClosed = 0, false, false, false
 	r.gtid, r.gtidCond = gtidNone, false
+	r.encryption = false
 }
 
 func (r *Reader) between() (Token, error) {

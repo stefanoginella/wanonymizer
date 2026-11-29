@@ -12,6 +12,7 @@ import (
 // supported server and run by another, or opens or closes inside a
 // statement that sets a mode, a charset, or a variable, or that changes
 // a table, the run stops; the forms that the dump tools write pass.
+// MariaDB skips a five-digit /*! of 50700 or more (F-01).
 func TestReaderStopsWhereAServerMaySkipAConditionalComment(t *testing.T) {
 	for _, stmt := range []string{
 		// Inside a SET, an ALTER, a CREATE TABLE: an item hidden or split.
@@ -33,10 +34,17 @@ func TestReaderStopsWhereAServerMaySkipAConditionalComment(t *testing.T) {
 		"/*!99999 CREATE TABLE `x` (`a` int) */;\n",
 		"/*M!100100 ALTER TABLE `x` ADD `b` int */;\n",
 		"/*!99999 USE `db` */;\n",
+		"/*!80400 DROP TABLE IF EXISTS `x` */;\n",
+		"/*!50700 DROP TABLE IF EXISTS `x` */;\n",
+		"/*!80000 SET @m = @@sql_mode */;\nSET sql_mode = @m;\n",
 		// A skipped part that leaves another statement for one server.
 		"/*!99999 CREATE*/ TABLE `x`;\n",
 		"/*!99999 CREATE TRIGGER `t` BEFORE INSERT ON `x` FOR EACH ROW */ SET sql_mode = 'NO_BACKSLASH_ESCAPES';\n",
 		"CREATE DATABASE `db` /*M!100100 DEFAULT CHARSET utf8mb4 */;\n",
+		"CREATE DATABASE `db` /*!80016 DEFAULT ENCRYPTION='X' */;\n",
+		"CREATE DATABASE `db` /*!80016  DEFAULT ENCRYPTION='N' */;\n",
+		"CREATE DATABASE `db` /*!80016 DEFAULT ENCRYPTION='N' COMMENT 'c' */;\n",
+		"CREATE DATABASE `db` /*!80017 DEFAULT ENCRYPTION='N' */;\n",
 	} {
 		t.Run(stmt, func(t *testing.T) {
 			res := readAll(t, []byte(stopBase+stmt))
@@ -58,8 +66,9 @@ func TestReaderStopsWhereAServerMaySkipAConditionalComment(t *testing.T) {
 		"/*!50503 SET NAMES utf8mb4 */;\n",
 		"/*! SET sql_mode = '' */;\n",
 		"/*!40000 ALTER TABLE `x` DISABLE KEYS */;\n",
-		"/*!80400 DROP TABLE IF EXISTS `x` */;\n",
+		"/*!50699 DROP TABLE IF EXISTS `x` */;\n",
 		"CREATE DATABASE /*!32312 IF NOT EXISTS*/ `db` /*!40100 DEFAULT CHARACTER SET utf8mb4 */ /*!80016 DEFAULT ENCRYPTION='N' */;\n",
+		"CREATE DATABASE `db` /*!80016 DEFAULT ENCRYPTION='Y' */;\n",
 		"/*!99999 CREATE TRIGGER `t` BEFORE INSERT ON `x` FOR EACH ROW SET NEW.a = 1 */;\n",
 	} {
 		t.Run("passes "+stmt, func(t *testing.T) {
