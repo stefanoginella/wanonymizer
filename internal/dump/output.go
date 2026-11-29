@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 )
 
 // SameFile reports whether the paths a and b name one existing file,
@@ -95,9 +96,10 @@ const (
 // Abort removes, so that a failed run leaves no file.
 type File struct {
 	path  string
-	input string   // the input of the run, as errors name it
-	f     *os.File // nil once committed or aborted
-	saved bool     // Commit renamed the file onto the path
+	tmp   string // the temporary file's path
+	input string // the input of the run, as errors name it
+	f     *os.File
+	saved atomic.Bool // Commit renamed the file onto the path
 }
 
 // CreateFile creates the temporary file of the output at path, in the
@@ -108,7 +110,7 @@ func CreateFile(path, input string) (*File, error) {
 	if err != nil {
 		return nil, &WriteError{Input: input, Output: path, Reason: reasonCreate, Err: unwrapPath(err)}
 	}
-	return &File{path: path, input: input, f: f}, nil
+	return &File{path: path, tmp: f.Name(), input: input, f: f}, nil
 }
 
 func (f *File) error(reason string, err error) *WriteError {
@@ -146,7 +148,7 @@ func (f *File) Commit() error {
 		_ = os.Remove(tmp)
 		return f.error(reasonCommit, unwrapLink(err))
 	}
-	f.saved = true
+	f.saved.Store(true)
 	return nil
 }
 
@@ -168,14 +170,25 @@ func (f *File) Abort() error {
 // Remove removes the file that Commit saved at the path, for a run that
 // fails after it (D-29). Before Commit it does nothing.
 func (f *File) Remove() error {
-	if !f.saved {
+	if !f.saved.Swap(false) {
 		return nil
 	}
-	f.saved = false
 	if err := os.Remove(f.path); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return f.error("cannot remove the output", unwrapPath(err))
 	}
 	return nil
+}
+
+// Discard removes the temporary file and, once Commit saved it, the
+// file at the path, for a run that a signal ends (D-39). It is safe to
+// call while another goroutine writes, commits, or aborts the file: it
+// takes no lock and keeps no state, so a write that is blocked cannot
+// keep it waiting.
+func (f *File) Discard() {
+	_ = os.Remove(f.tmp)
+	if f.saved.Load() {
+		_ = os.Remove(f.path)
+	}
 }
 
 // unwrapLink returns the cause of a rename error, whose text would name
@@ -378,6 +391,15 @@ func (o *Output) Fail() error {
 		return o.fail(err)
 	}
 	return nil
+}
+
+// Discard removes the -o file of the output, as File.Discard does,
+// without waiting for a write that holds the output (D-39). On stdout
+// it does nothing.
+func (o *Output) Discard() {
+	if o.file != nil {
+		o.file.Discard()
+	}
 }
 
 func (o *Output) abort() {

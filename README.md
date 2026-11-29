@@ -222,7 +222,9 @@ A failed run never leaves output that looks complete. With `-o`, it
 leaves no file, and with `--report`, no report file. On stdout, while
 stdout is still writable, the output ends with these lines, so an
 import of it fails. SIGINT, SIGTERM, and SIGHUP end a run the same way,
-also while it waits for input:
+also while it waits for input; while a write to stdout is blocked (a
+pipe that its reader does not read), the run removes its files and
+exits 1 within about a second, and stdout cannot take these lines:
 
 ```sql
 -- wanonymizer: the run failed; this dump is incomplete

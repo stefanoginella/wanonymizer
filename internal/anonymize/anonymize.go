@@ -17,6 +17,8 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/stefanoginella/wanonymizer/internal/dump"
 	"github.com/stefanoginella/wanonymizer/internal/pseudo"
@@ -34,10 +36,12 @@ type Options struct {
 	Version string // the tool's version, for the report
 
 	// Stop, when it is not nil, delivers the signals that end the run
-	// (D-28). On one, the failure path runs at once, also while the run
-	// waits in a read, and then Stopped is called with the error. The
-	// caller's Stopped is expected to exit the process; Run keeps the
-	// outputs closed until it returns.
+	// (D-28, D-39). On one, the temporary files go at once, also while
+	// the run waits in a read or in a write that a full pipe blocks; the
+	// failure line follows on stdout if the output comes free within a
+	// short wait; then Stopped is called with the error. The caller's
+	// Stopped is expected to exit the process; the outputs stay closed
+	// to the run from then on.
 	Stop    <-chan os.Signal
 	Stopped func(error)
 }
@@ -54,6 +58,11 @@ const (
 	reasonHeld       = "a users row whose values before its login, email, and display name take more than 64 MiB"
 )
 
+// stopWait is how long a signal waits for the output to come free, so
+// that it can end stdout in the failure line, before the run ends
+// without it (D-39).
+const stopWait = time.Second
+
 // maxHeld caps the bytes of a users row that the run holds until its
 // login, email, and display name are read (D-24, D-30): far beyond any WordPress row, and a
 // bound on memory that does not grow with a plugin's columns.
@@ -61,14 +70,24 @@ const maxHeld = 64 << 20
 
 // outputs are the -o or stdout output and the --report file of a run,
 // which the run and a stop end once, under one lock: committed, or
-// failed (D-02).
+// failed (D-02). state tells, without the lock, whether a signal or the
+// commit came first.
 type outputs struct {
 	mu     sync.Mutex
 	input  string // the input, as errors name it
 	out    *dump.Output
-	report *dump.File // nil without --report
+	report *dump.File // nil without --report; set before the watch starts
 	ended  bool
+	state  atomic.Uint32
 }
+
+// The states of a run's outputs.
+const (
+	stateRunning   uint32 = iota
+	stateStopped          // a signal ended the run
+	stateFailed           // the run failed on its own
+	stateCommitted        // the run saved its outputs
+)
 
 // fail runs the failure path once: it ends the output as D-02 says and
 // removes the report's temporary file. It returns err.
@@ -84,6 +103,7 @@ func (o *outputs) failLocked() {
 		return
 	}
 	o.ended = true
+	o.state.CompareAndSwap(stateRunning, stateFailed)
 	_ = o.out.Fail()
 	if o.report != nil {
 		_ = o.report.Abort()
@@ -91,17 +111,36 @@ func (o *outputs) failLocked() {
 }
 
 // watch runs the failure path on a signal of stop, until done is
-// closed. It holds the lock through stopped, so that the run, which
-// may still be reading, cannot end the outputs another way.
+// closed (D-28, D-39). It removes the temporary files, and a report
+// that the commit saved, without waiting for a lock, since a write to a
+// full pipe can hold the output's lock for as long as the reader does
+// not read. It then waits up to stopWait for the locks, to end stdout
+// in the failure line, and calls stopped. Once it has the run's lock it
+// keeps it through stopped, so that the run, which may still be
+// reading, cannot end the outputs another way.
 func (o *outputs) watch(input string, stop <-chan os.Signal, stopped func(error), done <-chan struct{}) {
 	select {
 	case sig := <-stop:
-		o.mu.Lock()
-		defer o.mu.Unlock()
-		if o.ended {
+		if !o.state.CompareAndSwap(stateRunning, stateStopped) {
 			return // committed, or failed on its own
 		}
-		o.failLocked()
+		o.out.Discard()
+		if o.report != nil {
+			o.report.Discard()
+		}
+		failed := make(chan struct{})
+		go func() {
+			o.mu.Lock()
+			o.failLocked()
+			close(failed)
+			if stopped == nil {
+				o.mu.Unlock()
+			}
+		}()
+		select {
+		case <-failed:
+		case <-time.After(stopWait):
+		}
 		if stopped != nil {
 			stopped(&dump.Error{Input: input, Reason: reasonStopped, Err: errors.New(sig.String())})
 		}
@@ -121,20 +160,17 @@ func Run(opts Options, stdin io.Reader, stdout, stderr io.Writer, random io.Read
 		return err
 	}
 	o := &outputs{input: input, out: out}
+	if opts.Report != "" {
+		// Before the watch starts, which reads o.report without the lock;
+		// a signal until then waits in its channel.
+		if o.report, err = dump.CreateFile(opts.Report, input); err != nil {
+			return o.fail(err)
+		}
+	}
 	if opts.Stop != nil {
 		done := make(chan struct{})
 		defer close(done)
 		go o.watch(input, opts.Stop, opts.Stopped, done)
-	}
-	if opts.Report != "" {
-		o.mu.Lock()
-		if !o.ended {
-			o.report, err = dump.CreateFile(opts.Report, input)
-		}
-		o.mu.Unlock()
-		if err != nil {
-			return o.fail(err)
-		}
 	}
 	in, err := dump.OpenInput(opts.Input, stdin)
 	if err != nil {
@@ -180,8 +216,10 @@ func Run(opts Options, stdin io.Reader, stdout, stderr io.Writer, random io.Read
 func (o *outputs) commit(rep *report.Report) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if o.ended {
-		return &dump.WriteError{Input: o.input, Output: o.out.Name, Reason: reasonStopped, Err: os.ErrClosed}
+	stoppedErr := &dump.WriteError{Input: o.input, Output: o.out.Name, Reason: reasonStopped, Err: os.ErrClosed}
+	if o.ended || o.state.Load() != stateRunning {
+		o.failLocked()
+		return stoppedErr
 	}
 	if o.report != nil {
 		if err := rep.WriteJSON(o.report); err != nil {
@@ -199,6 +237,16 @@ func (o *outputs) commit(rep *report.Report) error {
 		}
 		o.failLocked()
 		return err
+	}
+	if !o.state.CompareAndSwap(stateRunning, stateCommitted) {
+		// A signal came during the commit, and the watch removed what it
+		// found: remove what the commit saved since.
+		o.out.Discard()
+		if o.report != nil {
+			_ = o.report.Remove()
+		}
+		o.failLocked()
+		return stoppedErr
 	}
 	o.ended = true
 	return nil
