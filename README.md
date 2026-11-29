@@ -90,7 +90,8 @@ Flags:
   table without a rule, and its rows are removed.
 - `--report FILE`: also write the run report to FILE as JSON. The file
   is written like `-o`, with mode 0600, and a path that names the input
-  file, or the same file as `-o`, is refused. A successful run saves the
+  file, or the same file as `-o`, is refused; two new paths that differ
+  only in case count as the same file. A successful run saves the
   report first, then the dump.
 - `-h`, `--help`: print the usage of `anonymize` to stdout.
 

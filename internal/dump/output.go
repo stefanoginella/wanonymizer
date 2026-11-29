@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 )
@@ -32,7 +33,8 @@ func SameFile(a, b string) bool {
 
 // SamePath reports whether the paths a and b name one output: one
 // existing file, compared as SameFile does, or, when neither exists, one
-// cleaned absolute path.
+// cleaned absolute path in any case, since a case-insensitive disk
+// makes the two spellings one file (D-39).
 func SamePath(a, b string) bool {
 	fa, errA := os.Stat(a)
 	fb, errB := os.Stat(b)
@@ -44,7 +46,7 @@ func SamePath(a, b string) bool {
 	}
 	absA, errA := filepath.Abs(a)
 	absB, errB := filepath.Abs(b)
-	return errA == nil && errB == nil && absA == absB
+	return errA == nil && errB == nil && strings.EqualFold(absA, absB)
 }
 
 // IsStdinFile reports whether stdin is a file, such as the file of
