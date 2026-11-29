@@ -174,7 +174,8 @@ A run stops with exit 1 when the input holds:
 - a statement cut short, or a quote, a quoted name, or a comment that
   is never closed;
 - `UPDATE`, `DELETE`, `INSERT ... SELECT`, `INSERT ... SET`,
-  `LOAD DATA`, `CREATE TABLE ... SELECT`, or any other statement that
+  `LOAD DATA`, `CREATE TABLE ... SELECT`, MariaDB's
+  `SET STATEMENT ... FOR`, or any other statement that
   carries data in a form the tool does not read, or whose kind it does
   not know;
 - a `CREATE TEMPORARY TABLE`, which hides the table of its name;

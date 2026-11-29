@@ -181,6 +181,7 @@ const (
 	reasonCondSkipped   = "a conditional comment that some supported servers skip, around a statement that changes a table or the database"
 	reasonCondPart      = "a conditional comment that some supported servers skip, around a part of a statement"
 	reasonTemporary     = "a CREATE TEMPORARY TABLE, whose columns hide those of the table of its name"
+	reasonSetStatement  = "a SET STATEMENT ... FOR, whose statement the run does not read"
 	reasonBackslash     = "a backslash outside a string"
 	reasonQualified     = "a table name with a database name"
 	reasonColumns       = "more than 4096 columns"
@@ -843,6 +844,12 @@ func (r *Reader) setHead() error {
 			r.st.Kind = "SET CHARACTER SET"
 		case "CHARSET":
 			r.st.Kind = "SET CHARSET"
+		case "STATEMENT":
+			// MariaDB's SET STATEMENT ... FOR runs the statement after FOR,
+			// such as an INSERT or an ALTER TABLE, that the run does not
+			// read (D-11).
+			r.st.Kind = "SET STATEMENT"
+			return stop(reasonSetStatement)
 		}
 	}
 	return r.passTok(t, r.last())
