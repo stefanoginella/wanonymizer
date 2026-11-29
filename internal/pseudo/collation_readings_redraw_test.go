@@ -39,15 +39,15 @@ func TestRedrawFoldsEachCollationReadingOfTheName(t *testing.T) {
 	}
 	for name, own := range map[string]string{
 		"sharp s as s":           "Lißa " + last,
-		"ideographic space":      fullwidth("Lisa") + "　" + fullwidth(last),
-		"no-break space":         "Lisa " + last,
-		"figure space":           "Lisa " + last,
-		"narrow no-break space":  "Lisa " + last,
-		"medium math space":      "Lisa " + last,
-		"zero-width space":       "Li​sa " + last,
-		"soft hyphen and joiner": "Lisa ­⁠" + last,
+		"ideographic space":      fullwidth("Lisa") + "\u3000" + fullwidth(last),
+		"no-break space":         "Lisa\u00a0" + last,
+		"figure space":           "Lisa\u2007" + last,
+		"narrow no-break space":  "Lisa\u202f" + last,
+		"medium math space":      "Lisa\u205f" + last,
+		"zero-width space":       "Li\u200bsa " + last,
+		"soft hyphen and joiner": "Lisa \u00ad\u2060" + last,
 		"control character":      "Lisa\x01 " + last,
-		"space before an end":    "Lisa " + last + " ​",
+		"space before an end":    "Lisa " + last + " \u200b",
 	} {
 		t.Run(name, func(t *testing.T) {
 			g, err := New(bytes.NewReader(make([]byte, 32)), Realistic)
