@@ -72,6 +72,17 @@ type Statement struct {
 	// statement's TokDelimiter token is returned.
 	Forget    []string
 	ForgetAll bool
+	// Drop names the tables of the current database that a DROP TABLE
+	// removes (D-37); they are in Forget too. A table of another
+	// database, or a DROP TEMPORARY TABLE, is only in Forget.
+	Drop []string
+	// Exists names the tables of the current database that the
+	// statement shows to exist: the table of an ALTER TABLE.
+	Exists []string
+	// NewNames is set when the statement may give a table a name that
+	// the reader does not know, such as ALTER TABLE ... RENAME TO, so
+	// that any table may now exist (D-37).
+	NewNames bool
 	// UseDatabase is set for a USE, which changes the current database.
 	UseDatabase bool
 }

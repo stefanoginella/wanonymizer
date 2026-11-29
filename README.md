@@ -189,7 +189,8 @@ A run stops with exit 1 when the input holds:
   characters;
 - rows of a table named like a users table whose columns are unknown:
   no column list, and no `CREATE TABLE` before them, or an
-  `ALTER TABLE` that adds, drops, renames, or moves a column, or a
+  `ALTER TABLE` that adds, drops, renames, moves, or changes a column
+  (every `MODIFY` and `CHANGE`), an `ALTER TABLE IF EXISTS`, or a
   `DROP TABLE`, since. With `--prefix`, this holds for a users table of
   any prefix;
 - a comment, a run of spaces, a name, or a `DELIMITER` line longer than

@@ -50,6 +50,12 @@ func TestReaderNamesTheTablesWhoseColumnsAStatementChanges(t *testing.T) {
 		{"ALTER TABLE `db`.`wp_users` DROP `user_url`;", []string{"wp_users"}, false},
 		{"/*!40000 ALTER TABLE `wp_users` FROBNICATE */;", []string{"wp_users"}, false},
 		{"ALTER TABLE ;", nil, true},
+		// D-37: every MODIFY or CHANGE, and ALTER TABLE IF EXISTS.
+		{"ALTER TABLE `wp_users`\n  MODIFY `ID` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=7504;", []string{"wp_users"}, false},
+		{"ALTER TABLE `wp_users` MODIFY `user_login` varchar(8) NOT NULL DEFAULT '';", []string{"wp_users"}, false},
+		{"ALTER TABLE IF EXISTS `wp_users` MODIFY `user_email` varchar(100) FIRST;", []string{"wp_users"}, false},
+		{"ALTER TABLE IF EXISTS wp_users ENGINE=InnoDB;", []string{"wp_users"}, false},
+		{"ALTER TABLE IF `wp_users` ENGINE=InnoDB;", nil, true},
 		{"DROP TABLE IF EXISTS `wp_users`;", []string{"wp_users"}, false},
 		{"DROP TABLE `a`, `db`.`b` CASCADE;", []string{"a", "b"}, false},
 		{"DROP TEMPORARY TABLE IF EXISTS a;", []string{"a"}, false},
@@ -59,7 +65,6 @@ func TestReaderNamesTheTablesWhoseColumnsAStatementChanges(t *testing.T) {
 		{"/*!40000 ALTER TABLE `wp_users` ENABLE KEYS */;", nil, false},
 		{"ALTER TABLE `wp_users`\n  ADD PRIMARY KEY (`ID`),\n  ADD KEY `user_login_key` (`user_login`),\n" +
 			"  ADD UNIQUE KEY `u` (`user_email`), ADD CONSTRAINT `c` FOREIGN KEY (`ID`) REFERENCES `x` (`id`);", nil, false},
-		{"ALTER TABLE `wp_users`\n  MODIFY `ID` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=7504;", nil, false},
 		{"ALTER TABLE `wp_users` DROP PRIMARY KEY, DROP INDEX `i`, RENAME INDEX `a` TO `b`, " +
 			"ALTER COLUMN `user_url` SET DEFAULT '', ENGINE=InnoDB, DEFAULT CHARSET=utf8mb4;", nil, false},
 	} {

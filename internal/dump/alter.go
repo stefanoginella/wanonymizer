@@ -1,20 +1,24 @@
 package dump
 
 // alterState follows an ALTER TABLE, to tell whether it may change the
-// number or the order of the table's columns (D-25). It fails closed: a
-// form that it does not know forgets the table's columns.
+// number, the order, or the lengths of the table's columns (D-25,
+// D-37). It fails closed: a form that it does not know forgets the
+// table's columns.
 type alterState struct {
-	phase  uint8
-	table  string
-	named  bool // the table's name was read
-	forget bool
-	depth  int
-	item   uint8 // what the current item's first word was
-	first  bool  // at the first token of an item
+	phase     uint8
+	table     string
+	named     bool // the table's name was read
+	qualified bool // db.table
+	forget    bool
+	renamed   bool // the table may now have a name that the reader does not know
+	depth     int
+	item      uint8 // what the current item's first word was
+	first     bool  // at the first token of an item
 }
 
 const (
-	altName      uint8 = iota // at the table's name
+	altName      uint8 = iota // at the table's name, or IF EXISTS
+	altIf                     // after IF: EXISTS
 	altAfterName              // after the name: a "." or the first item
 	altQualified              // after the "." of db.table
 	altItems                  // in the items
@@ -26,7 +30,6 @@ const (
 	altItemAdd                 // ADD: a key keeps, a column does not
 	altItemDrop                // DROP: a key keeps, a column does not
 	altItemRename              // RENAME: an index keeps, a column or the table does not
-	altItemModify              // MODIFY: keeps, unless FIRST or AFTER moves it
 )
 
 // alterKeepWords start the items that keep the columns as they are: the
@@ -51,12 +54,23 @@ func (r *Reader) alterTok(t TokenType, raw []byte) {
 	a := &r.alt
 	switch a.phase {
 	case altName:
+		if t == TokWord && isKeyword(raw, "IF") {
+			// D-37: ALTER TABLE IF EXISTS forgets the table's columns.
+			a.phase, a.forget = altIf, true
+			return
+		}
 		a.phase = altAfterName
 		if t == TokName || t == TokWord {
 			a.table, a.named = nameOf(t, raw), true
 			return
 		}
 		a.forget = true
+		return
+	case altIf:
+		a.phase = altName
+		if t != TokWord || !isKeyword(raw, "EXISTS") {
+			a.phase = altItems // no name: the table is unknown
+		}
 		return
 	case altAfterName:
 		if isPunct(t, raw, '.') {
@@ -69,6 +83,7 @@ func (r *Reader) alterTok(t TokenType, raw []byte) {
 		// the table of this name, which fails closed.
 		a.phase = altItems
 		a.first = true
+		a.qualified = true
 		if t == TokName || t == TokWord {
 			a.table = nameOf(t, raw)
 			return
@@ -112,11 +127,15 @@ func (a *alterState) itemTok(t TokenType, raw []byte) {
 			a.item = altItemDrop
 		case w == "RENAME":
 			a.item = altItemRename
-		case w == "MODIFY":
-			a.item = altItemModify
+		case w == "MODIFY", w == "CHANGE":
+			// D-37: a MODIFY or a CHANGE may move the column, rename it,
+			// or change its length.
+			a.forget = true
 		case alterKeepWords[w]:
 		default:
-			a.forget = true // CHANGE, and every form that it does not know
+			// A form that the reader does not know may also rename the
+			// table.
+			a.forget, a.renamed = true, true
 		}
 		return
 	}
@@ -127,25 +146,30 @@ func (a *alterState) itemTok(t TokenType, raw []byte) {
 		}
 		a.item = altItemKeep
 	case altItemRename:
-		if !word || !isKeyword(raw, "INDEX", "KEY") {
-			a.forget = true // RENAME COLUMN, RENAME TO
+		switch {
+		case word && isKeyword(raw, "INDEX", "KEY"):
+		case word && isKeyword(raw, "COLUMN"):
+			a.forget = true
+		default:
+			a.forget, a.renamed = true, true // RENAME [TO | AS] name
 		}
 		a.item = altItemKeep
-	case altItemModify:
-		if word && a.depth == 0 && isKeyword(raw, "FIRST", "AFTER") {
-			a.forget = true
-		}
 	}
 }
 
 // alterEnd ends an ALTER TABLE at its delimiter.
 func (r *Reader) alterEnd() {
 	a := &r.alt
-	switch {
-	case !a.named:
-		r.st.ForgetAll = true
-	case a.forget || a.phase != altItems:
+	if !a.named {
+		r.st.ForgetAll, r.st.NewNames = true, true
+		return
+	}
+	if a.forget || a.phase != altItems {
 		r.st.Forget = append(r.st.Forget, a.table)
+	}
+	r.st.NewNames = a.renamed
+	if !a.qualified {
+		r.st.Exists = append(r.st.Exists, a.table)
 	}
 }
 
