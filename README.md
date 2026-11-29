@@ -134,10 +134,16 @@ No replacement is a plain hash of its original.
 
 A realistic `display_name` is a name from built-in lists of common
 names. It is never the row's own original display name, compared
-without case, without accents on Latin letters (`María` and `Maria`
-are one name), and without the spaces around it, but it can equal the
+without case and without the spaces around it, but it can equal the
 original display name of another row by chance. The report says so in
 its not-checked lines.
+
+The compare ignores the accents of the Latin letters U+00C0 to U+017F
+(`María` and `Maria` are one name), and it drops combining accent
+marks, such as U+0301 after an `a`. Other accented letters are
+compared as they are, such as `ễ` in `Nguyễn` or the Romanian `ș` and
+`ț`. So a row whose name holds such a letter can get its own name
+back without the accents, such as `Nguyen` for `Nguyễn`.
 
 The kept `ID` and `user_registered` can still link a row to the live
 site: on a public WordPress site, `/?author=<ID>` and
