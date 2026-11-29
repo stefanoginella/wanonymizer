@@ -158,9 +158,14 @@ compatibility decomposition is ASCII letters or digits folds to them,
 as the unicode collations compare it: the fullwidth, circled, math,
 letterlike, and Roman numeral forms, the ordinal and modifier letters,
 and the ligatures, so `Ⓛⓘⓢⓐ`, `ℒisa`, `Lisª`, and `𝐋𝐢𝐬𝐚` are `Lisa`,
-and `ﬆ` is `st`. So do the digits of every script, and the letters
+and `ﬆ` is `st`. So do the digits of every script, and most letters
 that the collations read as ASCII without such a decomposition, such
-as the combining small letter `a` U+0363 or the insular `ꝺ`. Each
+as the combining small letter `a` U+0363 or the insular `ꝺ`. Not yet
+folded: the negative circled and squared letters U+1F150 to U+1F1AC
+(such as `🅼` for `M`), a few other letters and number signs above
+U+FFFF, and the spacing marks above U+FFFF that the collations skip,
+such as U+1D165; a name written with them can get back an equal draw
+by chance. Each
 Unicode space in the name, such as the no-break space U+00A0 or the
 ideographic space U+3000, compares as a plain space, and the
 characters that the collations skip, such as the zero-width space
@@ -186,7 +191,8 @@ macroman, hp8), since a dump can declare one: in a `SET NAMES latin1`
 dump, the bytes of `María` are latin1, not UTF-8. The readings are
 those of MariaDB 11.8 and of the collations that MySQL shares with it.
 The bytes of a name in another charset, such as dec8, keybcs2, swe7,
-or the multi-byte ujis and euckr, are not read in that charset.
+or the multi-byte gb2312, ujis, eucjpms, and euckr, are not read in
+that charset.
 
 The kept `ID` and `user_registered` can still link a row to the live
 site: on a public WordPress site, `/?author=<ID>` and
