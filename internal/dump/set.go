@@ -78,6 +78,8 @@ type setState struct {
 	colon  bool // the last token of the value was a ':'
 	nested bool // the value holds a := that assigns a variable (D-36)
 	scoped bool // a GLOBAL, PERSIST, or PERSIST_ONLY came before, in this SET (F-81)
+	trivia bool // the last token was a space, a comment, or a conditional comment's bound
+	gap    bool // such a token came right before the current one (F-85)
 }
 
 // setValue is the shape of an assigned value, as far as the checks need
@@ -140,6 +142,11 @@ func (s *setState) lhs(t TokenType, raw []byte) error {
 	case TokWord, TokName, TokString:
 		if oddVarName(t, raw) {
 			return stop(reasonVarName)
+		}
+		if s.ats == 1 && s.words == 0 && s.gap {
+			// F-85: after an @ and a space or a comment, the server reads an
+			// empty name, and this word as another token.
+			s.odd = true
 		}
 		s.words++
 		if s.ats == 1 && (t != TokWord || s.words > 1) {
@@ -214,6 +221,12 @@ func (r *Reader) setValueTok(t TokenType, raw []byte) error {
 	}
 	if v := s.val.shape; (v == valAt || v == valAtAt || v == valSysDot) && oddVarName(t, raw) {
 		return stop(reasonVarName) // F-82: a variable that a restore may read
+	}
+	if v := s.val.shape; (v == valAt || v == valAtAt) && s.gap {
+		// F-85: after @ or @@ and a space or a comment, the server reads no
+		// name of this variable.
+		s.val.shape = valOther
+		return s.check()
 	}
 	s.val.add(t, raw, s.target == targetNames)
 	return s.check()

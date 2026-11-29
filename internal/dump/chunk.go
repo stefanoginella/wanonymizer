@@ -9,9 +9,12 @@ package dump
 // CASE in keyword position. The action of a DECLARE ... HANDLER is a
 // statement, so it starts as a body statement does, and a token of its
 // condition list that is no condition form, or a token after it that
-// starts no statement, stops the run (D-44). A word right after @, @@,
-// or "." is a variable name or an identifier to the server, never a
-// keyword, so it takes no part in the head or the blocks (F-80).
+// starts no statement, stops the run (D-44). A word right after @@ or
+// "." is a variable name or an identifier to the server, never a
+// keyword, so it takes no part in the head or the blocks (F-80). After a
+// single @, the name is the run of word, number, and "." tokens right
+// after it, as the servers lex it: a space or a comment ends it, and the
+// next word is read as before (F-85).
 type bodyState struct {
 	phase   uint8
 	depth   int     // the parentheses open in the head
@@ -22,8 +25,16 @@ type bodyState struct {
 	atomic  uint8   // after a BEGIN: 1, and 2 after its NOT (NOT ATOMIC)
 	swallow uint8   // after an END: the block whose word may follow it
 	handler uint8   // in a DECLARE ... HANDLER FOR, before its action
-	ref     bool    // the last token was an @ or a ".": a word now is a name
+	ref     bool    // the last token was the second @ of @@ or a ".": a word now is a name
+	at      uint8   // the name after a single @: atNone, atStart, or atRun
 }
+
+// The states of the name after a single @ (F-85).
+const (
+	atNone  uint8 = iota // not after an @
+	atStart              // right after an @
+	atRun                // in the name right after an @
+)
 
 // The phases of a body's head, by kind, then the body.
 const (
@@ -110,6 +121,7 @@ func (r *Reader) chunkTok(t TokenType, raw []byte) error {
 		}
 		return nil
 	case TokSpace, TokComment:
+		b.at = atNone // F-85: a space or a comment ends the name after @
 		return nil
 	}
 	if r.semi {
@@ -119,10 +131,9 @@ func (r *Reader) chunkTok(t TokenType, raw []byte) error {
 		r.semi = isPunct(t, raw, ';')
 		return nil
 	}
-	if b.ref && t == TokWord {
+	if b.name(t, raw) && t == TokWord {
 		t = TokName // F-80: a name, like a `quoted` one, never a keyword
 	}
-	b.ref = isPunct(t, raw, '@') || isPunct(t, raw, '.')
 	switch {
 	case t == TokCondOpen:
 		return nil
@@ -145,6 +156,30 @@ func (r *Reader) chunkTok(t TokenType, raw []byte) error {
 		return stop(reasonHandler)
 	}
 	return nil
+}
+
+// name follows the names after @, @@, and "." (F-80, F-85), and reports
+// whether the token is part of one. After a single @, MySQL and MariaDB
+// take the run of alnum, ".", "_", and "$" bytes right after it as the
+// name, and lex the next token as usual; after @@ or a "." of a
+// qualified name, the next word is a name.
+func (b *bodyState) name(t TokenType, raw []byte) bool {
+	at, ref := b.at, b.ref
+	b.at, b.ref = atNone, false
+	dot := isPunct(t, raw, '.')
+	switch {
+	case at == atStart && isPunct(t, raw, '@'):
+		b.ref = true // @@: a system variable's name follows
+		return false
+	case at != atNone && (t == TokWord || t == TokNumber || t == TokHex || t == TokBit || dot):
+		b.at = atRun
+		return true
+	case isPunct(t, raw, '@'):
+		b.at = atStart
+	case dot:
+		b.ref = true
+	}
+	return ref
 }
 
 // head follows a token of the head of a trigger, a routine, or an

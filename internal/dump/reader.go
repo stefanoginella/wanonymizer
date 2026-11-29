@@ -1075,6 +1075,10 @@ func (r *Reader) pass() (Token, error) {
 // conditional comments, the delimiter that ends it, and the checks of
 // SET and CREATE TABLE.
 func (r *Reader) passTok(t TokenType, raw []byte) error {
+	if r.sub == subSet {
+		s := &r.set
+		s.gap, s.trivia = s.trivia, t == TokSpace || t == TokComment || t == TokCondOpen || t == TokCondClose
+	}
 	if hasBody(r.st.Kind) {
 		if err := r.bodyTok(t, raw); err != nil {
 			return err

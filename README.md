@@ -241,8 +241,10 @@ A run stops with exit 1 when the input holds:
 - a restore of `sql_mode` or of the charset from a user variable that
   no plain top-level `SET @name = ...` gave a checked value or the
   session's own (`@@sql_mode`): a variable never set, set through a
-  nested `:=` or a quoted name, or named in a trigger, routine, or
-  event body, which may set it when it runs;
+  nested `:=`, a quoted name, or a name after `@` and a space or a
+  comment (`SET @ m = ...`, which the server reads as no name), or
+  named in a trigger, routine, or event body, which may set it when it
+  runs; and a restore from `@ name` or `@@ name`;
 - a system or user variable name, in a `SET`, in a trigger, routine,
   or event body, or in a value that a restore reads, with a byte of
   `0x80` or more (such as `sql_mödé` or `@öld_sql_mode`), or a quoted
@@ -253,8 +255,11 @@ A run stops with exit 1 when the input holds:
   a compound block (`BEGIN ... END`, `IF`, `WHILE`, `LOOP`, `REPEAT`,
   or `CASE`) of the body of a trigger, a routine, or an event; such a
   body that ends at the delimiter with a compound block still open (a
-  word right after `@`, `@@`, or `.`, such as `@end` or `t.case`, is a
-  name and opens or closes no block); and in
+  word right after `@@` or `.`, such as `@@end` or `t.case`, is a
+  name and opens or closes no block, and so is the run of words,
+  numbers, and dots right after a single `@`, such as `@end` or
+  `@x.end`, up to a space or a comment, after which `END` closes a
+  block again: `@ END`, `@x. END`); and in
   such a body, a `DECLARE ... HANDLER FOR` condition that is not
   `SQLSTATE [VALUE] '...'`, a condition name, `SQLWARNING`,
   `NOT FOUND`, `SQLEXCEPTION`, or an error code (`1062`, `0x426`, or
