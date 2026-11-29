@@ -147,12 +147,16 @@ When that name is the row's own original display name, only this row's
 display name is drawn again: it is then not the name that the login is
 built from, and the new login and email stay the same.
 
-The compare ignores the accents of the Latin letters U+00C0 to U+017F
-(`María` and `Maria` are one name), and it drops combining accent
-marks, such as U+0301 after an `a`. Other accented letters are
-compared as they are, such as `ễ` in `Nguyễn` or the Romanian `ș` and
-`ț`. So a row whose name holds such a letter can get its own name
-back without the accents, such as `Maria Nguyen` for `Maria Nguyễn`.
+The compare folds the Latin letters with accents or variant forms to
+their base letters, as the WordPress collations can: U+00C0 to U+024F
+(Latin-1 Supplement, Latin Extended-A and B, such as `í` in `María`
+or the Romanian `ș` and `ț`), U+1E00 to U+1EFF (Latin Extended
+Additional, such as `ễ` in `Nguyễn`), and the fullwidth Latin letters
+U+FF21 to U+FF5A. So `María` and `Maria`, or `Nguyễn` and `Nguyen`,
+are one name. A letter of two, such as `ǆ`, `ǈ`, or `ẞ`, folds to
+`dz`, `lj`, or `ss`. The compare also drops combining accent marks,
+such as U+0301 after an `a`. A letter with no base letter, such as a
+schwa `ə` or a click letter, is compared as it is.
 
 The kept `ID` and `user_registered` can still link a row to the live
 site: on a public WordPress site, `/?author=<ID>` and
