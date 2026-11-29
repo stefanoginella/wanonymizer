@@ -217,7 +217,9 @@ A run stops with exit 1 when the input holds:
   such a body, a `DECLARE ... HANDLER FOR` condition that is not
   `SQLSTATE [VALUE] '...'`, a condition name, `SQLWARNING`,
   `NOT FOUND`, `SQLEXCEPTION`, or an error code (`1062`, `0x426`, or
-  MariaDB's `+1062`);
+  MariaDB's `+1062`), or a token after a condition that is neither a
+  comma nor the start of the handler's statement (a word, a `quoted`
+  label, or the `(` of a parenthesized `SELECT`);
 - a conditional comment that a supported server may skip (`/*M!...`,
   which MySQL skips, or `/*!...` with a version other than five digits
   below `50700`, which MariaDB skips) around part of a statement, or

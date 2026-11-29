@@ -8,7 +8,8 @@ package dump
 // that the server reads as one, a BEGIN, IF, WHILE, LOOP, REPEAT, or
 // CASE in keyword position. The action of a DECLARE ... HANDLER is a
 // statement, so it starts as a body statement does, and a token of its
-// condition list that is no condition form stops the run.
+// condition list that is no condition form, or a token after it that
+// starts no statement, stops the run (D-44).
 type bodyState struct {
 	phase   uint8
 	depth   int     // the parentheses open in the head
@@ -68,7 +69,7 @@ const (
 	hdNot                    // after NOT: FOUND
 	hdPlus                   // after MariaDB's + of an error code: the number
 	hdNext                   // after a condition: a comma, or the action
-	hdBad                    // a token after FOR that is no condition: a stop
+	hdBad                    // a token after FOR that is no condition or action: a stop
 )
 
 // blockWords are the words after END that close each block.
@@ -333,6 +334,8 @@ func (b *bodyState) bodyTok(t TokenType, raw []byte) bool {
 		default:
 			b.label = true
 		}
+	case t == TokName && at:
+		b.label = true // a `quoted` label
 	case word:
 		switch upper(raw) {
 		case "CASE":
@@ -361,9 +364,12 @@ func (b *bodyState) bodyTok(t TokenType, raw []byte) bool {
 // SQLSTATE [VALUE] '…', a condition name, SQLWARNING, NOT FOUND,
 // SQLEXCEPTION, or an error code (decimal, 0x hex, or MariaDB's +<code>),
 // separated by commas. The first token after the conditions starts the
-// handler's action, a statement. Before FOR, a token that leaves the form
-// ends the head, and is read as before (DECLARE of a variable, a cursor,
-// or a condition); after FOR, it sets hdBad, which stops the run.
+// handler's action, a statement (D-44): a word (a statement's keyword or
+// a label), a `quoted` label, or the ( of a parenthesized SELECT, the
+// first tokens of a statement in the MySQL and MariaDB grammars. Before
+// FOR, a token that leaves the form ends the head, and is read as before
+// (DECLARE of a variable, a cursor, or a condition); after FOR, it sets
+// hdBad, which stops the run, as does any other token after a condition.
 func (b *bodyState) handlerTok(t TokenType, raw []byte) bool {
 	word := t == TokWord
 	phase := b.handler
@@ -414,12 +420,15 @@ func (b *bodyState) handlerTok(t TokenType, raw []byte) bool {
 			b.handler = hdNext
 		}
 	case hdNext:
-		if isPunct(t, raw, ',') {
+		switch {
+		case isPunct(t, raw, ','):
 			b.handler = hdCondition
 			return true
+		case word, t == TokName, isPunct(t, raw, '('):
+			b.start = true // the action
+			return false
 		}
-		b.start = true // the action
-		return false
+		b.handler = hdBad
 	}
 	return b.handler != hdNone
 }
