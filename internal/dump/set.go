@@ -29,6 +29,13 @@ const (
 	maxVarNameSize = 64
 )
 
+// varSave is a user variable that a SET assigns, with what it holds
+// from the SET's end on (F-87).
+type varSave struct {
+	name string
+	val  savedValue
+}
+
 // savedValue is what the reader knows of a user variable that a SET
 // assigned: whether it holds a sql_mode or a charset that the run reads,
 // and the class of that charset (F-81). The zero value is a variable
@@ -351,7 +358,10 @@ func (s *setState) check() error {
 // setEnd ends the last assignment of a SET at its delimiter. The
 // charset that the SET gives the connection holds from the next
 // statement on, as the server parses each statement whole before it
-// runs it (F-81).
+// runs it (F-81). The user variables that it assigns take their values
+// now too, in the order of the assignments: MySQL and MariaDB evaluate
+// every value of a SET before they assign any, so each value reads the
+// variables as they were before the SET (F-87).
 func (r *Reader) setEnd() error {
 	if r.set.phase == setRHS {
 		if err := r.setAssigned(); err != nil {
@@ -359,6 +369,10 @@ func (r *Reader) setEnd() error {
 		}
 	}
 	r.lx.cs = r.csNext
+	for _, v := range r.setSaves {
+		r.saveVar(v.name, v.val)
+	}
+	r.setSaves = r.setSaves[:0]
 	return nil
 }
 
@@ -422,8 +436,13 @@ func (r *Reader) setAssigned() error {
 			cs = min(cs, r.csNext)
 		}
 		r.csNext = cs
-	case s.target == targetUser && !s.odd:
-		r.saveVar(s.user, v)
+	case s.target == targetUser && !s.odd && len(s.user) <= maxVarNameSize:
+		// A longer name is never recorded, so a restore from it stops.
+		if len(r.setSaves) >= maxSavedVars {
+			r.varsUnsure = true // past the limit, no restore passes
+			return nil
+		}
+		r.setSaves = append(r.setSaves, varSave{name: s.user, val: r.varValue(v)})
 	}
 	return nil
 }
@@ -441,27 +460,30 @@ func (r *Reader) savedVar(name string) savedValue {
 	return r.vars[name]
 }
 
-// saveVar records what the value v gives the user variable name: the
+// varValue returns what the value v gives a user variable: the
 // session's sql_mode or charset, a plain string, or anything else.
-// Past the limits a new variable is not recorded, so a restore from it
-// stops.
-func (r *Reader) saveVar(name string, v *setValue) {
+func (r *Reader) varValue(v *setValue) savedValue {
 	var sv savedValue
 	switch v.shape {
 	case valSys:
 		session := v.scope == "" || v.scope == "session" || v.scope == "local"
 		sv.mode = session && v.text == "sql_mode"
 		sv.charset = session && v.text == "character_set_client"
-		// The server reads the value before or after an earlier charset
-		// of this SET: the stricter class of the two (F-81).
-		sv.cs = min(r.lx.cs, r.csNext)
+		// The server reads the value as it was before the SET (F-87).
+		sv.cs = r.lx.cs
 	case valString:
 		sv.mode = modeReadable(v.text)
 		_, denied := deniedCharsets[lower([]byte(v.text))]
 		sv.charset = !denied
 		sv.cs = charsetClass(v)
 	}
-	if _, ok := r.vars[name]; !ok && (len(r.vars) >= maxSavedVars || len(name) > maxVarNameSize) {
+	return sv
+}
+
+// saveVar records sv as what the user variable name holds. Past the
+// limit a new variable is not recorded, so a restore from it stops.
+func (r *Reader) saveVar(name string, sv savedValue) {
+	if _, ok := r.vars[name]; !ok && len(r.vars) >= maxSavedVars {
 		return
 	}
 	if r.vars == nil {

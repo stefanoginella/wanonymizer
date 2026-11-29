@@ -325,6 +325,10 @@ type Reader struct {
 	// csNext is the class of the connection charset after the current
 	// SET, so far (F-81); the lexer holds the current one.
 	csNext uint8
+
+	// setSaves are the user variables that the current SET assigns, with
+	// their values from its end on (F-87).
+	setSaves []varSave
 }
 
 // NewReader returns a Reader of the dump in r. name is how errors name
@@ -835,6 +839,7 @@ func (r *Reader) columnList() error {
 func (r *Reader) setHead() error {
 	r.st.Kind = "SET"
 	r.state, r.sub, r.set, r.csNext = stPass, subSet, setState{}, r.lx.cs
+	r.setSaves = r.setSaves[:0]
 	if err := r.condWhole(); err != nil {
 		return err
 	}

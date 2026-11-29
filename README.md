@@ -246,7 +246,10 @@ A run stops with exit 1 when the input holds:
   nested `:=`, a quoted name, or a name after `@` and a space or a
   comment (`SET @ m = ...`, which the server reads as no name), or
   named in a trigger, routine, or event body, which may set it when it
-  runs; and a restore from `@ name` or `@@ name`;
+  runs; and a restore from `@ name` or `@@ name`. As MySQL and MariaDB
+  evaluate every value of a `SET` before they assign any, a restore
+  reads the variable as it was before its own `SET`, so
+  `SET @m = '', sql_mode = @m` reads the `@m` of an earlier `SET`;
 - a system or user variable name, in a `SET`, in a trigger, routine,
   or event body, or in a value that a restore reads, with a byte of
   `0x80` or more (such as `sql_mödé` or `@öld_sql_mode`), or a quoted
