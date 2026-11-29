@@ -131,6 +131,7 @@ func TestReaderReadsEachInputOfD06ByteForByte(t *testing.T) {
 func TestReaderPassesTheStatementsWithoutRows(t *testing.T) {
 	input := "-- MySQL dump\n" +
 		"SET NAMES utf8mb4;\n" +
+		"/*!40101 SET @saved_cs_client = @@character_set_client */;\n" +
 		"/*!40101 SET character_set_client = @saved_cs_client */;\n" +
 		"SET @@session.character_set_client = utf8mb4, sql_mode = '';\n" +
 		"SET CHARACTER SET latin1;\n" +
@@ -172,7 +173,7 @@ func TestReaderPassesTheStatementsWithoutRows(t *testing.T) {
 	res := mustRead(t, []byte(input))
 
 	want := []string{
-		"SET NAMES", "SET", "SET", "SET CHARACTER SET", "CREATE DATABASE", "USE", "DROP TABLE",
+		"SET NAMES", "SET", "SET", "SET", "SET CHARACTER SET", "CREATE DATABASE", "USE", "DROP TABLE",
 		"CREATE TABLE", "CREATE TABLE", "ALTER TABLE", "ALTER TABLE", "LOCK TABLES", "UNLOCK TABLES",
 		"START TRANSACTION", "TRUNCATE", "COMMIT", "CREATE VIEW", "DROP VIEW", "CREATE TRIGGER",
 		"DROP TRIGGER", "CREATE PROCEDURE", "CREATE FUNCTION", "CREATE EVENT", "DROP PROCEDURE",

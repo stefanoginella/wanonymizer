@@ -167,6 +167,11 @@ A run stops with exit 1 when the input holds:
 - a `SET` of `sql_mode` that turns on `NO_BACKSLASH_ESCAPES` or
   `ANSI_QUOTES` (also through `ANSI` and the other modes that hold
   it), or whose value is not a plain string or a mode saved before;
+- a restore of `sql_mode` or of the charset from a user variable that
+  no plain top-level `SET @name = ...` gave a checked value or the
+  session's own (`@@sql_mode`): a variable never set, set through a
+  nested `:=` or a quoted name, or named in a trigger, routine, or
+  event body, which may set it when it runs;
 - under a `DELIMITER` other than `;`, a second statement before the
   delimiter: a `;` followed by more than spaces and comments, outside
   the `BEGIN ... END` of a trigger, a routine, or an event;

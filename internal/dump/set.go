@@ -28,6 +28,7 @@ const (
 
 // savedValue is what the reader knows of a user variable that a SET
 // assigned: whether it holds a sql_mode or a charset that the run reads.
+// The zero value is a variable that a restore of either cannot trust.
 type savedValue struct {
 	mode    bool
 	charset bool
@@ -65,9 +66,13 @@ type setState struct {
 	depth  int
 	ats    int    // the @ before the variable's name: 1 for a user variable
 	name   string // the variable's name so far, in lower case
+	odd    bool   // the user variable's name is not one plain word (D-36)
+	words  int    // the name tokens of the variable so far
 	target uint8
 	user   string // the user variable of targetUser, in lower case
 	val    setValue
+	colon  bool // the last token of the value was a ':'
+	nested bool // the value holds a := that assigns a variable (D-36)
 }
 
 // setValue is the shape of an assigned value, as far as the checks need
@@ -122,18 +127,29 @@ func (s *setState) rhs(target uint8) {
 	s.phase, s.target, s.val = setRHS, target, setValue{}
 }
 
-// lhs follows a token of a variable's name, up to its = or :=.
+// lhs follows a token of a variable's name, up to its = or :=. A user
+// variable's name must be one plain word: a quoted name (@'m', @"m",
+// @`m`) or a name of more tokens is one that the reader cannot follow
+// (D-36).
 func (s *setState) lhs(t TokenType, raw []byte) {
 	switch t {
-	case TokWord, TokName:
-		s.name = strings.ToLower(nameOf(t, raw))
+	case TokWord, TokName, TokString:
+		s.words++
+		if s.ats == 1 && (t != TokWord || s.words > 1) {
+			s.odd = true
+		}
+		s.name = strings.ToLower(varName(t, raw))
 	case TokPunct:
 		switch raw[0] {
 		case '@':
 			if s.name == "" {
 				s.ats++
 			}
-		case '.', ':':
+		case '.':
+			if s.ats == 1 {
+				s.odd = true
+			}
+		case ':':
 		case '=':
 			switch {
 			case s.ats == 1:
@@ -147,17 +163,25 @@ func (s *setState) lhs(t TokenType, raw []byte) {
 				s.rhs(targetOther)
 			}
 		default:
+			s.odd = s.odd || s.ats == 1
 			s.rhs(targetOther)
 		}
 	default:
+		s.odd = s.odd || s.ats == 1
 		s.rhs(targetOther)
 	}
 }
 
 // setValueTok follows a token of an assigned value. A comma outside
-// parentheses ends the assignment.
+// parentheses ends the assignment. A := inside the value assigns a
+// variable that the reader cannot follow (D-36).
 func (r *Reader) setValueTok(t TokenType, raw []byte) error {
 	s := &r.set
+	colon := s.colon
+	s.colon = isPunct(t, raw, ':')
+	if colon && isPunct(t, raw, '=') {
+		s.nested = true
+	}
 	if t == TokPunct {
 		switch raw[0] {
 		case '(':
@@ -203,9 +227,11 @@ func (v *setValue) add(t TokenType, raw []byte, names bool) {
 		switch {
 		case isPunct(t, raw, '@'):
 			v.shape = valAtAt
-		case name || t == TokString:
-			v.shape, v.text = valUser, strings.ToLower(varName(t, raw))
+		case t == TokWord:
+			v.shape, v.text = valUser, strings.ToLower(string(raw))
 		default:
+			// A quoted name, @'m', @"m", or @`m`: not a restore that the
+			// reader follows (D-36).
 			v.shape = valOther
 		}
 	case valAtAt, valSysDot:
@@ -282,6 +308,9 @@ func (r *Reader) setEnd() error {
 func (r *Reader) setAssigned() error {
 	s := &r.set
 	v := &s.val
+	if s.nested || s.odd {
+		r.varsUnsure = true
+	}
 	switch s.target {
 	case targetSQLMode:
 		switch {
@@ -298,27 +327,30 @@ func (r *Reader) setAssigned() error {
 			return stop(reasonCharsetValue)
 		}
 	case targetUser:
-		r.saveVar(s.user, v)
+		if !s.odd {
+			r.saveVar(s.user, v)
+		}
 	}
 	return nil
 }
 
-// savedVar returns what a user variable holds. A variable that no SET
-// assigned holds NULL, which the server refuses for sql_mode and for a
-// charset, so the import fails there. Once the reader stops following
-// new variables, it knows nothing of them.
+// savedVar returns what a user variable holds, as far as a restore of
+// sql_mode or of a charset can trust it (D-36): the value of its last
+// top-level SET, from a checked string or from the session value. A
+// variable that no SET that the reader followed assigned, or that was
+// assigned where the reader cannot evaluate it, holds nothing a restore
+// can trust.
 func (r *Reader) savedVar(name string) savedValue {
-	if sv, ok := r.vars[name]; ok {
-		return sv
-	}
-	if r.varsFull {
+	if r.varsUnsure || r.tainted[name] {
 		return savedValue{}
 	}
-	return savedValue{mode: true, charset: true}
+	return r.vars[name]
 }
 
 // saveVar records what the value v gives the user variable name: the
 // session's sql_mode or charset, a plain string, or anything else.
+// Past the limits a new variable is not recorded, so a restore from it
+// stops.
 func (r *Reader) saveVar(name string, v *setValue) {
 	var sv savedValue
 	switch v.shape {
@@ -332,13 +364,54 @@ func (r *Reader) saveVar(name string, v *setValue) {
 		sv.charset = !denied
 	}
 	if _, ok := r.vars[name]; !ok && (len(r.vars) >= maxSavedVars || len(name) > maxVarNameSize) {
-		r.varsFull = true
 		return
 	}
 	if r.vars == nil {
 		r.vars = map[string]savedValue{}
 	}
 	r.vars[name] = sv
+}
+
+// taint marks the user variable name as assigned where the reader
+// cannot evaluate it, such as in the body of a trigger, which may run at
+// any later INSERT: no restore from it passes from then on (D-36).
+// Past the limits, no restore from any variable passes.
+func (r *Reader) taint(name string) {
+	if len(name) > maxVarNameSize {
+		return // never recorded, so a restore from it stops anyway
+	}
+	if !r.tainted[name] && len(r.tainted) >= maxSavedVars {
+		r.varsUnsure = true
+		return
+	}
+	if r.tainted == nil {
+		r.tainted = map[string]bool{}
+	}
+	r.tainted[name] = true
+}
+
+// bodyTok follows a token of a trigger, routine, or event after its
+// head. Every user variable that the body names may be assigned when
+// it runs (SET, SELECT ... INTO, a CALL's OUT parameter), so each is
+// tainted; a quoted variable name, or a PREPARE or EXECUTE, whose SQL
+// the reader cannot see, makes every variable untrusted (D-36).
+func (r *Reader) bodyTok(t TokenType, raw []byte) {
+	switch t {
+	case TokSpace, TokComment, TokCondOpen, TokCondClose, TokDelimiter:
+		return
+	}
+	ats := r.bodyAts
+	r.bodyAts = 0
+	switch {
+	case isPunct(t, raw, '@'):
+		r.bodyAts = ats + 1
+	case ats == 1 && t == TokWord:
+		r.taint(strings.ToLower(string(raw)))
+	case ats == 1:
+		r.varsUnsure = true
+	case t == TokWord && isKeyword(raw, "PREPARE", "EXECUTE"):
+		r.varsUnsure = true
+	}
 }
 
 // modeReadable reports whether a sql_mode string is a list of mode

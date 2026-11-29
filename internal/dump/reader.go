@@ -272,9 +272,13 @@ type Reader struct {
 	block      int
 	endPending bool // an END whose next word tells whether it ends a block
 
-	// The user variables that the SETs so far assigned (D-23).
-	vars     map[string]savedValue
-	varsFull bool // a variable was not recorded: the limits were reached
+	// The user variables that the SETs so far assigned (D-23, D-36), the
+	// ones assigned where the reader cannot evaluate them, and whether
+	// an assignment that the reader cannot name was seen.
+	vars       map[string]savedValue
+	tainted    map[string]bool
+	varsUnsure bool
+	bodyAts    int // the @ just before the current token of a body
 }
 
 // NewReader returns a Reader of the dump in r. name is how errors name
@@ -443,6 +447,7 @@ func (r *Reader) expect(keywords ...string) error {
 func (r *Reader) end() {
 	r.st, r.state, r.sub = nil, stBetween, subNone
 	r.semi, r.block, r.endPending = false, 0, false
+	r.bodyAts = 0
 }
 
 func (r *Reader) between() (Token, error) {
@@ -872,6 +877,9 @@ func (r *Reader) pass() (Token, error) {
 // conditional comments, the delimiter that ends it, and the checks of
 // SET and CREATE TABLE.
 func (r *Reader) passTok(t TokenType, raw []byte) error {
+	if hasBody(r.st.Kind) {
+		r.bodyTok(t, raw)
+	}
 	if r.delim != ";" {
 		if err := r.chunkTok(t, raw); err != nil {
 			return err

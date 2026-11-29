@@ -37,6 +37,21 @@ func TestReaderStopsOnASQLModeThatMovesStringEnds(t *testing.T) {
 		"SET @m = 'NO_BACKSLASH_ESCAPES';\nSET sql_mode = @m;\n",
 		"SET @m = @@sql_mode;\nSET @m = CONCAT('ANSI', '_QUOTES');\nSET sql_mode = @M;\n",
 		"SET @`m` = @@global.sql_mode;\nSET sql_mode = @m;\n",
+		// D-36: a variable that the reader did not see assigned by a
+		// top-level SET of a plain name, or saw assigned where it cannot
+		// evaluate it.
+		"SET sql_mode = @never_set;\n",
+		"SET @`m` = 'NO_BACKSLASH_ESCAPES';\nSET sql_mode = @m;\n",
+		"SET @m = @@sql_mode;\nSET sql_mode = @`m`;\n",
+		"SET @m = @@sql_mode;\nSET sql_mode = @'m';\n",
+		"SET @m = @@sql_mode, @x.y = 'ANSI';\nSET sql_mode = @m;\n",
+		"SET foreign_key_checks = (@m := 'NO_BACKSLASH_ESCAPES');\nSET sql_mode = @m;\n",
+		"CREATE TRIGGER `t` BEFORE INSERT ON `x` FOR EACH ROW SET @m = 'ANSI_QUOTES';\n" +
+			"SET @m = @@sql_mode;\nSET sql_mode = @m;\n",
+		"DELIMITER ;;\nCREATE PROCEDURE `p`() BEGIN SELECT 'NO_BACKSLASH_ESCAPES' INTO @m; END;;\nDELIMITER ;\n" +
+			"SET @m = @@sql_mode;\nSET sql_mode = @m;\n",
+		"DELIMITER ;;\nCREATE PROCEDURE `p`() BEGIN PREPARE s FROM 'SET @m = 1'; EXECUTE s; END;;\nDELIMITER ;\n" +
+			"SET @m = @@sql_mode;\nSET sql_mode = @m;\n",
 	}
 	for _, stmt := range stops {
 		t.Run(stmt, func(t *testing.T) {
@@ -65,7 +80,7 @@ func TestReaderStopsOnASQLModeThatMovesStringEnds(t *testing.T) {
 		"SET SQL_MODE = \"NO_AUTO_VALUE_ON_ZERO\";\n",
 		"SET @@session.sql_mode = '';\n",
 		"SET @m = @@SESSION.sql_mode;\nSET sql_mode = @m;\n",
-		"SET sql_mode = @never_set;\n",
+		"SET @m := @@sql_mode;\nSET sql_mode = @m;\n",
 	}
 	for _, stmt := range passes {
 		t.Run("passes "+stmt, func(t *testing.T) {
