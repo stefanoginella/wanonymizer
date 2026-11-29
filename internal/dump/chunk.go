@@ -162,7 +162,8 @@ func (r *Reader) chunkTok(t TokenType, raw []byte) error {
 // whether the token is part of one. After a single @, MySQL and MariaDB
 // take the run of alnum, ".", "_", and "$" bytes right after it as the
 // name, and lex the next token as usual; after @@ or a "." of a
-// qualified name, the next word is a name.
+// qualified name, the next word is a name. The lexer stops on a hex or
+// bit literal in that run (F-91).
 func (b *bodyState) name(t TokenType, raw []byte) bool {
 	at, ref := b.at, b.ref
 	b.at, b.ref = atNone, false
@@ -171,7 +172,7 @@ func (b *bodyState) name(t TokenType, raw []byte) bool {
 	case at == atStart && isPunct(t, raw, '@'):
 		b.ref = true // @@: a system variable's name follows
 		return false
-	case at != atNone && (t == TokWord || t == TokNumber || t == TokHex || t == TokBit || dot):
+	case at != atNone && (t == TokWord || t == TokNumber || dot):
 		b.at = atRun
 		return true
 	case isPunct(t, raw, '@'):

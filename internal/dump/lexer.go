@@ -29,6 +29,12 @@ const reasonSpaceByte = "a byte 0xA0 or 0xFF outside a string, a quoted name, or
 // there (F-89).
 const reasonDashByte = "a -- before a byte of 0x7F or more, which a client or a server may read as the start of a comment"
 
+// reasonAtLiteral is the stop on a hex or bit literal right after @:
+// the servers end the variable name at the quote of an X'…' or B'…'
+// literal, while the reader would take the literal, and the word after
+// it, as the name (F-91). No export writes one.
+const reasonAtLiteral = "a hex or bit literal right after @, where the server may end the variable name at a quote"
+
 // The classes of the connection charset, as far as the bytes that end a
 // word go (F-81). MySQL and MariaDB read 0xA0 as a space under latin1,
 // latin2, latin5, latin7, cp1250, greek, hebrew, armscii8, dec8, and
@@ -71,6 +77,7 @@ type lexer struct {
 	buf   []byte // the raw bytes of the current token
 	rerr  error  // the read error that ended the input, other than io.EOF
 	cs    uint8  // the class of the connection charset (F-81)
+	at    bool   // the last token was an @, or a name run right after one (F-91)
 }
 
 // newLexer returns a lexer of r. On an Input, it reads through the
@@ -181,8 +188,28 @@ func (l *lexer) atDelim(delim string) bool {
 
 // next lexes one token outside a row value. inCond tells whether a
 // conditional comment is open, so that */ closes it. It returns io.EOF
-// at the end of the input.
+// at the end of the input. It stops on a hex or bit literal in the run
+// of words, numbers, dots, and @ right after an @ (F-91).
 func (l *lexer) next(delim string, inCond bool) (TokenType, error) {
+	t, err := l.token(delim, inCond)
+	if err != nil {
+		return t, err
+	}
+	at := l.at
+	l.at = false
+	switch {
+	case t == TokPunct && (l.buf[0] == '@' || at && l.buf[0] == '.'):
+		l.at = true
+	case at && (t == TokHex || t == TokBit):
+		return 0, stop(reasonAtLiteral)
+	case at && (t == TokWord || t == TokNumber):
+		l.at = true
+	}
+	return t, nil
+}
+
+// token lexes one token outside a row value, for next.
+func (l *lexer) token(delim string, inCond bool) (TokenType, error) {
 	l.buf = l.buf[:0]
 	l.start = l.line
 	// atDelim can move the buffered bytes, so it comes before the peek.

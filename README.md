@@ -267,6 +267,10 @@ A run stops with exit 1 when the input holds:
   `0x80` or more (such as `sql_mödé` or `@öld_sql_mode`), or a quoted
   one that starts or ends with a space (``@@`sql_mode ` ``), which
   MySQL may find as another variable;
+- a hex or bit literal right after `@`, also after a name and a dot
+  (`@x'41'`, `@b'1'`, `@a.x'41'`, `@0x41`), as the server ends the
+  variable name at the quote of an `X'...'` or `B'...'` literal, so
+  that a word after it, such as `END`, is no part of the name;
 - under a `DELIMITER` other than `;`, a second statement before the
   delimiter: a `;` followed by more than spaces and comments, outside
   a compound block (`BEGIN ... END`, `IF`, `WHILE`, `LOOP`, `REPEAT`,
