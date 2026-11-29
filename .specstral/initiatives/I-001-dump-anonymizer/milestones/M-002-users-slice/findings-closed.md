@@ -1,0 +1,68 @@
+# M-002 closed findings
+
+The closed rows (fixed, rejected, or listed) of the `## Findings` table of [report.md](report.md), moved here to keep the record under its size cap. The open rows stay in the record.
+
+| ID | Severity | Confidence | Pre-existing | Lens | Location | Text | Result |
+|---|---|---|---|---|---|---|---|
+| F-02 | High | high | no | spec/intent | cmd/wanonymizer/main.go:44 | ac-not-met: a closed stdout pipe gives exit 141 and no error | fixed in 41efda3, 236b6c0 (red: killed by SIGPIPE, empty stderr) |
+| F-03 | High | high | no | spec/intent | internal/dump/output.go:42 | ac-not-met: create and write errors do not name the input | fixed in 9000090 (red: 3 failing, only the output named) |
+| F-04 | Medium | high | no | spec/intent | internal/anonymize/anonymize.go:103 | ac-not-met: a failed report commit leaves the committed -o dump | fixed in 776f258 (red: -o file left, no failure line) |
+| F-05 | High | high | no | data/API contract | cmd/wanonymizer/anonymize.go:114 | contract-undocumented: -o or --report can overwrite an input on stdin | fixed in a22e09f (red: exit 0, input replaced) |
+| F-06 | High | high | no | spec/intent | internal/pseudo/pseudo.go:275 | ac-not-met: a realistic display_name can equal an original | fixed by D-30 (gate 3) in fb2e183 (red f6060cc: own name back) |
+| F-07 | Medium | high | no | spec/intent | internal/pseudo/pseudo.go:191 | ac-not-met: D-19 gives one login two replacements | fixed by D-31 (gate 3) in ae03057 |
+| F-08 | Medium | high | no | spec/intent | internal/dump/output.go:66 | ac-not-met: SIGINT, SIGTERM, SIGHUP leave temp files | fixed in c878cee (red: 6 failing, temp files left) |
+| F-09 | Medium | high | no | spec/intent | internal/anonymize/anonymize.go:293 | ac-not-met: CREATE TABLE … LIKE is missing from the reports | fixed in ab06f7d (red: in neither report) |
+| F-10 | Medium | high | no | correctness | cmd/wanonymizer/anonymize.go:118 | edge-path: `-o X --report X` lets the report replace the dump | fixed in a22e09f (red: exit 0, JSON in the dump file) |
+| F-11 | Medium | low | no | spec/intent | packs/packs.go:120 | ac-not-met: with --prefix, a users-named table with unknown columns does not stop | fixed in 365c18d (red: exit 0) |
+| F-14 | Medium | high | no | security | internal/dump/reader.go:627 | sensitive-data-exposure: a DELIMITER chunk hides a second statement | fixed in 36bb4f8 (red: 5 failing), 00c3c1d (red: 7 failing); see F-72 |
+| F-15 | Medium | medium | no | security | packs/core.yaml:37 | sensitive-data-exposure: the kept ID's link to the live site is not stated | fixed in 2af76b5 (re-review reading) |
+| F-16 | Medium | high | no | performance | internal/dump/lexer.go:78 | target-miss: memory grows with a held users row or a comment | fixed by D-24 in 229a391, 5dec8ab (red: peaks 958 and 752 MB); the 2.5× factor accepted |
+| F-17 | Medium | high | no | test quality | internal/anonymize/anonymize.go:212 | missing-ac-test: 9 AC edge cases of the run and the reports | fixed in 70984a3 (15 mutants fail) |
+| F-18 | Medium | high | no | test quality | internal/pseudo/pseudo_test.go:13 | missing-ac-test: no clash, plain-hash, or tagless-email check | fixed in f9b4bca (mutants A, B, C fail) |
+| F-19 | Medium | medium | no | security | cmd/wanonymizer/helpers_test.go:216 | sensitive-data-exposure: the report scans find text canaries only | fixed in ee0dd10 (a hex-leak mutant fails) |
+| F-20 | Medium | high | no | test quality | internal/dump/lexer.go:235 | missing-ac-test: 15 tokenizer branches, no split-reader test | fixed in cedd40e (18 mutants fail) |
+| F-21 | Medium | high | no | documentation quality | cmd/wanonymizer/testdata/uat/M-002.AC-06-import-check.md:36 | doc-unclear: step 5 deletes the outputs inside the loop | fixed by D-32 (gate 3) in f6060cc |
+| F-22 | Medium | medium | no | data/API contract | internal/pseudo/pseudo.go:228 | contract-undocumented: the email is not a function of the email | rejected: comments are M-003 (spec Out of scope); AC-02 makes the email memo win (pseudo.go:219) |
+| F-23 | Low | medium | no | data/API contract | internal/pseudo/pseudo.go:191 | contract-undocumented: the login memo seeds the name | fixed in 095abb2 (D-22) |
+| F-24 | Medium | medium | no | data/API contract | internal/pseudo/pseudo.go:259 | wrong-result: a D-19 cut loses a longer tag | fixed in ae03057 (red: tag "jawoy" lost) |
+| F-25 | Low | high | no | documentation quality | README.md:129 | doc-missing: the stop list is incomplete | fixed in c02f71a |
+| F-26 | Low | medium | no | documentation quality | README.md:131 | doc-missing: a dump cut between statements is not caught | fixed in c02f71a |
+| F-27 | Low | medium | no | documentation quality | cmd/wanonymizer/main.go:32 | doc-wrong: the help says it replaces "the personal data" | fixed in c02f71a |
+| F-28 | Low | medium | no | documentation quality | README.md:39 | doc-unclear: --version works only before the command | fixed in c02f71a |
+| F-29 | Low | low | no | documentation quality | README.md:54 | doc-wrong: the examples name the output safe.sql | fixed in c02f71a |
+| F-30 | Low | low | no | security | internal/report/report.go:267 | injection: C1 controls pass into the text report | fixed in 9e9a23b |
+| F-31 | Low | high | no | correctness | packs/packs_test.go:33 | wrong-result: the unknown-rule word is inside the column name | fixed in 154459c |
+| F-32 | Low | high | no | test quality | internal/dump/reader_test.go:426 | missing-ac-test: the stop table never checks the reason | fixed in cedd40e |
+| F-33 | Low | high | no | simplicity | packs/packs.go:62 | unneeded-code: Table.Suffix has no caller | fixed in 154459c |
+| F-34 | Low | medium | no | simplicity | internal/dump/input.go:37 | duplicate-logic: two bufio buffers for plain input | fixed in 853f9cd |
+| F-35 | Low | medium | no | security | internal/testutil/seeded.go:17 | insecure-default: nothing keeps testutil out of the binary | fixed in 154459c |
+| F-36 | Low | high | no | performance | internal/anonymize/anonymize.go:451 | unbounded-read: a whole decode to test emptiness | fixed in 853f9cd |
+| F-37 | Low | high | no | documentation quality | .specstral/architecture.md:29 | doc-wrong: the error forms are incomplete | fixed in 3d7ac03 |
+| F-38 | Low | medium | no | documentation quality | .specstral/testing.md:22 | doc-wrong: the memory-test time | fixed in 3d7ac03 |
+| F-39 | Low | high | no | documentation quality | .specstral/testing.md:28 | doc-wrong: "one fixture per input of D-06" | fixed in 3d7ac03 |
+| F-40 | Low | medium | no | data/API contract | .specstral/architecture.md:58 | contract-undocumented: the JSON report's versioning | fixed in 3d7ac03 |
+| F-41 | Low | medium | no | data/API contract | .specstral/architecture.md:28 | contract-undocumented: the pack format | fixed in 3d7ac03 |
+| F-42 | Low | medium | no | test quality | .specstral/testing.md:24 | missing-ac-test: the fuzz targets run only by hand | fixed in 3d7ac03 (doc); fuzz in CI listed |
+| F-43 | Low | medium | no | documentation quality | README.md:117 | doc-wrong: equal logins without D-19's exception | fixed in ae03057 |
+| F-44 | Low | high | no | data/API contract | cmd/wanonymizer/failures_test.go:141 | contract-undocumented: the D-15 no-line form is not pinned | fixed in 70984a3 |
+| F-45 | Low | high | no | data/API contract | cmd/wanonymizer/failures_test.go:217 | contract-undocumented: the D-14 comment line is not pinned | fixed in 70984a3 |
+| F-46 | Low | high | no | data/API contract | cmd/wanonymizer/anonymize.go:84 | contract-undocumented: `-style` and `--o` forms are accepted | listed |
+| F-47 | Low | high | no | data/API contract | internal/dump/output.go:172 | contract-undocumented: `-o -` writes a file named `-` | listed |
+| F-48 | Low | high | yes | data/API contract | .goreleaser.yaml:16 | contract-undocumented: the version is spelled by channel | listed |
+| F-49 | Low | high | no | data/API contract | internal/pseudo/pseudo.go:151 | contract-undocumented: emails compare in ASCII case only | listed |
+| F-50 | Low | low | no | verifier | .specstral/initiatives/I-001-dump-anonymizer/milestones/M-002-users-slice/plan.md:17 | doc-wrong: the plan says the email is always `<login>@example.com` | listed: verifier lead, not reviewed |
+| F-51 | Medium | high | no | correctness | internal/anonymize/anonymize.go:103 | regression: a signal does not end a run whose stdout write blocks | fixed in 0a42a6b (red: alive 3 s after SIGTERM) |
+| F-52 | Medium | high | no | correctness | internal/dump/output.go:46 | edge-path: -o and --report differing in case pass D-27 | fixed in 98785d1 (red: exit 0, want 2) |
+| F-53 | Medium | high | no | correctness | internal/dump/reader.go:965 | regression: a bare IF or WHILE body stops falsely | fixed in 00c3c1d (red: 3 false stops) |
+| F-54 | Medium | high | yes | correctness | internal/dump/alter.go:135 | edge-path: a MODIFY that shortens a column keeps the old length | fixed in 99c6922 (red: 20 characters in varchar(8)) |
+| F-55 | Medium | high | no | spec/intent | internal/pseudo/pseudo.go:391 | ac-not-met: a synthetic display_name can equal its original | fixed in 65ce39a (red: "User" back) |
+| F-56 | Medium | high | no | test quality | internal/pseudo/pseudo.go:170 | missing-ac-test: the D-33 redraw paths | fixed in 34b62de (each mutant fails alone) |
+| F-57 | Medium | high | no | test quality | internal/pseudo/pseudo.go:394 | missing-ac-test: the case and space compare | fixed in 34b62de (both mutants fail) |
+| F-59 | Medium | high | no | test quality | internal/anonymize/anonymize.go:285 | missing-ac-test: a LIKE copy of an unknown source | fixed in 44ed1fd |
+| F-61 | Medium | high | no | test quality | internal/pseudo/pseudo.go:305 | missing-ac-test: a cut with a shorter prefix and the same tag | fixed in e4ec896 |
+| F-62 | Medium | high | no | test quality | internal/pseudo/pseudo.go:363 | missing-ac-test: the synthetic display name after a cut | fixed in cd9bba2 |
+| F-64 | Medium | high | no | security | internal/dump/set.go:317 | insecure-default: unseen variable assignments pass as never set | fixed in 19a08f0 (red: 5 of 6, 2 of 2) |
+| F-65 | Medium | high | no | security | internal/anonymize/anonymize.go:431 | sensitive-data-exposure: IF NOT EXISTS, case, or TEMPORARY sets unused columns | fixed in 1b07fe5 (red: 4 of 4) |
+| F-66 | Medium | high | yes | security | internal/anonymize/anonymize.go:314 | sensitive-data-exposure: USE keeps another database's columns | fixed in 1b07fe5 (red: email kept) |
+| F-74 | Low | medium | yes | security | internal/dump/reader.go:830 | injection: a CREATE EVENT body changes columns unseen | listed (+27 more Low) |
+| F-75 | Medium | low | no | verifier | internal/dump/reader.go:548 | edge-path: a chunk that ends with open blocks is not stopped | listed: verifier lead, not reviewed |
