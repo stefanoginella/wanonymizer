@@ -24,6 +24,11 @@ const reasonTooLong = "a comment, space run, name, or DELIMITER line longer than
 // space, inside what the reader takes for one word (F-81).
 const reasonSpaceByte = "a byte 0xA0 or 0xFF outside a string, a quoted name, or a comment, which the charset may read as a space"
 
+// reasonHighByte is the stop on a byte of 0x80 or more in a word, in a
+// charset other than UTF-8 or when none is declared, which a collation
+// may read as a space (F-93).
+const reasonHighByte = "a byte of 0x80 or more outside a string, a quoted name, or a comment, in a charset other than UTF-8, which a collation may read as a space"
+
 // reasonDashByte is the stop on -- before a byte that a client or a
 // server may read as a space or a control byte, which starts a comment
 // there (F-89).
@@ -43,12 +48,14 @@ const reasonAtLiteral = "a hex or bit literal right after @, where the server ma
 // The classes of the connection charset, as far as the bytes that end a
 // word go (F-81). MySQL and MariaDB read 0xA0 as a space under latin1,
 // latin2, latin5, latin7, cp1250, greek, hebrew, armscii8, dec8, and
-// geostd8, and 0xFF under cp852, cp866, and keybcs2, where the reader
-// joins every byte of 0x80 or more to a word. A dump that declares no
-// charset is read in the client's, which may be latin1 (F-88). A lower
-// class is stricter.
+// geostd8, 0xFF under cp852, cp866, and keybcs2, and, under the
+// collation latin2_czech_cs, 0x88 to 0x8C and 0x9F (F-93), where the
+// reader joins every byte of 0x80 or more to a word. So outside UTF-8,
+// any such byte in a word stops. A dump that declares no charset is
+// read in the client's, which may be latin1 (F-88). A lower class is
+// stricter.
 const (
-	csOther uint8 = iota // none declared, or a charset other than UTF-8: 0xA0 and 0xFF stop
+	csOther uint8 = iota // none declared, or a charset other than UTF-8: a byte of 0x80 or more stops
 	csUTF8               // utf8mb4, utf8mb3, or utf8: 0xA0 and 0xFF stop outside a UTF-8 character
 )
 
@@ -481,13 +488,17 @@ func (l *lexer) identRun(delim string) error {
 }
 
 // spaceByte stops on a byte of the word in the token that the charset
-// may read as a space, so that the word ends there for the server: 0xA0
-// or 0xFF in a charset other than UTF-8, or when no charset is declared
-// (F-81, F-88), and in UTF-8, one that is not part of a valid character,
-// which a server may trim or read otherwise.
+// may read as a space, so that the word ends there for the server: any
+// byte of 0x80 or more in a charset other than UTF-8, or when no charset
+// is declared (F-81, F-88, F-93), and in UTF-8, a 0xA0 or 0xFF that is
+// not part of a valid character, which a server may trim or read
+// otherwise.
 func (l *lexer) spaceByte() error {
 	b := l.buf
 	if bytes.IndexByte(b, 0xA0) < 0 && bytes.IndexByte(b, 0xFF) < 0 {
+		if l.cs != csUTF8 && !isASCII(b) {
+			return stop(reasonHighByte)
+		}
 		return nil
 	}
 	if l.cs != csUTF8 {
@@ -619,6 +630,16 @@ func (l *lexer) introduced() (TokenType, error) {
 
 func isSpace(c byte) bool {
 	return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '\v'
+}
+
+// isASCII reports whether b holds no byte of 0x80 or more.
+func isASCII(b []byte) bool {
+	for _, c := range b {
+		if c >= 0x80 {
+			return false
+		}
+	}
+	return true
 }
 
 func isDigit(c byte) bool { return '0' <= c && c <= '9' }

@@ -244,6 +244,10 @@ A run stops with exit 1 when the input holds:
   whose charset is not UTF-8, or that declares none, as an import may
   then read it in `latin1`, also inside a UTF-8 character, and in a
   UTF-8 dump, such a byte that is not part of a UTF-8 character;
+- outside a string, a quoted name, or a comment, in a dump whose
+  charset is not UTF-8, or that declares none, any byte of `0x80` or
+  more in a word or a name, as a collation may read it as a space
+  (`latin2_czech_cs` reads `0x88` to `0x8C` and `0x9F` so);
 - outside a string, a quoted name, or a comment, `--` before a byte
   of `0x7F` or more, which a client in `latin1` or another charset
   that the dump does not show, or the server (in `latin2`, `hebrew`,
