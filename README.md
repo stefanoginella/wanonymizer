@@ -271,12 +271,13 @@ A run stops with exit 1 when the input holds:
   reads the variable as it was before its own `SET`, so
   `SET @m = '', sql_mode = @m` reads the `@m` of an earlier `SET`.
   A user variable whose name is longer than 64 characters is never
-  trusted for a restore. After one `SET` that assigns more than 4096
-  user variables, or once more than 4096 variables are named in
-  trigger, routine, or event bodies or given a value by a `SET` that a
-  server may skip, no restore from a user variable passes for the rest
-  of the run; once the run has recorded 4096 variables, a restore from
-  a variable that is new after that stops;
+  trusted for a restore and does not count toward these limits. After
+  one `SET` of more than 4096 assignments to user variables, or once
+  more than 4096 variables are named in trigger, routine, or event
+  bodies or given a value by a `SET` that a server may skip, no restore
+  from a user variable passes for the rest of the run; once the run has
+  recorded 4096 variables, a restore from a variable that is new after
+  that stops;
 - a system or user variable name, in a `SET`, in a trigger, routine,
   or event body, or in a value that a restore reads, with a byte of
   `0x80` or more (such as `sql_mödé` or `@öld_sql_mode`), or a quoted
