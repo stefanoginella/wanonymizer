@@ -155,8 +155,9 @@ func (Generator) Format(f fmt.State, _ rune) {
 // row's own original display name is drawn again (D-30): for a new
 // login before its login is built, so that the login and the email
 // follow it; for a login seen before, in this row's display name only,
-// so that equal logins keep equal replacements. The error names a
-// column and its length, never a value.
+// so that equal logins keep equal replacements. A synthetic display name
+// that equals it takes a shorter form of User <tag> (D-40). The error
+// names a column and its length, never a value.
 func (g *Generator) User(orig Original, lengths Lengths) (User, error) {
 	email := lowerASCII(orig.Email)
 	id, err := g.identity(orig.Login, email, orig.DisplayName, lengths)
@@ -174,6 +175,11 @@ func (g *Generator) User(orig Original, lengths Lengths) (User, error) {
 	u := User{
 		Slug:        strings.ReplaceAll(id.login, ".", "-"),
 		DisplayName: g.displayName(named, lengths.DisplayName),
+	}
+	if g.style == Synthetic {
+		if u.DisplayName, err = syntheticDisplayName(named, orig.DisplayName, lengths.DisplayName); err != nil {
+			return User{}, err
+		}
 	}
 	if orig.Login != "" {
 		u.Login = id.login
@@ -366,6 +372,26 @@ func (g *Generator) displayName(id identity, limit int) string {
 		v = strings.TrimRight(v[:limit], " ")
 	}
 	return v
+}
+
+// syntheticDisplayName returns the synthetic display name of id cut to
+// limit, User <tag>, unless it equals own, the row's original display
+// name, as foldName compares them (D-40); then the first of U <tag> and
+// <tag>, cut to limit, that differs from own, so that the tag stays as
+// far as the length allows. The error comes when every form equals own,
+// which only a display_name of a character or two can give.
+func syntheticDisplayName(id identity, own string, limit int) (string, error) {
+	own = foldName(own)
+	tag := id.login[strings.LastIndexByte(id.login, '-')+1:]
+	for _, v := range [...]string{"User " + tag, "U " + tag, tag} {
+		if limit > 0 && len(v) > limit {
+			v = strings.TrimRight(v[:limit], " ")
+		}
+		if own == "" || foldName(v) != own {
+			return v, nil
+		}
+	}
+	return "", tooShort("display_name", limit)
 }
 
 // loginName returns first.last of a realistic name, in lower case.

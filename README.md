@@ -82,7 +82,9 @@ Flags:
   uses names from built-in word lists: `Maria Rossi`,
   `maria.rossi.k7q2`, `maria.rossi.k7q2@example.com`. `synthetic`
   makes the replaced data easy to see: `User k7q2`, `user-k7q2`,
-  `user-k7q2@example.com`.
+  `user-k7q2@example.com`. In both styles a display name never equals
+  the row's own original: where a short column cuts `User k7q2` to the
+  original, such as `User`, it becomes `U k7q2` or `k7q2`, cut to fit.
 - `--prefix PREFIX`: apply the rules only to the users table of
   PREFIX, such as `wp_`. Without it, the rules apply to each table whose
   name ends in `users` and that has the columns of a WordPress users
