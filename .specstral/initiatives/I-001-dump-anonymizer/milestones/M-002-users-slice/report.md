@@ -4,24 +4,97 @@ id: M-002
 
 ## Summary
 
-M-002 (feature, strict, uat) builds `wanonymizer anonymize` end to end on the users tables. In progress: the AC tests are in d321508 (AC-01 to AC-05, red before any code), and the AC-06 manual import procedure is in d2db8d4 (D-17). Done: T-01 the CLI (AC-05 green), T-02 the dump reader, T-03 the dump writer and `-o` output, and T-04 `internal/pseudo`. Next: T-05 the pack, T-06 the run and reports (AC-01 to AC-04 green), T-07 docs, then review and verify. The build-time decisions D-12 to D-19 below fix the test templates, the report keys, the failure line, the error form, the removal of no-rule INSERTs, the file mode, and the cut of a memo value. No blockers.
+M-002 (feature, strict, uat: yes) builds `wanonymizer anonymize` end to end on the users tables. All seven plan tasks are done; the AC tests are d321508 (AC-01 to AC-05) and f6060cc (the amended AC-01 and AC-02), and AC-06 is the manual procedure of d2db8d4 (D-17, fixed by D-32). The review found 75 findings over two fix rounds; the user approved three gate-3 amendments (D-30 to D-32), and D-12 to D-41 record the build decisions, among them the fail-closed reading rules D-23 to D-25 and D-35 to D-41.
+
+Open for `uat`: ten blockers. Three are High: F-67 (a default mysqldump from a GTID server stops, a false stop), F-72 (a CASE handler action hides a second statement), and F-73 (MariaDB's `SET STATEMENT … FOR INSERT` passes its rows). The rest are F-01 and its group (MariaDB skips `/*!` versions 50700 to 99999), F-58, F-60, F-68, and three missing tests (F-69 to F-71). The reproduction tests of F-58 to F-73 are kept in `.specstral/.local/tmp/repro/` (gitignored) for the session that fixes them. A uat fix of these goes through the uat review rules. The 22 fixed Low findings (F-23, F-25 to F-45) are in [findings-fixed-low.md](findings-fixed-low.md), to keep this record under its size cap.
 
 ## Checklist
 
-- [x] T-01: In `cmd/wanonymizer`, the CLI of D-01 on `flag` (D-08): verb dispatcher, `anonymize` flags before or after the file, root `--help` and `--version`, usage errors with exit 2, and `run(args, stdin, stdout, stderr, random)` (a70f5ce: the AC-05 tests pass; vet, lint, deps clean on the packages that build)
-- [x] T-02: In `internal/dump`, the input side: `OpenInput` with gzip detection, the lexer, the statement allowlist and the INSERT family of D-11, the `CREATE TABLE` columns, the charset check, errors with line and kind and no value; unit tests and a fuzz test (baa15b6: dump tests pass under -race; fuzz 4 min, 152M runs, one bug found and fixed with its seed; vet, lint, deps clean on the packages that build)
-- [x] T-03: In `internal/dump`, the output side: raw-token copy, escaped replaced values, whole-token writes, the failure line, `CreateOutput` with temp file, rename, and removal, the same-file check; the round-trip property test (3363237: dump tests pass under -race; fuzz copy 3 min, 89M execs, and replace 3 min, 50M execs, pass; vet, lint, deps clean on the packages that build)
-- [x] T-04: `internal/pseudo`: the run key, both styles of D-04 for the rules of D-10, identity from the email, memo tables, uniqueness with longer tags, the length fit, the fixed `user_pass`, the ASCII word lists with their sources (b1cf8a1: the AC-02 edge test passes under -race, 200,000 users; vet, lint, deps clean on every package; ~270 bytes per user, 13 MB for 50,000; a first run lost disk access to a macOS privacy-service error and was rerun)
-- [x] T-05: `packs/`: `core.yaml` with the users table, the embed, the strict decode with `go.yaml.in/yaml/v4`, the rule-name check, the D-07 matcher with `--prefix`; `go.mod` gains the module and `make check` stays green (dda2543: `go.yaml.in/yaml/v4` v4.0.0, the newest in the proxy; pack tests pass under -race, each seen failing on a seeded bug; vet, lint, deps clean, and `go list -deps ./packs` holds no denied package)
-- [x] T-06: `internal/report` and `internal/anonymize`, wired into `anonymize`: rules applied, rows of tables without a rule dropped, D-09 columns kept and reported, text and JSON reports, golden dumps of every D-06 input; AC-01 to AC-04 green (8c508d3, c519362, e79c84d: AC-01 to AC-05 and the memory test pass; `make check` exit 0; `go test -race ./...` ~8.6 s, memory test 4.8 s under -race; e79c84d fixes a T-05 pack test that failed 3 in 20 runs on map order)
-- [x] T-07: Docs: the README `anonymize` section; the CLI rule in `architecture.md` `## Boundaries`, the new packages in `## Structure`; the fixture and memory-test lines in `testing.md` (865407e README, checked by running the built binary on a fixture; 3fff135 `architecture.md` and `testing.md`)
-- [ ] review
+- [x] T-01: the CLI, plan T-01 (a70f5ce: the AC-05 tests pass; vet, lint, deps clean)
+- [x] T-02: the dump input side, plan T-02 (baa15b6: tests pass under -race; fuzz 4 min, 152M runs, one bug fixed with its seed)
+- [x] T-03: the dump output side, plan T-03 (3363237: tests pass under -race; fuzz 3 min each, 89M and 50M execs)
+- [x] T-04: `internal/pseudo`, plan T-04 (b1cf8a1: the AC-02 edge test passes, 200,000 users; ~270 bytes per user; a first run lost disk access to a macOS privacy-service error and was rerun)
+- [x] T-05: `packs/`, plan T-05 (dda2543: `go.yaml.in/yaml/v4` v4.0.0, the newest in the proxy; each pack test seen failing on a seeded bug; no denied package)
+- [x] T-06: `internal/report` and `internal/anonymize`, plan T-06 (8c508d3, c519362, e79c84d: AC-01 to AC-05 and the memory test pass; `make check` exit 0; e79c84d fixes a pack test that failed 3 in 20 runs on map order)
+- [x] T-07: docs, plan T-07 (865407e README, checked with the built binary on a fixture; 3fff135 `architecture.md`, `testing.md`)
+- [x] review (d67f983..865407e: spec/intent, correctness, security, simplicity, test quality, performance, data/API contract, documentation quality, and one re-read per lens of its unread files; 2 fix rounds (28ed1bf..9046a96, 3c0c587..da82e86), each re-reviewed by a combined and a security reviewer; 75 findings, verifiers on every Medium+; skipped: UI/a11y: no UI; agent instructions: no prompt, skill, AGENTS.md, or CLAUDE.md change)
 - [ ] verify
 
 ## AC tests
 
 - d321508: go test ./... → 2 packages fail to build: cmd/wanonymizer (undefined: run), internal/pseudo (no non-test Go files)
 - f6060cc: go test -count=1 -run 'TestAnonymizeRealisticDisplayNameIsNeverTheRowsOwnOriginal|TestAnonymizeLaterShorterUsersTableCutsTheReplacementAndKeepsItsTag' ./cmd/wanonymizer/ → 1 failing: M-002.AC-01 (D-30) gives each row its own original display_name back and no not-checked line names display_name; M-002.AC-02 (D-31) green: with no clash the cut login already keeps its tag; the AC-06 procedure fix (D-32) is a manual uat check
+
+## Blockers
+
+- F-01: with F-12, F-13, and F-63, open by version: the reader takes a `/*!NNNNN` up to 80400 as run by every supported server (internal/dump/reader.go:441), but MariaDB 11.4 and 11.8 skip `/*!` versions 50700 to 99999, so a version-gated statement can still hide a `SET sql_mode`, undo a variable, or skip a `DROP TABLE`, and raw users rows reach stdout or an email lands in a kept column. Options: treat `/*!` from 50700 as unsure (more stops, for example on mysqldump's `/*!80016` lines), model MariaDB's rule per target, or accept it for MySQL targets only.
+- F-58: the redraw folds accents only for U+00C0 to U+017F (internal/pseudo/fold.go:27), so "Maria Nguyễn" can get "Maria Nguyen" back.
+- F-60: the test of the 4096-variable limit passes with the limit removed (internal/dump/varsfull_test.go:21); a readable 4097th variable makes the limit decide.
+- F-67: a default mysqldump 8.4 or 9.x or `wp db export` from a server whose gtid_mode is not OFF writes `SET @@GLOBAL.GTID_PURGED=/*!80000 '+'*/ '…';`, which fix round 2 made stop the run (internal/dump/reader.go:462): a false stop on a D-06 default export, against AC-01.
+- F-68: a body with `DECLARE … HANDLER FOR … BEGIN … END` (or a bare IF as the handler's action) stops falsely (internal/dump/chunk.go:308).
+- F-69: no test has nested `:=` after a variable saved from `@@sql_mode` (internal/dump/set.go:184).
+- F-70: no test has a plain `CREATE TEMPORARY TABLE` (internal/dump/reader.go:819).
+- F-71: no test has a users table whose name has capitals (internal/anonymize/anonymize.go:373).
+- F-72: a CASE statement as a handler's action leaves the reader one block deeper than the server, so a hidden INSERT after the body passes in a DELIMITER chunk (internal/dump/chunk.go:311); one fix with F-68: a handler's action is a statement start.
+- F-73: MariaDB's `SET STATEMENT … FOR INSERT …` passes its rows verbatim, and `FOR ALTER TABLE` changes columns unseen (internal/dump/set.go:202); stop on SET STATEMENT.
+
+## Findings
+
+| ID | Severity | Confidence | Pre-existing | Lens | Location | Text | Result |
+|---|---|---|---|---|---|---|---|
+| F-01 | High | high | no | security | internal/dump/lexer.go:289 | wrong-result: a backslash is always an escape, so a NO_BACKSLASH_ESCAPES trigger desyncs the lexer and raw users rows reach stdout | blocker: fixed in adef855 (red: raw wp_users INSERT on stdout), 19a08f0, 70bf4df; open by version |
+| F-02 | High | high | no | spec/intent | cmd/wanonymizer/main.go:44 | ac-not-met: a closed stdout pipe gives exit 141 and no error | fixed in 41efda3, 236b6c0 (red: killed by SIGPIPE, empty stderr) |
+| F-03 | High | high | no | spec/intent | internal/dump/output.go:42 | ac-not-met: create and write errors do not name the input | fixed in 9000090 (red: 3 failing, only the output named) |
+| F-04 | Medium | high | no | spec/intent | internal/anonymize/anonymize.go:103 | ac-not-met: a failed report commit leaves the committed -o dump | fixed in 776f258 (red: -o file left, no failure line) |
+| F-05 | High | high | no | data/API contract | cmd/wanonymizer/anonymize.go:114 | contract-undocumented: -o or --report can overwrite an input on stdin | fixed in a22e09f (red: exit 0, input replaced) |
+| F-06 | High | high | no | spec/intent | internal/pseudo/pseudo.go:275 | ac-not-met: a realistic display_name can equal an original | fixed by D-30 (gate 3) in fb2e183 (red f6060cc: own name back) |
+| F-07 | Medium | high | no | spec/intent | internal/pseudo/pseudo.go:191 | ac-not-met: D-19 gives one login two replacements | fixed by D-31 (gate 3) in ae03057 |
+| F-08 | Medium | high | no | spec/intent | internal/dump/output.go:66 | ac-not-met: SIGINT, SIGTERM, SIGHUP leave temp files | fixed in c878cee (red: 6 failing, temp files left) |
+| F-09 | Medium | high | no | spec/intent | internal/anonymize/anonymize.go:293 | ac-not-met: CREATE TABLE … LIKE is missing from the reports | fixed in ab06f7d (red: in neither report) |
+| F-10 | Medium | high | no | correctness | cmd/wanonymizer/anonymize.go:118 | edge-path: `-o X --report X` lets the report replace the dump | fixed in a22e09f (red: exit 0, JSON in the dump file) |
+| F-11 | Medium | low | no | spec/intent | packs/packs.go:120 | ac-not-met: with --prefix, a users-named table with unknown columns does not stop | fixed in 365c18d (red: exit 0) |
+| F-12 | Medium | high | no | correctness | internal/anonymize/anonymize.go:211 | wrong-result: an ALTER column move maps values to keep rules | blocker: fixed in ab06f7d, 99c6922 (red: email kept); open by version (F-01) |
+| F-13 | Medium | high | no | correctness | internal/dump/reader.go:1096 | edge-path: other literal forms of a D-11 charset do not stop | blocker: fixed in adef855 (red: 5 failing), 19a08f0, 70bf4df; open by version (F-01) |
+| F-14 | Medium | high | no | security | internal/dump/reader.go:627 | sensitive-data-exposure: a DELIMITER chunk hides a second statement | fixed in 36bb4f8 (red: 5 failing), 00c3c1d (red: 7 failing); see F-72 |
+| F-15 | Medium | medium | no | security | packs/core.yaml:37 | sensitive-data-exposure: the kept ID's link to the live site is not stated | fixed in 2af76b5 (re-review reading) |
+| F-16 | Medium | high | no | performance | internal/dump/lexer.go:78 | target-miss: memory grows with a held users row or a comment | fixed by D-24 in 229a391, 5dec8ab (red: peaks 958 and 752 MB); the 2.5× factor accepted |
+| F-17 | Medium | high | no | test quality | internal/anonymize/anonymize.go:212 | missing-ac-test: 9 AC edge cases of the run and the reports | fixed in 70984a3 (15 mutants fail) |
+| F-18 | Medium | high | no | test quality | internal/pseudo/pseudo_test.go:13 | missing-ac-test: no clash, plain-hash, or tagless-email check | fixed in f9b4bca (mutants A, B, C fail) |
+| F-19 | Medium | medium | no | security | cmd/wanonymizer/helpers_test.go:216 | sensitive-data-exposure: the report scans find text canaries only | fixed in ee0dd10 (a hex-leak mutant fails) |
+| F-20 | Medium | high | no | test quality | internal/dump/lexer.go:235 | missing-ac-test: 15 tokenizer branches, no split-reader test | fixed in cedd40e (18 mutants fail) |
+| F-21 | Medium | high | no | documentation quality | cmd/wanonymizer/testdata/uat/M-002.AC-06-import-check.md:36 | doc-unclear: step 5 deletes the outputs inside the loop | fixed by D-32 (gate 3) in f6060cc |
+| F-22 | Medium | medium | no | data/API contract | internal/pseudo/pseudo.go:228 | contract-undocumented: the email is not a function of the email | rejected: comments are M-003 (spec Out of scope); AC-02 makes the email memo win (pseudo.go:219) |
+| F-24 | Medium | medium | no | data/API contract | internal/pseudo/pseudo.go:259 | wrong-result: a D-19 cut loses a longer tag | fixed in ae03057 (red: tag "jawoy" lost) |
+| F-46 | Low | high | no | data/API contract | cmd/wanonymizer/anonymize.go:84 | contract-undocumented: `-style` and `--o` forms are accepted | listed |
+| F-47 | Low | high | no | data/API contract | internal/dump/output.go:172 | contract-undocumented: `-o -` writes a file named `-` | listed |
+| F-48 | Low | high | yes | data/API contract | .goreleaser.yaml:16 | contract-undocumented: the version is spelled by channel | listed |
+| F-49 | Low | high | no | data/API contract | internal/pseudo/pseudo.go:151 | contract-undocumented: emails compare in ASCII case only | listed |
+| F-50 | Low | low | no | verifier | .specstral/initiatives/I-001-dump-anonymizer/milestones/M-002-users-slice/plan.md:17 | doc-wrong: the plan says the email is always `<login>@example.com` | listed: verifier lead, not reviewed |
+| F-51 | Medium | high | no | correctness | internal/anonymize/anonymize.go:103 | regression: a signal does not end a run whose stdout write blocks | fixed in 0a42a6b (red: alive 3 s after SIGTERM) |
+| F-52 | Medium | high | no | correctness | internal/dump/output.go:46 | edge-path: -o and --report differing in case pass D-27 | fixed in 98785d1 (red: exit 0, want 2) |
+| F-53 | Medium | high | no | correctness | internal/dump/reader.go:965 | regression: a bare IF or WHILE body stops falsely | fixed in 00c3c1d (red: 3 false stops) |
+| F-54 | Medium | high | yes | correctness | internal/dump/alter.go:135 | edge-path: a MODIFY that shortens a column keeps the old length | fixed in 99c6922 (red: 20 characters in varchar(8)) |
+| F-55 | Medium | high | no | spec/intent | internal/pseudo/pseudo.go:391 | ac-not-met: a synthetic display_name can equal its original | fixed in 65ce39a (red: "User" back) |
+| F-56 | Medium | high | no | test quality | internal/pseudo/pseudo.go:170 | missing-ac-test: the D-33 redraw paths | fixed in 34b62de (each mutant fails alone) |
+| F-57 | Medium | high | no | test quality | internal/pseudo/pseudo.go:394 | missing-ac-test: the case and space compare | fixed in 34b62de (both mutants fail) |
+| F-58 | Medium | medium | no | security | internal/pseudo/pseudo.go:394 | sensitive-data-exposure: an accented original comes back unaccented | blocker: fixed in 268d8cb (red: "José Craig" back) for U+00C0–U+017F only |
+| F-59 | Medium | high | no | test quality | internal/anonymize/anonymize.go:285 | missing-ac-test: a LIKE copy of an unknown source | fixed in 44ed1fd |
+| F-60 | Medium | high | no | test quality | internal/dump/set.go:314 | missing-ac-test: the 4096-variable limit | blocker: 235f6d1 adds the test; the count-limit mutant survives |
+| F-61 | Medium | high | no | test quality | internal/pseudo/pseudo.go:305 | missing-ac-test: a cut with a shorter prefix and the same tag | fixed in e4ec896 |
+| F-62 | Medium | high | no | test quality | internal/pseudo/pseudo.go:363 | missing-ac-test: the synthetic display name after a cut | fixed in cd9bba2 |
+| F-63 | Medium | high | no | security | internal/dump/reader.go:882 | sensitive-data-exposure: conditional-comment content is read as run | blocker: fixed in 70bf4df (red: 3 of 4); open by version (F-01) |
+| F-64 | Medium | high | no | security | internal/dump/set.go:317 | insecure-default: unseen variable assignments pass as never set | fixed in 19a08f0 (red: 5 of 6, 2 of 2) |
+| F-65 | Medium | high | no | security | internal/anonymize/anonymize.go:431 | sensitive-data-exposure: IF NOT EXISTS, case, or TEMPORARY sets unused columns | fixed in 1b07fe5 (red: 4 of 4) |
+| F-66 | Medium | high | yes | security | internal/anonymize/anonymize.go:314 | sensitive-data-exposure: USE keeps another database's columns | fixed in 1b07fe5 (red: email kept) |
+| F-67 | High | high | no | correctness | internal/dump/reader.go:462 | regression: a default mysqldump GTID_PURGED line stops the run | blocker |
+| F-68 | Medium | high | no | correctness | internal/dump/chunk.go:308 | regression: a handler's BEGIN … END body stops falsely | blocker |
+| F-69 | Medium | high | no | test quality | internal/dump/set.go:184 | missing-ac-test: nested := after a saved variable | blocker |
+| F-70 | Medium | high | no | test quality | internal/dump/reader.go:819 | missing-ac-test: a plain CREATE TEMPORARY TABLE | blocker |
+| F-71 | Medium | high | no | test quality | internal/anonymize/anonymize.go:373 | missing-ac-test: a users table name with capitals | blocker |
+| F-72 | High | high | no | security | internal/dump/chunk.go:311 | injection: a CASE handler action hides a second statement | blocker |
+| F-73 | High | high | yes | security | internal/dump/set.go:202 | injection: SET STATEMENT … FOR INSERT passes its rows | blocker |
+| F-74 | Low | medium | yes | security | internal/dump/reader.go:830 | injection: a CREATE EVENT body changes columns unseen | listed (+27 more Low) |
+| F-75 | Medium | low | no | verifier | internal/dump/reader.go:548 | edge-path: a chunk that ends with open blocks is not stopped | listed: verifier lead, not reviewed |
 
 ## Decisions
 
@@ -54,3 +127,11 @@ M-002 (feature, strict, uat) builds `wanonymizer anonymize` end to end on the us
 | D-39 | A signal removes the temp files without waiting for the output lock, writes the failure line on stdout only if the lock comes free within a short wait, and exits 1 (F-51); `-o` and `--report` paths that do not exist yet compare without case, so two spellings of one file on a case-insensitive disk are refused (F-52; extends D-27) | A blocked pipe must not keep a temp file or the process alive; a false refusal on a case-sensitive disk only asks for another name | Wait for the lock: a stuck reader keeps the run alive |
 | D-40 | The display-name redraw of D-30 and D-33 compares the row's original with accents folded to their base letters, any case, and spaces trimmed, in both styles; a synthetic display name equal to the original takes the same redraw rule (F-58, F-55; extends D-33) | WordPress's collations ignore accents and case, so "María Stewart" and "Maria Stewart" read as one person | Compare bytes or case only: an accented original can come back |
 | D-41 | How fix round 2 applies D-35 to D-40: an "unsure" conditional comment (`/*M!`, or `/*!` above 80400) must wrap its whole statement, stops around a whole CREATE, ALTER, or DROP TABLE or USE, and around a whole SET taints the variables it sets and stops on a sql_mode or charset in it (so MariaDB's `/*M!100616 SET @OLD_NOTE_VERBOSITY…*/` passes); any conditional comment inside a SET, CREATE, ALTER, or DROP TABLE, or USE stops, so a mysqldump CREATE TABLE with `/*!50100 PARTITION BY …*/` stops; CREATE TABLE IF NOT EXISTS keeps its columns only after a DROP of that table in the same database; a nested `:=`, a quoted variable name, or PREPARE in a body taints every variable, and a variable named in any body is tainted; a synthetic display name equal to the original takes `U <tag>`, then `<tag>` | Fail closed on a sensitive path: none of the D-06 default exports writes these forms, and each stop names the line | Allow always-run conditional comments inside CREATE TABLE: a partitioned table passes, but the reader must then judge each version gate |
+
+## Learnings
+
+- A fail-closed rule in the tokenizer must be checked against each default export form, also the forms that depend on the server's settings: mysqldump writes `SET @@GLOBAL.GTID_PURGED=/*!80000 '+'*/ …` whenever gtid_mode is not OFF (F-67).
+- MySQL runs a `/*!NNNNN` comment up to its own version, while MariaDB skips `/*!` versions 50700 to 99999, so a version gate reads differently on the two supported servers.
+- A Go program dies of SIGPIPE on a write to a closed fd 1 or 2 unless it ignores or notifies SIGPIPE; an in-process failing writer does not exercise that path.
+- Two agents committing on one branch at once: commit by path (`git commit -- <paths>`) so another agent's staged files never enter an AC-test or docs commit.
+- A macOS privacy-service error revoked access to the external project volume for every process under the terminal host, mid-run; a run that loses disk access stops with nothing written.
