@@ -15,6 +15,7 @@
 
 - B-001: Rule: the Definition of Done in `constitution.md` names the `make check` steps as the Makefile runs them: gofmt on the files that `./...` walks, vet, lint, and the dependency check per release target and on the host, and `go build -o /dev/null ./...` (added 2026-11-27)
 - B-002: Rule: the M-004 row of the I-001 plan names the columns of a ruled table that no rule covers, so M-004 sweeps them and ends the temporary exception of M-002 D-09 before the first release (added 2026-11-27)
+- B-003: M-002 F-58, before the first release: the display-name redraw also folds the plane-1 letters and number signs that the collations read as ASCII (the negative circled and squared Latin letters U+1F150 to U+1F1AC, Latin Extended-F, archaic number signs), drops the plane-1 spacing marks that they skip (U+11000, U+1D165 to U+1D172, …), and reads a name's bytes in gb2312, ujis, eucjpms, euckr, dec8, keybcs2, and swe7 (added 2026-11-29)
 
 ## Deferred
 
