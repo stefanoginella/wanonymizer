@@ -95,3 +95,32 @@ func TestRedrawComparesWithoutCaseAndSpaces(t *testing.T) {
 		})
 	}
 }
+
+// F-58, D-40: the compare folds accented Latin letters, precomposed or
+// with a combining accent, to their base letters, as the WordPress
+// collations do, so an accented spelling of the draw is drawn again.
+func TestRedrawComparesWithoutAccents(t *testing.T) {
+	const email = "accent@mail.test"
+	draw := firstDraw(t, email)
+	precomposed := strings.NewReplacer("a", "á", "e", "ë", "i", "î", "o", "ø", "u", "ű", "n", "ñ", "c", "č",
+		"s", "ş", "z", "ž", "l", "ł", "y", "ÿ", "A", "Å", "E", "É", "O", "Ö", "S", "Š", "C", "Ç", "D", "Ď")
+	for name, own := range map[string]string{
+		"precomposed":        precomposed.Replace(draw),
+		"combining":          strings.NewReplacer("a", "a\u0301", "e", "e\u0300", "o", "o\u0308").Replace(draw),
+		"upper and accented": strings.ToUpper(precomposed.Replace(draw)),
+	} {
+		t.Run(name, func(t *testing.T) {
+			g, err := New(bytes.NewReader(make([]byte, 32)), Realistic)
+			if err != nil {
+				t.Fatal(err)
+			}
+			u, err := g.User(Original{Login: "accent", Email: email, DisplayName: own}, redrawLengths)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if u.DisplayName == draw {
+				t.Errorf("own display name %q got the equal draw %q back", own, u.DisplayName)
+			}
+		})
+	}
+}

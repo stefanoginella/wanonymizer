@@ -132,8 +132,10 @@ No replacement is a plain hash of its original.
 
 A realistic `display_name` is a name from built-in lists of common
 names. It is never the row's own original display name, compared
-without case and without the spaces around it, but it can equal the
-original display name of another row by chance. The report says so in its not-checked lines.
+without case, without accents on Latin letters (`María` and `Maria`
+are one name), and without the spaces around it, but it can equal the
+original display name of another row by chance. The report says so in
+its not-checked lines.
 
 The kept `ID` and `user_registered` can still link a row to the live
 site: on a public WordPress site, `/?author=<ID>` and

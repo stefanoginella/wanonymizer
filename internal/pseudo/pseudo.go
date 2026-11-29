@@ -381,17 +381,18 @@ func (g *Generator) name(seed string) (first, last uint16) {
 // redraw returns id with its realistic name drawn again from seed, the
 // n-th time from the HMAC of seed || 0x00 || n, until its display name
 // cut to limit differs from own, the row's original display name (D-30).
-// The names compare without case and without the spaces around own: a
-// reader, and a case-insensitive or PAD SPACE collation, sees the same
-// name. A synthetic display name holds the login's tag and is not drawn.
-// The error comes after maxDraws draws, which only a display_name of a
-// character or two can need.
+// The names compare as foldName folds them, without accents, case, and
+// the spaces around them (D-40): a reader, and the accent- and
+// case-insensitive collations of WordPress, see the same name. A
+// synthetic display name is not drawn again. The error comes after
+// maxDraws draws, which only a display_name of a character or two can
+// need.
 func (g *Generator) redraw(id identity, seed, own string, limit int) (identity, error) {
-	own = strings.TrimSpace(own)
+	own = foldName(own)
 	if g.style != Realistic || own == "" {
 		return id, nil
 	}
-	for n := 1; strings.EqualFold(g.displayName(id, limit), own); n++ {
+	for n := 1; foldName(g.displayName(id, limit)) == own; n++ {
 		if n > maxDraws {
 			return identity{}, tooShort("display_name", limit)
 		}
