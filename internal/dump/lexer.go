@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"unicode/utf8"
 )
 
 // readBufferSize is the size of the read buffer. With the largest
@@ -18,6 +19,21 @@ const maxTokenSize = 64 << 20
 
 // reasonTooLong is the stop on a token past maxTokenSize.
 const reasonTooLong = "a comment, space run, name, or DELIMITER line longer than 64 MiB"
+
+// reasonSpaceByte is the stop on a byte that the charset may read as a
+// space, inside what the reader takes for one word (F-81).
+const reasonSpaceByte = "a byte 0xA0 or 0xFF outside a string, a quoted name, or a comment, which the charset may read as a space"
+
+// The classes of the connection charset, as far as the bytes that end a
+// word go (F-81). MySQL and MariaDB read 0xA0 as a space under latin1,
+// latin2, latin5, latin7, cp1250, greek, hebrew, armscii8, dec8, and
+// geostd8, and 0xFF under cp852, cp866, and keybcs2, where the reader
+// joins every byte of 0x80 or more to a word. A lower class is stricter.
+const (
+	csOther   uint8 = iota // a charset other than UTF-8: 0xA0 and 0xFF stop
+	csUnknown              // none declared, or DEFAULT: 0xA0 and 0xFF stop outside a UTF-8 character
+	csUTF8                 // utf8mb4, utf8mb3, or utf8: no byte stops
+)
 
 var (
 	newline    = []byte{'\n'}
@@ -48,6 +64,7 @@ type lexer struct {
 	start int    // the line on which the current token starts
 	buf   []byte // the raw bytes of the current token
 	rerr  error  // the read error that ended the input, other than io.EOF
+	cs    uint8  // the class of the connection charset (F-81)
 }
 
 // newLexer returns a lexer of r. On an Input, it reads through the
@@ -57,7 +74,7 @@ func newLexer(r io.Reader) *lexer {
 	if in, ok := r.(*Input); ok {
 		r = in.r
 	}
-	return &lexer{br: bufio.NewReaderSize(r, readBufferSize), line: 1}
+	return &lexer{br: bufio.NewReaderSize(r, readBufferSize), line: 1, cs: csUnknown}
 }
 
 // peek returns the next n bytes, or fewer at the end of the input.
@@ -385,13 +402,14 @@ func (l *lexer) word(delim string) (TokenType, error) {
 }
 
 // identRun takes identifier bytes, up to a delimiter that starts with
-// one (such as $$), and up to maxTokenSize.
+// one (such as $$), and up to maxTokenSize, and stops on a byte in them
+// that the charset may read as a space.
 func (l *lexer) identRun(delim string) error {
 	identDelim := delim != "" && isIdent(delim[0])
 	for {
 		w := l.window()
 		if w == nil {
-			return nil
+			return l.spaceByte()
 		}
 		i := 0
 		for i < len(w) && isIdent(w[i]) && (!identDelim || w[i] != delim[0]) {
@@ -405,10 +423,39 @@ func (l *lexer) identRun(delim string) error {
 			continue
 		}
 		if !identDelim || w[i] != delim[0] || l.atDelim(delim) {
-			return nil
+			return l.spaceByte()
 		}
 		l.take(1)
 	}
+}
+
+// spaceByte stops on a byte of the word in the token that the charset
+// may read as a space, so that the word ends there for the server (F-81):
+// 0xA0 or 0xFF in a charset other than UTF-8, and when no charset is
+// declared, one that is not part of a UTF-8 character.
+func (l *lexer) spaceByte() error {
+	if l.cs == csUTF8 {
+		return nil
+	}
+	b := l.buf
+	for i := 0; i < len(b); {
+		c := b[i]
+		if c < utf8.RuneSelf {
+			i++
+			continue
+		}
+		if l.cs == csUnknown {
+			if r, n := utf8.DecodeRune(b[i:]); r != utf8.RuneError || n > 1 {
+				i += n
+				continue
+			}
+		}
+		if c == 0xA0 || c == 0xFF {
+			return stop(reasonSpaceByte)
+		}
+		i++
+	}
+	return nil
 }
 
 // quotedLiteral takes the quoted part of an X'…' or b'…' literal whose

@@ -320,6 +320,10 @@ type Reader struct {
 	tainted    map[string]bool
 	varsUnsure bool
 	bodyAts    int // the @ just before the current token of a body
+
+	// csNext is the class of the connection charset after the current
+	// SET, so far (F-81); the lexer holds the current one.
+	csNext uint8
 }
 
 // NewReader returns a Reader of the dump in r. name is how errors name
@@ -829,7 +833,7 @@ func (r *Reader) columnList() error {
 
 func (r *Reader) setHead() error {
 	r.st.Kind = "SET"
-	r.state, r.sub, r.set = stPass, subSet, setState{}
+	r.state, r.sub, r.set, r.csNext = stPass, subSet, setState{}, r.lx.cs
 	if err := r.condWhole(); err != nil {
 		return err
 	}

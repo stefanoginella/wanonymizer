@@ -28,11 +28,13 @@ const (
 )
 
 // savedValue is what the reader knows of a user variable that a SET
-// assigned: whether it holds a sql_mode or a charset that the run reads.
-// The zero value is a variable that a restore of either cannot trust.
+// assigned: whether it holds a sql_mode or a charset that the run reads,
+// and the class of that charset (F-81). The zero value is a variable
+// that a restore of either cannot trust.
 type savedValue struct {
 	mode    bool
 	charset bool
+	cs      uint8
 }
 
 // The targets of an assignment of a SET.
@@ -74,6 +76,7 @@ type setState struct {
 	val    setValue
 	colon  bool // the last token of the value was a ':'
 	nested bool // the value holds a := that assigns a variable (D-36)
+	scoped bool // a GLOBAL, PERSIST, or PERSIST_ONLY came before, in this SET (F-81)
 }
 
 // setValue is the shape of an assigned value, as far as the checks need
@@ -106,7 +109,7 @@ func (r *Reader) setTok(t TokenType, raw []byte) error {
 				return nil
 			}
 		}
-		*s = setState{phase: setLHS}
+		*s = setState{phase: setLHS, scoped: s.scoped}
 		s.lhs(t, raw)
 	case setLHS:
 		s.lhs(t, raw)
@@ -140,6 +143,9 @@ func (s *setState) lhs(t TokenType, raw []byte) {
 			s.odd = true
 		}
 		s.name = strings.ToLower(varName(t, raw))
+		if t == TokWord && s.ats != 1 && isKeyword(raw, "GLOBAL", "PERSIST", "PERSIST_ONLY") {
+			s.scoped = true
+		}
 	case TokPunct:
 		switch raw[0] {
 		case '@':
@@ -194,7 +200,7 @@ func (r *Reader) setValueTok(t TokenType, raw []byte) error {
 				if err := r.setAssigned(); err != nil {
 					return err
 				}
-				*s = setState{}
+				*s = setState{scoped: s.scoped}
 				return nil
 			}
 		}
@@ -295,12 +301,30 @@ func (s *setState) check() error {
 	return nil
 }
 
-// setEnd ends the last assignment of a SET at its delimiter.
+// setEnd ends the last assignment of a SET at its delimiter. The
+// charset that the SET gives the connection holds from the next
+// statement on, as the server parses each statement whole before it
+// runs it (F-81).
 func (r *Reader) setEnd() error {
-	if r.set.phase != setRHS {
-		return nil
+	if r.set.phase == setRHS {
+		if err := r.setAssigned(); err != nil {
+			return err
+		}
 	}
-	return r.setAssigned()
+	r.lx.cs = r.csNext
+	return nil
+}
+
+// charsetClass returns the class of the charset that a plain value
+// names (F-81): UTF-8, the default one for DEFAULT, or another.
+func charsetClass(v *setValue) uint8 {
+	switch name := lower([]byte(v.text)); {
+	case name == "utf8mb4" || name == "utf8mb3" || name == "utf8":
+		return csUTF8
+	case v.shape == valWord && name == "default":
+		return csUnknown
+	}
+	return csOther
 }
 
 // setAssigned ends an assignment: it stops on a sql_mode or a charset
@@ -309,6 +333,7 @@ func (r *Reader) setEnd() error {
 func (r *Reader) setAssigned() error {
 	s := &r.set
 	v := &s.val
+	var cs uint8
 	if s.nested || s.odd {
 		r.varsUnsure = true
 	}
@@ -323,7 +348,9 @@ func (r *Reader) setAssigned() error {
 	case targetCharset, targetNames:
 		switch {
 		case (v.shape == valString || v.shape == valWord || v.shape == valName) && v.collate != 1:
+			cs = charsetClass(v)
 		case v.shape == valUser && s.target == targetCharset && r.savedVar(v.text).charset:
+			cs = r.savedVar(v.text).cs
 		default:
 			return stop(reasonCharsetValue)
 		}
@@ -342,7 +369,15 @@ func (r *Reader) setAssigned() error {
 		}
 		return nil
 	}
-	if s.target == targetUser && !s.odd {
+	switch {
+	case s.target == targetCharset || s.target == targetNames:
+		// A charset of another scope leaves the session's: the class
+		// keeps the stricter of the two (F-81).
+		if s.scoped {
+			cs = min(cs, r.csNext)
+		}
+		r.csNext = cs
+	case s.target == targetUser && !s.odd:
 		r.saveVar(s.user, v)
 	}
 	return nil
@@ -372,10 +407,14 @@ func (r *Reader) saveVar(name string, v *setValue) {
 		session := v.scope == "" || v.scope == "session" || v.scope == "local"
 		sv.mode = session && v.text == "sql_mode"
 		sv.charset = session && v.text == "character_set_client"
+		// The server reads the value before or after an earlier charset
+		// of this SET: the stricter class of the two (F-81).
+		sv.cs = min(r.lx.cs, r.csNext)
 	case valString:
 		sv.mode = modeReadable(v.text)
 		_, denied := deniedCharsets[lower([]byte(v.text))]
 		sv.charset = !denied
+		sv.cs = charsetClass(v)
 	}
 	if _, ok := r.vars[name]; !ok && (len(r.vars) >= maxSavedVars || len(name) > maxVarNameSize) {
 		return
