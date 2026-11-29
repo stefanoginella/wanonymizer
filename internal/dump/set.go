@@ -10,6 +10,7 @@ const (
 	reasonSQLModeValue   = "a sql_mode value other than a plain string or a saved mode"
 	reasonCharsetValue   = "a charset value other than a plain name or string"
 	reasonCharsetDefault = "a charset of DEFAULT, the server's global charset, which the dump does not show"
+	reasonCharsetName    = "a charset or collation name with a byte other than an ASCII letter, a digit, or _"
 	reasonCondSet        = "a sql_mode or a charset set in a conditional comment that some supported servers skip"
 	reasonVarName        = "a variable name with a byte of 0x80 or more, or a quoted one that starts or ends with a space"
 )
@@ -224,6 +225,11 @@ func (r *Reader) setValueTok(t TokenType, raw []byte) error {
 			}
 		}
 	}
+	if s.charsetValue() && (t == TokWord || t == TokName || t == TokString) && !plainName(varName(t, raw)) {
+		// F-81: a server may trim or cut such a name to a charset that
+		// the reader does not see, such as big5 for big5\xff or big5\0.
+		return stop(reasonCharsetName)
+	}
 	if s.target == targetOther {
 		return nil
 	}
@@ -238,6 +244,30 @@ func (r *Reader) setValueTok(t TokenType, raw []byte) error {
 	}
 	s.val.add(t, raw, s.target == targetNames)
 	return s.check()
+}
+
+// charsetValue reports whether the value is that of a charset: of SET
+// NAMES, SET CHARACTER SET, SET CHARSET, or a character_set_* system
+// variable.
+func (s *setState) charsetValue() bool {
+	switch s.target {
+	case targetCharset, targetNames:
+		return true
+	case targetOther:
+		return strings.HasPrefix(s.name, "character_set_")
+	}
+	return false
+}
+
+// plainName reports whether a name holds only ASCII letters, digits, and
+// "_", as every charset and collation name does.
+func plainName(name string) bool {
+	for i := 0; i < len(name); i++ {
+		if c := name[i]; c != '_' && !isDigit(c) && (c|0x20 < 'a' || c|0x20 > 'z') {
+			return false
+		}
+	}
+	return true
 }
 
 // add follows a token of a value. names allows the COLLATE clause of
@@ -474,7 +504,7 @@ func (r *Reader) varValue(v *setValue) savedValue {
 	case valString:
 		sv.mode = modeReadable(v.text)
 		_, denied := deniedCharsets[lower([]byte(v.text))]
-		sv.charset = !denied
+		sv.charset = !denied && plainName(v.text) // F-81
 		sv.cs = charsetClass(v)
 	}
 	return sv

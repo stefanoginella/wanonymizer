@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"unicode/utf8"
 )
 
 // readBufferSize is the size of the read buffer. With the largest
@@ -37,7 +38,7 @@ const reasonDashByte = "a -- before a byte from 0x7F to 0xA0 or 0xFF, which a cl
 // class is stricter.
 const (
 	csOther uint8 = iota // none declared, or a charset other than UTF-8: 0xA0 and 0xFF stop
-	csUTF8               // utf8mb4, utf8mb3, or utf8: no byte stops
+	csUTF8               // utf8mb4, utf8mb3, or utf8: 0xA0 and 0xFF stop outside a UTF-8 character
 )
 
 var (
@@ -443,13 +444,22 @@ func (l *lexer) identRun(delim string) error {
 // spaceByte stops on a byte of the word in the token that the charset
 // may read as a space, so that the word ends there for the server: 0xA0
 // or 0xFF in a charset other than UTF-8, or when no charset is declared
-// (F-81, F-88).
+// (F-81, F-88), and in UTF-8, one that is not part of a valid character,
+// which a server may trim or read otherwise.
 func (l *lexer) spaceByte() error {
-	if l.cs == csUTF8 {
+	b := l.buf
+	if bytes.IndexByte(b, 0xA0) < 0 && bytes.IndexByte(b, 0xFF) < 0 {
 		return nil
 	}
-	if bytes.IndexByte(l.buf, 0xA0) >= 0 || bytes.IndexByte(l.buf, 0xFF) >= 0 {
+	if l.cs != csUTF8 {
 		return stop(reasonSpaceByte)
+	}
+	for i := 0; i < len(b); {
+		_, n := utf8.DecodeRune(b[i:])
+		if n == 1 && (b[i] == 0xA0 || b[i] == 0xFF) {
+			return stop(reasonSpaceByte)
+		}
+		i += n
 	}
 	return nil
 }

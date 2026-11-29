@@ -232,11 +232,15 @@ A run stops with exit 1 when the input holds:
   `utf16`, `utf16le`, `utf32`), or a charset value that is not a plain
   name or string or a charset saved before, or `DEFAULT`
   (`SET NAMES DEFAULT`), which is the server's global charset, not one
-  that the dump shows;
+  that the dump shows, or a charset or collation name, also of another
+  `character_set_...` variable, with a byte other than an ASCII
+  letter, a digit, or `_` (such as `big5` and a `0xFF` byte, which
+  MariaDB reads as `big5`);
 - outside a string, a quoted name, or a comment, a byte `0xA0` or
   `0xFF`, which `latin1` and other charsets read as a space, in a dump
   whose charset is not UTF-8, or that declares none, as an import may
-  then read it in `latin1`, also inside a UTF-8 character;
+  then read it in `latin1`, also inside a UTF-8 character, and in a
+  UTF-8 dump, such a byte that is not part of a UTF-8 character;
 - outside a string, a quoted name, or a comment, `--` before a byte
   from `0x7F` to `0xA0` or `0xFF`, which a client in `latin1` or
   another charset that the dump does not show, or the server, may read
