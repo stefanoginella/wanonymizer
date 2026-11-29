@@ -175,6 +175,15 @@ A run stops with exit 1 when the input holds:
 - under a `DELIMITER` other than `;`, a second statement before the
   delimiter: a `;` followed by more than spaces and comments, outside
   the `BEGIN ... END` of a trigger, a routine, or an event;
+- a conditional comment that a supported server may skip (`/*M!...`,
+  which MySQL skips, or `/*!...` with a version other than five digits
+  up to `80400`) around part of a statement, or around a
+  `CREATE TABLE`, `ALTER TABLE`, `DROP TABLE`, `USE`, or a `SET` of
+  `sql_mode` or the charset; a variable that such a `SET` gives a
+  value is not trusted for a restore;
+- any conditional comment that opens or closes inside a `SET`,
+  `CREATE TABLE`, `ALTER TABLE`, `DROP TABLE`, or `USE` (one that holds
+  the whole statement, as `/*!40101 SET ... */`, is fine);
 - a backslash outside a string, a comment inside a conditional
   comment, or a `DELIMITER` line without one delimiter of plain
   characters;

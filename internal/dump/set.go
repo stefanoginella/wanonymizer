@@ -9,6 +9,7 @@ const (
 	reasonSQLMode      = "a sql_mode that turns on NO_BACKSLASH_ESCAPES or ANSI_QUOTES, in which strings end where the run does not see"
 	reasonSQLModeValue = "a sql_mode value other than a plain string or a saved mode"
 	reasonCharsetValue = "a charset value other than a plain name or string"
+	reasonCondSet      = "a sql_mode or a charset set in a conditional comment that some supported servers skip"
 )
 
 // deniedModes are the sql_mode words that change where a string or a
@@ -326,10 +327,23 @@ func (r *Reader) setAssigned() error {
 		default:
 			return stop(reasonCharsetValue)
 		}
-	case targetUser:
-		if !s.odd {
-			r.saveVar(s.user, v)
+	}
+	if r.condHeadUnsure {
+		// D-35: some supported server skips this SET, so a mode or a
+		// charset that it sets may or may not hold, and a variable that
+		// it sets may hold this value or its earlier one.
+		switch s.target {
+		case targetSQLMode, targetCharset, targetNames:
+			return stop(reasonCondSet)
+		case targetUser:
+			if !s.odd {
+				r.taint(s.user)
+			}
 		}
+		return nil
+	}
+	if s.target == targetUser && !s.odd {
+		r.saveVar(s.user, v)
 	}
 	return nil
 }

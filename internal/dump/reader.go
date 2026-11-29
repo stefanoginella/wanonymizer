@@ -72,6 +72,8 @@ type Statement struct {
 	// statement's TokDelimiter token is returned.
 	Forget    []string
 	ForgetAll bool
+	// UseDatabase is set for a USE, which changes the current database.
+	UseDatabase bool
 }
 
 // Column is a column of a CREATE TABLE.
@@ -163,6 +165,9 @@ const (
 	reasonCondEnd       = "the statement ends inside a conditional comment"
 	reasonCondNested    = "a conditional comment inside another"
 	reasonCondComment   = "a comment inside a conditional comment"
+	reasonCondSplit     = "a conditional comment inside a statement that sets a mode, a charset, or a variable, or that changes a table"
+	reasonCondSkipped   = "a conditional comment that some supported servers skip, around a statement that changes a table or the database"
+	reasonCondPart      = "a conditional comment that some supported servers skip, around a part of a statement"
 	reasonBackslash     = "a backslash outside a string"
 	reasonQualified     = "a table name with a database name"
 	reasonColumns       = "more than 4096 columns"
@@ -238,6 +243,7 @@ const (
 	subCreate     // CREATE TABLE: the columns
 	subAlter      // ALTER TABLE: whether it changes the columns
 	subDrop       // DROP TABLE: its tables
+	subUse        // USE: the current database
 )
 
 // Reader reads a dump as a stream of tokens. It keeps in memory the
@@ -271,6 +277,14 @@ type Reader struct {
 	semi       bool
 	block      int
 	endPending bool // an END whose next word tells whether it ends a block
+
+	// The conditional comments of the current statement (D-35): how many
+	// opened, whether the first opened at its head and whether some
+	// supported server skips that one, and whether one closed.
+	condOpens      int
+	condHead       bool
+	condHeadUnsure bool
+	condClosed     bool
 
 	// The user variables that the SETs so far assigned (D-23, D-36), the
 	// ones assigned where the reader cannot evaluate them, and whether
@@ -390,7 +404,78 @@ func (r *Reader) lex() (TokenType, error) {
 	if errors.Is(err, io.EOF) {
 		return 0, stop(reasonTruncated)
 	}
-	return t, err
+	if err != nil {
+		return 0, err
+	}
+	return t, r.condTrack(t)
+}
+
+// condUnsure reports whether some supported server (MySQL 8.4 and 9.x,
+// MariaDB 11.4 and 11.8) may skip the content of the conditional
+// comment that raw opens, or read its version otherwise (D-35): a
+// /*M! comment, which MySQL skips, and a /*! comment whose version is
+// not five digits up to 80400. A /*! without a version runs everywhere.
+func condUnsure(raw []byte) bool {
+	if len(raw) < 3 || raw[2] != '!' {
+		return true
+	}
+	v := raw[3:]
+	if len(v) == 0 {
+		return false
+	}
+	n, err := strconv.Atoi(string(v))
+	return len(v) != 5 || err != nil || n > 80400
+}
+
+// condTrack follows the conditional comments of a statement after its
+// first token (D-35). A comment that some supported server skips must
+// hold the whole statement, so that each server runs all of it or none
+// of it; in a statement that sets a mode, a charset, or a variable, or
+// that changes a table (r.sub), no comment may open or close inside it.
+// The INSERT family stops on any conditional comment on its own.
+func (r *Reader) condTrack(t TokenType) error {
+	if r.st == nil || r.st.Class == ClassInsert {
+		return nil
+	}
+	switch t {
+	case TokSpace, TokComment, TokDelimiter:
+		return nil
+	case TokCondOpen:
+		r.condOpens++
+		if condUnsure(r.lx.buf) {
+			return stop(reasonCondPart)
+		}
+		if r.sub != subNone {
+			return stop(reasonCondSplit)
+		}
+		return nil
+	case TokCondClose:
+		r.condClosed = true
+		return nil
+	}
+	if r.condClosed && r.condHeadUnsure {
+		return stop(reasonCondPart)
+	}
+	if r.condClosed && r.sub != subNone {
+		return stop(reasonCondSplit)
+	}
+	return nil
+}
+
+// condWhole checks, once a statement's kind shows that it sets a mode,
+// a charset, or a variable, or that it changes a table or the database,
+// that a conditional comment holds all of it or none of it (D-35). A
+// comment that some supported server skips may hold a SET, whose
+// assignments then take the rules of setAssigned, but no other such
+// statement.
+func (r *Reader) condWhole() error {
+	if r.condOpens > 1 || r.condOpens == 1 && !r.condHead || r.condClosed {
+		return stop(reasonCondSplit)
+	}
+	if r.condHeadUnsure && r.sub != subSet {
+		return stop(reasonCondSkipped)
+	}
+	return nil
 }
 
 // sig lexes and queues tokens up to the next one that is not a space,
@@ -448,6 +533,7 @@ func (r *Reader) end() {
 	r.st, r.state, r.sub = nil, stBetween, subNone
 	r.semi, r.block, r.endPending = false, 0, false
 	r.bodyAts = 0
+	r.condOpens, r.condHead, r.condHeadUnsure, r.condClosed = 0, false, false, false
 }
 
 func (r *Reader) between() (Token, error) {
@@ -509,6 +595,7 @@ func validDelimiter(d []byte) bool {
 func (r *Reader) head(t TokenType) error {
 	if t == TokCondOpen {
 		r.inCond = true
+		r.condOpens, r.condHead, r.condHeadUnsure = 1, true, condUnsure(r.last())
 		var err error
 		if t, err = r.sig(); err != nil {
 			return err
@@ -543,7 +630,12 @@ func (r *Reader) head(t TokenType) error {
 		r.st.Kind = "START TRANSACTION"
 		r.state = stPass
 		return nil
-	case "COMMIT", "USE", "TRUNCATE":
+	case "USE":
+		r.st.Kind = w
+		r.st.UseDatabase = true
+		r.state, r.sub = stPass, subUse
+		return r.condWhole()
+	case "COMMIT", "TRUNCATE":
 		r.st.Kind = w
 		r.state = stPass
 		return nil
@@ -660,6 +752,9 @@ func (r *Reader) columnList() error {
 func (r *Reader) setHead() error {
 	r.st.Kind = "SET"
 	r.state, r.sub, r.set = stPass, subSet, setState{}
+	if err := r.condWhole(); err != nil {
+		return err
+	}
 	t, err := r.sig()
 	if err != nil {
 		return err
@@ -702,10 +797,14 @@ func (r *Reader) createHead(w string) error {
 	case "TABLE":
 		r.st.Kind = w + " TABLE"
 		if w == "CREATE" {
+			r.sub = subCreate
+			if err := r.condWhole(); err != nil {
+				return err
+			}
 			return r.createTableHead()
 		}
 		r.state, r.sub, r.alt = stPass, subAlter, alterState{}
-		return nil
+		return r.condWhole()
 	case "VIEW", "PROCEDURE", "FUNCTION", "EVENT":
 		r.st.Kind = w + " " + obj
 		r.state = stPass
@@ -848,7 +947,7 @@ func (r *Reader) dropHead() error {
 	case "TABLE", "TABLES":
 		r.st.Kind = "DROP TABLE"
 		r.state, r.sub, r.drp = stPass, subDrop, dropState{}
-		return nil
+		return r.condWhole()
 	case "VIEW", "TRIGGER", "PROCEDURE", "FUNCTION", "EVENT":
 		r.st.Kind = "DROP " + obj
 		r.state = stPass
