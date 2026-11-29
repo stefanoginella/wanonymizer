@@ -286,11 +286,11 @@ type Reader struct {
 	drp  dropState
 	view viewState
 
-	// A statement under a delimiter other than ";" (F-14): a top-level
-	// ";" seen, and the BEGIN and CASE blocks open in a routine's body.
-	semi       bool
-	block      int
-	endPending bool // an END whose next word tells whether it ends a block
+	// A statement under a delimiter other than ";" (F-14, D-38): a
+	// top-level ";" seen, and the body of a trigger, a routine, or an
+	// event.
+	semi bool
+	body bodyState
 
 	// The conditional comments of the current statement (D-35): how many
 	// opened, whether the first opened at its head and whether some
@@ -545,7 +545,7 @@ func (r *Reader) expect(keywords ...string) error {
 // end ends the current statement.
 func (r *Reader) end() {
 	r.st, r.state, r.sub = nil, stBetween, subNone
-	r.semi, r.block, r.endPending = false, 0, false
+	r.semi, r.body = false, bodyState{stack: r.body.stack[:0]}
 	r.bodyAts = 0
 	r.condOpens, r.condHead, r.condHeadUnsure, r.condClosed = 0, false, false, false
 }
@@ -1055,51 +1055,6 @@ func (r *Reader) passTok(t TokenType, raw []byte) error {
 		r.alterTok(t, raw)
 	case subDrop:
 		r.dropTok(t, raw)
-	}
-	return nil
-}
-
-// chunkTok follows a token of a statement without rows under a
-// delimiter other than ";". The mysql client sends the bytes up to the
-// delimiter as one chunk, and the server runs each statement in it, so
-// a top-level ";" followed by more than spaces and comments would hide
-// a second statement from the run: it stops. In the body of a trigger,
-// a routine, or an event, a ";" inside BEGIN ... END is the body's; a
-// body without BEGIN ends at its first ";", and a conditional comment's
-// */ ends the body.
-func (r *Reader) chunkTok(t TokenType, raw []byte) error {
-	switch t {
-	case TokSpace, TokComment, TokDelimiter:
-		return nil
-	}
-	if r.semi {
-		return stop(reasonChunk)
-	}
-	if t == TokCondClose {
-		r.block, r.endPending = 0, false
-		return nil
-	}
-	if !hasBody(r.st.Kind) {
-		r.semi = isPunct(t, raw, ';')
-		return nil
-	}
-	if r.endPending {
-		r.endPending = false
-		if t == TokWord && isKeyword(raw, "IF", "LOOP", "WHILE", "REPEAT") {
-			return nil // END IF and the like end no BEGIN or CASE
-		}
-		r.block--
-		if t == TokWord && isKeyword(raw, "CASE") {
-			return nil
-		}
-	}
-	switch {
-	case t == TokWord && isKeyword(raw, "BEGIN", "CASE"):
-		r.block++
-	case t == TokWord && isKeyword(raw, "END") && r.block > 0:
-		r.endPending = true
-	case isPunct(t, raw, ';') && r.block == 0:
-		r.semi = true
 	}
 	return nil
 }

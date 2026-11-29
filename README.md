@@ -175,7 +175,8 @@ A run stops with exit 1 when the input holds:
   event body, which may set it when it runs;
 - under a `DELIMITER` other than `;`, a second statement before the
   delimiter: a `;` followed by more than spaces and comments, outside
-  the `BEGIN ... END` of a trigger, a routine, or an event;
+  a compound block (`BEGIN ... END`, `IF`, `WHILE`, `LOOP`, `REPEAT`,
+  or `CASE`) of the body of a trigger, a routine, or an event;
 - a conditional comment that a supported server may skip (`/*M!...`,
   which MySQL skips, or `/*!...` with a version other than five digits
   up to `80400`) around part of a statement, or around a
