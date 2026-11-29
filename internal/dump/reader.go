@@ -1454,7 +1454,7 @@ func (r *Reader) defItem(t TokenType, raw []byte) error {
 	case itemType:
 		c.item = itemAttrs
 		if t == TokWord {
-			col.Type = strings.ToLower(string(raw))
+			col.Type = lower(raw)
 			c.item = itemAfterType
 			return nil
 		}
@@ -1631,19 +1631,59 @@ func isPunct(t TokenType, raw []byte, c byte) bool {
 func isNameToken(t TokenType, _ []byte) bool { return t == TokName || t == TokWord }
 
 // isKeyword reports whether the word raw is one of the keywords, in
-// any case.
+// any case of its ASCII letters. MySQL and MariaDB match keywords byte by
+// byte in ASCII (F-78), so a byte of 0x80 or more matches only itself:
+// caſe (U+017F) or ıf (U+0131) is a name to them, never CASE or IF.
 func isKeyword(raw []byte, keywords ...string) bool {
 	for _, k := range keywords {
-		if len(raw) == len(k) && strings.EqualFold(string(raw), k) {
+		if len(raw) == len(k) && upperEqual(raw, k) {
 			return true
 		}
 	}
 	return false
 }
 
-// upper returns the word raw in upper case, for comparisons with
-// keywords only.
-func upper(raw []byte) string { return string(bytes.ToUpper(raw)) }
+// upperEqual reports whether raw, with its ASCII letters in upper case,
+// is the upper-case keyword k, both of one length.
+func upperEqual(raw []byte, k string) bool {
+	for i, c := range raw {
+		if upperByte(c) != upperByte(k[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// upper returns the word raw with its ASCII letters in upper case, for
+// comparisons with keywords only, as the servers make them (F-78): no
+// byte of 0x80 or more changes.
+func upper(raw []byte) string {
+	b := make([]byte, len(raw))
+	for i, c := range raw {
+		b[i] = upperByte(c)
+	}
+	return string(b)
+}
+
+// lower returns the word raw with its ASCII letters in lower case, for
+// comparisons with keywords and charset names only (F-78).
+func lower(raw []byte) string {
+	b := make([]byte, len(raw))
+	for i, c := range raw {
+		if 'A' <= c && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		b[i] = c
+	}
+	return string(b)
+}
+
+func upperByte(c byte) byte {
+	if 'a' <= c && c <= 'z' {
+		return c - ('a' - 'A')
+	}
+	return c
+}
 
 // nameOf returns the name that a word or a `quoted` name stands for.
 func nameOf(t TokenType, raw []byte) string {

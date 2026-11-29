@@ -287,7 +287,7 @@ func (s *setState) check() error {
 		case valOther:
 			return stop(reasonCharsetValue)
 		case valString, valWord, valName:
-			if reason, ok := deniedCharsets[strings.ToLower(v.text)]; ok {
+			if reason, ok := deniedCharsets[lower([]byte(v.text))]; ok {
 				return stop(reason)
 			}
 		}
@@ -374,7 +374,7 @@ func (r *Reader) saveVar(name string, v *setValue) {
 		sv.charset = session && v.text == "character_set_client"
 	case valString:
 		sv.mode = modeReadable(v.text)
-		_, denied := deniedCharsets[strings.ToLower(v.text)]
+		_, denied := deniedCharsets[lower([]byte(v.text))]
 		sv.charset = !denied
 	}
 	if _, ok := r.vars[name]; !ok && (len(r.vars) >= maxSavedVars || len(name) > maxVarNameSize) {
@@ -520,7 +520,7 @@ func modeReadable(s string) bool {
 				return false
 			}
 		}
-		if deniedModes[strings.ToUpper(m)] {
+		if deniedModes[upper([]byte(m))] {
 			return false
 		}
 	}

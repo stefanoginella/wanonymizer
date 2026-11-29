@@ -22,7 +22,6 @@ const reasonTooLong = "a comment, space run, name, or DELIMITER line longer than
 var (
 	newline    = []byte{'\n'}
 	commentEnd = []byte("*/")
-	nullWord   = []byte("NULL")
 )
 
 // lexError stops the run on a byte sequence that the reader does not
@@ -239,7 +238,7 @@ func (l *lexer) value(delim string, inCond bool) (TokenType, error) {
 	case c == '-' || c == '.' || isDigit(c):
 		return l.signedNumber()
 	case c|0x20 == 'n':
-		if p := l.peek(5); len(p) >= 4 && bytes.EqualFold(p[:4], nullWord) && (len(p) == 4 || !isIdent(p[4])) {
+		if p := l.peek(5); len(p) >= 4 && isKeyword(p[:4], "NULL") && (len(p) == 4 || !isIdent(p[4])) {
 			l.take(4)
 			return TokNull, nil
 		}
@@ -503,7 +502,7 @@ func (l *lexer) introduced() (TokenType, error) {
 	if err := l.runCapped(isIdent); err != nil {
 		return 0, err
 	}
-	if !introducers[string(bytes.ToLower(l.buf))] {
+	if !introducers[lower(l.buf)] {
 		return 0, stop(reasonIntroducer)
 	}
 	if err := l.runCapped(isSpace); err != nil {
