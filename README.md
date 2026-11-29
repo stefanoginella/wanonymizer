@@ -248,7 +248,11 @@ A run stops with exit 1 when the input holds:
   of `0x7F` or more, which a client in `latin1` or another charset
   that the dump does not show, or the server (in `latin2`, `hebrew`,
   `hp8`, `latin7`, `macroman`, and others), may read as a space or a
-  control byte, so that a comment starts there;
+  control byte, so that a comment starts there, and `--` before a
+  control byte other than a space byte (`0x00` to `0x08`, `0x0E` to
+  `0x1F`), which the server reads as a comment but the `mysql` and
+  `mariadb` clients do not, so that they run a command such as `\C`
+  later on the line;
 - a `SET` of `sql_mode` that turns on `NO_BACKSLASH_ESCAPES` or
   `ANSI_QUOTES` (also through `ANSI` and the other modes that hold
   it), or whose value is not a plain string or a mode saved before;

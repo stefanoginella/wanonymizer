@@ -29,6 +29,11 @@ const reasonSpaceByte = "a byte 0xA0 or 0xFF outside a string, a quoted name, or
 // there (F-89).
 const reasonDashByte = "a -- before a byte of 0x7F or more, which a client or a server may read as the start of a comment"
 
+// reasonDashControl is the stop on -- before a control byte other than
+// a space byte: the servers take it as a comment, but the import
+// clients do not, and run the backslash commands after it (F-92).
+const reasonDashControl = "a -- before a control byte other than a space, after which the import client may run a command"
+
 // reasonAtLiteral is the stop on a hex or bit literal right after @:
 // the servers end the variable name at the quote of an X'…' or B'…'
 // literal, while the reader would take the literal, and the word after
@@ -227,8 +232,14 @@ func (l *lexer) token(delim string, inCond bool) (TokenType, error) {
 		return TokSpace, l.runCapped(isSpace)
 	case c == '#':
 		return TokComment, l.lineComment("comment")
-	case c == '-' && len(b) >= 2 && b[1] == '-' && (len(b) == 2 || b[2] <= ' '):
+	case c == '-' && len(b) >= 2 && b[1] == '-' && (len(b) == 2 || isSpace(b[2])):
 		return TokComment, l.lineComment("comment")
+	case c == '-' && len(b) >= 3 && b[1] == '-' && b[2] < ' ':
+		// F-92: the mysql and mariadb clients take -- mid-line as a
+		// comment only before a space byte (0x09 to 0x0D, 0x20) or the
+		// line end, and run a backslash command later on the line, such
+		// as \C, which switches the charset unseen.
+		return 0, stop(reasonDashControl)
 	case c == '-' && len(b) >= 3 && b[1] == '-' && b[2] >= 0x7F:
 		// F-89: a client in latin1, latin2, or cp1250 reads 0xA0 as a
 		// space (cp852: 0xFF), and a server reads DEL, in the ISO
