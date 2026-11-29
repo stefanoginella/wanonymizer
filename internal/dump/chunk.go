@@ -6,7 +6,8 @@ package dump
 // It fails closed: a block that it does not see open makes a ";" look
 // top-level, which stops the run, and it opens a block only on a word
 // that the server reads as one, a BEGIN, IF, WHILE, LOOP, REPEAT, or
-// CASE in keyword position.
+// CASE in keyword position. The action of a DECLARE ... HANDLER is a
+// statement, so it starts as a body statement does.
 type bodyState struct {
 	phase   uint8
 	depth   int     // the parentheses open in the head
@@ -16,6 +17,7 @@ type bodyState struct {
 	begin   bool    // a BEGIN at a statement's start: a ':' after it makes it a label
 	atomic  uint8   // after a BEGIN: 1, and 2 after its NOT (NOT ATOMIC)
 	swallow uint8   // after an END: the block whose word may follow it
+	handler uint8   // in a DECLARE ... HANDLER FOR, before its action
 }
 
 // The phases of a body's head, by kind, then the body.
@@ -50,6 +52,20 @@ const (
 	blockWhile                     // WHILE ... DO ... END WHILE
 	blockLoop                      // LOOP ... END LOOP
 	blockRepeat                    // REPEAT ... END REPEAT
+)
+
+// The phases of a DECLARE ... HANDLER FOR at a body statement's start,
+// whose action is a statement (D-38).
+const (
+	hdNone      uint8 = iota // not in a handler's head
+	hdDeclare                // after DECLARE: CONTINUE, EXIT, or UNDO
+	hdAction                 // after the handler's action: HANDLER
+	hdHandler                // after HANDLER: FOR
+	hdCondition              // at a condition of the list
+	hdSQLState               // after SQLSTATE: VALUE or the string
+	hdValue                  // after SQLSTATE VALUE: the string
+	hdNot                    // after NOT: FOUND
+	hdNext                   // after a condition: a comma, or the action
 )
 
 // blockWords are the words after END that close each block.
@@ -269,6 +285,10 @@ func (b *bodyState) bodyTok(t TokenType, raw []byte) bool {
 		b.stack = append(b.stack, blockBegin)
 		b.start, b.atomic = true, 1
 	}
+	if b.handler != hdNone && b.handlerTok(t, raw) {
+		b.start, b.label, b.atomic = false, false, 0
+		return false
+	}
 	at, label, atomic := b.start, b.label, b.atomic
 	b.start, b.label, b.atomic = false, false, 0
 	top := uint8(0)
@@ -302,6 +322,8 @@ func (b *bodyState) bodyTok(t TokenType, raw []byte) bool {
 			}
 		case "ATOMIC":
 			b.start = atomic == 2
+		case "DECLARE":
+			b.handler = hdDeclare
 		default:
 			b.label = true
 		}
@@ -325,6 +347,61 @@ func (b *bodyState) bodyTok(t TokenType, raw []byte) bool {
 		b.start = true
 	}
 	return false
+}
+
+// handlerTok follows a token after the DECLARE at a body statement's
+// start, and reports whether it belongs to the head of a handler:
+// DECLARE {CONTINUE | EXIT | UNDO} HANDLER FOR and its conditions,
+// SQLSTATE [VALUE] '…', a condition name, SQLWARNING, NOT FOUND,
+// SQLEXCEPTION, or an error code, separated by commas. The first token
+// after the conditions starts the handler's action, a statement. A
+// token that leaves the form ends the head, and is read as before.
+func (b *bodyState) handlerTok(t TokenType, raw []byte) bool {
+	word := t == TokWord
+	phase := b.handler
+	b.handler = hdNone
+	switch phase {
+	case hdDeclare:
+		if word && isKeyword(raw, "CONTINUE", "EXIT", "UNDO") {
+			b.handler = hdAction
+		}
+	case hdAction:
+		if word && isKeyword(raw, "HANDLER") {
+			b.handler = hdHandler
+		}
+	case hdHandler:
+		if word && isKeyword(raw, "FOR") {
+			b.handler = hdCondition
+		}
+	case hdCondition:
+		switch {
+		case word && isKeyword(raw, "SQLSTATE"):
+			b.handler = hdSQLState
+		case word && isKeyword(raw, "NOT"):
+			b.handler = hdNot
+		case word, t == TokName, t == TokNumber:
+			b.handler = hdNext
+		}
+	case hdSQLState, hdValue:
+		switch {
+		case phase == hdSQLState && word && isKeyword(raw, "VALUE"):
+			b.handler = hdValue
+		case t == TokString:
+			b.handler = hdNext
+		}
+	case hdNot:
+		if word && isKeyword(raw, "FOUND") {
+			b.handler = hdNext
+		}
+	case hdNext:
+		if isPunct(t, raw, ',') {
+			b.handler = hdCondition
+			return true
+		}
+		b.start = true // the action
+		return false
+	}
+	return b.handler != hdNone
 }
 
 // end closes the innermost block at an END.
