@@ -242,7 +242,10 @@ A run stops with exit 1 when the input holds:
 - under a `DELIMITER` other than `;`, a second statement before the
   delimiter: a `;` followed by more than spaces and comments, outside
   a compound block (`BEGIN ... END`, `IF`, `WHILE`, `LOOP`, `REPEAT`,
-  or `CASE`) of the body of a trigger, a routine, or an event; and in
+  or `CASE`) of the body of a trigger, a routine, or an event; such a
+  body that ends at the delimiter with a compound block still open (a
+  word right after `@`, `@@`, or `.`, such as `@end` or `t.case`, is a
+  name and opens or closes no block); and in
   such a body, a `DECLARE ... HANDLER FOR` condition that is not
   `SQLSTATE [VALUE] '...'`, a condition name, `SQLWARNING`,
   `NOT FOUND`, `SQLEXCEPTION`, or an error code (`1062`, `0x426`, or

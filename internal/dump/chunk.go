@@ -9,7 +9,9 @@ package dump
 // CASE in keyword position. The action of a DECLARE ... HANDLER is a
 // statement, so it starts as a body statement does, and a token of its
 // condition list that is no condition form, or a token after it that
-// starts no statement, stops the run (D-44).
+// starts no statement, stops the run (D-44). A word right after @, @@,
+// or "." is a variable name or an identifier to the server, never a
+// keyword, so it takes no part in the head or the blocks (F-80).
 type bodyState struct {
 	phase   uint8
 	depth   int     // the parentheses open in the head
@@ -20,6 +22,7 @@ type bodyState struct {
 	atomic  uint8   // after a BEGIN: 1, and 2 after its NOT (NOT ATOMIC)
 	swallow uint8   // after an END: the block whose word may follow it
 	handler uint8   // in a DECLARE ... HANDLER FOR, before its action
+	ref     bool    // the last token was an @ or a ".": a word now is a name
 }
 
 // The phases of a body's head, by kind, then the body.
@@ -99,8 +102,14 @@ var (
 // (D-38); a body that is no block ends at its first ";", and a
 // conditional comment's */ ends the body.
 func (r *Reader) chunkTok(t TokenType, raw []byte) error {
+	b := &r.body
 	switch t {
-	case TokSpace, TokComment, TokDelimiter:
+	case TokDelimiter:
+		if hasBody(r.st.Kind) && (len(b.stack) > 0 || b.begin) {
+			return stop(reasonBlockOpen)
+		}
+		return nil
+	case TokSpace, TokComment:
 		return nil
 	}
 	if r.semi {
@@ -110,7 +119,10 @@ func (r *Reader) chunkTok(t TokenType, raw []byte) error {
 		r.semi = isPunct(t, raw, ';')
 		return nil
 	}
-	b := &r.body
+	if b.ref && t == TokWord {
+		t = TokName // F-80: a name, like a `quoted` one, never a keyword
+	}
+	b.ref = isPunct(t, raw, '@') || isPunct(t, raw, '.')
 	switch {
 	case t == TokCondOpen:
 		return nil
