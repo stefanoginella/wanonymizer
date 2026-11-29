@@ -10,6 +10,7 @@ const (
 	reasonSQLModeValue = "a sql_mode value other than a plain string or a saved mode"
 	reasonCharsetValue = "a charset value other than a plain name or string"
 	reasonCondSet      = "a sql_mode or a charset set in a conditional comment that some supported servers skip"
+	reasonVarName      = "a variable name with a byte of 0x80 or more, or a quoted one that starts or ends with a space"
 )
 
 // deniedModes are the sql_mode words that change where a string or a
@@ -110,9 +111,9 @@ func (r *Reader) setTok(t TokenType, raw []byte) error {
 			}
 		}
 		*s = setState{phase: setLHS, scoped: s.scoped}
-		s.lhs(t, raw)
+		return s.lhs(t, raw)
 	case setLHS:
-		s.lhs(t, raw)
+		return s.lhs(t, raw)
 	case setCharacter:
 		if t == TokWord && isKeyword(raw, "SET") {
 			s.rhs(targetNames)
@@ -123,7 +124,6 @@ func (r *Reader) setTok(t TokenType, raw []byte) error {
 	default:
 		return r.setValueTok(t, raw)
 	}
-	return nil
 }
 
 // rhs starts the value of an assignment to target.
@@ -134,10 +134,13 @@ func (s *setState) rhs(target uint8) {
 // lhs follows a token of a variable's name, up to its = or :=. A user
 // variable's name must be one plain word: a quoted name (@'m', @"m",
 // @`m`) or a name of more tokens is one that the reader cannot follow
-// (D-36).
-func (s *setState) lhs(t TokenType, raw []byte) {
+// (D-36). A name that the server may find as another stops (F-82).
+func (s *setState) lhs(t TokenType, raw []byte) error {
 	switch t {
 	case TokWord, TokName, TokString:
+		if oddVarName(t, raw) {
+			return stop(reasonVarName)
+		}
 		s.words++
 		if s.ats == 1 && (t != TokWord || s.words > 1) {
 			s.odd = true
@@ -177,6 +180,7 @@ func (s *setState) lhs(t TokenType, raw []byte) {
 		s.odd = s.odd || s.ats == 1
 		s.rhs(targetOther)
 	}
+	return nil
 }
 
 // setValueTok follows a token of an assigned value. A comma outside
@@ -207,6 +211,9 @@ func (r *Reader) setValueTok(t TokenType, raw []byte) error {
 	}
 	if s.target == targetOther {
 		return nil
+	}
+	if v := s.val.shape; (v == valAt || v == valAtAt || v == valSysDot) && oddVarName(t, raw) {
+		return stop(reasonVarName) // F-82: a variable that a restore may read
 	}
 	s.val.add(t, raw, s.target == targetNames)
 	return s.check()
@@ -263,6 +270,27 @@ func (v *setValue) add(t TokenType, raw []byte, names bool) {
 	default:
 		v.shape = valOther
 	}
+}
+
+// oddVarName reports whether the name of a variable in the token holds a
+// byte of 0x80 or more, or, quoted, starts or ends with a space. MySQL
+// 8.4 finds system and user variables under utf8mb3_general_ci, which
+// ignores accents and trailing spaces and reads ſ as s, so the server
+// may find another variable than the one the reader names, such as
+// sql_mode for sql_mödé (F-82). No dump tool writes such names.
+func oddVarName(t TokenType, raw []byte) bool {
+	switch t {
+	case TokWord, TokName, TokString:
+	default:
+		return false
+	}
+	name := varName(t, raw)
+	for i := 0; i < len(name); i++ {
+		if name[i] >= 0x80 {
+			return true
+		}
+	}
+	return t != TokWord && name != "" && (isSpace(name[0]) || isSpace(name[len(name)-1]))
 }
 
 // varName returns the name of a user variable after its @: a word, a
@@ -447,17 +475,26 @@ func (r *Reader) taint(name string) {
 // head. Every user variable that the body names may be assigned when
 // it runs (SET, SELECT ... INTO, a CALL's OUT parameter), so each is
 // tainted; a quoted variable name, or a PREPARE or EXECUTE, whose SQL
-// the reader cannot see, makes every variable untrusted (D-36).
-func (r *Reader) bodyTok(t TokenType, raw []byte) {
+// the reader cannot see, makes every variable untrusted (D-36). A name
+// after @, @@, or @@scope. that the server may find as another stops
+// (F-82).
+func (r *Reader) bodyTok(t TokenType, raw []byte) error {
 	switch t {
 	case TokSpace, TokComment, TokCondOpen, TokCondClose, TokDelimiter:
-		return
+		return nil
 	}
-	ats := r.bodyAts
-	r.bodyAts = 0
+	ats, sys := r.bodyAts, r.bodySys
+	r.bodyAts, r.bodySys = 0, false
+	if ats > 0 && oddVarName(t, raw) {
+		return stop(reasonVarName)
+	}
 	switch {
 	case isPunct(t, raw, '@'):
 		r.bodyAts = ats + 1
+	case sys && isPunct(t, raw, '.'):
+		r.bodyAts = 2 // the name after @@scope.
+	case ats >= 2:
+		r.bodySys = true
 	case ats == 1 && t == TokWord:
 		r.taint(strings.ToLower(string(raw)))
 	case ats == 1:
@@ -465,6 +502,7 @@ func (r *Reader) bodyTok(t TokenType, raw []byte) {
 	case t == TokWord && isKeyword(raw, "PREPARE", "EXECUTE"):
 		r.varsUnsure = true
 	}
+	return nil
 }
 
 // The phases of mysqldump's GTID_PURGED line (F-67, D-41), SET

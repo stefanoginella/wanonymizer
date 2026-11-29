@@ -319,7 +319,8 @@ type Reader struct {
 	vars       map[string]savedValue
 	tainted    map[string]bool
 	varsUnsure bool
-	bodyAts    int // the @ just before the current token of a body
+	bodyAts    int  // the @ just before the current token of a body
+	bodySys    bool // the token before was the scope or name after a body's @@
 
 	// csNext is the class of the connection charset after the current
 	// SET, so far (F-81); the lexer holds the current one.
@@ -612,7 +613,7 @@ func (r *Reader) expect(keywords ...string) error {
 func (r *Reader) end() {
 	r.st, r.state, r.sub = nil, stBetween, subNone
 	r.semi, r.body = false, bodyState{stack: r.body.stack[:0]}
-	r.bodyAts = 0
+	r.bodyAts, r.bodySys = 0, false
 	r.condOpens, r.condHead, r.condHeadUnsure, r.condClosed = 0, false, false, false
 	r.gtid, r.gtidCond = gtidNone, false
 	r.encryption = false
@@ -1075,7 +1076,9 @@ func (r *Reader) pass() (Token, error) {
 // SET and CREATE TABLE.
 func (r *Reader) passTok(t TokenType, raw []byte) error {
 	if hasBody(r.st.Kind) {
-		r.bodyTok(t, raw)
+		if err := r.bodyTok(t, raw); err != nil {
+			return err
+		}
 	}
 	if r.delim != ";" {
 		if err := r.chunkTok(t, raw); err != nil {
