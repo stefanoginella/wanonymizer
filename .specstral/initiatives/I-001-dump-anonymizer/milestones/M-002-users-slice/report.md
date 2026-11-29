@@ -6,7 +6,7 @@ id: M-002
 
 M-002 (feature, strict, uat: yes) builds `wanonymizer anonymize` end to end on the users tables. All seven plan tasks are done; the AC tests are d321508 (AC-01 to AC-05) and f6060cc (the amended AC-01 and AC-02), and AC-06 is the manual procedure of d2db8d4 (D-17, fixed by D-32). The review found 75 findings over two fix rounds; the user approved three gate-3 amendments (D-30 to D-32), and D-12 to D-41 record the build decisions, among them the fail-closed reading rules D-23 to D-25 and D-35 to D-41.
 
-Open for `uat`: ten blockers. Three are High: F-67 (a default mysqldump from a GTID server stops, a false stop), F-72 (a CASE handler action hides a second statement), and F-73 (MariaDB's `SET STATEMENT … FOR INSERT` passes its rows). The rest are F-01 and its group (MariaDB skips `/*!` versions 50700 to 99999), F-58, F-60, F-68, and three missing tests (F-69 to F-71). The reproduction tests of F-58 to F-73 are kept in `.specstral/.local/tmp/repro/` (gitignored) for the session that fixes them. A uat fix of these goes through the uat review rules. The 22 fixed Low findings (F-23, F-25 to F-45) are in [findings-fixed-low.md](findings-fixed-low.md), to keep this record under its size cap.
+Open for `uat`: ten blockers. Three are High: F-67 (a default mysqldump from a GTID server stops, a false stop), F-72 (a CASE handler action hides a second statement), and F-73 (MariaDB's `SET STATEMENT … FOR INSERT` passes its rows). The rest are F-01 and its group (MariaDB skips `/*!` versions 50700 to 99999), F-58, F-60, F-68, and three missing tests (F-69 to F-71). The reproduction tests of F-58 to F-73 are kept in `.specstral/.local/tmp/repro/` (gitignored) for the session that fixes them. The 22 fixed Low findings (F-23, F-25 to F-45) are in [findings-fixed-low.md](findings-fixed-low.md).
 
 ## Checklist
 
@@ -134,4 +134,4 @@ Open for `uat`: ten blockers. Three are High: F-67 (a default mysqldump from a G
 - MySQL runs a `/*!NNNNN` comment up to its own version, while MariaDB skips `/*!` versions 50700 to 99999, so a version gate reads differently on the two supported servers.
 - A Go program dies of SIGPIPE on a write to a closed fd 1 or 2 unless it ignores or notifies SIGPIPE; an in-process failing writer does not exercise that path.
 - Two agents committing on one branch at once: commit by path (`git commit -- <paths>`) so another agent's staged files never enter an AC-test or docs commit.
-- A macOS privacy-service error revoked access to the external project volume for every process under the terminal host, mid-run; a run that loses disk access stops with nothing written.
+- A macOS privacy-service error once revoked the project volume for every process under the terminal host.
