@@ -153,6 +153,7 @@ A run stops with exit 1 when the input holds:
   `LOAD DATA`, `CREATE TABLE ... SELECT`, or any other statement that
   carries data in a form the tool does not read, or whose kind it does
   not know;
+- a `CREATE TEMPORARY TABLE`, which hides the table of its name;
 - an `INSERT ... ON DUPLICATE KEY UPDATE` with a literal value in its
   update clause (`col = VALUES(col)` is fine);
 - an `INSERT` with a conditional comment, a table name with a database
@@ -190,9 +191,11 @@ A run stops with exit 1 when the input holds:
 - rows of a table named like a users table whose columns are unknown:
   no column list, and no `CREATE TABLE` before them, or an
   `ALTER TABLE` that adds, drops, renames, moves, or changes a column
-  (every `MODIFY` and `CHANGE`), an `ALTER TABLE IF EXISTS`, or a
-  `DROP TABLE`, since. With `--prefix`, this holds for a users table of
-  any prefix;
+  (every `MODIFY` and `CHANGE`), an `ALTER TABLE IF EXISTS`, a
+  `DROP TABLE`, or a `USE`, since; or a `CREATE TABLE IF NOT EXISTS`
+  of a table that the dump did not drop first, or a second
+  `CREATE TABLE` of a table, which the server may not use. With
+  `--prefix`, this holds for a users table of any prefix;
 - a comment, a run of spaces, a name, or a `DELIMITER` line longer than
   64 MiB, or a users row whose values before its login, email, and
   display name take more than 64 MiB.

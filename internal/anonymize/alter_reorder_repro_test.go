@@ -36,9 +36,11 @@ func TestAlterReorderLeaksEmail(t *testing.T) {
 	}
 }
 
-// D-25: a CREATE TABLE IF NOT EXISTS of a known table keeps its earlier
-// columns, as the server does, and a DROP TABLE forgets them.
-func TestCreateIfNotExistsKeepsAndDropForgetsTheColumns(t *testing.T) {
+// D-37 (replacing D-25's keep): a CREATE TABLE IF NOT EXISTS of a table
+// that may exist leaves its columns unknown, since the server keeps the
+// earlier table; after a DROP TABLE of it, the new columns hold. A DROP
+// TABLE forgets the columns.
+func TestCreateIfNotExistsOfAKnownTableStopsAndDropForgetsTheColumns(t *testing.T) {
 	create := "CREATE TABLE `wp_users` (`ID` bigint, `user_login` varchar(60), `user_pass` varchar(255), " +
 		"`user_nicename` varchar(50), `user_email` varchar(100), `user_url` varchar(100), `user_registered` datetime, " +
 		"`user_activation_key` varchar(255), `user_status` int, `display_name` varchar(250));\n"
@@ -52,20 +54,29 @@ func TestCreateIfNotExistsKeepsAndDropForgetsTheColumns(t *testing.T) {
 	swapped = strings.Replace(swapped, "CREATE TABLE", "CREATE TABLE IF NOT EXISTS", 1)
 	row := "INSERT INTO `wp_users` VALUES (1,'alice','$P$hash','alice','secret.alice@corp.test','https://alice.test'," +
 		"'2020-01-01 00:00:00','',0,'Alice Real');\n"
+	swappedRow := "INSERT INTO `wp_users` VALUES (1,'alice','$P$hash','alice','2020-01-01 00:00:00','https://alice.test'," +
+		"'secret.alice@corp.test','',0,'Alice Real');\n"
+
+	for name, in := range map[string]string{
+		"IF NOT EXISTS of a created table": create + swapped + row,
+		"IF NOT EXISTS of an unseen table": swapped + swappedRow,
+		"DROP TABLE":                       create + "DROP TABLE IF EXISTS `wp_users`;\n" + row,
+	} {
+		t.Run(name, func(t *testing.T) {
+			var out, errb bytes.Buffer
+			err := anonymize.Run(anonymize.Options{Version: "test"}, strings.NewReader(in), &out, &errb, testutil.SeededReader("x"))
+			if err == nil || strings.Contains(out.String(), "secret.alice@corp.test") {
+				t.Errorf("err %v, want a stop without the original email:\n%s", err, out.String())
+			}
+		})
+	}
 
 	var out, errb bytes.Buffer
-	err := anonymize.Run(anonymize.Options{Version: "test"}, strings.NewReader(create+swapped+row), &out, &errb, testutil.SeededReader("x"))
-	if err != nil {
-		t.Fatalf("IF NOT EXISTS: %v", err)
+	in := create + "DROP TABLE IF EXISTS `WP_USERS`;\n" + swapped + swappedRow
+	if err := anonymize.Run(anonymize.Options{Version: "test"}, strings.NewReader(in), &out, &errb, testutil.SeededReader("x")); err != nil {
+		t.Fatalf("IF NOT EXISTS after a DROP: %v", err)
 	}
 	if strings.Contains(out.String(), "secret.alice@corp.test") || strings.Contains(out.String(), "alice.test") {
-		t.Errorf("IF NOT EXISTS: the output holds an original value:\n%s", out.String())
-	}
-
-	out.Reset()
-	err = anonymize.Run(anonymize.Options{Version: "test"}, strings.NewReader(create+"DROP TABLE IF EXISTS `wp_users`;\n"+row),
-		&out, &errb, testutil.SeededReader("x"))
-	if err == nil || strings.Contains(out.String(), "secret.alice@corp.test") {
-		t.Errorf("DROP TABLE: err %v, want a stop without the original email:\n%s", err, out.String())
+		t.Errorf("IF NOT EXISTS after a DROP: the output holds an original value:\n%s", out.String())
 	}
 }

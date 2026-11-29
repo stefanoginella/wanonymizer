@@ -77,7 +77,8 @@ type Statement struct {
 	// database, or a DROP TEMPORARY TABLE, is only in Forget.
 	Drop []string
 	// Exists names the tables of the current database that the
-	// statement shows to exist: the table of an ALTER TABLE.
+	// statement shows to exist: the table of an ALTER TABLE, and the
+	// view of a CREATE VIEW.
 	Exists []string
 	// NewNames is set when the statement may give a table a name that
 	// the reader does not know, such as ALTER TABLE ... RENAME TO, so
@@ -179,6 +180,7 @@ const (
 	reasonCondSplit     = "a conditional comment inside a statement that sets a mode, a charset, or a variable, or that changes a table"
 	reasonCondSkipped   = "a conditional comment that some supported servers skip, around a statement that changes a table or the database"
 	reasonCondPart      = "a conditional comment that some supported servers skip, around a part of a statement"
+	reasonTemporary     = "a CREATE TEMPORARY TABLE, whose columns hide those of the table of its name"
 	reasonBackslash     = "a backslash outside a string"
 	reasonQualified     = "a table name with a database name"
 	reasonColumns       = "more than 4096 columns"
@@ -278,10 +280,11 @@ type Reader struct {
 
 	row, col, rowLen int // INSERT: the current row and value, and the values of the first row
 
-	set setState
-	ct  createState
-	alt alterState
-	drp dropState
+	set  setState
+	ct   createState
+	alt  alterState
+	drp  dropState
+	view viewState
 
 	// A statement under a delimiter other than ";" (F-14): a top-level
 	// ";" seen, and the BEGIN and CASE blocks open in a routine's body.
@@ -790,8 +793,10 @@ func (r *Reader) setHead() error {
 // them.
 func (r *Reader) createHead(w string) error {
 	r.st.Kind = w
+	temporary := false
 	t, err := r.sig()
 	for err == nil && t == TokWord {
+		temporary = temporary || isKeyword(r.last(), "TEMPORARY")
 		var more bool
 		if t, more, err = r.createPrefix(); !more {
 			break
@@ -807,6 +812,12 @@ func (r *Reader) createHead(w string) error {
 	switch obj {
 	case "TABLE":
 		r.st.Kind = w + " TABLE"
+		if w == "CREATE" && temporary {
+			// D-37: a temporary table hides the table of its name for the
+			// rest of the session, with columns that the run does not
+			// follow.
+			return stop(reasonTemporary)
+		}
 		if w == "CREATE" {
 			r.sub = subCreate
 			if err := r.condWhole(); err != nil {
@@ -818,7 +829,7 @@ func (r *Reader) createHead(w string) error {
 		return r.condWhole()
 	case "VIEW", "PROCEDURE", "FUNCTION", "EVENT":
 		r.st.Kind = w + " " + obj
-		r.state = stPass
+		r.state, r.view = stPass, viewState{}
 		return nil
 	case "DATABASE", "SCHEMA", "TRIGGER":
 		if w == "CREATE" {
@@ -945,7 +956,8 @@ func (r *Reader) dropHead() error {
 	if err != nil {
 		return err
 	}
-	if t == TokWord && isKeyword(r.last(), "TEMPORARY") {
+	temporary := t == TokWord && isKeyword(r.last(), "TEMPORARY")
+	if temporary {
 		if t, err = r.sig(); err != nil {
 			return err
 		}
@@ -957,7 +969,7 @@ func (r *Reader) dropHead() error {
 	switch obj {
 	case "TABLE", "TABLES":
 		r.st.Kind = "DROP TABLE"
-		r.state, r.sub, r.drp = stPass, subDrop, dropState{}
+		r.state, r.sub, r.drp = stPass, subDrop, dropState{temporary: temporary}
 		return r.condWhole()
 	case "VIEW", "TRIGGER", "PROCEDURE", "FUNCTION", "EVENT":
 		r.st.Kind = "DROP " + obj
@@ -1020,6 +1032,9 @@ func (r *Reader) passTok(t TokenType, raw []byte) error {
 		case subDrop:
 			r.dropEnd()
 		}
+		if r.st.Kind == "CREATE VIEW" {
+			r.viewEnd()
+		}
 		r.end()
 		return nil
 	case TokSpace, TokComment:
@@ -1027,6 +1042,9 @@ func (r *Reader) passTok(t TokenType, raw []byte) error {
 			r.ct.def.trivia(raw)
 		}
 		return nil
+	}
+	if r.st.Kind == "CREATE VIEW" {
+		r.viewTok(t, raw)
 	}
 	switch r.sub {
 	case subSet:

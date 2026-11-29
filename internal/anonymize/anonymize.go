@@ -46,7 +46,8 @@ type Options struct {
 // dump (D-15).
 const (
 	reasonUnknownColumns = "rows of a table named like a users table whose columns are unknown " +
-		"(no column list, and no CREATE TABLE before them, or an ALTER TABLE or DROP TABLE since)"
+		"(no column list, and no CREATE TABLE before them, or an ALTER TABLE, a DROP TABLE, " +
+		"a USE, or a CREATE TABLE of a table that may exist since)"
 	reasonValueCount = "a row whose number of values differs from its CREATE TABLE"
 	reasonReplace    = "cannot replace a value of the users row"
 	reasonStopped    = "the run was stopped by a signal"
@@ -150,14 +151,16 @@ func Run(opts Options, stdin io.Reader, stdout, stderr io.Writer, random io.Read
 	}
 
 	r := &run{
-		input:  in.Name,
-		prefix: opts.Prefix,
-		rd:     dump.NewReader(in, in.Name),
-		out:    out,
-		gen:    gen,
-		pack:   pack,
-		rep:    report.New(opts.Version, styleName(opts.Style)),
-		tables: map[string][]column{},
+		input:   in.Name,
+		prefix:  opts.Prefix,
+		rd:      dump.NewReader(in, in.Name),
+		out:     out,
+		gen:     gen,
+		pack:    pack,
+		rep:     report.New(opts.Version, styleName(opts.Style)),
+		tables:  map[string][]column{},
+		present: map[string]bool{},
+		absent:  map[string]bool{},
 	}
 	if err := r.stream(); err != nil {
 		return o.fail(err)
@@ -233,7 +236,15 @@ type run struct {
 	gen    *pseudo.Generator
 	pack   *packs.Pack
 	rep    *report.Report
-	tables map[string][]column // the columns of each CREATE TABLE so far
+
+	// What the run knows of the tables of the current database (D-37),
+	// by name in lower case: the columns of each CREATE TABLE so far,
+	// the tables known to exist, and those known not to exist since a
+	// DROP TABLE. A table in neither set may exist: the database may
+	// hold tables that the dump does not create.
+	tables  map[string][]column
+	present map[string]bool
+	absent  map[string]bool
 
 	// The tables that a CREATE TABLE declared, named like a users table,
 	// whose columns are unknown: listed at the end when no INSERT listed
@@ -311,7 +322,7 @@ func (r *run) start(st *dump.Statement) error {
 	if st == nil || st.Class != dump.ClassInsert {
 		return nil
 	}
-	defs, haveDefs := r.tables[st.Table]
+	defs, haveDefs := r.tables[strings.ToLower(st.Table)]
 	names := st.Columns
 	if haveDefs {
 		names = namesOf(defs)
@@ -388,38 +399,65 @@ func (r *run) end(st *dump.Statement) {
 	case r.mode == modeUsers:
 		r.rep.Rows(st.Table, r.rows)
 	}
+	if st.Class == dump.ClassInsert {
+		r.exists(st.Table)
+	}
 	r.forget(st)
 	r.stmt, r.mode, r.rows = nil, modeCopy, 0
 }
 
-// forget drops the known columns of the tables that st may change in
-// number or order (D-25), so that a later INSERT without a column list
-// into one of them stops as columns unknown. Table names compare
-// without case, which fails closed where the server compares with it.
+// exists records that the table name exists in the current database.
+func (r *run) exists(name string) {
+	key := strings.ToLower(name)
+	r.present[key] = true
+	delete(r.absent, key)
+}
+
+// forget follows what st changes in the run's table knowledge (D-25,
+// D-37): it drops the known columns of the tables that st may change in
+// number, order, or length, so that a later INSERT without a column
+// list into one of them stops as columns unknown, and follows which
+// tables exist. A USE forgets every table. Table names compare without
+// case, which fails closed where the server compares with it.
 func (r *run) forget(st *dump.Statement) {
-	if st.ForgetAll {
+	if st.UseDatabase {
 		clear(r.tables)
+		clear(r.present)
+		clear(r.absent)
 		return
 	}
+	if st.ForgetAll {
+		clear(r.tables)
+	}
 	for _, name := range st.Forget {
-		for known := range r.tables {
-			if strings.EqualFold(known, name) {
-				delete(r.tables, known)
-			}
-		}
+		delete(r.tables, strings.ToLower(name))
+	}
+	for _, name := range st.Drop {
+		key := strings.ToLower(name)
+		delete(r.present, key)
+		r.absent[key] = true
+	}
+	if st.NewNames {
+		clear(r.absent)
+	}
+	for _, name := range st.Exists {
+		r.exists(name)
 	}
 }
 
 // createTable keeps the columns of a CREATE TABLE and lists the table in
 // the report (D-21). A CREATE TABLE ... LIKE copies the known columns of
-// its source, and a CREATE TABLE IF NOT EXISTS of a known table keeps
-// the earlier ones (D-25).
+// its source. The columns are unknown when the server may not use them
+// (D-37): a CREATE TABLE IF NOT EXISTS of a table that is not known to
+// be absent may leave an earlier table in place, and a CREATE TABLE of
+// a table known to exist fails.
 func (r *run) createTable(st *dump.Statement) {
+	key := strings.ToLower(st.Table)
 	var defs []column
 	known := false
 	switch {
 	case st.Like:
-		if src, ok := r.tables[st.LikeTable]; ok && st.LikeTable != "" {
+		if src, ok := r.tables[strings.ToLower(st.LikeTable)]; ok && st.LikeTable != "" {
 			defs, known = append([]column(nil), src...), true
 		}
 	case len(st.Defs) > 0:
@@ -428,11 +466,12 @@ func (r *run) createTable(st *dump.Statement) {
 			defs[i] = column{name: d.Name, length: d.Length}
 		}
 	}
-	if prev, ok := r.tables[st.Table]; ok && st.IfNotExists {
-		defs, known = prev, true
+	if st.IfNotExists && !r.absent[key] || !st.IfNotExists && r.present[key] {
+		known = false
 	}
+	r.exists(st.Table)
 	if !known {
-		delete(r.tables, st.Table)
+		delete(r.tables, key)
 		if _, match := r.pack.Match(st.Table, r.prefix, nil); match == packs.ColumnsUnknown {
 			// Named like a users table: its rows would stop the run, so
 			// it is listed at the end, as a table without a rule, unless
@@ -443,7 +482,7 @@ func (r *run) createTable(st *dump.Statement) {
 		r.rep.TableWithoutRule(st.Table)
 		return
 	}
-	r.tables[st.Table] = defs
+	r.tables[key] = defs
 	table, match := r.pack.Match(st.Table, r.prefix, namesOf(defs))
 	switch match {
 	case packs.Matched:

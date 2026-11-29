@@ -176,9 +176,11 @@ func (r *Reader) alterEnd() {
 // dropState follows a DROP TABLE to read its tables:
 // [IF EXISTS] name [, name] ... [RESTRICT | CASCADE].
 type dropState struct {
-	phase  uint8
-	tables []string
-	unsure bool
+	phase     uint8
+	tables    []string
+	qualified []bool // db.table: a table that may be of another database
+	unsure    bool
+	temporary bool // DROP TEMPORARY TABLE: no table of the database goes
 }
 
 const (
@@ -213,8 +215,10 @@ func (r *Reader) dropTok(t TokenType, raw []byte) {
 		}
 		if d.phase == dropQual {
 			d.tables = d.tables[:len(d.tables)-1]
+			d.qualified = d.qualified[:len(d.qualified)-1]
 		}
 		d.tables = append(d.tables, nameOf(t, raw))
+		d.qualified = append(d.qualified, d.phase == dropQual)
 		d.phase = dropAfter
 	case dropAfter:
 		switch {
@@ -240,4 +244,60 @@ func (r *Reader) dropEnd() {
 		return
 	}
 	r.st.Forget = append(r.st.Forget, d.tables...)
+	if d.temporary {
+		return
+	}
+	for i, name := range d.tables {
+		if !d.qualified[i] {
+			r.st.Drop = append(r.st.Drop, name)
+		}
+	}
+}
+
+// viewState follows a CREATE VIEW to read its name, which is a table
+// name of the database from then on (D-37):
+// [IF NOT EXISTS] name [AS ...].
+type viewState struct {
+	phase  uint8
+	name   string
+	unsure bool
+}
+
+const (
+	viewStart uint8 = iota // after VIEW: IF NOT EXISTS, or the name
+	viewAfter              // after the name: a "." or the rest
+	viewDone               // the name is read
+)
+
+func (r *Reader) viewTok(t TokenType, raw []byte) {
+	v := &r.view
+	switch v.phase {
+	case viewStart:
+		switch {
+		case t == TokWord && isKeyword(raw, "IF", "NOT", "EXISTS"):
+		case t == TokName || t == TokWord:
+			v.name, v.phase = nameOf(t, raw), viewAfter
+		default:
+			v.unsure, v.phase = true, viewDone
+		}
+	case viewAfter:
+		if isPunct(t, raw, '.') {
+			v.name = "" // a view of another database, or of this one
+			v.unsure = true
+		}
+		v.phase = viewDone
+	}
+}
+
+// viewEnd ends a CREATE VIEW at its delimiter: its name now exists, and
+// has no columns that the run follows. A name that the reader could not
+// read may be any table's.
+func (r *Reader) viewEnd() {
+	v := &r.view
+	if v.unsure || v.name == "" {
+		r.st.NewNames = true
+		return
+	}
+	r.st.Forget = append(r.st.Forget, v.name)
+	r.st.Exists = append(r.st.Exists, v.name)
 }
