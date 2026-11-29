@@ -23,6 +23,11 @@ const reasonTooLong = "a comment, space run, name, or DELIMITER line longer than
 // space, inside what the reader takes for one word (F-81).
 const reasonSpaceByte = "a byte 0xA0 or 0xFF outside a string, a quoted name, or a comment, which the charset may read as a space"
 
+// reasonDashByte is the stop on -- before a byte that a client or a
+// server may read as a space or a control byte, which starts a comment
+// there (F-89).
+const reasonDashByte = "a -- before a byte from 0x7F to 0xA0 or 0xFF, which a client or a server may read as the start of a comment"
+
 // The classes of the connection charset, as far as the bytes that end a
 // word go (F-81). MySQL and MariaDB read 0xA0 as a space under latin1,
 // latin2, latin5, latin7, cp1250, greek, hebrew, armscii8, dec8, and
@@ -196,6 +201,12 @@ func (l *lexer) next(delim string, inCond bool) (TokenType, error) {
 		return TokComment, l.lineComment("comment")
 	case c == '-' && len(b) >= 2 && b[1] == '-' && (len(b) == 2 || b[2] <= ' '):
 		return TokComment, l.lineComment("comment")
+	case c == '-' && len(b) >= 3 && b[1] == '-' && (0x7F <= b[2] && b[2] <= 0xA0 || b[2] == 0xFF):
+		// F-89: a client in latin1, latin2, or cp1250 reads 0xA0 as a
+		// space (cp852: 0xFF), and a server reads DEL, and in the ISO
+		// charsets 0x80 to 0x9F, as a control byte: either starts a
+		// comment, in a charset that the dump does not show.
+		return 0, stop(reasonDashByte)
 	case c == '/' && len(b) >= 2 && b[1] == '*':
 		if len(b) >= 3 && b[2] == '!' || len(b) >= 4 && b[2] == 'M' && b[3] == '!' {
 			return l.condOpen(inCond)
