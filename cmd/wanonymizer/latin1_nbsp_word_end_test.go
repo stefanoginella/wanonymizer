@@ -12,8 +12,7 @@ import (
 // and most other single-byte charsets, and 0xFF under cp852, cp866, and
 // keybcs2, where the reader would join it to a word. In a dump whose
 // charset is not UTF-8, or that declares none, such a byte outside a
-// string, a quoted name, or a comment, and not part of a UTF-8
-// character when no charset is declared, stops the run.
+// string, a quoted name, or a comment stops the run.
 func TestRunStopsOnASpaceByteOfTheCharsetOutsideAString(t *testing.T) {
 	const dumpLine = "-- MySQL dump 10.13  Distrib 8.4.3, for Linux (x86_64)\n"
 	hidden := "INSERT INTO `wp_users` VALUES (7921,'cnrya_login','$P$Bcnrya.hidden.pass'," +
@@ -65,9 +64,10 @@ func TestRunStopsOnASpaceByteOfTheCharsetOutsideAString(t *testing.T) {
 	}
 }
 
-// F-81: a valid UTF-8 name, such as città (C3 A0), passes in a UTF-8
-// dump and in one that declares no charset, and stops in a latin1 dump,
-// where the server reads its 0xA0 as a space.
+// F-81, F-88: a valid UTF-8 name, such as città (C3 A0), passes in a
+// UTF-8 dump, and stops in a latin1 dump, where the server reads its
+// 0xA0 as a space, and in one that declares no charset, which a latin1
+// client reads so.
 func TestRunReadsAUTF8NameWithAnA0ByteByTheCharset(t *testing.T) {
 	const (
 		dumpLine = "-- MySQL dump 10.13  Distrib 8.4.3, for Linux (x86_64)\n"
@@ -78,7 +78,7 @@ func TestRunReadsAUTF8NameWithAnA0ByteByTheCharset(t *testing.T) {
 		stop       bool
 	}{
 		{"utf8mb4 passes", stopBase + names, false},
-		{"no charset passes", dumpLine + stopUsersTable + stopUsersRow + names, false},
+		{"no charset stops", dumpLine + stopUsersTable + stopUsersRow + names, true},
 		{"latin1 stops", dumpLine + "/*!40101 SET NAMES latin1 */;\n" + stopUsersTable + stopUsersRow + names, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {

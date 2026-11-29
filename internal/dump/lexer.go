@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"errors"
 	"io"
-	"unicode/utf8"
 )
 
 // readBufferSize is the size of the read buffer. With the largest
@@ -28,11 +27,12 @@ const reasonSpaceByte = "a byte 0xA0 or 0xFF outside a string, a quoted name, or
 // word go (F-81). MySQL and MariaDB read 0xA0 as a space under latin1,
 // latin2, latin5, latin7, cp1250, greek, hebrew, armscii8, dec8, and
 // geostd8, and 0xFF under cp852, cp866, and keybcs2, where the reader
-// joins every byte of 0x80 or more to a word. A lower class is stricter.
+// joins every byte of 0x80 or more to a word. A dump that declares no
+// charset is read in the client's, which may be latin1 (F-88). A lower
+// class is stricter.
 const (
-	csOther   uint8 = iota // a charset other than UTF-8: 0xA0 and 0xFF stop
-	csUnknown              // none declared: 0xA0 and 0xFF stop outside a UTF-8 character
-	csUTF8                 // utf8mb4, utf8mb3, or utf8: no byte stops
+	csOther uint8 = iota // none declared, or a charset other than UTF-8: 0xA0 and 0xFF stop
+	csUTF8               // utf8mb4, utf8mb3, or utf8: no byte stops
 )
 
 var (
@@ -74,7 +74,7 @@ func newLexer(r io.Reader) *lexer {
 	if in, ok := r.(*Input); ok {
 		r = in.r
 	}
-	return &lexer{br: bufio.NewReaderSize(r, readBufferSize), line: 1, cs: csUnknown}
+	return &lexer{br: bufio.NewReaderSize(r, readBufferSize), line: 1, cs: csOther}
 }
 
 // peek returns the next n bytes, or fewer at the end of the input.
@@ -430,30 +430,15 @@ func (l *lexer) identRun(delim string) error {
 }
 
 // spaceByte stops on a byte of the word in the token that the charset
-// may read as a space, so that the word ends there for the server (F-81):
-// 0xA0 or 0xFF in a charset other than UTF-8, and when no charset is
-// declared, one that is not part of a UTF-8 character.
+// may read as a space, so that the word ends there for the server: 0xA0
+// or 0xFF in a charset other than UTF-8, or when no charset is declared
+// (F-81, F-88).
 func (l *lexer) spaceByte() error {
 	if l.cs == csUTF8 {
 		return nil
 	}
-	b := l.buf
-	for i := 0; i < len(b); {
-		c := b[i]
-		if c < utf8.RuneSelf {
-			i++
-			continue
-		}
-		if l.cs == csUnknown {
-			if r, n := utf8.DecodeRune(b[i:]); r != utf8.RuneError || n > 1 {
-				i += n
-				continue
-			}
-		}
-		if c == 0xA0 || c == 0xFF {
-			return stop(reasonSpaceByte)
-		}
-		i++
+	if bytes.IndexByte(l.buf, 0xA0) >= 0 || bytes.IndexByte(l.buf, 0xFF) >= 0 {
+		return stop(reasonSpaceByte)
 	}
 	return nil
 }
