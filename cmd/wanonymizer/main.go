@@ -31,9 +31,10 @@ const (
 const rootHelp = `Usage: wanonymizer <command> [flags] [args]
 
 Commands:
-  anonymize   replace the logins, emails, names, and password hashes in
-              the users tables of a WordPress SQL dump, and remove the
-              rows of every other table; IDs and plugin columns stay
+  anonymize   apply the rules of every WordPress core table to a SQL
+              dump, and remove the rows of every other table; post
+              content, titles, and the domain stay, and no password
+              of the dump works
 
 Flags:
   -h, --help     print this help

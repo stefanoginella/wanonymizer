@@ -11,17 +11,23 @@ import (
 
 const anonymizeHelp = `Usage: wanonymizer anonymize [FILE] [flags]
 
-In the users tables of a WordPress SQL dump, it replaces each login,
-slug, email, URL, display name, and password hash, and empties the
-password reset key. It removes the rows of every other table and keeps
-their other statements. It reads FILE, or stdin when FILE is absent or
+It applies the rules of every core table of WordPress 7.1 to a SQL
+dump, single site or multisite: it replaces the logins, emails, names,
+URLs, IP addresses, and password hashes of users, comments, settings,
+and signups, fills comment bodies with filler text, and removes the
+secrets, sessions, and transients. It removes the rows of every other
+table, the tables of plugins and themes included, and the rows of each
+key that no rule names. It reads FILE, or stdin when FILE is absent or
 -, plain or gzip-compressed, and writes the dump to stdout. The run
-report goes to stderr.
+report goes to stderr. Give the dump as a FILE, so that profile and
+comment names match their users.
 
-What stays: the IDs and sign-up dates, which can link a row to the
-live site's public author data, and the users-table columns that no
-rule names, which can still hold personal data. Check the output
-before you share it.
+What stays: post content, titles, and excerpts, widgets, and cron
+arguments, kept as they are and not checked; the site domain; the IDs
+and dates, which can link a row to the live site's public author data;
+and the columns that no rule names, which can still hold personal
+data. No password of the dump works: set one with wp user update
+after the import. Check the output before you share it.
 
 Flags:
   -o, --output FILE    write the dump to FILE instead of stdout
