@@ -619,9 +619,9 @@ func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column, k ki
 		r.cols = append(r.cols, c)
 		switch r.kind {
 		case kindUsers:
-			r.rep.Column(st.Table, name, classOf(rule))
+			r.rep.Column(st.Table, name, columnClass(table, name))
 		case kindRuled:
-			r.rep.RuledColumn(st.Table, name, classOf(rule))
+			r.rep.RuledColumn(st.Table, name, columnClass(table, name))
 		case kindKeys:
 			keyColumn(r.rep, st.Table, table, name)
 		}
@@ -838,14 +838,12 @@ func (r *run) createTable(st *dump.Statement) {
 		case kindUsers:
 			r.rep.UsersTable(st.Table)
 			for _, d := range defs {
-				rule, _ := table.Rule(d.name)
-				r.rep.Column(st.Table, d.name, classOf(rule))
+				r.rep.Column(st.Table, d.name, columnClass(table, d.name))
 			}
 		case kindRuled:
 			r.rep.RuledTable(st.Table)
 			for _, d := range defs {
-				rule, _ := table.Rule(d.name)
-				r.rep.RuledColumn(st.Table, d.name, classOf(rule))
+				r.rep.RuledColumn(st.Table, d.name, columnClass(table, d.name))
 			}
 		case kindKeys:
 			r.rep.KeyTable(st.Table)
@@ -866,6 +864,26 @@ func keyColumn(rep *report.Report, name string, table *packs.Table, column strin
 		return
 	}
 	rep.KeyColumnNotChecked(name, column)
+}
+
+// columnClass returns the class of a column of a pack table by every
+// rule that can apply to it, its when blocks' included: replaced when a
+// rule replaces it, else emptied when a rule empties it, else kept; not
+// checked when no rule names it.
+func columnClass(table *packs.Table, column string) report.Class {
+	rule, _ := table.Rule(column)
+	c := classOf(rule)
+	for _, w := range table.WhenRules(column) {
+		switch classOf(w) {
+		case report.Replaced:
+			c = report.Replaced
+		case report.Emptied:
+			if c == report.Kept {
+				c = report.Emptied
+			}
+		}
+	}
+	return c
 }
 
 func classOf(rule packs.Rule) report.Class {

@@ -148,6 +148,20 @@ func (t *Table) RowRule(value, column string) (Rule, bool) {
 	return t.Rule(column)
 }
 
+// WhenRules returns the rules that the when blocks give a column,
+// compared without case, in the order of their values; none when no
+// block names it.
+func (t *Table) WhenRules(column string) []Rule {
+	var out []Rule
+	key := strings.ToLower(column)
+	for _, value := range slices.Sorted(maps.Keys(t.whens)) {
+		if r, ok := t.whens[value][key]; ok {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
 // Match is how a table of the dump relates to a pack.
 type Match uint8
 

@@ -594,7 +594,9 @@ failed run prints only its error. The report lists:
 - each users table, with its row count and its replaced, emptied, kept,
   and not-checked columns (the columns that no rule names);
 - each ruled table, a core table whose rows have no key, such as posts
-  or comments, the same way;
+  or comments, the same way; a column is listed by every rule that can
+  change it, so `post_title` and `post_content`, which privacy
+  requests replace and empty, are listed as replaced and emptied;
 - each table of keys, such as usermeta or options, with its rows: kept,
   rewritten (the key's rule replaced or emptied the value, also when it
   was empty or NULL), removed by a rule, and removed without a rule,
