@@ -304,7 +304,10 @@ func (r *Report) Unreadable(table string, key []byte) {
 // keyName returns a key name as M-003 D-12 shows it, and false when the
 // report does not show it: a name of ASCII letters, digits, _, -, and
 // ., with each run of 6 or more hex digits as *, so that the names that
-// a plugin builds from an ID or a hash group into one.
+// a plugin builds from an ID or a hash group into one, and each run of
+// digits and the . or - between them that holds 6 or more digits in
+// total as * too, so that an IPv4 address or a phone number in a name
+// does not show (D-37). Runs that touch or overlap show as one *.
 func keyName(key []byte) (string, bool) {
 	if len(key) == 0 {
 		return "", false
@@ -314,25 +317,70 @@ func keyName(key []byte) (string, bool) {
 			return "", false
 		}
 	}
-	var b strings.Builder
+	masked := make([]bool, len(key))
 	for i := 0; i < len(key); {
 		j := i
 		for j < len(key) && isHex(key[j]) {
 			j++
 		}
-		switch {
-		case j-i >= 6:
-			b.WriteByte('*')
-			i = j
-		case j > i:
-			b.Write(key[i:j])
-			i = j
-		default:
-			b.WriteByte(key[i])
+		if j-i >= 6 {
+			for k := i; k < j; k++ {
+				masked[k] = true
+			}
+		}
+		i = max(j, i+1)
+	}
+	for i := 0; i < len(key); {
+		if !isDigit(key[i]) {
 			i++
+			continue
+		}
+		end, digits := groupEnd(key, i)
+		if digits >= 6 {
+			for k := i; k < end; k++ {
+				masked[k] = true
+			}
+		}
+		i = end
+	}
+	var b strings.Builder
+	for i := 0; i < len(key); i++ {
+		switch {
+		case !masked[i]:
+			b.WriteByte(key[i])
+		case i == 0 || !masked[i-1]:
+			b.WriteByte('*')
 		}
 	}
 	return b.String(), true
+}
+
+// groupEnd returns the end of the run of digits that starts at key[i]
+// and goes on through each . or - run that a digit follows, and the
+// digits that it holds.
+func groupEnd(key []byte, i int) (end, digits int) {
+	end = i
+	for j := i; j < len(key); {
+		if isDigit(key[j]) {
+			digits++
+			j++
+			end = j
+			continue
+		}
+		k := j
+		for k < len(key) && (key[k] == '.' || key[k] == '-') {
+			k++
+		}
+		if k == j || k == len(key) || !isDigit(key[k]) {
+			break
+		}
+		j = k
+	}
+	return end, digits
+}
+
+func isDigit(c byte) bool {
+	return '0' <= c && c <= '9'
 }
 
 func isNameByte(c byte) bool {

@@ -648,7 +648,12 @@ an email or an ID. So the report names a key without a rule only when
 the name is made of ASCII letters, digits, `_`, `-`, and `.`, and shows
 each run of 6 or more hex digits (`0`-`9`, `a`-`f`, `A`-`F`) as `*`, so that
 such names group: `_transient_feed_9f86d081884c` shows as
-`_transient_feed_*`. A name with any other character, such as an `@`,
+`_transient_feed_*`. A run of digits and the `.` or `-` between them
+shows as `*` too when it holds 6 or more digits in total, so that an
+IP address or a phone number in a name does not show:
+`llar_blocked_203.0.113.45` shows as `llar_blocked_*`, and
+`callback_555-867-5309` as `callback_*`, while `ver_12.345` stays as
+it is. A name with any other character, such as an `@`,
 is only counted, among the other keys. The text report names the 50
 keys with the most rows in each table, and says how many more there
 are; the JSON report names them all. An unreadable value under a key
