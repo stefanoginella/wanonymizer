@@ -336,7 +336,11 @@ JSON value is kept as it is, not checked.
 
 A value that the run cannot read whole (a wrong `s:` length, an
 unknown token, a `C:` object, data after the end, or more than 4096
-levels) is emptied, so that nothing inside it leaks. The run goes on,
+levels) is emptied, so that nothing inside it leaks. So is a value
+where a ruled field holds something other than a string: a list, an
+object, or a number where the rule expects a string, or a plain string
+where it expects a list, such as `keywords`. A field that is missing,
+`NULL`, or a boolean changes nothing. The run goes on,
 and the report counts these values by table and key. WordPress reads
 an empty value as a missing one.
 

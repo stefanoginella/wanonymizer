@@ -13,7 +13,12 @@
 // value gets both of its lengths. As WordPress does, a value is read
 // inside the PHP whitespace around it, which stays as it is. A value that cannot be read whole is
 // unreadable (ErrUnreadable): a wrong length, an unknown token, C:,
-// data after the end, or nesting deeper than PHP's 4096.
+// data after the end, or nesting deeper than PHP's 4096. So is a value
+// where a rule's path meets its data in another shape than a string: it
+// ends at an array, an object, an integer, a float, or an enum, or goes
+// on through one of the last three or through a string that is not
+// serialized. A path that ends at or meets N or b, or that the value
+// does not hold, changes nothing.
 package rewrite
 
 import (
@@ -113,7 +118,19 @@ func (w *walker) visit(n *node, states []state) error {
 		return w.visit(n.target, states)
 	case kindString:
 		return w.visitString(n, states)
+	case kindScalar:
+		// A path that ends at, or goes on through, an integer, a float,
+		// or an enum finds its data in another shape than a string: the
+		// value is unreadable (D-05 fails closed). N and b hold no data.
+		if n.tok != 'N' && n.tok != 'b' {
+			return unreadable("a ruled field that is not a string", n.start)
+		}
 	case kindArray, kindObject:
+		for _, st := range states {
+			if st.part == len(w.parts[st.rule]) {
+				return unreadable("a ruled field that is not a string", n.start)
+			}
+		}
 		var next []state
 		for _, it := range n.items {
 			next = next[:0]
@@ -134,7 +151,10 @@ func (w *walker) visit(n *node, states []state) error {
 }
 
 // visitString replaces a string at the end of a path, or reads it as a
-// serialized value when a path goes on through it.
+// serialized value when a path goes on through it. A string that does
+// not look serialized where a path goes on is unreadable: the field's
+// data is there in another shape (D-05 fails closed); an empty one
+// holds none.
 func (w *walker) visitString(n *node, states []state) error {
 	if n.replaced {
 		return nil
@@ -150,13 +170,12 @@ func (w *walker) visitString(n *node, states []state) error {
 		n.replaced = true
 		return nil
 	}
-	if n.plain {
-		return nil
-	}
 	if n.inner == nil {
-		if !looksSerialized(n.str) {
-			n.plain = true
+		if len(n.str) == 0 {
 			return nil
+		}
+		if !looksSerialized(n.str) {
+			return unreadable("a ruled field inside a string that is not serialized", n.start)
 		}
 		d, err := parse(n.str, n.depth+1)
 		if err != nil {

@@ -36,6 +36,7 @@ type doc struct {
 // of its doc.
 type node struct {
 	kind       kind
+	tok        byte // the token's letter: N, b, i, d, E, s, S, a, O, r, or R
 	start, end int
 
 	// kindString: the decoded bytes (for s:, a slice of the doc's bytes
@@ -44,7 +45,6 @@ type node struct {
 	str       []byte
 	depth     int
 	inner     *doc   // the string read as a serialized value
-	plain     bool   // the string does not look serialized
 	newStr    []byte // the bytes of Replace
 	replaced  bool
 	innerSize int // the new byte length of inner, when it changed (set by size)
@@ -110,7 +110,7 @@ func (p *parser) value() (*node, error) {
 		return nil, unreadable("a cut value", start)
 	}
 	c := p.src[start]
-	n := &node{start: start}
+	n := &node{start: start, tok: c}
 	if c != 'R' {
 		p.slots = append(p.slots, n)
 	}
