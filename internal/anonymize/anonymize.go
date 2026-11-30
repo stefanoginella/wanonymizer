@@ -612,6 +612,8 @@ func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column) {
 			r.rep.Column(st.Table, name, classOf(rule))
 		case kindRuled:
 			r.rep.RuledColumn(st.Table, name, classOf(rule))
+		case kindKeys:
+			keyColumn(r.rep, st.Table, table, name)
 		}
 		if keys != nil && lower == keys.Key() && r.keyCol < 0 {
 			r.keyCol = i
@@ -837,10 +839,23 @@ func (r *run) createTable(st *dump.Statement) {
 			}
 		case kindKeys:
 			r.rep.KeyTable(st.Table)
+			for _, d := range defs {
+				keyColumn(r.rep, st.Table, table, d.name)
+			}
 		}
 	case packs.NoRule:
 		r.rep.TableWithoutRule(st.Table)
 	}
+}
+
+// keyColumn lists a column of a table of keys that no rule names as not
+// checked: it stays as it is (M-002 D-09). The value column takes the
+// rules of the keys.
+func keyColumn(rep *report.Report, name string, table *packs.Table, column string) {
+	if _, ok := table.Rule(column); ok || strings.ToLower(column) == table.Keys().Value() {
+		return
+	}
+	rep.KeyColumnNotChecked(name, column)
 }
 
 func classOf(rule packs.Rule) report.Class {

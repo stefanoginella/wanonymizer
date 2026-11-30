@@ -60,8 +60,10 @@ const (
 		"the tables of plugins and themes included, is a table without a rule."
 	lineRemoved = "The rows of the tables without a rule were removed, not checked; " +
 		"their other statements were kept as they are."
-	lineNotChecked = "The columns of the users tables and the ruled tables that no rule names were kept as they are, " +
+	lineNotChecked = "The columns of the users tables, the ruled tables, and the tables of keys " +
+		"that no rule names were kept as they are, " +
 		"not checked: they can still hold personal data."
+	lineKeyColumns = "Those of the tables of keys: "
 	lineSerialized = "Values inside PHP-serialized or JSON data were not rewritten, " +
 		"but for the fields of PHP-serialized values that a rule names."
 	lineStatements = "Statements without rows, such as table definitions, triggers, " +
@@ -125,6 +127,8 @@ type keyTable struct {
 	named                                       map[string]int        // a key without a rule, as D-12 shows it: its rows
 	other                                       map[[16]byte]struct{} // a digest of each key that D-12 does not show
 	otherRows                                   int
+	notChecked                                  []string        // the columns that no rule names, kept (D-09)
+	seen                                        map[string]bool // the not-checked columns so far, in lower case
 }
 
 // unreadable counts the values of one table and key that a rule
@@ -230,10 +234,23 @@ func (r *Report) keyTable(name string) *keyTable {
 	if k, ok := r.keysOf[name]; ok {
 		return k
 	}
-	k := &keyTable{name: name, named: map[string]int{}, other: map[[16]byte]struct{}{}}
+	k := &keyTable{name: name, named: map[string]int{}, other: map[[16]byte]struct{}{}, seen: map[string]bool{}}
 	r.keysOf[name] = k
 	r.keys = append(r.keys, k)
 	return k
+}
+
+// KeyColumnNotChecked lists a column of a table of keys that no rule
+// names, so was kept as it is, not checked (M-002 D-09), once per column
+// name compared without case.
+func (r *Report) KeyColumnNotChecked(table, column string) {
+	k := r.keyTable(table)
+	key := strings.ToLower(column)
+	if k.seen[key] {
+		return
+	}
+	k.seen[key] = true
+	k.notChecked = append(k.notChecked, column)
 }
 
 // KeyRow counts a row of a table of keys whose key has a rule.
@@ -385,11 +402,22 @@ func (r *Report) notChecked() []string {
 	if len(r.without) > 0 {
 		lines = append(lines, lineRemoved)
 	}
-	for _, u := range slices.Concat(r.users, r.ruled) {
-		if len(u.columns[NotChecked]) > 0 {
-			lines = append(lines, lineNotChecked)
-			break
+	unnamed := slices.ContainsFunc(slices.Concat(r.users, r.ruled), func(u *usersTable) bool {
+		return len(u.columns[NotChecked]) > 0
+	})
+	// The columns of the tables of keys have no list of classes in the
+	// JSON, so the line names them, table by table.
+	var keyColumns []string
+	for _, k := range r.keys {
+		for _, col := range k.notChecked {
+			keyColumns = append(keyColumns, printable(k.name)+"."+printable(col))
 		}
+	}
+	switch {
+	case len(keyColumns) > 0:
+		lines = append(lines, lineNotChecked+" "+lineKeyColumns+strings.Join(keyColumns, ", ")+".")
+	case unnamed:
+		lines = append(lines, lineNotChecked)
 	}
 	// The lines of a WordPress site's tables beyond the users tables
 	// (M-003 D-02, D-03, D-04): a dump of those alone holds no content,
@@ -594,6 +622,16 @@ func (k *keyTable) writeText(b *strings.Builder) {
 	b.WriteString("table of keys " + printable(k.name) + ": " + count(k.rows, "row", "rows") + ": " +
 		strconv.Itoa(k.kept) + " kept, " + strconv.Itoa(k.rewritten) + " rewritten, " +
 		strconv.Itoa(k.removed) + " removed by a rule, " + strconv.Itoa(k.withoutRule) + " removed without a rule\n")
+	if len(k.notChecked) > 0 {
+		b.WriteString("  not checked:")
+		for i, col := range k.notChecked {
+			if i > 0 {
+				b.WriteString(",")
+			}
+			b.WriteString(" " + printable(col))
+		}
+		b.WriteString("\n")
+	}
 	named := k.namedKeys()
 	if len(named) > 0 {
 		b.WriteString("  keys without a rule:")

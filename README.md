@@ -590,7 +590,9 @@ failed run prints only its error. The report lists:
 - each table of keys, such as usermeta or options, with its rows: kept,
   rewritten (the key's rule replaced or emptied the value, also when it
   was empty or NULL), removed by a rule, and removed without a rule,
-  and the names of the keys without a rule (see below);
+  the names of the keys without a rule (see below), and its
+  not-checked columns, which the not-checked line also names as
+  `table.column`;
 - the values emptied because they could not be read, by table and key
   (see [Values inside PHP-serialized data](#values-inside-php-serialized-data));
 - each table without a rule, with the number of rows removed;
