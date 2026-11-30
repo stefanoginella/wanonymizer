@@ -11,7 +11,7 @@ M-003 (feature, strict, uat: yes) gives every WordPress 7.1 core table its rules
 - [x] T-01: `packs/` format 1 additions of D-06 (keys, patterns, remove, serialized paths, when blocks, new rule names), loader tests, the pack-format line of `architecture.md` (2796ee1: packs tests pass under -race; vet and lint clean outside internal/rewrite, which has no package until T-02; `architecture.md` line by the session)
 - [x] T-02: `internal/rewrite`, the serialized reader and writer with field paths, double serialization, and the unreadable cases; unit, fuzz, and PHP-seed tests (4eaa1a4: the AC-06 rewrite tests pass under -race; fuzz by hand 3 min each, 56.8M and 50.5M execs, no failure; vet and build clean; golangci-lint: 2 issues in the AC test file, fixed by the D-24 AC-test commit)
 - [x] T-03: `internal/pseudo` kinds name, first and last name, nickname, ip, filler, post-password (27de82e: pseudo tests pass under -race; vet, build, deps clean; lint only the 2 known AC-test issues)
-- [ ] T-04: `internal/anonymize` keys tables, when rules, serialized rules with D-05 emptying, report counts; `internal/report` additions of D-12 and AC-07
+- [x] T-04: `internal/anonymize` keys tables, when rules, serialized rules with D-05 emptying, report counts; `internal/report` additions of D-12 and AC-07 (267e116, cc1755f, 720ce66: internal/* and packs pass under -race, the M-002 tests and memory tests pass; vet, lint, tidy, build, deps clean; 11 core AC tests wait on T-05 to T-07; with a throwaway core pack outside the tree, every stdin template case and the report, insert-form, latin1, and prefix tests passed)
 - [ ] T-05: `internal/anonymize` first pass over a regular file (D-09), user maps, prefix link, stdin fallback; memory test
 - [ ] T-06: `packs/core.yaml`: every table, column, key, and pattern of the spec's Scope from R-004
 - [ ] T-07: golden fixtures, README, `testing.md`, and the AC-09 procedure in `cmd/wanonymizer/testdata/uat/`
@@ -24,6 +24,10 @@ M-003 (feature, strict, uat: yes) gives every WordPress 7.1 core table its rules
 - a517fc5: go test -count=1 -run TestAnonymizeCoreDumpsMatchTheirTemplates ./cmd/wanonymizer/ → 9 failing at core_test.go:92: the output differs from the templates, the core rules do not exist yet (D-20, a tag-only change)
 - 34b07d3: go test -count=1 ./internal/rewrite/ → green: the rewriter of T-02 (4eaa1a4) exists, and the commit only fixes two lint issues with no assertion change (D-24)
 
+
+## Blockers
+
+- Gate 3: the AC test `TestAnonymizeFirstPassKeepsMemoryBounded` (`cmd/wanonymizer/core_memory_test.go:71`, f279d97) writes `Rcnry-meta-N` into every usermeta row, `rich_editing` too, then scans the output for `rcnry` without case (line 155); AC-01 keeps `rich_editing` byte for byte, so correct code cannot pass. Give the kept key a non-canary value in a new AC-test commit (spec amendment, new approval)?
 
 ## Decisions
 
@@ -42,3 +46,6 @@ M-003 (feature, strict, uat: yes) gives every WordPress 7.1 core table its rules
 | D-26 | `post-password` is the fixed value `wanonymizer-post` (`pseudo.PostPassword`); the README names it in backticks | A value that no other README text holds, so the AC-04 README check proves the README names it (T-03) | `wanonymizer`: the README already holds it in backticks |
 | D-27 | `ip`: an original with `:` gets `2001:db8::` and 64 bits of the HMAC (at most 29 characters), else IPv4 where the column is too short; any other original one of the 768 IPv4 addresses of D-07 | D-07's "same family where it fits"; registration_log's `IP` is varchar(30) (T-03) | Always IPv4: IPv6 visitors lose their family |
 | D-28 | Own-drawn first names, last names, nicknames, and names are drawn again while they fold as their original, as M-002 D-30 does for display names | A real "Maria" never comes back as "Maria" (T-03) | No redraw: a short word list gives the original back by chance |
+| D-29 | Outside a users row, the `url` rule writes the fixed `https://example.com`; the email rule asks the users-row generator with the email only, so one address gets one replacement in every table | No identity is made per pingback, so memory does not grow with comments; AC-02 asks only for an address under `example.com` (T-04) | A per-original URL: one memo entry per comment |
+| D-30 | The D-02 and D-03 not-checked lines show only when the run has a ruled table or a table of keys; the D-04 line also needs a users table and stays last; the lines on other tables and on serialized data are reworded to stay true with the core pack | A users-only dump keeps the M-002 lines (T-04) | Always show them: lines about tables the dump does not hold |
+| D-31 | An unreadable value under a key that D-12 does not name is counted under the key `(a key that the report does not name)`; a serialized rewrite that changes nothing keeps the original bytes | No unsafe key name reaches a report; an unchanged value stays byte-identical (T-04) | Drop the count: an emptied value goes unreported |
