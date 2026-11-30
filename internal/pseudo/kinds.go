@@ -22,10 +22,12 @@ const PostPassword = "wanonymizer-post" //nolint:gosec // G101: a fixed value th
 
 // Person is the new display name and login of a users row: what the
 // first pass keeps per user ID (M-003 D-09), so that the names of the
-// user's profile and comments follow them.
+// user's profile and comments follow them. An empty one is a value that
+// the row keeps empty: the names that would follow it are drawn on
+// their own.
 type Person struct {
-	DisplayName string // the new display_name
-	Login       string // the new user_login
+	DisplayName string // the new display_name, or "" when the row's is empty
+	Login       string // the new user_login, or "" when the row's is empty
 }
 
 // The rule kinds of the core pack, in the HMAC input kind || 0x00 ||
@@ -55,7 +57,7 @@ func (g *Generator) FirstName(orig string, p *Person, limit int) (string, error)
 	if orig == "" {
 		return "", nil
 	}
-	if p != nil {
+	if p != nil && p.DisplayName != "" {
 		first, _, _ := strings.Cut(p.DisplayName, " ")
 		return cutTo(first, limit), nil
 	}
@@ -78,7 +80,7 @@ func (g *Generator) LastName(orig string, p *Person, limit int) (string, error) 
 	if orig == "" {
 		return "", nil
 	}
-	if p != nil {
+	if p != nil && p.DisplayName != "" {
 		_, last, _ := strings.Cut(p.DisplayName, " ")
 		return cutTo(last, limit), nil
 	}
@@ -101,7 +103,7 @@ func (g *Generator) Nickname(orig string, p *Person, limit int) (string, error) 
 	if orig == "" {
 		return "", nil
 	}
-	if p != nil {
+	if p != nil && p.Login != "" {
 		return cutTo(p.Login, limit), nil
 	}
 	return g.drawOwn(kindNickname, orig, limit, "a nickname column", func(s [sha256.Size]byte) (string, bool) {
@@ -125,7 +127,7 @@ func (g *Generator) Name(orig string, p *Person, limit int) (string, error) {
 	if orig == "" {
 		return "", nil
 	}
-	if p != nil {
+	if p != nil && p.DisplayName != "" {
 		return cutTo(p.DisplayName, limit), nil
 	}
 	if g.style == Synthetic {

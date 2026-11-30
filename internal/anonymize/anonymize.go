@@ -1206,6 +1206,9 @@ func (r *run) decide() error {
 // of the current users row by its ID. A row with neither a login nor an
 // email has no memo in gen, so the run gives it other replacements: its
 // ID keeps no names, and the rows of that user draw names of their own.
+// A display name or login that the row holds empty (or NULL, or not at
+// all) stays so in the output, so the ID keeps none of it, and the names
+// that would follow it are drawn on their own.
 func (r *run) keepPerson(orig pseudo.Original, u pseudo.User) {
 	if r.link == nil || orig.Login == "" && orig.Email == "" {
 		return
@@ -1214,7 +1217,16 @@ func (r *run) keepPerson(orig pseudo.Original, u pseudo.User) {
 	if len(id) == 0 {
 		return
 	}
-	r.link.byID[string(id)] = pseudo.Person{DisplayName: u.DisplayName, Login: u.Login}
+	var p pseudo.Person
+	if orig.DisplayName != "" {
+		p.DisplayName = u.DisplayName
+	}
+	if orig.Login != "" {
+		p.Login = u.Login
+	}
+	if p != (pseudo.Person{}) {
+		r.link.byID[string(id)] = p
+	}
 }
 
 // userPerson returns the new names of the row's user, or nil when the
