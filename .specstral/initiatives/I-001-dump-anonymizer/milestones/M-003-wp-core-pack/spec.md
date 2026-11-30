@@ -5,7 +5,7 @@ type: feature
 rigor: strict
 uat: yes
 status: building
-spec_hash: e3b544689b614210ddd981776cc886e504cb8ea42b521675205b6b0b949df333
+spec_hash: d229c3459a374f81d75c2765159cad6f4e8ff959e12a95b2e4d7230cfbe8c9aa
 ac_test_commits:
   - f279d971415a2f9c9e09dd7c856fb8e17f33d04c e3b544689b61
 ---
@@ -69,3 +69,9 @@ The core pack (`packs/core.yaml`) gets rules for the tables below, for any prefi
 | D-10 | A privacy-request post (`post_type` `user_request`) stays: its `post_title` gets the email replacement that the same email gets elsewhere in the run, its `post_content` becomes `[]`, its `post_password` (a confirm-key hash) is emptied, and its `_export_*` meta rows are removed (D-08) | The user's choice (2026-11-30): the Tools > Privacy screens still work in the copy, for debugging them | Remove the posts: the privacy screens are empty in the copy |
 | D-12 | The report names each key without a rule only when the name is made of letters, digits, `_`, `-`, and `.`, with no `@`; a run of 6 or more digits or hex digits shows as `*`, so the names group (`_transient_feed_*`). Other names are counted as other keys. The text report shows the 50 names with the most rows and how many more; the JSON lists them all | The user's choice (2026-11-30): a key name is data from the dump, and plugins build keys from emails and IDs; the constitution asks both that each key without a rule is named and that no original value is in a report | Count only: the user cannot tell which plugin lost its data. Every name as is: a key built from an email leaks |
 | D-13 | Rewriting fields inside JSON values moves to M-005, where the Action Scheduler arguments first need it. M-003 rewrites fields inside PHP-serialized values only | The user's choice (2026-11-30): no core value needs a field rewritten inside JSON (R-004), so nothing in M-003 could prove it from the CLI | Build it now: code with no rule that uses it, tested only from inside |
+
+## Amendments
+
+| ID | Decision | Why | Rejected alternative |
+|---|---|---|---|
+| D-20 | The AC-test comment of `cmd/wanonymizer/core_test.go` that lists `M-003.AC-01, AC-02, AC-03, …` names each AC by its full ID, in a tag-only AC-test commit; no assertion changes | The user's choice (2026-11-30): `specstral check` traces an AC only by its full ID, and the AC-03 cases had none | Leave it open until `uat`: the check reports an error until then |

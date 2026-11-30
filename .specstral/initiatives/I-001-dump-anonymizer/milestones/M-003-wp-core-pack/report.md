@@ -18,10 +18,6 @@ id: M-003
 
 - f279d97: go test -count=1 ./... → 11 failing in cmd/wanonymizer (core tables have no rules yet, so their rows are removed: templates differ at the first kept key-table row; no ruled_tables, key_tables, or unreadable_values in the report; no D-02, D-03, D-04, D-09 not-checked lines; the first-pass memory test finds no names), and internal/rewrite fails to build (no non-test Go files)
 
-## Blockers
-
-- Gate 3: the user asked to stop before the first implementer (2026-11-30). Start T-01?
-- Gate 3: `specstral check` finds no test that names M-003.AC-03: the AC-03 cases are in `cmd/wanonymizer/core_test.go`, but its comment at line 51 names `M-003.AC-01, AC-02, AC-03, …`, and the check reads only full IDs. Add `M-003.AC-03` there in a tag-only AC-test commit (spec amendment, new approval)?
 
 ## Decisions
 
