@@ -5,7 +5,7 @@ type: feature
 rigor: strict
 uat: yes
 status: building
-spec_hash: a0c8772f821ef89c3425d70d13158923951af4b045ca7e373d3d6166affdc7d2
+spec_hash: 42edae0826a67f3a230bc030ab5183f12de55c5f97d9228e29443ba54e543f0c
 ac_test_commits:
   - f279d971415a2f9c9e09dd7c856fb8e17f33d04c e3b544689b61
   - a517fc58180aa01144b6555bd1576d82cf932936 dd5e6c1d3b0c
@@ -78,3 +78,5 @@ The core pack (`packs/core.yaml`) gets rules for the tables below, for any prefi
 - D-20: The AC-test comment of `cmd/wanonymizer/core_test.go` that listed `M-003.AC-01, AC-02, AC-03, …` names each AC by its full ID, in a tag-only AC-test commit; no assertion changes. The user's choice (2026-11-30): `specstral check` traces an AC only by its full ID, and the AC-03 cases had none.
 - D-24: The AC test file `internal/rewrite/rewrite_test.go` gets a lint-only fix in a new AC-test commit: the `int` to `rune` conversion at line 140 that gosec G115 flags, and the unused `//nolint:gosec` directive at line 60; no assertion changes. The user's choice (2026-11-30): `make check` runs `golangci-lint` on test files, and an AC test changes only through an approved AC-test commit.
 - D-32: The AC test `TestAnonymizeFirstPassKeepsMemoryBounded` (`cmd/wanonymizer/core_memory_test.go`) writes a plain non-canary value into its `rich_editing` rows, in a new AC-test commit; every other assertion stays. The user's choice (2026-11-30): AC-01 keeps `rich_editing` byte for byte, so a canary there fails the output scan with correct code.
+- D-35: The AC test `TestAnonymizeOnStdinDrawsProfileAndCommentNamesOfTheirOwn` (`cmd/wanonymizer/core_test.go`) skips the first-name kind of its FILE-versus-stdin comparison in synthetic style, in a new AC-test commit; the other kinds and the realistic style stay compared. The user's choice (2026-11-30): a synthetic first name is `User` in both runs (M-002 D-04), so correct code cannot pass that check.
+- D-36: Three rules beyond the Scope lists, kept: `wporg_favorites` in usermeta is emptied (a wordpress.org username, R-004); `delete_blog_hash` in options is removed with the D-08 rows (a pending hash, like `adminhash`); `auto_core_update_notified` is also removed in sitemeta, where a network stores it. The user's choice (2026-11-30): each holds personal data or a secret with no use in a copy.
