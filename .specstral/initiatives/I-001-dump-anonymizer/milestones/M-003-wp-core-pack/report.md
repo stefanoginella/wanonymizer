@@ -20,10 +20,6 @@ id: M-003
 - a517fc5: go test -count=1 -run TestAnonymizeCoreDumpsMatchTheirTemplates ./cmd/wanonymizer/ → 9 failing at core_test.go:92: the output differs from the templates, the core rules do not exist yet (D-20, a tag-only change)
 
 
-## Blockers
-
-- Gate 3: `golangci-lint` fails on the AC test file `internal/rewrite/rewrite_test.go` (f279d97): line 140 gosec G115 on `string(rune('a'+len(seen)-1))`, line 60 an unused `//nolint:gosec` directive. Fix both in a lint-only AC-test commit (spec amendment, new approval), with no assertion change?
-
 ## Decisions
 
 | ID | Decision | Why | Rejected alternative |
