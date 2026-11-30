@@ -1,0 +1,156 @@
+[
+    {
+        "name": "scalars",
+        "rules": [
+            {
+                "path": "s",
+                "replace": "prefix",
+                "with": "新-\"; "
+            }
+        ]
+    },
+    {
+        "name": "nested",
+        "rules": [
+            {
+                "path": "a.b.c",
+                "replace": "prefix",
+                "with": "new-"
+            }
+        ]
+    },
+    {
+        "name": "references",
+        "rules": [
+            {
+                "path": "name",
+                "replace": "prefix",
+                "with": "longer-new-"
+            }
+        ]
+    },
+    {
+        "name": "site-admins",
+        "rules": [
+            {
+                "path": "*",
+                "replace": "prefix",
+                "with": "new-é-"
+            }
+        ]
+    },
+    {
+        "name": "site-admins-empty",
+        "rules": [
+            {
+                "path": "*",
+                "replace": "empty",
+                "with": ""
+            }
+        ]
+    },
+    {
+        "name": "attachment",
+        "rules": [
+            {
+                "path": "image_meta.credit",
+                "replace": "empty",
+                "with": ""
+            },
+            {
+                "path": "image_meta.copyright",
+                "replace": "empty",
+                "with": ""
+            },
+            {
+                "path": "image_meta.caption",
+                "replace": "empty",
+                "with": ""
+            },
+            {
+                "path": "image_meta.title",
+                "replace": "empty",
+                "with": ""
+            },
+            {
+                "path": "image_meta.keywords.*",
+                "replace": "empty",
+                "with": ""
+            }
+        ]
+    },
+    {
+        "name": "missing-path",
+        "rules": [
+            {
+                "path": "image_meta.nothing",
+                "replace": "empty",
+                "with": ""
+            }
+        ]
+    },
+    {
+        "name": "int-key-path",
+        "rules": [
+            {
+                "path": "2",
+                "replace": "prefix",
+                "with": "x"
+            }
+        ]
+    },
+    {
+        "name": "attachment-double",
+        "rules": [
+            {
+                "path": "image_meta.credit",
+                "replace": "empty",
+                "with": ""
+            },
+            {
+                "path": "image_meta.copyright",
+                "replace": "empty",
+                "with": ""
+            },
+            {
+                "path": "image_meta.caption",
+                "replace": "empty",
+                "with": ""
+            },
+            {
+                "path": "image_meta.title",
+                "replace": "empty",
+                "with": ""
+            },
+            {
+                "path": "image_meta.keywords.*",
+                "replace": "empty",
+                "with": ""
+            }
+        ]
+    },
+    {
+        "name": "site-admins-double",
+        "rules": [
+            {
+                "path": "*",
+                "replace": "prefix",
+                "with": "new-é-"
+            }
+        ]
+    },
+    {
+        "name": "s-escaped",
+        "rules": [
+            {
+                "path": "1",
+                "replace": "prefix",
+                "with": "new-"
+            }
+        ]
+    },
+    {
+        "name": "depth-4096",
+        "rules": []
+    }
+]

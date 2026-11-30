@@ -16,14 +16,34 @@ const (
 )
 
 // The kinds of a golden-template placeholder: one per replaced column of
-// the users rules (M-002 D-10).
+// the users rules (M-002 D-10), and the rules of the core pack (M-003).
 const (
-	KindLogin = "login" // user_login
+	KindLogin = "login" // user_login, and every login of the same original
 	KindSlug  = "slug"  // user_nicename
-	KindEmail = "email" // user_email
-	KindURL   = "url"   // user_url
+	KindEmail = "email" // user_email, and every email of the same original
+	KindURL   = "url"   // user_url, and every url rule
 	KindName  = "name"  // display_name
 	KindPass  = "pass"  // user_pass
+
+	KindFirst     = "first"     // usermeta first_name (M-003 D-09)
+	KindLast      = "last"      // usermeta last_name (D-09)
+	KindNick      = "nick"      // usermeta nickname (D-09)
+	KindAuthor    = "author"    // comments comment_author (D-09)
+	KindIP4       = "ip4"       // an IPv4 address of the D-07 ranges
+	KindIP6       = "ip6"       // an IPv6 address of the D-07 range
+	KindFiller    = "filler"    // ASCII filler words (D-02)
+	KindPostPass  = "postpass"  // the fixed post_password (D-11)
+	KindSerLogins = "serlogins" // a serialized list of new logins (site_admins)
+	// KindSerLogins2 is KindSerLogins serialized again, as WordPress
+	// stores a string that looks serialized (double serialization).
+	KindSerLogins2 = "serlogins2"
+)
+
+// The inputs of a run, which D-09 tells apart: a FILE gets a first pass
+// that links profile and comment names to their user; stdin does not.
+const (
+	FileInput  = "file"
+	StdinInput = "stdin"
 )
 
 // Value is one replaced value of a golden output, at one placeholder of
@@ -77,6 +97,49 @@ func (r Replacements) Of(kind string) []Value {
 // characters. A failed check is reported through t.
 func MatchGolden(t testing.TB, want, got []byte, style string) Replacements {
 	t.Helper()
+	return MatchGoldenInput(t, want, got, style, FileInput)
+}
+
+// MatchGoldenInput is MatchGolden for a run on the given input,
+// FileInput or StdinInput, which decides how the placeholders of the
+// names of D-09 are checked. Besides those of MatchGolden, a template
+// can hold these placeholders (M-003):
+//
+//	{{first U O max}}   first_name of the user whose login group is U,
+//	{{last U O max}}    last_name, nickname, or comment_author; U is "-"
+//	{{nick U O max}}    for no user (a guest, or a user ID with no users
+//	{{author U O max}}  row); O is the group of the original value
+//	{{ip4 G max}}       an IP address of the original G, IPv4 or IPv6
+//	{{ip6 G max}}
+//	{{filler N max}}    filler of an original of N bytes
+//	{{postpass max}}    a post_password
+//	{{serlogins G...}}  a PHP-serialized list of the logins of groups G
+//	{{serlogins2 G...}} the same list serialized twice
+//
+// The checks, beyond each value being non-empty printable ASCII that
+// fits max:
+//
+//   - On a FileInput run, with U a login group: first and last are the
+//     two words of the display name of U, nick is the login of U, and
+//     author is the display name of U (D-09). Else (U is "-", or a
+//     StdinInput run): equal O groups give equal values of a kind;
+//     first and last are one capitalized word (realistic) or "User" and
+//     a tag (synthetic), nick has the login form of the style, and
+//     author the display-name form.
+//   - ip4 is in 192.0.2.0/24, 198.51.100.0/24, or 203.0.113.0/24, and
+//     ip6 is an IPv6 address in 2001:db8::/32 (D-07); one group gives
+//     one value of a kind.
+//   - filler has exactly min(N, max) bytes of ASCII letters, spaces,
+//     and the punctuation . and , with at least one letter (D-02).
+//   - Every postpass of the output is one value.
+//   - serlogins is exactly PHP's serialize() of the list of the logins
+//     of its groups, in order, keys 0 to n-1; serlogins2 is serialize()
+//     of that string.
+func MatchGoldenInput(t testing.TB, want, got []byte, style, input string) Replacements {
+	t.Helper()
+	if input != FileInput && input != StdinInput {
+		t.Fatalf("MatchGoldenInput: unknown input %q", input)
+	}
 	if style != Realistic && style != Synthetic {
 		t.Fatalf("MatchGolden: unknown style %q", style)
 	}
@@ -109,6 +172,7 @@ func MatchGolden(t testing.TB, want, got []byte, style string) Replacements {
 		return nil
 	}
 	checkValues(t, segs, vals, maxes, style)
+	checkCoreValues(t, segs, vals, maxes, style, input)
 	return vals
 }
 
@@ -118,9 +182,12 @@ type segment struct {
 	kind      string
 	group     string
 	max       int
-	loginLink string // email only: the login group whose login it is
-	line      int    // template line of the segment's first byte
-	offset    int    // template offset of the segment's first byte
+	loginLink string   // email only: the login group whose login it is
+	user      string   // first, last, nick, author: the login group, or "-"
+	size      int      // filler: the original's byte length
+	groups    []string // serlogins: the login groups, in order
+	line      int      // template line of the segment's first byte
+	offset    int      // template offset of the segment's first byte
 }
 
 func parseTemplate(t testing.TB, want []byte) []segment {
@@ -164,11 +231,33 @@ func parseTemplate(t testing.TB, want []byte) []segment {
 			if len(f) == 4 {
 				s.loginLink = f[3]
 			}
-		case KindURL, KindPass:
+		case KindURL, KindPass, KindPostPass:
 			if len(f) != 2 {
 				bad()
 			}
 			maxField = f[1]
+		case KindFirst, KindLast, KindNick, KindAuthor:
+			if len(f) != 4 {
+				bad()
+			}
+			s.user, s.group, maxField = f[1], f[2], f[3]
+		case KindIP4, KindIP6:
+			if len(f) != 3 {
+				bad()
+			}
+			s.group, maxField = f[1], f[2]
+		case KindFiller:
+			if len(f) != 3 {
+				bad()
+			}
+			n, err := strconv.Atoi(f[1])
+			if err != nil || n <= 0 {
+				bad()
+			}
+			s.size, maxField = n, f[2]
+		case KindSerLogins, KindSerLogins2:
+			s.groups = f[1:]
+			maxField = "4294967295" // longtext
 		default:
 			bad()
 		}
@@ -272,6 +361,9 @@ func checkValues(t testing.TB, segs []segment, vals []Value, maxes []int, style 
 			t.Errorf("%s: %q has %d characters, over the declared %d", where, v.Value, len(v.Value), maxes[i])
 		}
 		switch v.Kind {
+		case KindFirst, KindLast, KindNick, KindAuthor, KindIP4, KindIP6,
+			KindFiller, KindPostPass, KindSerLogins, KindSerLogins2:
+			continue // checkCoreValues
 		case KindURL:
 			if !reURL.MatchString(v.Value) {
 				t.Errorf("%s: %q is not an address under example.com", where, v.Value)

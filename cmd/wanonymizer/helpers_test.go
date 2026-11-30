@@ -262,14 +262,55 @@ func assertSameBytes(t *testing.T, what string, want, got []byte) {
 		want[i:min(len(want), i+80)], got[i:min(len(got), i+80)])
 }
 
-// jsonReport is the --report JSON of D-13.
+// jsonReport is the --report JSON of M-002 D-13, with the keys that
+// M-003 adds under "format": 1 (AC-07): ruled_tables, key_tables, and
+// unreadable_values.
 type jsonReport struct {
 	Format            int                    `json:"format"`
 	Version           string                 `json:"version"`
 	Style             string                 `json:"style"`
 	UsersTables       []jsonUsersTable       `json:"users_tables"`
+	RuledTables       []jsonUsersTable       `json:"ruled_tables"`
+	KeyTables         []jsonKeyTable         `json:"key_tables"`
+	UnreadableValues  []jsonUnreadable       `json:"unreadable_values"`
 	TablesWithoutRule []jsonTableWithoutRule `json:"tables_without_rule"`
 	NotChecked        []string               `json:"not_checked"`
+}
+
+// jsonKeyTable is a table of keys (usermeta, options, postmeta, ...):
+// its rows, and how many of them a run kept (a keep rule), rewrote (a
+// rule that replaces, empties, or rewrites inside the value, an empty
+// or NULL value included), removed by a remove rule (M-003 D-08), and
+// removed without a rule. keys_without_rule names each key without a
+// rule as D-12 shows it, with its rows; other_keys_without_rule counts
+// the keys that D-12 does not name.
+type jsonKeyTable struct {
+	Name                   string           `json:"name"`
+	Rows                   int              `json:"rows"`
+	RowsKept               int              `json:"rows_kept"`
+	RowsRewritten          int              `json:"rows_rewritten"`
+	RowsRemovedByRule      int              `json:"rows_removed_by_rule"`
+	RowsRemovedWithoutRule int              `json:"rows_removed_without_rule"`
+	KeysWithoutRule        []jsonKeyCount   `json:"keys_without_rule"`
+	OtherKeysWithoutRule   jsonOtherKeyRows `json:"other_keys_without_rule"`
+}
+
+type jsonKeyCount struct {
+	Name string `json:"name"`
+	Rows int    `json:"rows"`
+}
+
+type jsonOtherKeyRows struct {
+	Keys int `json:"keys"`
+	Rows int `json:"rows"`
+}
+
+// jsonUnreadable counts the values of one table and key that a rule
+// rewrites inside and that could not be read, so were emptied (D-05).
+type jsonUnreadable struct {
+	Table  string `json:"table"`
+	Key    string `json:"key"`
+	Values int    `json:"values"`
 }
 
 type jsonUsersTable struct {
@@ -286,7 +327,8 @@ type jsonTableWithoutRule struct {
 	RowsRemoved int    `json:"rows_removed"`
 }
 
-// decodeReport decodes the --report file with the keys of D-13 only.
+// decodeReport decodes the --report file with the keys of D-13 and of
+// M-003.AC-07 only.
 func decodeReport(t *testing.T, data []byte) jsonReport {
 	t.Helper()
 	dec := json.NewDecoder(bytes.NewReader(data))

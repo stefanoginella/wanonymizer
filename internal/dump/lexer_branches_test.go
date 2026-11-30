@@ -10,7 +10,7 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/dump"
 )
 
-// F-20, M-002.AC-01 and AC-04 (risk: a rewritten value breaks the
+// F-20, M-003.AC-08, M-002.AC-04 (risk: a rewritten value breaks the
 // dump): the tokenizer's branches that the dump tools' forms reach, each
 // with the input that tells it from its neighbour.
 

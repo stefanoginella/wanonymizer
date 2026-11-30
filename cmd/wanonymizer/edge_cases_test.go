@@ -59,7 +59,7 @@ const (
 	colName  = 9
 )
 
-// F-17 (a), M-002.AC-01 and D-10: an empty or NULL user_login,
+// F-17 (a), M-003.AC-08 and M-002 D-10: an empty or NULL user_login,
 // user_nicename, and user_pass stays as it is; a row without a login
 // takes its identity from its email, compared without case, and a row
 // with neither from a row counter, so that each still gets its own
@@ -104,7 +104,7 @@ func TestEmptyAndNullValuesStayAndLoginlessRowsGetAnIdentity(t *testing.T) {
 	}
 }
 
-// F-17 (b), M-002.AC-01 and D-07: a users table that the dump gives only
+// F-17 (b), M-003.AC-08 and M-002 D-07: a users table that the dump gives only
 // through its INSERT's column list, with no CREATE TABLE, is matched,
 // and its values are replaced.
 func TestAUsersTableKnownOnlyFromItsColumnListIsReplaced(t *testing.T) {

@@ -21,7 +21,7 @@ const (
 	heapLimit      = 64 << 20
 )
 
-// M-002.AC-01 (risk: memory growth on a multi-GB dump): a generated
+// M-003.AC-08 (risk: memory growth on a multi-GB dump): a generated
 // 512 MB INSERT of a table without a rule and an INSERT of 50,000
 // distinct users stream through run with the heap under 64 MB at its
 // peak; the report shows that the whole input was read.

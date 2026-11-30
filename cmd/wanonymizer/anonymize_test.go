@@ -8,11 +8,13 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
 )
 
-// M-002.AC-01, M-002.AC-03: each input of D-06, in each style, comes out
-// as its expected template: every kept byte as it is, each users value
-// replaced in its style and fitting its column, the rows of the tables
-// without a rule removed with every other statement of those tables
-// kept; and a file, stdin, gzip, and -o FILE give the same bytes.
+// M-003.AC-08 (supersedes M-002.AC-01), M-002.AC-03: each input of
+// M-002 D-06, in each style, comes out as its expected template: every
+// byte that no rule of the core pack changes or removes as it is, each
+// users value replaced in its style and fitting its column, the rows
+// of the tables without a rule removed with every other statement of
+// those tables kept; and a file, stdin, gzip, and -o FILE give the same
+// bytes, since these dumps hold no name of M-003 D-09.
 func TestAnonymizeWritesTheGoldenDumpOfEachInput(t *testing.T) {
 	for _, fx := range fixtures {
 		for _, style := range []string{testutil.Realistic, testutil.Synthetic} {
@@ -72,9 +74,9 @@ func TestAnonymizeWritesTheGoldenDumpOfEachInput(t *testing.T) {
 	}
 }
 
-// M-002.AC-01: with --prefix wp2_, only wp2_users is replaced; wp_users
+// M-003.AC-08: with --prefix wp2_, only wp2_users is replaced; wp_users
 // is a users table of another prefix, so it has no rule and loses its
-// rows (D-13), plugin column included.
+// rows (M-002 D-13), plugin column included.
 func TestAnonymizePrefixReplacesOnlyTheUsersTableOfThatPrefix(t *testing.T) {
 	in := readTestdata(t, "mysqldump-8.4.sql")
 	want := readTestdata(t, "mysqldump-8.4.prefix-wp2.want.sql")
