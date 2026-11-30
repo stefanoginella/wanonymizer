@@ -68,7 +68,7 @@ func Rewrite(value []byte, rules []Rule) ([]byte, error) {
 	if !mark(d.root) {
 		return bytes.Clone(value), nil
 	}
-	return write(make([]byte, 0, len(value)+len(value)/8), d, d.root), nil
+	return write(make([]byte, 0, size(d, d.root)), d, d.root), nil
 }
 
 // state is a rule part way along its path: parts[rule][part] is the
@@ -186,23 +186,53 @@ func mark(n *node) bool {
 	return n.changed
 }
 
+// size returns the bytes that write appends for n of d. It keeps the
+// new length of each changed string read as a serialized value in its
+// node, so that write puts each level's bytes straight into one buffer:
+// the memory stays the size of the value, whatever its nesting.
+func size(d *doc, n *node) int {
+	if !n.changed {
+		return n.end - n.start
+	}
+	switch n.kind {
+	case kindString:
+		l := len(n.newStr)
+		if !n.replaced {
+			l = size(n.inner, n.inner.root)
+			n.innerSize = l
+		}
+		return len(`s:`) + len(strconv.Itoa(l)) + len(`:"`) + l + len(`";`)
+	default: // kindArray, kindObject
+		total := n.open - n.start + 1
+		for _, it := range n.items {
+			total += it.val.start - it.keyStart + size(d, it.val)
+		}
+		return total
+	}
+}
+
 // write appends n of d to buf: its bytes as read when nothing in it
 // changed, else its header, keys, and closing as read, around its
-// rewritten parts.
+// rewritten parts. A changed string read as a serialized value takes
+// the length that size kept, so size runs first.
 func write(buf []byte, d *doc, n *node) []byte {
 	if !n.changed {
 		return append(buf, d.src[n.start:n.end]...)
 	}
 	switch n.kind {
 	case kindString:
-		s := n.newStr
+		l := len(n.newStr)
 		if !n.replaced {
-			s = write(make([]byte, 0, len(n.str)+len(n.str)/8), n.inner, n.inner.root)
+			l = n.innerSize
 		}
 		buf = append(buf, "s:"...)
-		buf = strconv.AppendInt(buf, int64(len(s)), 10)
+		buf = strconv.AppendInt(buf, int64(l), 10)
 		buf = append(buf, ":\""...)
-		buf = append(buf, s...)
+		if n.replaced {
+			buf = append(buf, n.newStr...)
+		} else {
+			buf = write(buf, n.inner, n.inner.root)
+		}
 		return append(buf, "\";"...)
 	default: // kindArray, kindObject
 		buf = append(buf, d.src[n.start:n.open]...)

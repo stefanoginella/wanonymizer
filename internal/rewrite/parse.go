@@ -38,12 +38,13 @@ type node struct {
 	// kindString: the decoded bytes (for s:, a slice of the doc's bytes
 	// with no room to append), the nesting at the string, and what a
 	// rule did with it.
-	str      []byte
-	depth    int
-	inner    *doc   // the string read as a serialized value
-	plain    bool   // the string does not look serialized
-	newStr   []byte // the bytes of Replace
-	replaced bool
+	str       []byte
+	depth     int
+	inner     *doc   // the string read as a serialized value
+	plain     bool   // the string does not look serialized
+	newStr    []byte // the bytes of Replace
+	replaced  bool
+	innerSize int // the new byte length of inner, when it changed (set by size)
 
 	// kindArray, kindObject: the offset after the {, and the elements.
 	open  int
