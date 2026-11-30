@@ -565,7 +565,7 @@ func (r *run) start(st *dump.Statement) error {
 		return nil
 	}
 	r.mode = modeRules
-	r.insert(st, table, defs)
+	r.insert(st, table, defs, kindOf(table, names))
 	if r.kind == kindKeys && r.valueCol >= 0 && r.keyCol < 0 {
 		// The rule of a value comes from its row's key: with no key in
 		// the row, no rule can be told, so the run stops rather than
@@ -579,11 +579,13 @@ func (r *run) start(st *dump.Statement) error {
 	return nil
 }
 
-// insert sets the rules of the values of an INSERT of a pack table:
-// each value maps to its column through the INSERT's column list, else
-// through the CREATE TABLE's order, and takes its declared length from
-// the CREATE TABLE.
-func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column) {
+// insert sets the rules of the values of an INSERT of a pack table of
+// the kind k: each value maps to its column through the INSERT's column
+// list, else through the CREATE TABLE's order, and takes its declared
+// length from the CREATE TABLE. The kind comes from the columns that
+// matched the table, those of the CREATE TABLE when it is known, so a
+// column list that leaves out a column does not change it.
+func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column, k kind) {
 	lengths := make(map[string]int, len(defs))
 	for _, d := range defs {
 		lengths[strings.ToLower(d.name)] = d.length
@@ -592,7 +594,7 @@ func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column) {
 	if names == nil {
 		names = namesOf(defs)
 	}
-	r.table, r.kind = table, kindOf(table, names)
+	r.table, r.kind = table, k
 	r.cols = r.cols[:0]
 	r.keyCol, r.valueCol, r.whenCol = -1, -1, -1
 	r.identity, r.idCols, r.lengths = false, r.idCols[:0], pseudo.Lengths{}
