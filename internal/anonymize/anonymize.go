@@ -73,6 +73,7 @@ const (
 		"a USE, or a CREATE TABLE of a table that may exist since)"
 	reasonValueCount = "a row whose number of values differs from its CREATE TABLE"
 	reasonReplace    = "cannot replace a value of the users row"
+	reasonReplaceRow = "cannot replace a value of the row"
 	// M-003: the rule of a value of a table of keys comes from its key.
 	reasonKeylessValue = "an INSERT into a table of keys whose column list names the value column but not the key column"
 	reasonStopped      = "the run was stopped by a signal"
@@ -1158,7 +1159,7 @@ func (r *run) decide() error {
 		}
 		u, err := r.gen.User(orig, r.lengths)
 		if err != nil {
-			return r.stop(reasonReplace, err)
+			return r.stop(r.reasonReplace(), err)
 		}
 		row.user = u
 		if r.first {
@@ -1270,7 +1271,7 @@ func (r *run) value(tok dump.Token, c int) error {
 	}
 	v, err := r.replace(rule, tok.Decode(), r.cols[c].length)
 	if err != nil {
-		return r.stop(reasonReplace, fmt.Errorf("column %s: %w", r.cols[c].name, err))
+		return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", r.cols[c].name, err))
 	}
 	return r.out.WriteValue(v)
 }
@@ -1289,7 +1290,7 @@ func (r *run) keyValue(tok dump.Token) error {
 	if kr.Fields == nil {
 		v, err := r.replace(kr.Rule, orig, r.cols[r.valueCol].length)
 		if err != nil {
-			return r.stop(reasonReplace, fmt.Errorf("column %s: %w", r.cols[r.valueCol].name, err))
+			return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", r.cols[r.valueCol].name, err))
 		}
 		return r.out.WriteValue(v)
 	}
@@ -1309,15 +1310,14 @@ func (r *run) keyValue(tok dump.Token) error {
 		}}
 	}
 	v, err := rewrite.Rewrite(orig, rules)
-	if errors.Is(err, rewrite.ErrUnreadable) {
+	if err != nil {
+		// Rewrite's one error is ErrUnreadable; any other would be read
+		// the same way, so that nothing unread is copied (D-05).
 		r.rep.Unreadable(r.stmt.Table, r.row.keyName)
 		return r.out.WriteValue(nil)
 	}
-	if err != nil {
-		return r.stop(reasonReplace, err)
-	}
 	if ferr != nil {
-		return r.stop(reasonReplace, fmt.Errorf("column %s: %w", r.cols[r.valueCol].name, ferr))
+		return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", r.cols[r.valueCol].name, ferr))
 	}
 	if bytes.Equal(v, orig) {
 		// Nothing changed: the value keeps its bytes as written.
@@ -1401,6 +1401,15 @@ func fixed(v string, limit int, cut bool) (string, error) {
 		return "", fmt.Errorf("the column declares %d characters, too few for a replacement", limit)
 	}
 	return v[:limit], nil
+}
+
+// reasonReplace returns the reason of a value that cannot be replaced:
+// it names the users row in a users table, else the row.
+func (r *run) reasonReplace() string {
+	if r.kind == kindUsers {
+		return reasonReplace
+	}
+	return reasonReplaceRow
 }
 
 // stop returns the error of the current statement: its input, line, and
