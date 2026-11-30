@@ -17,8 +17,9 @@
 // where a rule's path meets its data in another shape than a string: it
 // ends at an array, an object, an integer, a float, or an enum, or goes
 // on through one of the last three or through a string that is not
-// serialized. A path that ends at or meets N or b, or that the value
-// does not hold, changes nothing.
+// serialized, or a * part meets an element of a string key, which a
+// list does not have. A path that ends at or meets N or b, or that the
+// value does not hold, changes nothing.
 package rewrite
 
 import (
@@ -35,8 +36,9 @@ var ErrUnreadable = errors.New("unreadable serialized value")
 // Rule replaces the strings at a path of a serialized value.
 type Rule struct {
 	// Path names the strings: keys joined by ".", and * for each
-	// element. An integer key matches its decimal form; an object
-	// property matches its name without its class.
+	// element of a list, whose keys are integers. An integer key
+	// matches its decimal form; an object property matches its name
+	// without its class.
 	Path string
 	// Replace returns the new bytes of a string from its decoded old
 	// bytes. It must not change old.
@@ -136,7 +138,18 @@ func (w *walker) visit(n *node, states []state) error {
 			next = next[:0]
 			for _, st := range states {
 				parts := w.parts[st.rule]
-				if st.part < len(parts) && (parts[st.part] == "*" || parts[st.part] == string(it.name)) {
+				if st.part >= len(parts) {
+					continue
+				}
+				if parts[st.part] == "*" {
+					if !it.intKey {
+						// * names the elements of a list, which WordPress
+						// writes with integer keys: a string key holds
+						// data that no rule reads (D-05 fails closed).
+						return unreadable("a ruled list element with a string key", it.keyStart)
+					}
+					next = append(next, state{st.rule, st.part + 1})
+				} else if parts[st.part] == string(it.name) {
 					next = append(next, state{st.rule, st.part + 1})
 				}
 			}

@@ -64,6 +64,7 @@ type node struct {
 type item struct {
 	name     []byte // the key that a path names: an int in decimal, a property without its class
 	keyStart int    // the offset of the key token; the value follows it
+	intKey   bool   // the key is an i: integer, as in a list
 	val      *node
 }
 
@@ -428,7 +429,7 @@ func (p *parser) elements(n *node, count int) error {
 		if err != nil {
 			return err
 		}
-		n.items = append(n.items, item{name: name, keyStart: ks, val: v})
+		n.items = append(n.items, item{name: name, keyStart: ks, intKey: p.src[ks] == 'i', val: v})
 	}
 	if err := p.expect('}'); err != nil {
 		return err
