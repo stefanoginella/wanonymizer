@@ -330,8 +330,9 @@ that field and writes each changed string's `s:` length again, in
 bytes. Every other byte of the value stays as it is. A string that
 holds a serialized value of its own, as WordPress writes some values
 twice, is read again where the field is inside it, and both lengths are
-written again. Every other serialized or JSON value is kept as it is,
-not checked.
+written again. As WordPress does, a value is read inside the spaces and
+line ends around it, which stay as they are. Every other serialized or
+JSON value is kept as it is, not checked.
 
 A value that the run cannot read whole (a wrong `s:` length, an
 unknown token, a `C:` object, data after the end, or more than 4096

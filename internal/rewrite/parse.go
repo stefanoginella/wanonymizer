@@ -22,11 +22,14 @@ const (
 	kindRef                // r: or R:
 )
 
-// doc is a serialized value read whole: its bytes and its tree.
+// doc is a serialized value read whole: its bytes and its tree. The
+// value sits in src[lo:hi]; the bytes around it are PHP's whitespace,
+// which WordPress trims before it unserializes (M-003 D-23).
 type doc struct {
-	src  []byte
-	root *node
-	refs bool // the value holds an r: or R:
+	src    []byte
+	lo, hi int
+	root   *node
+	refs   bool // the value holds an r: or R:
 }
 
 // node is one value of a serialized value, with its span in the bytes
@@ -80,20 +83,23 @@ func unreadable(reason string, at int) error {
 }
 
 // parse reads src whole as one serialized value, at a nesting of depth
-// (the strings that hold it count as one level each).
+// (the strings that hold it count as one level each). As WordPress's
+// maybe_unserialize() does, it reads the value inside PHP's whitespace
+// (trim()); the offsets of the nodes are those of src.
 func parse(src []byte, depth int) (*doc, error) {
 	if depth > maxDepth {
 		return nil, unreadable("nesting deeper than 4096", 0)
 	}
-	p := &parser{src: src, depth: depth}
+	lo, hi := trimSpan(src)
+	p := &parser{src: src[:hi], pos: lo, depth: depth}
 	root, err := p.value()
 	if err != nil {
 		return nil, err
 	}
-	if p.pos != len(src) {
+	if p.pos != hi {
 		return nil, unreadable("data after the end", p.pos)
 	}
-	return &doc{src: src, root: root, refs: p.refs}, nil
+	return &doc{src: src, lo: lo, hi: hi, root: root, refs: p.refs}, nil
 }
 
 // value reads one value. Every value but R: takes a slot, before its
@@ -548,14 +554,21 @@ func looksSerialized(s []byte) bool {
 
 // trimPHP trims what PHP's trim() does: space, \t, \n, \r, \0, \v.
 func trimPHP(s []byte) []byte {
+	lo, hi := trimSpan(s)
+	return s[lo:hi]
+}
+
+// trimSpan returns the span of s that PHP's trim() keeps.
+func trimSpan(s []byte) (lo, hi int) {
 	isSpace := func(c byte) bool {
 		return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == 0 || c == '\v'
 	}
-	for len(s) > 0 && isSpace(s[0]) {
-		s = s[1:]
+	lo, hi = 0, len(s)
+	for lo < hi && isSpace(s[lo]) {
+		lo++
 	}
-	for len(s) > 0 && isSpace(s[len(s)-1]) {
-		s = s[:len(s)-1]
+	for hi > lo && isSpace(s[hi-1]) {
+		hi--
 	}
-	return s
+	return lo, hi
 }

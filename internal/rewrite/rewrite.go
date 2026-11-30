@@ -10,7 +10,8 @@
 //
 // A string that WordPress would read as serialized (maybe_unserialize)
 // is read again when a path goes through it, so a double-serialized
-// value gets both of its lengths. A value that cannot be read whole is
+// value gets both of its lengths. As WordPress does, a value is read
+// inside the PHP whitespace around it, which stays as it is. A value that cannot be read whole is
 // unreadable (ErrUnreadable): a wrong length, an unknown token, C:,
 // data after the end, or nesting deeper than PHP's 4096.
 package rewrite
@@ -68,7 +69,7 @@ func Rewrite(value []byte, rules []Rule) ([]byte, error) {
 	if !mark(d.root) {
 		return bytes.Clone(value), nil
 	}
-	return write(make([]byte, 0, size(d, d.root)), d, d.root), nil
+	return writeDoc(make([]byte, 0, sizeDoc(d)), d), nil
 }
 
 // state is a rule part way along its path: parts[rule][part] is the
@@ -186,6 +187,19 @@ func mark(n *node) bool {
 	return n.changed
 }
 
+// sizeDoc returns the bytes that writeDoc appends for d.
+func sizeDoc(d *doc) int {
+	return d.lo + size(d, d.root) + len(d.src) - d.hi
+}
+
+// writeDoc appends d to buf: its value, with the whitespace around it
+// as read.
+func writeDoc(buf []byte, d *doc) []byte {
+	buf = append(buf, d.src[:d.lo]...)
+	buf = write(buf, d, d.root)
+	return append(buf, d.src[d.hi:]...)
+}
+
 // size returns the bytes that write appends for n of d. It keeps the
 // new length of each changed string read as a serialized value in its
 // node, so that write puts each level's bytes straight into one buffer:
@@ -198,7 +212,7 @@ func size(d *doc, n *node) int {
 	case kindString:
 		l := len(n.newStr)
 		if !n.replaced {
-			l = size(n.inner, n.inner.root)
+			l = sizeDoc(n.inner)
 			n.innerSize = l
 		}
 		return len(`s:`) + len(strconv.Itoa(l)) + len(`:"`) + l + len(`";`)
@@ -231,7 +245,7 @@ func write(buf []byte, d *doc, n *node) []byte {
 		if n.replaced {
 			buf = append(buf, n.newStr...)
 		} else {
-			buf = write(buf, n.inner, n.inner.root)
+			buf = writeDoc(buf, n.inner)
 		}
 		return append(buf, "\";"...)
 	default: // kindArray, kindObject
