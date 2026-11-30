@@ -4,7 +4,7 @@ id: M-003
 
 ## Checklist
 
-- [ ] T-01: `packs/` format 1 additions of D-06 (keys, patterns, remove, serialized paths, when blocks, new rule names), loader tests, the pack-format line of `architecture.md`
+- [x] T-01: `packs/` format 1 additions of D-06 (keys, patterns, remove, serialized paths, when blocks, new rule names), loader tests, the pack-format line of `architecture.md` (2796ee1: packs tests pass under -race; vet and lint clean outside internal/rewrite, which has no package until T-02; `architecture.md` line by the session)
 - [ ] T-02: `internal/rewrite`, the serialized reader and writer with field paths, double serialization, and the unreadable cases; unit, fuzz, and PHP-seed tests
 - [ ] T-03: `internal/pseudo` kinds name, first and last name, nickname, ip, filler, post-password
 - [ ] T-04: `internal/anonymize` keys tables, when rules, serialized rules with D-05 emptying, report counts; `internal/report` additions of D-12 and AC-07
@@ -30,3 +30,5 @@ id: M-003
 | D-17 | `image_meta.keywords` is emptied element by element (`a:2:{i:0;s:0:"";i:1;s:0:"";}`); no element is removed | No element added or removed keeps every `r:`/`R:` slot in place (plan, `internal/rewrite`) | An empty array: changes the structure |
 | D-18 | The multisite `wp_usermeta` keys of other sites (`wp_2_capabilities`, `wp_2_user_level`) are core keys and kept; the pack needs a pattern such as `{prefix}*capabilities` | WordPress stores them in the network's one usermeta table; AC-01 keeps every core key | `{prefix}capabilities` alone: the site-2 roles are removed and those users lose access |
 | D-19 | A double-serialized value with a broken inner length is unreadable only when a rule's path goes through that string; with no rule it passes as a plain string | The rewriter reads a string as serialized only when a path enters it (plan) | Read every inner string: values that happen to look serialized are emptied |
+| D-21 | A privacy-request post's `post_content` gets `[]` from a new rule `empty-list` in the fixed list, used in the posts table's `when:` block for `user_request` | D-06 grows the fixed rule list inside `format: 1`; one name per value shape keeps a pack readable and auditable, like `empty` (T-01 report) | A literal-value rule (`set: "[]"`): lets any pack hard-code values. A case in the engine for `user_request`: the pack stops being pure data |
+| D-22 | Pack key names and `when` values compare in ASCII without case, like column names; `{prefix}` is allowed only at the start of a key name; a pattern's length counts its characters other than `*` and `{prefix}` | Matches how M-002 compares names; one place for the prefix keeps the overlap check simple (T-01) | Case-sensitive keys: a pack misses a key a plugin wrote in another case |
