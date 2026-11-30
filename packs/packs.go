@@ -7,6 +7,35 @@
 // the pack table. Names are compared in ASCII without case, as MySQL
 // compares column names, so that a column spelled in another case is
 // never missed by its rule.
+//
+// Format 1 (M-003 D-06) gives a pack table these keys:
+//
+//   - suffix, match, and columns: the table's name, the columns that make
+//     a dump table one of its tables, and one rule per column.
+//   - user: the column that holds the row's user ID, for the rules that
+//     take a name from that user (first-name, last-name, nickname, and
+//     name).
+//   - keys: a table of keys and values, such as usermeta: the key
+//     column, the value column, and rules, a map from a key name to the
+//     rule of the value in a row with that key. A name matches exactly,
+//     or as a pattern: * stands for any run of characters, and a
+//     leading {prefix} for the table's own prefix ({prefix}capabilities
+//     is wp_2_capabilities in wp_2_usermeta). An exact name wins over a
+//     pattern, and a pattern with more characters other than * and
+//     {prefix} wins over one with fewer; Load rejects two patterns of
+//     the same length that can match one name, so a pack never depends
+//     on the order of its map. A key's rule is a column rule, remove
+//     (the row leaves the output), or serialized: a map from a field
+//     path inside the PHP-serialized value (keys joined by ".", * for
+//     each element) to a column rule. A row whose key matches no rule
+//     has no rule.
+//   - when: blocks of a column, a value, and columns, the rules that
+//     replace the table's rules in a row where that column holds that
+//     value.
+//
+// Key names and when values are compared in ASCII without case, like
+// column names. Unknown keys are rejected, so that a mistyped pack
+// fails to load.
 package packs
 
 import (
@@ -37,32 +66,78 @@ const (
 	URL         Rule = "url"          // an address under example.com
 	DisplayName Rule = "display-name" // the name that the new login is built from
 	Password    Rule = "password"     // one fixed value that matches no password
+
+	// The rules of M-003 (D-06).
+	FirstName    Rule = "first-name"    // the first word of the new display name of the row's user
+	LastName     Rule = "last-name"     // the last word of the new display name of the row's user
+	Nickname     Rule = "nickname"      // the new login of the row's user
+	Name         Rule = "name"          // a realistic name, the row's user's when the table names its user column
+	IP           Rule = "ip"            // an address of the documentation ranges (D-07)
+	Filler       Rule = "filler"        // ASCII words of the original's byte length (D-02)
+	PostPassword Rule = "post-password" // one fixed value (D-11)
+	Remove       Rule = "remove"        // the row leaves the output: a key's rule only
 )
 
+// rules are the rules of a column, and of a field of a serialized
+// value. Remove is not one: only a key's rule can remove its row.
 var rules = map[Rule]bool{
 	Keep: true, Empty: true, Login: true, Slug: true,
 	Email: true, URL: true, DisplayName: true, Password: true,
+	FirstName: true, LastName: true, Nickname: true, Name: true,
+	IP: true, Filler: true, PostPassword: true,
 }
+
+// userRules take their value from the row's user, so a table that uses
+// one names its user column.
+var userRules = map[Rule]bool{FirstName: true, LastName: true, Nickname: true}
 
 // Pack is a decoded rule pack.
 type Pack struct {
 	tables []*Table
 }
 
-// Table is a table of a pack: its suffix, its match columns, and the
-// rule of each column it names.
+// Table is a table of a pack: its suffix, its match columns, the rule
+// of each column it names, and its keys and when blocks.
 type Table struct {
 	suffix string
 	match  []string        // in lower case
 	rules  map[string]Rule // keyed by the column name in lower case
+	user   string          // the user column in lower case, or ""
+	keys   *Keys
+	when   string                     // the column of the when blocks in lower case, or ""
+	whens  map[string]map[string]Rule // keyed by the value, then the column, in lower case
 }
 
 // Rule returns the rule of a column, compared without case, and false
 // when the table names no rule for it: the column is not checked
-// (D-09).
+// (D-09). The value column of the table's keys has no column rule.
 func (t *Table) Rule(column string) (Rule, bool) {
 	r, ok := t.rules[strings.ToLower(column)]
 	return r, ok
+}
+
+// User returns the column that holds the row's user ID, in lower case,
+// or "" when the table names none.
+func (t *Table) User() string { return t.user }
+
+// Keys returns the keys of the table, or nil when it is not a table of
+// keys.
+func (t *Table) Keys() *Keys { return t.keys }
+
+// When returns the column that the table's when blocks test, in lower
+// case, or "" when it has none.
+func (t *Table) When() string { return t.when }
+
+// RowRule returns the rule of a column in a row whose When column holds
+// value: the rule of the when block of that value when it names the
+// column, else the table's rule.
+func (t *Table) RowRule(value, column string) (Rule, bool) {
+	if cols, ok := t.whens[lowerASCII(value)]; ok {
+		if r, ok := cols[strings.ToLower(column)]; ok {
+			return r, true
+		}
+	}
+	return t.Rule(column)
 }
 
 // Match is how a table of the dump relates to a pack.
@@ -144,7 +219,8 @@ func Core() (*Pack, error) {
 	return p, nil
 }
 
-// packFile and tableFile are the YAML form of a pack.
+// packFile, tableFile, keysFile, and whenFile are the YAML form of a
+// pack.
 type packFile struct {
 	Format int         `yaml:"format"`
 	Tables []tableFile `yaml:"tables"`
@@ -153,14 +229,33 @@ type packFile struct {
 type tableFile struct {
 	Suffix  string          `yaml:"suffix"`
 	Match   []string        `yaml:"match"`
+	User    string          `yaml:"user"`
+	Columns map[string]Rule `yaml:"columns"`
+	Keys    *keysFile       `yaml:"keys"`
+	When    []whenFile      `yaml:"when"`
+}
+
+type keysFile struct {
+	Key   string `yaml:"key"`
+	Value string `yaml:"value"`
+	// A rule is a scalar (a rule name) or a mapping (serialized:), so
+	// each is decoded from its node by keyRuleOf.
+	Rules map[string]yaml.Node `yaml:"rules"`
+}
+
+type whenFile struct {
+	Column  string          `yaml:"column"`
+	Value   string          `yaml:"value"`
 	Columns map[string]Rule `yaml:"columns"`
 }
 
 // Load decodes a pack from one YAML document. It rejects a key that the
 // format does not know, a duplicate key, a format other than Format, a
-// rule outside the fixed list, a column named twice in any case, and a
-// match column without a rule, so that a mistyped pack fails instead of
-// leaving a column without its rule.
+// rule outside the fixed list, a column named twice in any case, a
+// match column without a rule, a malformed keys or when block, and two
+// key patterns that leave the rule of a name to the order of the map,
+// so that a mistyped pack fails instead of leaving a column or a key
+// without its rule.
 func Load(data []byte) (*Pack, error) {
 	var f packFile
 	if err := yaml.Load(data, &f, yaml.WithKnownFields(), yaml.WithUniqueKeys()); err != nil {
@@ -187,7 +282,11 @@ func newTable(tf tableFile) (*Table, error) {
 	if tf.Suffix == "" {
 		return nil, errors.New("no suffix")
 	}
-	t := &Table{suffix: strings.ToLower(tf.Suffix), rules: make(map[string]Rule, len(tf.Columns))}
+	t := &Table{
+		suffix: strings.ToLower(tf.Suffix),
+		rules:  make(map[string]Rule, len(tf.Columns)),
+		user:   strings.ToLower(tf.User),
+	}
 	if len(tf.Columns) == 0 {
 		return nil, fmt.Errorf("%s: no column rules", tf.Suffix)
 	}
@@ -198,8 +297,8 @@ func newTable(tf tableFile) (*Table, error) {
 		if column == "" {
 			return nil, fmt.Errorf("%s: a column without a name", tf.Suffix)
 		}
-		if !rules[rule] {
-			return nil, fmt.Errorf("%s: column %s: unknown rule %q", tf.Suffix, column, rule)
+		if err := checkRule(rule); err != nil {
+			return nil, fmt.Errorf("%s: column %s: %w", tf.Suffix, column, err)
 		}
 		key := strings.ToLower(column)
 		if _, dup := t.rules[key]; dup {
@@ -207,15 +306,158 @@ func newTable(tf tableFile) (*Table, error) {
 		}
 		t.rules[key] = rule
 	}
+	if tf.Keys != nil {
+		k, err := t.newKeys(*tf.Keys)
+		if err != nil {
+			return nil, fmt.Errorf("%s: keys: %w", tf.Suffix, err)
+		}
+		t.keys = k
+	}
 	if len(tf.Match) == 0 {
 		return nil, fmt.Errorf("%s: no match columns", tf.Suffix)
 	}
 	for _, m := range tf.Match {
 		key := strings.ToLower(m)
-		if _, ok := t.rules[key]; !ok {
+		_, ok := t.rules[key]
+		if !ok && (t.keys == nil || key != t.keys.value) {
 			return nil, fmt.Errorf("%s: match column %s has no rule", tf.Suffix, m)
 		}
 		t.match = append(t.match, key)
 	}
+	// The columns that the rows' rules read must be in every matched
+	// table: the user column, the keys' columns, and the when column.
+	need := func(what, column string) error {
+		if !slices.Contains(t.match, column) {
+			return fmt.Errorf("%s: %s column %s is not a match column", tf.Suffix, what, column)
+		}
+		return nil
+	}
+	if t.keys != nil {
+		if err := need("key", t.keys.key); err != nil {
+			return nil, err
+		}
+		if err := need("value", t.keys.value); err != nil {
+			return nil, err
+		}
+	}
+	if err := t.addWhens(tf.Suffix, tf.When); err != nil {
+		return nil, err
+	}
+	if t.when != "" {
+		if err := need("when", t.when); err != nil {
+			return nil, err
+		}
+	}
+	if t.user != "" {
+		if err := need("user", t.user); err != nil {
+			return nil, err
+		}
+	} else if t.usesUser() {
+		return nil, fmt.Errorf("%s: a rule of the row's user (first-name, last-name, nickname) without a user column", tf.Suffix)
+	}
 	return t, nil
+}
+
+// checkRule reports whether rule is a rule of a column or a field.
+func checkRule(rule Rule) error {
+	if rule == Remove {
+		return errors.New("remove is a rule of a key only")
+	}
+	if !rules[rule] {
+		return fmt.Errorf("unknown rule %q", rule)
+	}
+	return nil
+}
+
+// usesUser reports whether a rule of the table takes its value from the
+// row's user.
+func (t *Table) usesUser() bool {
+	for _, r := range t.rules {
+		if userRules[r] {
+			return true
+		}
+	}
+	for _, cols := range t.whens {
+		for _, r := range cols {
+			if userRules[r] {
+				return true
+			}
+		}
+	}
+	if t.keys != nil {
+		for _, kr := range t.keys.all() {
+			if userRules[kr.Rule] {
+				return true
+			}
+			for _, f := range kr.Fields {
+				if userRules[f.Rule] {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// addWhens adds the when blocks of a table. Every block tests one
+// column, so at most one block applies to a row, and each names columns
+// that the table rules.
+func (t *Table) addWhens(suffix string, blocks []whenFile) error {
+	for i, w := range blocks {
+		if w.Column == "" {
+			return fmt.Errorf("%s: when %d: no column", suffix, i+1)
+		}
+		column := strings.ToLower(w.Column)
+		if t.when != "" && column != t.when {
+			return fmt.Errorf("%s: when %d: column %s: every when block of a table tests one column", suffix, i+1, w.Column)
+		}
+		t.when = column
+		if w.Value == "" {
+			return fmt.Errorf("%s: when %s: no value", suffix, w.Column)
+		}
+		value := lowerASCII(w.Value)
+		if _, dup := t.whens[value]; dup {
+			return fmt.Errorf("%s: when %s is %s: named twice", suffix, w.Column, w.Value)
+		}
+		if len(w.Columns) == 0 {
+			return fmt.Errorf("%s: when %s is %s: no column rules", suffix, w.Column, w.Value)
+		}
+		cols := make(map[string]Rule, len(w.Columns))
+		for _, c := range slices.Sorted(maps.Keys(w.Columns)) {
+			rule := w.Columns[c]
+			key := strings.ToLower(c)
+			if _, ok := t.rules[key]; !ok {
+				return fmt.Errorf("%s: when %s is %s: column %s has no table rule", suffix, w.Column, w.Value, c)
+			}
+			if err := checkRule(rule); err != nil {
+				return fmt.Errorf("%s: when %s is %s: column %s: %w", suffix, w.Column, w.Value, c, err)
+			}
+			if _, dup := cols[key]; dup {
+				return fmt.Errorf("%s: when %s is %s: column %s is named twice", suffix, w.Column, w.Value, c)
+			}
+			cols[key] = rule
+		}
+		if t.whens == nil {
+			t.whens = make(map[string]map[string]Rule)
+		}
+		t.whens[value] = cols
+	}
+	return nil
+}
+
+// lowerASCII maps A to Z to a to z and keeps every other byte, so that
+// a name that is not UTF-8 is never changed into another.
+func lowerASCII(s string) string {
+	for i := 0; i < len(s); i++ {
+		if c := s[i]; 'A' <= c && c <= 'Z' {
+			b := []byte(s)
+			for j := i; j < len(b); j++ {
+				if 'A' <= b[j] && b[j] <= 'Z' {
+					b[j] += 'a' - 'A'
+				}
+			}
+			return string(b)
+		}
+	}
+	return s
 }
