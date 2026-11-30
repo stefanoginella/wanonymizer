@@ -48,9 +48,9 @@ func coreRun(t *testing.T, fx coreFixture, style, input, seed string, extra ...s
 	return runCLI(t, args, bytes.NewReader(in), testutil.SeededReader(seed))
 }
 
-// M-003.AC-01, AC-02, AC-03, AC-04, AC-05, AC-06: each WordPress 7.1
-// fixture, in each style, from a FILE and from stdin, comes out as its
-// expected template:
+// M-003.AC-01, M-003.AC-02, M-003.AC-03, M-003.AC-04, M-003.AC-05,
+// M-003.AC-06: each WordPress 7.1 fixture, in each style, from a FILE
+// and from stdin, comes out as its expected template:
 //
 //   - usermeta (AC-01): first_name and last_name are the words of the
 //     user's new display name and nickname the new login on a FILE,
