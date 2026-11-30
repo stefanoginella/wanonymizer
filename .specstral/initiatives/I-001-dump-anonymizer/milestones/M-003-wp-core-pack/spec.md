@@ -5,9 +5,10 @@ type: feature
 rigor: strict
 uat: yes
 status: building
-spec_hash: d229c3459a374f81d75c2765159cad6f4e8ff959e12a95b2e4d7230cfbe8c9aa
+spec_hash: dd5e6c1d3b0c7b506d2348ff9d3db0ea3859f9ce5dd260460eef9750d05cb2cc
 ac_test_commits:
   - f279d971415a2f9c9e09dd7c856fb8e17f33d04c e3b544689b61
+  - a517fc58180aa01144b6555bd1576d82cf932936 dd5e6c1d3b0c
 ---
 
 ## Goal
@@ -72,6 +73,4 @@ The core pack (`packs/core.yaml`) gets rules for the tables below, for any prefi
 
 ## Amendments
 
-| ID | Decision | Why | Rejected alternative |
-|---|---|---|---|
-| D-20 | The AC-test comment of `cmd/wanonymizer/core_test.go` that lists `M-003.AC-01, AC-02, AC-03, …` names each AC by its full ID, in a tag-only AC-test commit; no assertion changes | The user's choice (2026-11-30): `specstral check` traces an AC only by its full ID, and the AC-03 cases had none | Leave it open until `uat`: the check reports an error until then |
+- D-20: The AC-test comment of `cmd/wanonymizer/core_test.go` that listed `M-003.AC-01, AC-02, AC-03, …` names each AC by its full ID, in a tag-only AC-test commit; no assertion changes. The user's choice (2026-11-30): `specstral check` traces an AC only by its full ID, and the AC-03 cases had none.
