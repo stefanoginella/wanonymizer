@@ -48,7 +48,7 @@ A stream filter in Go: it reads a dump statement by statement, rewrites values b
 |---|---|---|---|---|---|
 | M-001 | guardrails | | | → spec.md | |
 | M-002 | users-slice | | | → spec.md | |
-| M-003 | wp-core-pack | feature | strict | A plain WordPress dump comes out with no personal data and no secrets in any core table, and still imports. | Rules for usermeta (names, sessions, application passwords), comments, options (salts, keys, SMTP passwords, admin email, transients), links, and multisite tables; rewriting inside PHP-serialized and JSON values with correct lengths. Option and meta keys without a rule are dropped and reported until M-004. Out: plugin data, theme-specific rules. |
+| M-003 | wp-core-pack | | | → spec.md | |
 | M-004 | sweep | feature | strict | Data that no rule covers is no longer dropped or missed: the site stays whole, and the report shows what the detectors did. | Detectors for emails, phone numbers, IP addresses, keys and tokens, and values already seen in ruled columns, over tables and keys without a rule, also inside serialized and JSON values. Sweep-and-keep becomes the default; `--strict` empties such tables. The report names each swept table and key. Out: detection by a language model or any network service. |
 | M-005 | woocommerce-pack | feature | strict | A shop's dump comes out without customer data or keys, and the imported shop still calculates shipping and tax. | Rules for HPOS tables and legacy order meta, order addresses, the customer lookup, sessions, API keys, webhooks, payment tokens, download logs, order notes, and Action Scheduler arguments. Tax and shipping tables stay unchanged, and order and customer addresses keep matching their rules. Out: WooCommerce extensions (M-007). |
 | M-006 | project-config | feature | strict | A site with custom plugins and tables is covered by a few lines of config, without a new release of the tool. | The committed config file (rules for custom plugins, tables, columns, and keys, in the pack format; a per-table choice to keep, sweep, or empty); the local config file (always-anonymize and never-anonymize word lists) and its gitignore advice; docs on writing a pack and a config. Out: packs loaded from a URL or a registry. |
@@ -57,9 +57,6 @@ A stream filter in Go: it reads a dump statement by statement, rewrites values b
 
 ## Open questions
 
-- M-003: What happens to free text by default: comment bodies and post content?
-- M-003: Is the site domain replaced?
-- M-003: How does the user log in after an import into a blank site?
 - M-005: Are postcodes kept, or swapped for one that matches the same tax and shipping rules?
 - M-005: Are order dates and totals kept?
 
