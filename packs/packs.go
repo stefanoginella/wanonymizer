@@ -14,7 +14,8 @@
 //     a dump table one of its tables, and one rule per column.
 //   - user: the column that holds the row's user ID, for the rules that
 //     take a name from that user (first-name, last-name, nickname, and
-//     name).
+//     name). In a users table it is the ID column, which the run's first
+//     pass keys each user's new names by (M-003 D-09).
 //   - keys: a table of keys and values, such as usermeta: the key
 //     column, the value column, and rules, a map from a key name to the
 //     rule of the value in a row with that key. A name matches exactly,
@@ -120,6 +121,12 @@ func (t *Table) Rule(column string) (Rule, bool) {
 // User returns the column that holds the row's user ID, in lower case,
 // or "" when the table names none.
 func (t *Table) User() string { return t.user }
+
+// Prefix returns the prefix of a dump table of t: its name in ASCII
+// lower case without the table's suffix (wp_2_ of wp_2_comments).
+func (t *Table) Prefix(name string) string {
+	return strings.TrimSuffix(lowerASCII(name), t.suffix)
+}
 
 // Keys returns the keys of the table, or nil when it is not a table of
 // keys.

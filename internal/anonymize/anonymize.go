@@ -6,12 +6,23 @@
 // rule names, counts into internal/report, and writes the result through
 // internal/dump.
 //
+// When the input is a regular file, a first pass reads it before the
+// run with the same reader and stops at nothing but the rows of the
+// users tables (M-003 D-09). It asks internal/pseudo for each users row
+// in dump order, as the run will, and keeps per users table the new
+// display name and login of each user ID, so that the first and last
+// names, nicknames, and names of a row whose table names its user column
+// follow that user's new names, also when the dump writes them before
+// the users table. On stdin, a pipe, or a FIFO there is no first pass:
+// those names are drawn on their own, and the report says so.
+//
 // It holds in memory the head of the current row (up to the values that
-// its rules need: its when column, its key, and the login, email, and
-// display name of a users row), the tokens of an INSERT of keys before
-// its first kept row and between two rows, the column names and lengths
-// of each CREATE TABLE, and the report's names and counts, never a
-// statement or a whole table.
+// its rules need: its when column, its key, its user ID, and the login,
+// email, and display name of a users row), the tokens of an INSERT of
+// keys before its first kept row and between two rows, the column names
+// and lengths of each CREATE TABLE, the new display name and login of
+// each user of the first pass, and the report's names and counts, never
+// a statement or a whole table.
 package anonymize
 
 import (
@@ -20,6 +31,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -194,20 +206,21 @@ func Run(opts Options, stdin io.Reader, stdout, stderr io.Writer, random io.Read
 		return o.fail(err)
 	}
 
-	r := &run{
-		input:   in.Name,
-		prefix:  opts.Prefix,
-		rd:      dump.NewReader(in, in.Name),
-		out:     out,
-		gen:     gen,
-		pack:    pack,
-		rep:     report.New(opts.Version, styleName(opts.Style)),
-		tables:  map[string][]column{},
-		present: map[string]bool{},
-		absent:  map[string]bool{},
+	var users userTables
+	var firstErr error
+	if regularFile(opts.Input) {
+		users, firstErr = firstPass(opts, gen, pack)
 	}
+	r := newRun(opts, in, out, gen, pack, report.New(opts.Version, styleName(opts.Style)))
+	r.users = users
 	if err := r.stream(); err != nil {
 		return o.fail(err)
+	}
+	if firstErr != nil {
+		// The run reads what the first pass read, so it stops at the
+		// first pass's error or before it, with the output of M-002 up to
+		// there; it fails here only if the file changed in between.
+		return o.fail(firstErr)
 	}
 	if err := o.commit(r.rep); err != nil {
 		return err
@@ -217,6 +230,70 @@ func Run(opts Options, stdin io.Reader, stdout, stderr io.Writer, random io.Read
 	_ = r.rep.WriteText(stderr)
 	return nil
 }
+
+// newRun returns a run of opts over the input in.
+func newRun(opts Options, in *dump.Input, out *dump.Output, gen *pseudo.Generator, pack *packs.Pack, rep *report.Report) *run {
+	return &run{
+		input:   in.Name,
+		prefix:  opts.Prefix,
+		rd:      dump.NewReader(in, in.Name),
+		out:     out,
+		gen:     gen,
+		pack:    pack,
+		rep:     rep,
+		tables:  map[string][]column{},
+		present: map[string]bool{},
+		absent:  map[string]bool{},
+	}
+}
+
+// regularFile reports whether path names a regular file, which the run
+// can read twice (M-003 D-09); stdin, a pipe, a FIFO, and a device are
+// read once.
+func regularFile(path string) bool {
+	if path == "" {
+		return false
+	}
+	fi, err := os.Stat(path)
+	return err == nil && fi.Mode().IsRegular()
+}
+
+// firstPass reads the input file of opts once before the run (M-003
+// D-09): with the run's reader, table knowledge, and matcher, it asks
+// gen for the replacement of each users row in dump order, as the run
+// will, so that the run gets the same replacements from gen's memo, and
+// keeps per users table the new display name and login of each user ID.
+// It writes nothing and its report is dropped. On an error it returns
+// the users so far with it: the run, which reads the same statements,
+// stops at that error or before it. The file is only read.
+func firstPass(opts Options, gen *pseudo.Generator, pack *packs.Pack) (userTables, error) {
+	in, err := dump.OpenInput(opts.Input, nil)
+	if err != nil {
+		return userTables{}, err
+	}
+	defer func() { _ = in.Close() }()
+	r := newRun(opts, in, nil, gen, pack, report.New(opts.Version, styleName(opts.Style)))
+	r.first = true
+	r.users = userTables{}
+	err = r.stream()
+	return r.users, err
+}
+
+// people are the users of one users table of the dump, from the first
+// pass (M-003 D-09): the new display name and login of each user ID.
+// They hold no original value: an ID is a number of the dump that the
+// run keeps as it is.
+type people struct {
+	name   string // the users table's name in lower case
+	prefix string // its prefix, in lower case
+	byID   map[string]pseudo.Person
+}
+
+// userTables are the users tables of the first pass: per database of
+// the dump, by the USE statements before it, the people of each users
+// table by its name in lower case. A table of another database never
+// takes their names.
+type userTables map[int]map[string]*people
 
 // commit ends a run that succeeded. D-29: the report first, so that a
 // report that cannot be saved fails the run before the dump looks
@@ -320,6 +397,15 @@ type run struct {
 	pack   *packs.Pack
 	rep    *report.Report
 
+	// first: the run is the first pass (M-003 D-09), which reads only the
+	// rows of the users tables and writes nothing. users are the users
+	// tables of the first pass: those it fills, or in the run those it
+	// filled; nil when there was no first pass. segment counts the USE
+	// statements so far, which both passes read alike.
+	first   bool
+	users   userTables
+	segment int
+
 	// What the run knows of the tables of the current database (D-37),
 	// by name in lower case: the columns of each CREATE TABLE so far,
 	// the tables known to exist, and those known not to exist since a
@@ -354,6 +440,14 @@ type run struct {
 	idCols   []int
 	lengths  pseudo.Lengths
 	password []byte
+	// link: in the first pass, the people of the current users INSERT;
+	// in the run, the people of the users table that the current
+	// INSERT's rows name their user from: of the longest prefix that
+	// the table's own starts with (wp_2_comments takes wp_users). nil
+	// when none. userCol is the position of the user column, or -1
+	// when link is nil.
+	link    *people
+	userCol int
 	// removable: a row can leave the output, so the tokens before the
 	// first kept row (head) and after the last row so far (between)
 	// are held until a kept row or the delimiter (M-003 plan).
@@ -408,10 +502,14 @@ type rowState struct {
 	toks    held
 	sep     held // the tokens between the row before and this one
 
-	rules   []packs.Rule // the rules of the row's columns, when blocks applied
-	user    pseudo.User
-	key     packs.KeyRule
-	keyName []byte // the decoded key, for the report's unreadable count
+	rules []packs.Rule // the rules of the row's columns, when blocks applied
+	user  pseudo.User
+	// person: the new names of the row's user, from the first pass,
+	// when hasPerson is true (M-003 D-09).
+	person    pseudo.Person
+	hasPerson bool
+	key       packs.KeyRule
+	keyName   []byte // the decoded key, for the report's unreadable count
 }
 
 // stream copies the input to the output, token by token.
@@ -466,6 +564,10 @@ func (r *run) start(st *dump.Statement) error {
 	}
 	r.mode = modeRules
 	r.insert(st, table, defs)
+	if r.first && r.kind != kindUsers {
+		// The first pass reads the rows of the users tables only.
+		r.mode = modeDrop
+	}
 	return nil
 }
 
@@ -547,10 +649,77 @@ func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column) {
 	if !r.identity {
 		r.idCols = r.idCols[:0]
 	}
+	r.linkUsers(st.Table, table, names)
 	if cap(r.row.at) < len(r.cols) {
 		r.row.at = make([]int, len(r.cols))
 	}
 	r.row.at = r.row.at[:len(r.cols)]
+}
+
+// linkUsers sets the people and the user column of an INSERT of the
+// pack table into the dump table name, with its value columns names
+// (M-003 D-09). In the first pass, a users table's user column is its
+// ID column, and its rows fill its people. In the run, a table whose
+// rows name their user takes the people of the users table of the
+// longest prefix that its own starts with, in the same database; with
+// no first pass, its names are drawn on their own, and the report says
+// so.
+func (r *run) linkUsers(name string, table *packs.Table, names []string) {
+	r.link, r.userCol = nil, -1
+	user := table.User()
+	if user == "" {
+		return
+	}
+	at := slices.IndexFunc(names, func(n string) bool { return strings.ToLower(n) == user })
+	switch {
+	case r.first && r.kind == kindUsers:
+		if at >= 0 {
+			r.link = r.peopleOf(name, table)
+		}
+	case r.first || r.kind == kindUsers:
+		// Another table of the first pass, or a users table of the run:
+		// no names to link.
+	case r.users == nil:
+		r.rep.OwnNames()
+	case at >= 0:
+		r.link = r.linkOf(table.Prefix(name))
+	}
+	if r.link != nil {
+		r.userCol = at
+	}
+}
+
+// peopleOf returns the people of the users table name in the current
+// database, made empty at its first INSERT.
+func (r *run) peopleOf(name string, table *packs.Table) *people {
+	seg := r.users[r.segment]
+	if seg == nil {
+		seg = map[string]*people{}
+		r.users[r.segment] = seg
+	}
+	key := strings.ToLower(name)
+	p := seg[key]
+	if p == nil {
+		p = &people{name: key, prefix: table.Prefix(name), byID: map[string]pseudo.Person{}}
+		seg[key] = p
+	}
+	return p
+}
+
+// linkOf returns the people of the users table of the current database
+// whose prefix is the longest that prefix starts with, the first by
+// name of two with one prefix, or nil when none is.
+func (r *run) linkOf(prefix string) *people {
+	var best *people
+	for _, p := range r.users[r.segment] {
+		if !strings.HasPrefix(prefix, p.prefix) {
+			continue
+		}
+		if best == nil || len(p.prefix) > len(best.prefix) || len(p.prefix) == len(best.prefix) && p.name < best.name {
+			best = p
+		}
+	}
+	return best
 }
 
 // end ends the statement st at its delimiter.
@@ -587,6 +756,7 @@ func (r *run) exists(name string) {
 // case, which fails closed where the server compares with it.
 func (r *run) forget(st *dump.Statement) {
 	if st.UseDatabase {
+		r.segment++
 		clear(r.tables)
 		clear(r.present)
 		clear(r.absent)
@@ -695,6 +865,13 @@ func namesOf(cols []column) []string {
 
 // token handles one token of the current statement.
 func (r *run) token(tok dump.Token) error {
+	if r.first {
+		// The first pass writes nothing: it reads the users rows.
+		if r.mode == modeRules && tok.Row >= 0 {
+			return r.rowToken(tok)
+		}
+		return nil
+	}
 	switch r.mode {
 	case modeDrop:
 		if tok.Type == dump.TokRowClose {
@@ -824,11 +1001,13 @@ func (r *run) hold(tok dump.Token) error {
 }
 
 // ready reports whether the row holds the values that its rules need:
-// the when column, the key, and the login, email, and display name of a
-// row that takes a users-row replacement.
+// the when column, the key, the user ID of a row that takes its names
+// from its user, and the login, email, and display name of a row that
+// takes a users-row replacement.
 func (r *run) ready() bool {
 	at := r.row.at
-	if r.whenCol >= 0 && at[r.whenCol] < 0 || r.keyCol >= 0 && at[r.keyCol] < 0 {
+	if r.whenCol >= 0 && at[r.whenCol] < 0 || r.keyCol >= 0 && at[r.keyCol] < 0 ||
+		r.userCol >= 0 && at[r.userCol] < 0 {
 		return false
 	}
 	for _, c := range r.idCols {
@@ -850,9 +1029,10 @@ func (r *run) heldValue(c int) []byte {
 }
 
 // decide fixes the row's rules from its when column, decides from its
-// key whether it stays, gets its users-row replacement, and writes the
-// tokens held so far: after the INSERT's head for its first kept row,
-// else after its separator.
+// key whether it stays, gets its users-row replacement and its user's
+// names, and writes the tokens held so far: after the INSERT's head for
+// its first kept row, else after its separator. In the first pass, it
+// keeps the users row's new names by its ID and drops the row.
 func (r *run) decide() error {
 	row := &r.row
 	row.decided = true
@@ -912,6 +1092,19 @@ func (r *run) decide() error {
 			return r.stop(reasonReplace, err)
 		}
 		row.user = u
+		if r.first {
+			r.keepPerson(orig, u)
+		}
+	}
+	if r.first {
+		row.drop = true
+		row.toks.reset()
+		row.sep.reset()
+		return nil
+	}
+	row.hasPerson = false
+	if r.link != nil {
+		row.person, row.hasPerson = r.link.byID[string(r.heldValue(r.userCol))]
 	}
 	if r.removable {
 		before := &row.sep
@@ -938,6 +1131,31 @@ func (r *run) decide() error {
 	}
 	row.toks.reset()
 	return nil
+}
+
+// keepPerson keeps, in the first pass, the new display name and login
+// of the current users row by its ID. A row with neither a login nor an
+// email has no memo in gen, so the run gives it other replacements: its
+// ID keeps no names, and the rows of that user draw names of their own.
+func (r *run) keepPerson(orig pseudo.Original, u pseudo.User) {
+	if r.link == nil || orig.Login == "" && orig.Email == "" {
+		return
+	}
+	id := r.heldValue(r.userCol)
+	if len(id) == 0 {
+		return
+	}
+	r.link.byID[string(id)] = pseudo.Person{DisplayName: u.DisplayName, Login: u.Login}
+}
+
+// userPerson returns the new names of the row's user, or nil when the
+// row has none: no first pass, no user column, or a user ID with no
+// users row.
+func (row *rowState) userPerson() *pseudo.Person {
+	if !row.hasPerson {
+		return nil
+	}
+	return &row.person
 }
 
 // value writes the value of column c of a decided row by its rule
@@ -1057,16 +1275,18 @@ func (r *run) replace(rule packs.Rule, orig []byte, limit int) ([]byte, error) {
 		v = u.Email
 	case packs.URL:
 		v, err = fixed(siteURL, limit, false)
-	case packs.DisplayName, packs.Name:
+	case packs.DisplayName:
 		v, err = r.gen.Name(s, nil, limit)
+	case packs.Name:
+		v, err = r.gen.Name(s, r.row.userPerson(), limit)
 	case packs.Password:
 		v, err = fixed(pseudo.Password, limit, true)
 	case packs.FirstName:
-		v, err = r.gen.FirstName(s, nil, limit)
+		v, err = r.gen.FirstName(s, r.row.userPerson(), limit)
 	case packs.LastName:
-		v, err = r.gen.LastName(s, nil, limit)
+		v, err = r.gen.LastName(s, r.row.userPerson(), limit)
 	case packs.Nickname:
-		v, err = r.gen.Nickname(s, nil, limit)
+		v, err = r.gen.Nickname(s, r.row.userPerson(), limit)
 	case packs.IP:
 		v, err = r.gen.IP(s, limit)
 	case packs.Filler:
