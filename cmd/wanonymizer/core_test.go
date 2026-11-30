@@ -117,6 +117,11 @@ func TestAnonymizeOnStdinDrawsProfileAndCommentNamesOfTheirOwn(t *testing.T) {
 					t.FailNow()
 				}
 				for _, kind := range []string{testutil.KindFirst, testutil.KindLast, testutil.KindNick, testutil.KindAuthor} {
+					// D-35: a synthetic first name is "User" in both
+					// runs (M-002 D-04), so only its form is checked.
+					if kind == testutil.KindFirst && style == testutil.Synthetic {
+						continue
+					}
 					a, b := fromFile.Of(kind), fromStdin.Of(kind)
 					if len(a) == 0 || len(a) != len(b) {
 						t.Fatalf("%s: %d values from the FILE run, %d from stdin", kind, len(a), len(b))
