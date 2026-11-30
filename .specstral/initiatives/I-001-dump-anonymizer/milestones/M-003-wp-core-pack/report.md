@@ -2,6 +2,10 @@
 id: M-003
 ---
 
+## Summary
+
+M-003 (feature, strict, uat: yes) gives every WordPress 7.1 core table its rules. AC-test commits: f279d97 (AC-01 to AC-08), a517fc5 (the AC-03 tag, D-20), 34b07d3 (a lint-only fix, D-24). AC-09 is the manual import check of `uat`; its procedure file in `cmd/wanonymizer/testdata/uat/` (T-07) names it, so `specstral check` reports its traceability error until then. Done: T-01 pack format (2796ee1), T-02 `internal/rewrite` (4eaa1a4), T-03 `internal/pseudo` kinds (27de82e). Build decisions D-14 to D-28 below; implementer briefs carry the ones their task touches.
+
 ## Checklist
 
 - [x] T-01: `packs/` format 1 additions of D-06 (keys, patterns, remove, serialized paths, when blocks, new rule names), loader tests, the pack-format line of `architecture.md` (2796ee1: packs tests pass under -race; vet and lint clean outside internal/rewrite, which has no package until T-02; `architecture.md` line by the session)
