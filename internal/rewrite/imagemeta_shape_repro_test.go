@@ -18,7 +18,8 @@ func TestImageMetaNonStringShapesRepro(t *testing.T) {
 		{Path: "image_meta.title", Replace: empty},
 		{Path: "image_meta.keywords.*", Replace: empty},
 	}
-	unreadable := map[string]string{
+	//nolint:gosec // G101: synthetic serialized values with canaries, not credentials
+	shapes := map[string]string{
 		"all three":        `a:1:{s:10:"image_meta";a:3:{s:6:"credit";a:1:{i:0;s:13:"CANARY-CREDIT";}s:8:"keywords";s:14:"CANARY-KEYWORD";s:5:"title";i:5551234567;}}`,
 		"an array":         `a:1:{s:10:"image_meta";a:1:{s:6:"credit";a:1:{i:0;s:13:"CANARY-CREDIT";}}}`,
 		"a plain string":   `a:1:{s:10:"image_meta";a:1:{s:8:"keywords";s:14:"CANARY-KEYWORD";}}`,
@@ -27,7 +28,7 @@ func TestImageMetaNonStringShapesRepro(t *testing.T) {
 		"an int keyword":   `a:1:{s:10:"image_meta";a:1:{s:8:"keywords";a:1:{i:0;i:5551234567;}}}`,
 		"an object credit": `a:1:{s:10:"image_meta";a:1:{s:6:"credit";O:8:"stdClass":1:{s:1:"n";s:13:"CANARY-CREDIT";}}}`,
 	}
-	for name, in := range unreadable {
+	for name, in := range shapes {
 		out, err := Rewrite([]byte(in), rules)
 		if !errors.Is(err, ErrUnreadable) {
 			t.Errorf("%s: err %v, want ErrUnreadable; out %q", name, err, out)
