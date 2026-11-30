@@ -51,6 +51,9 @@ const (
 type Value struct {
 	Kind  string // one of the Kind constants
 	Group string // the placeholder's group; empty for url and pass
+	// User is the login group of the user of a first, last, nick, or
+	// author placeholder, or "-" for none; empty for the other kinds.
+	User  string
 	Value string // the decoded value of the SQL string literal
 	Line  int    // the template line of the placeholder
 }
@@ -162,7 +165,7 @@ func MatchGoldenInput(t testing.TB, want, got []byte, style, input string) Repla
 				pos, lineAt(got, pos), s.line, s.raw, err, snippet(got, pos))
 			return nil
 		}
-		vals = append(vals, Value{Kind: s.kind, Group: s.group, Value: val, Line: s.line})
+		vals = append(vals, Value{Kind: s.kind, Group: s.group, User: s.user, Value: val, Line: s.line})
 		maxes = append(maxes, s.max)
 		pos = end
 	}

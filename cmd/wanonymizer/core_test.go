@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"path/filepath"
 	"regexp"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
@@ -69,10 +71,17 @@ func coreRun(t *testing.T, fx coreFixture, style, input, seed string, extra ...s
 //     and disallowed_keys empty, the D-08 rows and transient pairs
 //     gone, widget with no _ gone, core options byte for byte,
 //     site_admins with the new logins, network_admin_hash gone.
+//   - the rules of D-36 and every kept key (AC-01, AC-03, AC-04):
+//     wporg_favorites in usermeta emptied, delete_blog_hash in options
+//     and auto_core_update_notified in sitemeta gone, and a row with a
+//     kept canary for each kept key and pattern of the pack's tables of
+//     keys, byte for byte.
 //   - posts and the rest (AC-04): the fixed post_password, privacy
 //     requests with the email replacement, [] and an empty password;
-//     image_meta fields emptied inside _wp_attachment_metadata; _export_*
-//     rows gone; terms kept; termmeta's INSERT gone; link_notes empty.
+//     image_meta fields emptied inside _wp_attachment_metadata, and in
+//     an audio attachment's its top-level ID3 text fields (D-38), its
+//     technical fields kept; _export_* rows gone; terms kept; termmeta's
+//     INSERT gone; link_notes empty.
 //   - multisite (AC-05): signups share the users' replacements,
 //     registration_log, blogs, site, blogmeta, and the wp_2_ tables.
 //   - serialized values (AC-06): site_admins and _wp_attachment_metadata
@@ -98,40 +107,80 @@ func TestAnonymizeCoreDumpsMatchTheirTemplates(t *testing.T) {
 	}
 }
 
-// M-003.AC-01, AC-02 (D-09): on stdin, with the seed of a FILE run, the
-// first and last names, nicknames, and comment authors are names of
-// their own, not the users' new names that the FILE run gives them.
+// M-003.AC-01, M-003.AC-02 (D-09): on stdin, the first and last names,
+// nicknames, and comment authors of registered users are names of their
+// own in every install of the dump, also in the hand_ install, whose
+// users table comes before its usermeta and comments: no placeholder of
+// a user holds that user's new name, login, or its words of the same
+// run, as a FILE run gives them.
+//
+// A realistic first or last name of its own is one of about 300 words,
+// so it equals its user's by chance about once in 300 draws: a
+// placeholder fails only when it holds its user's name in both of two
+// runs with other seeds (about once in 100,000). A synthetic first name
+// is User in every run (D-35, M-002 D-04), so only its form is checked.
 func TestAnonymizeOnStdinDrawsProfileAndCommentNamesOfTheirOwn(t *testing.T) {
 	for _, fx := range coreFixtures {
 		for _, style := range []string{testutil.Realistic, testutil.Synthetic} {
 			t.Run(fx.name+"/"+style, func(t *testing.T) {
 				want := readTestdata(t, fx.name+".want.sql")
-				seed := "names " + fx.name + " " + style
-				file := coreRun(t, fx, style, testutil.FileInput, seed)
-				mustExit(t, file, 0)
-				stdin := coreRun(t, fx, style, testutil.StdinInput, seed)
-				mustExit(t, stdin, 0)
-				fromFile := testutil.MatchGoldenInput(t, want, file.stdout, style, testutil.FileInput)
-				fromStdin := testutil.MatchGoldenInput(t, want, stdin.stdout, style, testutil.StdinInput)
-				if t.Failed() {
-					t.FailNow()
+				linked := map[int]int{} // placeholder index: the runs in which it holds its user's name
+				var at []testutil.Value
+				checked := map[string]int{}
+				for _, seed := range []string{"names one", "names two"} {
+					r := coreRun(t, fx, style, testutil.StdinInput, seed+" "+fx.name+" "+style)
+					mustExit(t, r, 0)
+					reps := testutil.MatchGoldenInput(t, want, r.stdout, style, testutil.StdinInput)
+					if t.Failed() {
+						t.FailNow()
+					}
+					at = reps
+					logins, names := map[string]string{}, map[string]string{}
+					for _, v := range reps {
+						switch v.Kind {
+						case testutil.KindLogin:
+							logins[v.Group] = v.Value
+						case testutil.KindName:
+							names[v.Group] = v.Value
+						}
+					}
+					clear(checked)
+					for i, v := range reps {
+						switch v.Kind {
+						case testutil.KindFirst, testutil.KindLast, testutil.KindNick, testutil.KindAuthor:
+						default:
+							continue
+						}
+						if v.User == "-" || v.Kind == testutil.KindFirst && style == testutil.Synthetic {
+							continue
+						}
+						login, okLogin := logins[v.User]
+						name, okName := names[v.User]
+						if !okLogin || !okName {
+							t.Fatalf("template line %d: no login or display name of the user group %s", v.Line, v.User)
+						}
+						first, last, _ := strings.Cut(name, " ")
+						own := map[string]string{testutil.KindFirst: first, testutil.KindLast: last,
+							testutil.KindNick: login, testutil.KindAuthor: name}[v.Kind]
+						checked[v.Kind]++
+						if v.Value == own {
+							linked[i]++
+						}
+					}
 				}
 				for _, kind := range []string{testutil.KindFirst, testutil.KindLast, testutil.KindNick, testutil.KindAuthor} {
-					// D-35: a synthetic first name is "User" in both
-					// runs (M-002 D-04), so only its form is checked.
 					if kind == testutil.KindFirst && style == testutil.Synthetic {
 						continue
 					}
-					a, b := fromFile.Of(kind), fromStdin.Of(kind)
-					if len(a) == 0 || len(a) != len(b) {
-						t.Fatalf("%s: %d values from the FILE run, %d from stdin", kind, len(a), len(b))
+					if checked[kind] == 0 {
+						t.Errorf("the template has no %s placeholder of a registered user", kind)
 					}
-					same := true
-					for i := range a {
-						same = same && a[i].Value == b[i].Value
-					}
-					if same {
-						t.Errorf("%s: stdin gives the FILE run's %d values; want names of their own", kind, len(a))
+				}
+				for i, runs := range linked {
+					if runs == 2 {
+						v := at[i]
+						t.Errorf("template line %d: the %s %q is its user's (group %s) new name in both stdin runs; want a name of its own",
+							v.Line, v.Kind, v.Value, v.User)
 					}
 				}
 			})
@@ -139,8 +188,69 @@ func TestAnonymizeOnStdinDrawsProfileAndCommentNamesOfTheirOwn(t *testing.T) {
 	}
 }
 
-// reBacktickValue finds a value in backticks in the README.
-var reBacktickValue = regexp.MustCompile("`([^`]+)`")
+// reFence is the line of a fenced code block's start or end.
+var reFence = regexp.MustCompile("^ {0,3}(```|~~~)")
+
+// backtickSpans returns the text of each code span of a Markdown file,
+// as CommonMark pairs them: a run of n backticks opens a span that the
+// next run of exactly n closes. The lines of fenced code blocks are not
+// text, so their backticks never shift the pairing.
+func backtickSpans(md []byte) []string {
+	var text strings.Builder
+	fence := ""
+	for _, line := range strings.Split(string(md), "\n") {
+		if m := reFence.FindStringSubmatch(line); m != nil {
+			switch {
+			case fence == "":
+				fence = m[1]
+			case m[1] == fence:
+				fence = ""
+			}
+			text.WriteString("\n")
+			continue
+		}
+		if fence == "" {
+			text.WriteString(line + "\n")
+		}
+	}
+	s := text.String()
+	run := func(i int) int {
+		n := 0
+		for i+n < len(s) && s[i+n] == '`' {
+			n++
+		}
+		return n
+	}
+	var spans []string
+	for i := 0; i < len(s); {
+		n := run(i)
+		if n == 0 {
+			i++
+			continue
+		}
+		start := i + n
+		end := -1
+		for j := start; j < len(s); {
+			m := run(j)
+			if m == n {
+				end = j
+				break
+			}
+			j += max(m, 1)
+		}
+		if end < 0 {
+			i = start // a run with no closing run is literal text
+			continue
+		}
+		span := strings.ReplaceAll(s[start:end], "\n", " ")
+		if len(span) > 2 && span[0] == ' ' && span[len(span)-1] == ' ' && strings.Trim(span, " ") != "" {
+			span = span[1 : len(span)-1]
+		}
+		spans = append(spans, span)
+		i = end + n
+	}
+	return spans
+}
 
 // M-003.AC-04 (D-11): every non-empty post_password of a post other than
 // a privacy request holds one fixed value, the same in each run, style,
@@ -172,12 +282,8 @@ func TestAnonymizePostPasswordIsTheFixedValueThatTheReadmeNames(t *testing.T) {
 		t.Fatal("no run gave a post_password")
 	}
 	readme := readFile(t, filepath.Join("..", "..", "README.md"))
-	named := false
-	for _, m := range reBacktickValue.FindAllSubmatch(readme, -1) {
-		named = named || string(m[1]) == fixed
-	}
-	if !named {
-		t.Errorf("README.md does not name the post password %q in backticks", fixed)
+	if !slices.Contains(backtickSpans(readme), fixed) {
+		t.Errorf("README.md does not name the post password %q in a code span", fixed)
 	}
 }
 

@@ -2,8 +2,10 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -74,7 +76,7 @@ var coreReports = map[string]coreReportWant{
 			"wp_comments":   commentsWant(7),
 			"wp_links": {rows: 2, replaced: []string{}, emptied: []string{"link_notes"}, kept: linksKept,
 				notChecked: []string{"acme_rating"}},
-			"wp_posts":              {rows: 19, replaced: []string{"post_password"}, kept: postsKept, notChecked: []string{}, all: postsAll},
+			"wp_posts":              {rows: 20, replaced: []string{"post_password"}, kept: postsKept, notChecked: []string{}, all: postsAll},
 			"wp_term_relationships": keptWant(2, "object_id", "term_taxonomy_id", "term_order"),
 			"wp_term_taxonomy":      keptWant(2, "term_taxonomy_id", "term_id", "taxonomy", "description", "parent", "count"),
 			"wp_terms":              keptWant(2, "term_id", "name", "slug", "term_group"),
@@ -82,11 +84,11 @@ var coreReports = map[string]coreReportWant{
 		keys: map[string]keyWant{
 			"hand_usermeta":  {rows: 7, kept: 2, rewritten: 4, byRule: 1, names: map[string]int{}},
 			"wp_commentmeta": {rows: 5, kept: 3, withoutRule: 2, names: map[string]int{"akismet_result": 1, "akismet_history": 1}},
-			"wp_options": {rows: 148, kept: 117, rewritten: 5, byRule: 23, withoutRule: 3,
+			"wp_options": {rows: 163, kept: 132, rewritten: 5, byRule: 23, withoutRule: 3,
 				names: map[string]int{"acme_plugin_settings": 1, "widget": 1, "acme_license_key": 1}},
-			"wp_postmeta": {rows: 29, kept: 17, rewritten: 6, byRule: 5, withoutRule: 1, names: map[string]int{"acme_custom_field": 1}},
+			"wp_postmeta": {rows: 58, kept: 45, rewritten: 7, byRule: 5, withoutRule: 1, names: map[string]int{"acme_custom_field": 1}},
 			"wp_termmeta": {rows: 2, withoutRule: 2, names: map[string]int{"acme_term_color": 1, "acme_term_owner": 1}},
-			"wp_usermeta": {rows: 57, kept: 37, rewritten: 14, byRule: 4, withoutRule: 2,
+			"wp_usermeta": {rows: 58, kept: 37, rewritten: 15, byRule: 4, withoutRule: 2,
 				names: map[string]int{"acme_last_login": 1, "acme_profile": 1}},
 		},
 		unreadable:  []jsonUnreadable{{Table: "wp_postmeta", Key: "_wp_attachment_metadata", Values: 3}},
@@ -112,16 +114,16 @@ var coreReports = map[string]coreReportWant{
 		},
 		keys: map[string]keyWant{
 			"wp_2_commentmeta": {rows: 2, kept: 1, withoutRule: 1, names: map[string]int{"akismet_result": 1}},
-			"wp_2_options": {rows: 10, kept: 4, rewritten: 2, byRule: 3, withoutRule: 1,
+			"wp_2_options": {rows: 11, kept: 4, rewritten: 2, byRule: 4, withoutRule: 1,
 				names: map[string]int{"acme_site_two_setting": 1}},
 			"wp_2_postmeta": {rows: 3, kept: 1, rewritten: 1, byRule: 1, names: map[string]int{}},
 			"wp_2_termmeta": {rows: 1, withoutRule: 1, names: map[string]int{"acme_term_color": 1}},
 			"wp_blogmeta":   {rows: 2, withoutRule: 2, names: map[string]int{"acme_blog_owner": 1, "acme_blog_flag": 1}},
 			"wp_options": {rows: 7, kept: 4, rewritten: 1, byRule: 1, withoutRule: 1,
 				names: map[string]int{"acme_network_option": 1}},
-			"wp_sitemeta": {rows: 41, kept: 31, rewritten: 6, byRule: 3, withoutRule: 1,
+			"wp_sitemeta": {rows: 49, kept: 38, rewritten: 6, byRule: 4, withoutRule: 1,
 				names: map[string]int{"acme_network_license": 1}},
-			"wp_usermeta": {rows: 14, kept: 8, rewritten: 4, byRule: 1, withoutRule: 1,
+			"wp_usermeta": {rows: 15, kept: 9, rewritten: 4, byRule: 1, withoutRule: 1,
 				names: map[string]int{"acme_dana_pref": 1}},
 		},
 		unreadable:  []jsonUnreadable{{Table: "wp_2_postmeta", Key: "_wp_attachment_metadata", Values: 1}},
@@ -259,36 +261,109 @@ func sameUnreadable(a, b []jsonUnreadable) bool {
 	return true
 }
 
-// checkCoreText checks the text report without its wording: the first
-// line that names a ruled table or a table of keys holds its rows; each
-// key without a rule of the JSON is named; each unreadable table and key
-// is on one line with its count; each not_checked line of the JSON is in
-// the text.
+// checkCoreText checks the text report with only the words that AC-07
+// names. A table's block is the first line that names it and the
+// indented lines under it. The block of each ruled table holds its rows
+// on that line, and a line per column class, the class's name and a
+// colon before the columns, which are the JSON's; the block of each
+// table of keys holds its rows, the rows kept, rewritten, removed by a
+// rule, and removed without a rule, each count before its class's words,
+// and each key without a rule on a line that says "without a rule". Each
+// unreadable table and key is on one line with its count; each
+// not_checked line of the JSON is in the text.
 func checkCoreText(t *testing.T, stderr string, rep jsonReport, want coreReportWant) {
 	t.Helper()
 	lines := strings.Split(stderr, "\n")
-	firstLine := func(name string) string {
+	block := func(name string) []string {
 		re := word(name)
-		for _, l := range lines {
-			if re.MatchString(l) {
-				return l
+		for i, l := range lines {
+			if !re.MatchString(l) {
+				continue
 			}
+			j := i + 1
+			for j < len(lines) && strings.HasPrefix(lines[j], " ") {
+				j++
+			}
+			return lines[i:j]
 		}
 		t.Errorf("the text report does not name %s; stderr:\n%s", name, stderr)
-		return ""
+		return nil
 	}
 	for name, w := range want.ruled {
-		if l := firstLine(name); l != "" && !word(strconv.Itoa(w.rows)).MatchString(l) {
-			t.Errorf("the text report line %q does not hold the %d rows of %s", l, w.rows, name)
+		b := block(name)
+		if b == nil {
+			continue
+		}
+		if !word(strconv.Itoa(w.rows)).MatchString(b[0]) {
+			t.Errorf("the text report line %q does not hold the %d rows of %s", b[0], w.rows, name)
+		}
+		i := slices.IndexFunc(rep.RuledTables, func(r jsonUsersTable) bool { return r.Name == name })
+		if i < 0 {
+			continue // reported by checkCoreJSON
+		}
+		got := rep.RuledTables[i]
+		all := slices.Concat(got.Replaced, got.Emptied, got.Kept, got.NotChecked)
+		for _, c := range []struct {
+			class string
+			cols  []string
+		}{
+			{"replaced", got.Replaced},
+			{"emptied", got.Emptied},
+			{"kept", got.Kept},
+			{"not checked", got.NotChecked},
+		} {
+			var items []string
+			found := 0
+			for _, l := range b[1:] {
+				rest, ok := strings.CutPrefix(strings.TrimSpace(l), c.class+":")
+				if !ok {
+					continue
+				}
+				found++
+				for _, it := range strings.Split(rest, ",") {
+					if it = strings.TrimSpace(it); it != "" {
+						items = append(items, it)
+					}
+				}
+			}
+			switch {
+			case found != 1:
+				t.Errorf("the text report block of %s has %d lines of the %s columns, want 1:\n%s",
+					name, found, c.class, strings.Join(b, "\n"))
+			case len(c.cols) == 0 && slices.ContainsFunc(items, func(it string) bool { return slices.Contains(all, it) }):
+				t.Errorf("%s: the text report lists %q as %s, want no column", name, items, c.class)
+			case len(c.cols) > 0 && !sameSet(items, c.cols):
+				t.Errorf("%s: the text report lists %q as %s, want %q", name, items, c.class, c.cols)
+			}
 		}
 	}
 	for name, w := range want.keys {
-		if l := firstLine(name); l != "" && !word(strconv.Itoa(w.rows)).MatchString(l) {
-			t.Errorf("the text report line %q does not hold the %d rows of %s", l, w.rows, name)
+		b := block(name)
+		if b == nil {
+			continue
+		}
+		for _, c := range []struct {
+			n     int
+			class string
+		}{
+			{w.rows, ""},
+			{w.kept, "kept"},
+			{w.rewritten, "rewritten"},
+			{w.byRule, "removed by"},
+			{w.withoutRule, "removed without a rule"},
+		} {
+			if !countOf(c.n, c.class).MatchString(b[0]) {
+				t.Errorf("the text report line %q does not hold %d %s of %s", b[0], c.n, cmp.Or(c.class, "rows"), name)
+			}
 		}
 		for key := range w.names {
-			if !strings.Contains(stderr, key) {
-				t.Errorf("the text report does not name the key without a rule %q of %s", key, name)
+			found := false
+			for _, l := range b {
+				found = found || strings.Contains(l, "without a rule") && word(key).MatchString(l)
+			}
+			if !found {
+				t.Errorf("no line of the text report block of %s names the key without a rule %q:\n%s",
+					name, key, strings.Join(b, "\n"))
 			}
 		}
 	}
@@ -308,6 +383,17 @@ func checkCoreText(t *testing.T, stderr string, rep jsonReport, want coreReportW
 			t.Errorf("the text report does not hold the not_checked line %q", line)
 		}
 	}
+}
+
+// countOf matches the count n as a number, followed by the words of its
+// class or after them and a colon; with no class, n as a number.
+func countOf(n int, class string) *regexp.Regexp {
+	num := strconv.Itoa(n)
+	if class == "" {
+		return word(num)
+	}
+	c := regexp.QuoteMeta(class)
+	return regexp.MustCompile(`(^|[^0-9])` + num + ` ` + c + `\b|\b` + c + `: ` + num + `([^0-9]|$)`)
 }
 
 // M-003.AC-07 (D-02, D-03, D-04, D-09): the not-checked lines say that
@@ -331,17 +417,32 @@ func TestAnonymizeReportSaysWhatTheCorePackKeepsAndHowToLogIn(t *testing.T) {
 			t.Errorf("the stdin run lacks the not_checked line %q of the FILE run", line)
 		}
 	}
-	if len(stdin.NotChecked) != len(file.NotChecked)+1 {
-		t.Errorf("the stdin run has %d not_checked lines, want the FILE run's %d and one on the names of D-09:\nfile  %q\nstdin %q",
+	var extra []string
+	for _, line := range stdin.NotChecked {
+		if !slices.Contains(file.NotChecked, line) {
+			extra = append(extra, line)
+		}
+	}
+	if len(extra) != 1 || len(stdin.NotChecked) != len(file.NotChecked)+1 {
+		t.Fatalf("the stdin run has %d not_checked lines, want the FILE run's %d and one on the names of D-09:\nfile  %q\nstdin %q",
 			len(stdin.NotChecked), len(file.NotChecked), file.NotChecked, stdin.NotChecked)
+	}
+	// The words of AC-07: profile and comment names do not match the
+	// users.
+	line := strings.ToLower(extra[0])
+	for _, s := range []string{"names", "comment", "not match", "users"} {
+		if !strings.Contains(line, s) {
+			t.Errorf("the stdin not_checked line does not say %q: %q", s, extra[0])
+		}
 	}
 }
 
 // M-003.AC-07 (D-12): the keys without a rule are named only when the
 // name is safe, with each run of 6 or more digits or hex digits as *,
-// so names group; a name with an @ or another character is counted as
-// another key. The JSON lists every name; the text shows the 50 with
-// the most rows and how many more. No raw name part reaches a report.
+// so names group, and a run of 5 as it is; a name with an @ or another
+// character is counted as another key. The JSON lists every name; the
+// text shows the 50 with the most rows and how many more. No raw name
+// part reaches a report.
 func TestAnonymizeReportNamesKeysWithoutARuleOnlyWhenTheNameIsSafe(t *testing.T) {
 	const usermeta = "CREATE TABLE `wp_usermeta` (\n" +
 		"  `umeta_id` bigint unsigned NOT NULL AUTO_INCREMENT,\n" +
@@ -374,11 +475,20 @@ func TestAnonymizeReportNamesKeysWithoutARuleOnlyWhenTheNameIsSafe(t *testing.T)
 	add("_transient_feed_0123456789ab", 1)
 	wantNames["_transient_feed_*"] = 2
 	add("cache_1234567", 1)
-	wantNames["cache_*"] = 1
+	// The boundary of D-12: a run of 6 digits or hex digits shows as *,
+	// a run of 5 as it is.
+	add("cache_123456", 1)
+	wantNames["cache_*"] = 2
+	add("cache_12345", 1)
+	wantNames["cache_12345"] = 1
+	add("etag_abcdef", 1)
+	wantNames["etag_*"] = 1
+	add("etag_abcde", 1)
+	wantNames["etag_abcde"] = 1
 	add("wpf_user_jane@example.org", 1)
 	add("acme key/1", 1)
 	in := stopHeader + usermeta + "INSERT INTO `wp_usermeta` VALUES " + strings.Join(rows, ",") + ";\n"
-	raw := []string{"9f86d081884c", "0123456789ab", "1234567", "jane@example.org", "acme key/1"}
+	raw := []string{"9f86d081884c", "0123456789ab", "123456", "abcdef", "jane@example.org", "acme key/1"}
 
 	reportFile := filepath.Join(t.TempDir(), "report.json")
 	r := runCLI(t, []string{"anonymize", "--report", reportFile}, bytes.NewReader([]byte(in)), testutil.SeededReader("key names"))
@@ -428,5 +538,75 @@ func TestAnonymizeReportNamesKeysWithoutARuleOnlyWhenTheNameIsSafe(t *testing.T)
 	if !found {
 		t.Errorf("no line of the text report says how many more keys (%d) it does not show; stderr:\n%s",
 			len(wantNames)-50, stderr)
+	}
+}
+
+// M-003.AC-07 (D-37): in the name of a key without a rule, a run of
+// digits and the . or - between them shows as * when it holds 6 or
+// more digits in total, so a dotted IPv4 address or a dashed phone
+// number never reaches a report; a run of 5 digits in total stays as it
+// is. Neither report holds the original digit groups.
+func TestAnonymizeReportMasksDigitGroupsInKeyNames(t *testing.T) {
+	const usermeta = "CREATE TABLE `wp_usermeta` (\n" +
+		"  `umeta_id` bigint unsigned NOT NULL AUTO_INCREMENT,\n" +
+		"  `user_id` bigint unsigned NOT NULL DEFAULT '0',\n" +
+		"  `meta_key` varchar(255) DEFAULT NULL,\n" +
+		"  `meta_value` longtext,\n" +
+		"  PRIMARY KEY (`umeta_id`)\n" +
+		") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n"
+	keys := []string{
+		"llar_blocked_203.0.113.45", // an IPv4 address: 9 digits
+		"llar_blocked_198.51.100.7", // another one, which groups with it
+		"callback_555-867-5309",     // a phone number: 10 digits
+		"ver_123.456",               // 6 digits in total
+		"ver_12.345",                // 5 digits in total
+		"tel_123-456",
+		"tel_12-345",
+	}
+	wantNames := map[string]int{
+		"llar_blocked_*": 2,
+		"callback_*":     1,
+		"ver_*":          1,
+		"ver_12.345":     1,
+		"tel_*":          1,
+		"tel_12-345":     1,
+	}
+	raw := []string{"203.0.113.45", "198.51.100.7", "555-867-5309", "123.456", "123-456"}
+	var rows []string
+	for i, k := range keys {
+		rows = append(rows, fmt.Sprintf("(%d,1,'%s','xcnry-value-%d')", i+1, k, i+1))
+	}
+	in := stopHeader + usermeta + "INSERT INTO `wp_usermeta` VALUES " + strings.Join(rows, ",") + ";\n"
+
+	reportFile := filepath.Join(t.TempDir(), "report.json")
+	r := runCLI(t, []string{"anonymize", "--report", reportFile}, bytes.NewReader([]byte(in)), testutil.SeededReader("digit groups"))
+	mustExit(t, r, 0)
+	data := readFile(t, reportFile)
+	for what, b := range map[string][]byte{"stderr": r.stderr, "the --report file": data} {
+		assertNoCanary(t, what, b, removedCanary)
+		assertNoValue(t, what, b, raw)
+	}
+	rep := decodeReport(t, data)
+	i := slices.IndexFunc(rep.KeyTables, func(k jsonKeyTable) bool { return k.Name == "wp_usermeta" })
+	if i < 0 {
+		t.Fatalf("key_tables does not list wp_usermeta: %+v", rep.KeyTables)
+	}
+	got := rep.KeyTables[i]
+	names := map[string]int{}
+	for _, k := range got.KeysWithoutRule {
+		names[k.Name] += k.Rows
+	}
+	if len(got.KeysWithoutRule) != len(wantNames) || fmt.Sprint(names) != fmt.Sprint(wantNames) {
+		t.Errorf("keys_without_rule = %v (%d entries), want %v", names, len(got.KeysWithoutRule), wantNames)
+	}
+	if got.OtherKeysWithoutRule != (jsonOtherKeyRows{}) || got.RowsRemovedWithoutRule != len(keys) {
+		t.Errorf("other_keys_without_rule = %+v, removed without a rule %d; want none, %d",
+			got.OtherKeysWithoutRule, got.RowsRemovedWithoutRule, len(keys))
+	}
+	stderr := string(r.stderr)
+	for name := range wantNames {
+		if !word(name).MatchString(stderr) {
+			t.Errorf("the text report does not name the key without a rule %q; stderr:\n%s", name, stderr)
+		}
 	}
 }

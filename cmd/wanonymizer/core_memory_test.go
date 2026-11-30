@@ -20,7 +20,18 @@ const (
 	firstPassUsers    = 10000 // the users of the users INSERT
 	firstPassUsermeta = 50000 // the usermeta rows, five per user
 	firstPassComments = 50000 // the comments, five per user
+	// firstPassSessions and firstPassBody are the bytes of each
+	// session_tokens value and comment body, so that the usermeta and
+	// comments of the dump, which come before their users, hold about
+	// 100 MB: clearly over the heap limit, so a run that held them, or
+	// the whole file, in memory could not stay under it (D-09).
+	firstPassSessions = 6000
+	firstPassBody     = 800
 )
+
+// firstPassMinBytes is the smallest dump that the memory test accepts:
+// half again the heap limit.
+const firstPassMinBytes = heapLimit + heapLimit/2
 
 // writeFirstPassDump writes a dump in mysqldump order (comments and
 // usermeta before users) to path: usermeta and comments name a user of
@@ -56,8 +67,8 @@ func writeFirstPassDump(t *testing.T, path string) {
 		}
 		u := (i-1)%firstPassUsers + 1
 		p("(%d,1,'Rcnry Mem %d','rcnry.mem.%d@mail.test','https://rcnry-mem-%d.test','172.16.%d.%d',"+
-			"'2026-01-01 00:00:00','2026-01-01 00:00:00','Rcnry comment body number %d with some words in it',0,'1',"+
-			"'rcnry-agent','comment',0,%d)", i, u, u, u, u/250, u%250, i, u)
+			"'2026-01-01 00:00:00','2026-01-01 00:00:00','%s',0,'1',"+
+			"'rcnry-agent','comment',0,%d)", i, u, u, u, u/250, u%250, padTo(fmt.Sprintf("Rcnry comment body number %d", i), firstPassBody), u)
 	}
 	p(";\nCREATE TABLE `wp_usermeta` (\n  `umeta_id` bigint unsigned NOT NULL AUTO_INCREMENT,\n" +
 		"  `user_id` bigint unsigned NOT NULL DEFAULT '0',\n  `meta_key` varchar(255) DEFAULT NULL,\n" +
@@ -70,10 +81,15 @@ func writeFirstPassDump(t *testing.T, path string) {
 		}
 		key := keys[(i-1)%len(keys)]
 		value := fmt.Sprintf("Rcnry-meta-%d", i)
-		if key == "rich_editing" {
+		switch key {
+		case "rich_editing":
 			// A key the pack keeps byte for byte (AC-01) holds no
 			// canary: the value WordPress writes (D-32).
 			value = "true"
+		case "session_tokens":
+			// The bulk of the usermeta bytes: a long list of sessions,
+			// removed by rule (D-08).
+			value = padTo(fmt.Sprintf("Xcnry-sessions-%d", i), firstPassSessions)
 		}
 		p("(%d,%d,'%s','%s')", i, (i-1)/len(keys)+1, key, value)
 	}
@@ -95,18 +111,36 @@ func writeFirstPassDump(t *testing.T, path string) {
 	}
 }
 
+// padTo returns s followed by " words" up to n bytes.
+func padTo(s string, n int) string {
+	var b bytes.Buffer
+	b.WriteString(s)
+	for b.Len() < n {
+		b.WriteString(" words")
+	}
+	return b.String()[:n]
+}
+
 // M-003.AC-01 (risk: memory growth on a multi-GB dump; D-09): a FILE
-// whose 50,000 usermeta rows and 50,000 comments come before their
-// 10,000 users runs with the first pass and the heap under 64 MB at its
-// peak; the names of the profiles and the comments are their users'
+// whose 50,000 usermeta rows and 50,000 comments, about 100 MB, come
+// before their 10,000 users runs with the first pass and the heap under
+// 64 MB at its peak, so the run holds neither those rows nor the file in
+// memory; the names of the profiles and the comments are their users'
 // new names, and the report counts every row.
 func TestAnonymizeFirstPassKeepsMemoryBounded(t *testing.T) {
 	if testing.Short() {
-		t.Skip("streams 100,000 rows twice; runs without -short")
+		t.Skip("streams 100 MB twice; runs without -short")
 	}
 	dir := t.TempDir()
 	in := filepath.Join(dir, "dump.sql")
 	writeFirstPassDump(t, in)
+	fi, err := os.Stat(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Size() < firstPassMinBytes {
+		t.Fatalf("the generated dump has %d MB, want at least %d MB", fi.Size()>>20, firstPassMinBytes>>20)
+	}
 	reportFile := filepath.Join(dir, "report.json")
 	outFile := filepath.Join(dir, "out.sql")
 
