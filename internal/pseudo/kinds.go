@@ -3,7 +3,6 @@ package pseudo
 import (
 	"crypto/sha256"
 	"encoding/binary"
-	"errors"
 	"net/netip"
 	"strconv"
 	"strings"
@@ -177,36 +176,96 @@ var (
 	ip6Net  = [4]byte{0x20, 0x01, 0x0d, 0xb8}
 )
 
-// errIPTooShort is the error of an IP column too short for any address.
-var errIPTooShort = errors.New("pseudo: an ip column declares too few characters for an address")
+// ip6Longest is the length of the longest IPv6 replacement:
+// 2001:db8::xxxx:xxxx:xxxx:xxxx.
+const ip6Longest = len("2001:db8::ffff:ffff:ffff:ffff")
+
+// ip4Longest is the length of the longest IPv4 replacement.
+const ip4Longest = len("198.51.100.255")
 
 // IP returns the replacement of an IP address (M-003 D-07): an address
 // of the documentation ranges, equal for equal originals. An original
-// with a ":" is IPv6 and gets an address of 2001:db8::/32 with 64 bits
-// of the HMAC, at most 29 characters; when that does not fit limit, and
-// for any other original, it gets one of the 768 addresses of
-// 192.0.2.0/24, 198.51.100.0/24, and 203.0.113.0/24, so that different
-// originals may share one. Zero is no limit.
+// with a ":" is IPv6 and, in a column of at least ip6Longest characters,
+// gets an address of 2001:db8::/32 with 64 bits of the HMAC. Every other
+// original, and an IPv6 one in a shorter column, gets one of the
+// addresses of 192.0.2.0/24, 198.51.100.0/24, and 203.0.113.0/24 that
+// fit limit (768 when all do), so that different originals may share
+// one. What fits depends on limit only, never on the draw: a column
+// shorter than the shortest of them (192.0.2.N, 9 characters) fails for
+// every original. Zero is no limit.
 func (g *Generator) IP(orig string, limit int) (string, error) {
 	if orig == "" {
 		return "", nil
 	}
 	s := g.sum(kindIP, orig)
-	if strings.Contains(orig, ":") {
+	if strings.Contains(orig, ":") && (limit == 0 || limit >= ip6Longest) {
 		var a [16]byte
 		copy(a[:4], ip6Net[:])
 		copy(a[8:], s[:8])
-		if v := netip.AddrFrom16(a).String(); fits(v, limit) {
-			return v, nil
+		return netip.AddrFrom16(a).String(), nil
+	}
+	if limit == 0 || limit >= ip4Longest {
+		i := binary.BigEndian.Uint16(s[8:10]) % uint16(len(ip4Nets)*256)
+		n := ip4Nets[i/256]
+		return netip.AddrFrom4([4]byte{n[0], n[1], n[2], byte(i % 256)}).String(), nil
+	}
+	fit := ip4Fitting(limit)
+	if fit == 0 {
+		return "", tooShort("an ip column", limit)
+	}
+	// The k-th fitting address, in the order of the ranges and their
+	// last byte: with every address fitting, the i-th of the 768.
+	k := int(binary.BigEndian.Uint16(s[8:10])) % fit
+	for _, n := range ip4Nets {
+		for last := range 256 {
+			if !ip4Fits(n, last, limit) {
+				continue
+			}
+			if k == 0 {
+				return netip.AddrFrom4([4]byte{n[0], n[1], n[2], byte(last)}).String(), nil
+			}
+			k--
 		}
 	}
-	i := binary.BigEndian.Uint16(s[8:10]) % uint16(len(ip4Nets)*256)
-	n := ip4Nets[i/256]
-	v := netip.AddrFrom4([4]byte{n[0], n[1], n[2], byte(i % 256)}).String()
-	if !fits(v, limit) {
-		return "", errIPTooShort
+	return "", tooShort("an ip column", limit) // not reached: k < fit
+}
+
+// ip4Fits reports whether the address of net and last fits limit
+// characters; zero is no limit.
+func ip4Fits(net [3]byte, last, limit int) bool {
+	if limit == 0 {
+		return true
 	}
-	return v, nil
+	n := 3 + decimalLen(last) // the three dots and the last byte
+	for _, b := range net {
+		n += decimalLen(int(b))
+	}
+	return n <= limit
+}
+
+// decimalLen returns the digits of a byte value in decimal.
+func decimalLen(b int) int {
+	switch {
+	case b < 10:
+		return 1
+	case b < 100:
+		return 2
+	}
+	return 3
+}
+
+// ip4Fitting returns how many addresses of the IPv4 ranges fit limit
+// characters; zero is no limit.
+func ip4Fitting(limit int) int {
+	n := 0
+	for _, net := range ip4Nets {
+		for last := range 256 {
+			if ip4Fits(net, last, limit) {
+				n++
+			}
+		}
+	}
+	return n
 }
 
 // Filler returns ASCII filler text for a free-text original (M-003

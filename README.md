@@ -256,9 +256,11 @@ report names the key. An exact key name wins over a pattern, such as
 
 An IPv4 address becomes one of 192.0.2.0/24, 198.51.100.0/24, and
 203.0.113.0/24 (RFC 5737), and an IPv6 address one of 2001:db8::/32
-(RFC 3849), or IPv4 where the column is too short for it. These
-addresses name no real host. IPv4 has 768 of them, so two visitors can
-share one.
+(RFC 3849), or IPv4 where the column declares fewer than 29
+characters. These addresses name no real host. IPv4 has 768 of them,
+so two visitors can share one; a column shorter than 14 characters
+gets only those that fit it, and a column shorter than 9 characters
+(`192.0.2.1`) stops the run, whatever the address.
 
 In commentmeta, the trash and note keys (`_wp_trash_meta_status`,
 `_wp_trash_meta_time`, `_wp_note_status`) are kept, and the rows of
@@ -551,7 +553,7 @@ A run stops with exit 1 when the input holds:
   row that stays, take more than 64 MiB;
 - a column that declares too few characters for its replacement, such
   as a `user_url` shorter than `https://example.com`, or an IP column
-  shorter than an IPv4 address.
+  shorter than 9 characters, the shortest replacement address.
 
 A dump cut exactly between two statements is not detected: it reads as
 a complete dump that ends early.
