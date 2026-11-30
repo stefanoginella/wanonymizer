@@ -532,6 +532,9 @@ A run stops with exit 1 when the input holds:
   of a table that the dump did not drop first, or a second
   `CREATE TABLE` of a table, which the server may not use. With
   `--prefix`, this holds for a core table of any prefix;
+- an `INSERT` into a table of keys, such as usermeta or options, whose
+  column list names the value column but not the key column: the rule
+  of a value comes from its key;
 - a comment, a run of spaces, a name, or a `DELIMITER` line longer than
   64 MiB, or a users row whose values, up to the last of its login,
   email, and display name, take more than 64 MiB; a row of another core

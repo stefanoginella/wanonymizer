@@ -72,10 +72,12 @@ const (
 		"a USE, or a CREATE TABLE of a table that may exist since)"
 	reasonValueCount = "a row whose number of values differs from its CREATE TABLE"
 	reasonReplace    = "cannot replace a value of the users row"
-	reasonStopped    = "the run was stopped by a signal"
-	reasonHeld       = "a users row whose values before its login, email, and display name take more than 64 MiB"
-	reasonHeldRow    = "a row whose values before the ones that its rules need take more than 64 MiB"
-	reasonHeldInsert = "an INSERT whose bytes outside its rows, before a row that stays, take more than 64 MiB"
+	// M-003: the rule of a value of a table of keys comes from its key.
+	reasonKeylessValue = "an INSERT into a table of keys whose column list names the value column but not the key column"
+	reasonStopped      = "the run was stopped by a signal"
+	reasonHeld         = "a users row whose values before its login, email, and display name take more than 64 MiB"
+	reasonHeldRow      = "a row whose values before the ones that its rules need take more than 64 MiB"
+	reasonHeldInsert   = "an INSERT whose bytes outside its rows, before a row that stays, take more than 64 MiB"
 )
 
 // stopWait is how long a signal waits for the output to come free, so
@@ -564,6 +566,12 @@ func (r *run) start(st *dump.Statement) error {
 	}
 	r.mode = modeRules
 	r.insert(st, table, defs)
+	if r.kind == kindKeys && r.valueCol >= 0 && r.keyCol < 0 {
+		// The rule of a value comes from its row's key: with no key in
+		// the row, no rule can be told, so the run stops rather than
+		// copy or guess (D-05 fails closed the same way).
+		return r.stop(reasonKeylessValue, nil)
+	}
 	if r.first && r.kind != kindUsers {
 		// The first pass reads the rows of the users tables only.
 		r.mode = modeDrop
@@ -949,6 +957,7 @@ func (r *run) rowToken(tok dump.Token) error {
 	switch {
 	case tok.Type == dump.TokRowOpen:
 		row.decided, row.drop, row.values = false, false, 0
+		row.key, row.keyName = packs.KeyRule{}, nil
 		for i := range row.at {
 			row.at[i] = -1
 		}
