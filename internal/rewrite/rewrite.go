@@ -1,0 +1,215 @@
+// Package rewrite changes strings inside a PHP-serialized value and
+// keeps every other byte of it.
+//
+// It reads a value from its decoded bytes (the caller undoes and redoes
+// any SQL escaping) as PHP's unserialize() does, with the tokens N, b,
+// i, d, s, S, a, O, E, r, and R. It hands each s: or S: string that a
+// rule's path names to the rule, and writes the value again: a replaced
+// string as s: with its length in bytes, every other byte as read. No
+// element is added or removed, so the slots of r: and R: stay put.
+//
+// A string that WordPress would read as serialized (maybe_unserialize)
+// is read again when a path goes through it, so a double-serialized
+// value gets both of its lengths. A value that cannot be read whole is
+// unreadable (ErrUnreadable): a wrong length, an unknown token, C:,
+// data after the end, or nesting deeper than PHP's 4096.
+package rewrite
+
+import (
+	"bytes"
+	"errors"
+	"strconv"
+	"strings"
+)
+
+// ErrUnreadable reports a value that cannot be read whole. An error of
+// this package never holds a byte of the value.
+var ErrUnreadable = errors.New("unreadable serialized value")
+
+// Rule replaces the strings at a path of a serialized value.
+type Rule struct {
+	// Path names the strings: keys joined by ".", and * for each
+	// element. An integer key matches its decimal form; an object
+	// property matches its name without its class.
+	Path string
+	// Replace returns the new bytes of a string from its decoded old
+	// bytes. It must not change old.
+	Replace func(old []byte) []byte
+}
+
+// Rewrite reads value whole and returns it with the strings that the
+// rules name replaced. With no rule, or when no rule names a string, it
+// returns a copy of value. A string that two rules name takes the first
+// rule. An error is ErrUnreadable.
+func Rewrite(value []byte, rules []Rule) ([]byte, error) {
+	d, err := parse(value, 0)
+	if err != nil {
+		return nil, err
+	}
+	w := walker{}
+	var states []state
+	for _, r := range rules {
+		if r.Replace == nil {
+			continue
+		}
+		states = append(states, state{rule: len(w.rules)})
+		w.rules = append(w.rules, r)
+		w.parts = append(w.parts, strings.Split(r.Path, "."))
+	}
+	if len(states) == 0 {
+		return bytes.Clone(value), nil
+	}
+	if d.refs {
+		w.seen = map[seen]struct{}{}
+	}
+	if err := w.visit(d.root, states); err != nil {
+		return nil, err
+	}
+	if !mark(d.root) {
+		return bytes.Clone(value), nil
+	}
+	return write(make([]byte, 0, len(value)+len(value)/8), d, d.root), nil
+}
+
+// state is a rule part way along its path: parts[rule][part] is the
+// next key to match; at the end of the path, the string is the rule's.
+type state struct {
+	rule, part int
+}
+
+// seen is a node that a state has reached, so that a value that r: or
+// R: names twice is walked once per state.
+type seen struct {
+	n  *node
+	st state
+}
+
+// walker applies the rules to a tree.
+type walker struct {
+	rules []Rule
+	parts [][]string
+	seen  map[seen]struct{} // nil when no value holds a reference
+}
+
+// visit applies the states that have reached n.
+func (w *walker) visit(n *node, states []state) error {
+	if w.seen != nil {
+		var fresh []state
+		for _, st := range states {
+			k := seen{n, st}
+			if _, ok := w.seen[k]; !ok {
+				w.seen[k] = struct{}{}
+				fresh = append(fresh, st)
+			}
+		}
+		states = fresh
+	}
+	if len(states) == 0 {
+		return nil
+	}
+	switch n.kind {
+	case kindRef:
+		return w.visit(n.target, states)
+	case kindString:
+		return w.visitString(n, states)
+	case kindArray, kindObject:
+		var next []state
+		for _, it := range n.items {
+			next = next[:0]
+			for _, st := range states {
+				parts := w.parts[st.rule]
+				if st.part < len(parts) && (parts[st.part] == "*" || parts[st.part] == string(it.name)) {
+					next = append(next, state{st.rule, st.part + 1})
+				}
+			}
+			if len(next) > 0 {
+				if err := w.visit(it.val, next); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// visitString replaces a string at the end of a path, or reads it as a
+// serialized value when a path goes on through it.
+func (w *walker) visitString(n *node, states []state) error {
+	if n.replaced {
+		return nil
+	}
+	first := -1
+	for _, st := range states {
+		if st.part == len(w.parts[st.rule]) && (first < 0 || st.rule < first) {
+			first = st.rule
+		}
+	}
+	if first >= 0 {
+		n.newStr = w.rules[first].Replace(n.str)
+		n.replaced = true
+		return nil
+	}
+	if n.plain {
+		return nil
+	}
+	if n.inner == nil {
+		if !looksSerialized(n.str) {
+			n.plain = true
+			return nil
+		}
+		d, err := parse(n.str, n.depth+1)
+		if err != nil {
+			return err
+		}
+		n.inner = d
+		if d.refs && w.seen == nil {
+			w.seen = map[seen]struct{}{}
+		}
+	}
+	return w.visit(n.inner.root, states)
+}
+
+// mark sets changed on each node that holds a replaced string, and
+// reports whether n does. A reference never changes: the value that it
+// names does, where it sits.
+func mark(n *node) bool {
+	switch n.kind {
+	case kindString:
+		n.changed = n.replaced || n.inner != nil && mark(n.inner.root)
+	case kindArray, kindObject:
+		for _, it := range n.items {
+			if mark(it.val) {
+				n.changed = true
+			}
+		}
+	}
+	return n.changed
+}
+
+// write appends n of d to buf: its bytes as read when nothing in it
+// changed, else its header, keys, and closing as read, around its
+// rewritten parts.
+func write(buf []byte, d *doc, n *node) []byte {
+	if !n.changed {
+		return append(buf, d.src[n.start:n.end]...)
+	}
+	switch n.kind {
+	case kindString:
+		s := n.newStr
+		if !n.replaced {
+			s = write(make([]byte, 0, len(n.str)+len(n.str)/8), n.inner, n.inner.root)
+		}
+		buf = append(buf, "s:"...)
+		buf = strconv.AppendInt(buf, int64(len(s)), 10)
+		buf = append(buf, ":\""...)
+		buf = append(buf, s...)
+		return append(buf, "\";"...)
+	default: // kindArray, kindObject
+		buf = append(buf, d.src[n.start:n.open]...)
+		for _, it := range n.items {
+			buf = append(buf, d.src[it.keyStart:it.val.start]...)
+			buf = write(buf, d, it.val)
+		}
+		return append(buf, d.src[n.end-1:n.end]...)
+	}
+}
