@@ -391,7 +391,8 @@ with, in the same database: `wp_2_comments` takes those of `wp_users`.
 A user ID without a users row gets names of its own.
 
 On stdin, from a pipe, or from another input that is not a regular
-file, the dump is read once. Then these names are drawn on their own,
+file, such as a path under `/dev` (`/dev/stdin` or `/dev/fd/3`, also
+with a file behind it), the dump is read once. Then these names are drawn on their own,
 like a guest's: realistic, and the same for the same original, but they
 do not match the new names of their users, and the report says so. To
 match them, save the dump to a file first:

@@ -31,6 +31,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -251,13 +252,37 @@ func newRun(opts Options, in *dump.Input, out *dump.Output, gen *pseudo.Generato
 
 // regularFile reports whether path names a regular file, which the run
 // can read twice (M-003 D-09); stdin, a pipe, a FIFO, and a device are
-// read once.
+// read once. So is a path that names an open descriptor, such as
+// /dev/stdin or /dev/fd/3 with a regular file behind it: an open of it
+// can share the read offset with every other one, so a first pass would
+// take the run's bytes.
 func regularFile(path string) bool {
-	if path == "" {
+	if path == "" || descriptorPath(path) {
 		return false
 	}
 	fi, err := os.Stat(path)
 	return err == nil && fi.Mode().IsRegular()
+}
+
+// descriptorPath reports whether path, as given, made absolute, or with
+// its links followed, is under /dev, or under /proc and names a
+// descriptor (/proc/self/fd/0).
+func descriptorPath(path string) bool {
+	paths := []string{path}
+	if abs, err := filepath.Abs(path); err == nil {
+		paths = append(paths, abs)
+	}
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		paths = append(paths, real)
+	}
+	for _, p := range paths {
+		p = filepath.ToSlash(filepath.Clean(p))
+		if p == "/dev" || strings.HasPrefix(p, "/dev/") ||
+			strings.HasPrefix(p, "/proc/") && strings.Contains(p, "/fd/") {
+			return true
+		}
+	}
+	return false
 }
 
 // firstPass reads the input file of opts once before the run (M-003

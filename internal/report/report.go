@@ -80,7 +80,7 @@ const (
 		"and settings, and in the domains of a multisite network. For a local copy, change it after the import " +
 		"with wp search-replace <old-url> <new-url>."
 	// M-003 D-09: a run without the first pass.
-	lineOwnNames = "The dump was read once, from stdin, a pipe, or another input that is not a regular file, " +
+	lineOwnNames = "The dump was read once, from stdin, a pipe, a path under /dev, or another input that is not a regular file, " +
 		"so first and last names, nicknames, and comment authors were drawn on their own: " +
 		"they do not match the new names of their users. Give the dump as a FILE to match them."
 	// M-003 D-04: the last line.
