@@ -16,7 +16,7 @@
 - `internal/anonymize/`: one run: it reads tokens from `internal/dump`, matches tables through `packs`, asks `internal/pseudo` for replacements, removes the rows of tables without a rule, counts into `internal/report`, and writes through `internal/dump`.
 - `internal/dump/`: the SQL dump tokenizer (a statement allowlist; gzip detected by its first bytes) and writer (whole tokens; the failure line; `-o` and `--report` through a temp file renamed on success).
 - `internal/report/`: the run report, text on stderr and JSON with `--report`; its API takes table names, column names, and counts, never a value.
-- `internal/rewrite/`: rewriting inside PHP-serialized and JSON values (not built yet: M-003).
+- `internal/rewrite/`: rewriting fields inside PHP-serialized values, double serialization included, by field path; an unreadable value returns `ErrUnreadable` for the caller to empty (M-003 D-05). JSON values come in M-005 (M-003 D-13).
 - `internal/pseudo/`: the run key and the replacement values: HMAC-SHA256 of the run key, the rule kind, and the original; the ASCII word lists.
 - `internal/sweep/`: the detectors for data without a rule (not built yet: M-004).
 - `packs/`: the built-in rule packs, as YAML files embedded in the binary (`core.yaml`: the users table), the strict decode (`go.yaml.in/yaml/v4`, unknown keys rejected), and the table matcher (M-002 D-07, report D-20).

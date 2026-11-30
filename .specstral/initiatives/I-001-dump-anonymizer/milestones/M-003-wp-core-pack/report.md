@@ -5,7 +5,7 @@ id: M-003
 ## Checklist
 
 - [x] T-01: `packs/` format 1 additions of D-06 (keys, patterns, remove, serialized paths, when blocks, new rule names), loader tests, the pack-format line of `architecture.md` (2796ee1: packs tests pass under -race; vet and lint clean outside internal/rewrite, which has no package until T-02; `architecture.md` line by the session)
-- [ ] T-02: `internal/rewrite`, the serialized reader and writer with field paths, double serialization, and the unreadable cases; unit, fuzz, and PHP-seed tests
+- [x] T-02: `internal/rewrite`, the serialized reader and writer with field paths, double serialization, and the unreadable cases; unit, fuzz, and PHP-seed tests (4eaa1a4: the AC-06 rewrite tests pass under -race; fuzz by hand 3 min each, 56.8M and 50.5M execs, no failure; vet and build clean; golangci-lint: 2 issues in the AC test file, the Gate 3 blocker)
 - [ ] T-03: `internal/pseudo` kinds name, first and last name, nickname, ip, filler, post-password
 - [ ] T-04: `internal/anonymize` keys tables, when rules, serialized rules with D-05 emptying, report counts; `internal/report` additions of D-12 and AC-07
 - [ ] T-05: `internal/anonymize` first pass over a regular file (D-09), user maps, prefix link, stdin fallback; memory test
@@ -20,6 +20,10 @@ id: M-003
 - a517fc5: go test -count=1 -run TestAnonymizeCoreDumpsMatchTheirTemplates ./cmd/wanonymizer/ → 9 failing at core_test.go:92: the output differs from the templates, the core rules do not exist yet (D-20, a tag-only change)
 
 
+## Blockers
+
+- Gate 3: `golangci-lint` fails on the AC test file `internal/rewrite/rewrite_test.go` (f279d97): line 140 gosec G115 on `string(rune('a'+len(seen)-1))`, line 60 an unused `//nolint:gosec` directive. Fix both in a lint-only AC-test commit (spec amendment, new approval), with no assertion change?
+
 ## Decisions
 
 | ID | Decision | Why | Rejected alternative |
@@ -32,3 +36,4 @@ id: M-003
 | D-19 | A double-serialized value with a broken inner length is unreadable only when a rule's path goes through that string; with no rule it passes as a plain string | The rewriter reads a string as serialized only when a path enters it (plan) | Read every inner string: values that happen to look serialized are emptied |
 | D-21 | A privacy-request post's `post_content` gets `[]` from a new rule `empty-list` in the fixed list, used in the posts table's `when:` block for `user_request` | D-06 grows the fixed rule list inside `format: 1`; one name per value shape keeps a pack readable and auditable, like `empty` (T-01 report) | A literal-value rule (`set: "[]"`): lets any pack hard-code values. A case in the engine for `user_request`: the pack stops being pure data |
 | D-22 | Pack key names and `when` values compare in ASCII without case, like column names; `{prefix}` is allowed only at the start of a key name; a pattern's length counts its characters other than `*` and `{prefix}` | Matches how M-002 compares names; one place for the prefix keeps the overlap check simple (T-01) | Case-sensitive keys: a pack misses a key a plugin wrote in another case |
+| D-23 | The rewriter reads a string again as serialized only when WordPress's strict `is_serialized()` (after `trim`) takes it so; a path walks into `O:` properties like array keys (private and protected names without their `\0Class\0` part) and follows `r:`/`R:` to the value they name; a replaced `S:` string is written as `s:` with its byte length | WordPress reads values the same way; the change lands in the referenced slot, and `serialize()` writes `s:` (T-02, checked with PHP 8.6) | Read every inner string that parses: plain text that looks serialized would be emptied when unreadable |
