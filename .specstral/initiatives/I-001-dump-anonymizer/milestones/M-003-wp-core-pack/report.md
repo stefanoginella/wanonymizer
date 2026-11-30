@@ -18,6 +18,7 @@ id: M-003
 
 - f279d97: go test -count=1 ./... → 11 failing in cmd/wanonymizer (core tables have no rules yet, so their rows are removed: templates differ at the first kept key-table row; no ruled_tables, key_tables, or unreadable_values in the report; no D-02, D-03, D-04, D-09 not-checked lines; the first-pass memory test finds no names), and internal/rewrite fails to build (no non-test Go files)
 - a517fc5: go test -count=1 -run TestAnonymizeCoreDumpsMatchTheirTemplates ./cmd/wanonymizer/ → 9 failing at core_test.go:92: the output differs from the templates, the core rules do not exist yet (D-20, a tag-only change)
+- 34b07d3: go test -count=1 ./internal/rewrite/ → green: the rewriter of T-02 (4eaa1a4) exists, and the commit only fixes two lint issues with no assertion change (D-24)
 
 
 ## Decisions
