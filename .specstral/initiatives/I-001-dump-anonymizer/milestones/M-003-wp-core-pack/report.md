@@ -4,7 +4,7 @@ id: M-003
 
 ## Summary
 
-M-003 (feature, strict, uat: yes) gives every WordPress 7.1 core table its rules. AC-test commits: f279d97 (AC-01 to AC-08), a517fc5 (the AC-03 tag, D-20), 34b07d3 (a lint-only fix, D-24). AC-09 is the manual import check of `uat`; its procedure file in `cmd/wanonymizer/testdata/uat/` (T-07) names it, so `specstral check` reports its traceability error until then. Done: T-01 pack format (2796ee1), T-02 `internal/rewrite` (4eaa1a4), T-03 `internal/pseudo` kinds (27de82e). Build decisions D-14 to D-28 below; implementer briefs carry the ones their task touches.
+M-003 (feature, strict, uat: yes) gives every WordPress 7.1 core table its rules. AC-test commits: f279d97 (AC-01 to AC-08), a517fc5 (the AC-03 tag, D-20), 34b07d3 (a lint-only fix, D-24). AC-09 is the manual import check of `uat`: `cmd/wanonymizer/testdata/uat/M-003.AC-09-import-check.md`. T-01 to T-07 done (2796ee1 .. ae33765); AC-test commits also 4803c92 (D-32) and 594dea1 (D-35); spec amendments D-20, D-24, D-32, D-35, D-36 approved by the user. Build decisions D-14 to D-28 below; implementer briefs carry the ones their task touches.
 
 ## Checklist
 
@@ -14,7 +14,7 @@ M-003 (feature, strict, uat: yes) gives every WordPress 7.1 core table its rules
 - [x] T-04: `internal/anonymize` keys tables, when rules, serialized rules with D-05 emptying, report counts; `internal/report` additions of D-12 and AC-07 (267e116, cc1755f, 720ce66: internal/* and packs pass under -race, the M-002 tests and memory tests pass; vet, lint, tidy, build, deps clean; 11 core AC tests wait on T-05 to T-07; with a throwaway core pack outside the tree, every stdin template case and the report, insert-form, latin1, and prefix tests passed)
 - [x] T-05: `internal/anonymize` first pass over a regular file (D-09), user maps, prefix link, stdin fallback; memory test (8dba9ab, 5d340b2: every package but cmd/wanonymizer passes under -race, the same 11 core AC tests wait on T-06 and T-07; vet, lint, tidy, build, deps clean; with a throwaway pack the memory test's heap and name checks passed)
 - [x] T-06: `packs/core.yaml`: every table, column, key, and pattern of the spec's Scope from R-004 (e4100b5: every core AC test passes but the README test of T-07 and the synthetic first-name check of D-35; vet, lint, tidy, build, deps clean; patterns of D-18 for other sites' usermeta keys; D-36 rules)
-- [ ] T-07: golden fixtures, README, `testing.md`, and the AC-09 procedure in `cmd/wanonymizer/testdata/uat/`
+- [x] T-07: golden fixtures, README, `testing.md`, and the AC-09 procedure in `cmd/wanonymizer/testdata/uat/` (fixtures in the AC-test commit f279d97; 9230169 README, checked with the built binary on both fixtures; ae33765 AC-09 procedure; `testing.md` by the session; `make check` and `go test -race -count=1 ./...` pass; `specstral check` 0 errors)
 - [ ] review
 - [ ] verify
 
