@@ -25,10 +25,6 @@ M-003 (feature, strict, uat: yes) gives every WordPress 7.1 core table its rules
 - 34b07d3: go test -count=1 ./internal/rewrite/ → green: the rewriter of T-02 (4eaa1a4) exists, and the commit only fixes two lint issues with no assertion change (D-24)
 
 
-## Blockers
-
-- Gate 3: the AC test `TestAnonymizeFirstPassKeepsMemoryBounded` (`cmd/wanonymizer/core_memory_test.go:71`, f279d97) writes `Rcnry-meta-N` into every usermeta row, `rich_editing` too, then scans the output for `rcnry` without case (line 155); AC-01 keeps `rich_editing` byte for byte, so correct code cannot pass. Give the kept key a non-canary value in a new AC-test commit (spec amendment, new approval)?
-
 ## Decisions
 
 | ID | Decision | Why | Rejected alternative |

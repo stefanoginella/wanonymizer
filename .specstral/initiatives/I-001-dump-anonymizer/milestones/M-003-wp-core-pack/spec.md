@@ -5,7 +5,7 @@ type: feature
 rigor: strict
 uat: yes
 status: building
-spec_hash: dcab5e040426778deb5f035a0ff9aaca007b66d42c562af34f23d34c62d4ae7e
+spec_hash: a0c8772f821ef89c3425d70d13158923951af4b045ca7e373d3d6166affdc7d2
 ac_test_commits:
   - f279d971415a2f9c9e09dd7c856fb8e17f33d04c e3b544689b61
   - a517fc58180aa01144b6555bd1576d82cf932936 dd5e6c1d3b0c
@@ -76,3 +76,4 @@ The core pack (`packs/core.yaml`) gets rules for the tables below, for any prefi
 
 - D-20: The AC-test comment of `cmd/wanonymizer/core_test.go` that listed `M-003.AC-01, AC-02, AC-03, …` names each AC by its full ID, in a tag-only AC-test commit; no assertion changes. The user's choice (2026-11-30): `specstral check` traces an AC only by its full ID, and the AC-03 cases had none.
 - D-24: The AC test file `internal/rewrite/rewrite_test.go` gets a lint-only fix in a new AC-test commit: the `int` to `rune` conversion at line 140 that gosec G115 flags, and the unused `//nolint:gosec` directive at line 60; no assertion changes. The user's choice (2026-11-30): `make check` runs `golangci-lint` on test files, and an AC test changes only through an approved AC-test commit.
+- D-32: The AC test `TestAnonymizeFirstPassKeepsMemoryBounded` (`cmd/wanonymizer/core_memory_test.go`) writes a plain non-canary value into its `rich_editing` rows, in a new AC-test commit; every other assertion stays. The user's choice (2026-11-30): AC-01 keeps `rich_editing` byte for byte, so a canary there fails the output scan with correct code.
