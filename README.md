@@ -544,6 +544,9 @@ A run stops with exit 1 when the input holds:
 - an `INSERT` into a table of keys, such as usermeta or options, whose
   column list names the value column but not the key column: the rule
   of a value comes from its key;
+- an `INSERT` into a core table whose column list, or `CREATE TABLE`
+  when it has none, names one column twice, in any case: a rule names
+  one column, so the second could not be told apart;
 - a comment, a run of spaces, a name, or a `DELIMITER` line longer than
   64 MiB, or a users row whose values, up to the last of its login,
   email, and display name, take more than 64 MiB; a row of another core

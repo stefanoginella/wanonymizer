@@ -80,6 +80,9 @@ const (
 	reasonHeld         = "a users row whose values before its login, email, and display name take more than 64 MiB"
 	reasonHeldRow      = "a row whose values before the ones that its rules need take more than 64 MiB"
 	reasonHeldInsert   = "an INSERT whose bytes outside its rows, before a row that stays, take more than 64 MiB"
+
+	// F-81: a value maps to its rule through its column's name.
+	reasonTwiceColumn = "an INSERT into a table of the rules whose column list, or CREATE TABLE when it has none, names one column twice"
 )
 
 // stopWait is how long a signal waits for the output to come free, so
@@ -591,6 +594,13 @@ func (r *run) start(st *dump.Statement) error {
 		return nil
 	}
 	r.mode = modeRules
+	if hasTwice(st, defs) {
+		// A rule maps to one column of each name: a second column of
+		// the same name would be copied as it is, so the run stops
+		// rather than guess which one the rule meant (F-81). A server
+		// rejects such an INSERT too.
+		return r.stop(reasonTwiceColumn, nil)
+	}
 	r.insert(st, table, defs, kindOf(table, names))
 	if r.kind == kindKeys && r.valueCol >= 0 && r.keyCol < 0 {
 		// The rule of a value comes from its row's key: with no key in
@@ -922,6 +932,25 @@ func classOf(rule packs.Rule) report.Class {
 		return report.Emptied
 	}
 	return report.Replaced
+}
+
+// hasTwice reports whether the columns that the values of the INSERT st
+// map to, its column list, else the CREATE TABLE's defs, name one
+// column twice, in any case.
+func hasTwice(st *dump.Statement, defs []column) bool {
+	names := st.Columns
+	if names == nil {
+		names = namesOf(defs)
+	}
+	seen := make(map[string]bool, len(names))
+	for _, n := range names {
+		lower := strings.ToLower(n)
+		if seen[lower] {
+			return true
+		}
+		seen[lower] = true
+	}
+	return false
 }
 
 func namesOf(cols []column) []string {
