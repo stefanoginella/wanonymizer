@@ -57,7 +57,7 @@ func loadCases(t testing.TB) []seedCase {
 
 func readSeed(t testing.TB, parts ...string) []byte {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(append([]string{"testdata"}, parts...)...)) //nolint:gosec // G304: a seed of testdata/
+	b, err := os.ReadFile(filepath.Join(append([]string{"testdata"}, parts...)...))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +137,8 @@ func TestRewriteHandsEachNamedStringToReplaceAndReadsBackTheNewOne(t *testing.T)
 	var seen []string
 	out, err := rewrite.Rewrite(in, []rewrite.Rule{{Path: "*", Replace: func(old []byte) []byte {
 		seen = append(seen, string(old))
-		return []byte("login-" + string(rune('a'+len(seen)-1)))
+		n := len(seen)
+		return []byte("login-" + "abcdefghijklmnopqrstuvwxyz"[n-1:n])
 	}}})
 	if err != nil {
 		t.Fatalf("Rewrite: %v", err)
