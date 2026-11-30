@@ -227,8 +227,11 @@ checked.
 usermeta, commentmeta, options, postmeta, termmeta, blogmeta, and
 sitemeta hold one key and its value per row. The pack gives a rule to
 the keys that WordPress 7.1 core writes. The row of a key without a
-rule, such as the setting of a plugin or a theme, is removed, and the
-report names the key. An exact key name wins over a pattern, such as
+rule, such as most settings of a plugin, is removed, and the report
+names the key. The widget settings (`widget_*`, a plugin's widgets
+included) and the theme settings (`theme_mods_*` and
+`customize_stashed_theme_mods`) are core keys: they are kept as they
+are. An exact key name wins over a pattern, such as
 `_transient_*`.
 
 #### usermeta: the profiles
@@ -556,7 +559,10 @@ A run stops with exit 1 when the input holds:
   the key of a usermeta row, the `post_type` of a post, or the
   `user_id` of a comment), take more
   than 64 MiB; or an `INSERT` whose bytes outside its rows, before a
-  row that stays, take more than 64 MiB;
+  row that stays, take more than 64 MiB. So a posts row whose values
+  before its `post_type`, such as a long `post_content`, take more
+  than 64 MiB stops the run: the run holds each posts row until its
+  `post_type` tells whether it is a privacy request;
 - a column that declares too few characters for its replacement, such
   as a `user_url` shorter than `https://example.com`, or an IP column
   shorter than 9 characters, the shortest replacement address.
@@ -683,8 +689,9 @@ names, the key names above, and counts.
 
 - Personal data in the text that the run keeps: post content, titles,
   and excerpts, widget text, and the arguments of scheduled events
-  (cron). They are kept as they are, and the report names them as not
-  checked.
+  (cron), which the report names as not checked, and the theme
+  settings (`theme_mods_*` and `customize_stashed_theme_mods`). They
+  are kept as they are.
 - A sweep of the tables, columns, and keys that no rule names. For now,
   the rows of a table or a key without a rule are removed, and a column
   without a rule, such as a plugin's column in a users table, is kept
@@ -695,8 +702,10 @@ names, the key names above, and counts.
   `comment_date`: they are kept as they are.
 - Replacing the site domain: the run keeps it on purpose (see
   [The site domain](#the-site-domain)).
-- The data of plugins and themes, WooCommerce included: their tables
-  and keys are removed for now.
+- The data of plugins and themes, WooCommerce included: their tables,
+  and their keys that no core rule names, are removed for now. Their
+  widgets (`widget_*`) and the theme settings (`theme_mods_*` and
+  `customize_stashed_theme_mods`) are kept as they are, not checked.
 - A project config, for rules of your own plugins' tables and columns.
 
 Until these are done, check the output yourself before you share it.
