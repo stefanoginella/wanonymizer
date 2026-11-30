@@ -27,13 +27,6 @@ M-003 (feature, strict, uat: yes) gives every WordPress 7.1 core table its rules
 - 594dea1: go test -count=1 -run TestAnonymizeOnStdinDrawsProfileAndCommentNamesOfTheirOwn ./cmd/wanonymizer/ → green: the core pack (e4100b5) exists, and the commit only skips the synthetic first-name comparison that no code could pass (D-35)
 
 
-## Blockers
-
-- Gate 3: F-04: a posts row is held until its `post_type` (the 21st column) is read, for the privacy-request `when:` rule, so a post with more than 64 MiB before `post_type` stops the run. Accept and document it, or raise the hold cap for such rows?
-- Gate 3: F-12: D-12 shows a dotted IPv4 address or a dashed phone number in a key name without a rule as is (`llar_blocked_203.0.113.45`). Amend D-12 to mask digit groups split by `.` or `-`, with an AC-07 test case?
-- Gate 3: F-13: the audio and video ID3 fields at the top of `_wp_attachment_metadata` (artist, album, composer, and others; R-004 lists them as personal) are kept, as AC-04 says. Amend the Scope and AC-04 to empty them, with a fixture case?
-- Gate 3: F-18 to F-23, F-57, F-69, F-70: AC tests that a mutation passes (README backtick pairing, stdin name comparison, `widget` substring, text-report counts, stdin line content, the D-12 6-digit boundary, the first-pass memory bound, no canary for the D-36 rules, 47 kept core keys with no fixture row). Strengthen them in one new AC-test commit?
-
 ## Decisions
 
 | ID | Decision | Why | Rejected alternative |
@@ -56,3 +49,4 @@ M-003 (feature, strict, uat: yes) gives every WordPress 7.1 core table its rules
 | D-31 | An unreadable value under a key that D-12 does not name is counted under the key `(a key that the report does not name)`; a serialized rewrite that changes nothing keeps the original bytes | No unsafe key name reaches a report; an unchanged value stays byte-identical (T-04) | Drop the count: an emptied value goes unreported |
 | D-33 | The first pass runs only when `os.Stat` finds a regular file (gzip too); its user maps are split by database (`USE`), and a users row with neither login nor email is not stored. A first-pass parse error lets the run read up to that error, so stdout, the delimiter, and the message match M-002 | A table never takes names from another database; a row without a memo would get other values in the run; the M-002 failure output stays (T-05) | Stop at once on a first-pass error: the failure line comes in the wrong delimiter |
 | D-34 | A pack table names its user column with `user:` (the users table `user: ID`, usermeta and comments `user: user_id`); the name rules use the user of that column | The pack says which column links a row to a user, so the engine stays generic (T-05, packs doc comment) | A hard-coded `user_id` column: plugin tables name it otherwise |
+| D-40 | A posts row stays held until its `post_type` is read, for the privacy-request `when:` rule; a post with more than 64 MiB before `post_type` stops the run, a documented limit (review F-04, the user's choice 2026-11-30) | Memory stays bounded by the 64 MiB hold cap, and no original value goes to a temporary file (constitution) | A larger hold cap for tables with `when:` rules: much more memory per row |
