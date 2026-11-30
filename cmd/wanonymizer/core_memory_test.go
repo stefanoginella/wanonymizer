@@ -68,7 +68,14 @@ func writeFirstPassDump(t *testing.T, path string) {
 		if i > 1 {
 			p(",")
 		}
-		p("(%d,%d,'%s','Rcnry-meta-%d')", i, (i-1)/len(keys)+1, keys[(i-1)%len(keys)], i)
+		key := keys[(i-1)%len(keys)]
+		value := fmt.Sprintf("Rcnry-meta-%d", i)
+		if key == "rich_editing" {
+			// A key the pack keeps byte for byte (AC-01) holds no
+			// canary: the value WordPress writes (D-32).
+			value = "true"
+		}
+		p("(%d,%d,'%s','%s')", i, (i-1)/len(keys)+1, key, value)
 	}
 	p(";\n%s", stopUsersTable)
 	p("INSERT INTO `wp_users` VALUES ")
