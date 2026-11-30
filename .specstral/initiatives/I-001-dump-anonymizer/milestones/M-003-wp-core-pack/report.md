@@ -25,6 +25,7 @@ M-003 (feature, strict, uat: yes) gives every WordPress 7.1 core table its rules
 - 34b07d3: go test -count=1 ./internal/rewrite/ → green: the rewriter of T-02 (4eaa1a4) exists, and the commit only fixes two lint issues with no assertion change (D-24)
 - 4803c92: go test -count=1 -run TestAnonymizeFirstPassKeepsMemoryBounded ./cmd/wanonymizer/ → 1 failing: key_tables and ruled_tables are empty and user 1's comment author and nickname rows are missing, the core pack has no usermeta or comments rules yet (D-32)
 - 594dea1: go test -count=1 -run TestAnonymizeOnStdinDrawsProfileAndCommentNamesOfTheirOwn ./cmd/wanonymizer/ → green: the core pack (e4100b5) exists, and the commit only skips the synthetic first-name comparison that no code could pass (D-35)
+- 6460ee8: go test -count=1 ./... → 5 failing in cmd/wanonymizer: the new audio attachment keeps its ID3 `title` where the templates expect it empty (D-38, 4 tests), and the report shows digit groups in key names unmasked (D-37, TestAnonymizeReportMasksDigitGroupsInKeyNames); the strengthened tests of D-39 pass and each failed on its finding's mutation
 
 
 ## Decisions
