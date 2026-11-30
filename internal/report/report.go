@@ -1,13 +1,20 @@
 // Package report counts what a run did and writes the run report (M-002
-// D-03): as text for stderr, and as the JSON of D-13 for --report.
+// D-03): as text for stderr, and as the JSON of D-13 for --report, with
+// the keys that M-003 adds under the same format (M-003 D-14).
 //
-// Its API takes table names, column names, and counts only, never a
-// value of the dump, so neither form of the report can hold one.
+// Its API takes table names, column names, key names, and counts only,
+// never a value of the dump, so neither form of the report can hold
+// one. A key name is data of the dump too: the report shows it only
+// through the filter of M-003 D-12, which lives here so that no caller
+// can pass a name around it.
 package report
 
 import (
+	"cmp"
+	"crypto/sha256"
 	"encoding/json"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -15,10 +22,11 @@ import (
 // Format is the format number of the JSON report.
 const Format = 1
 
-// Class is what a run did with the values of a users-table column.
+// Class is what a run did with the values of a column of a users table
+// or of a ruled table.
 type Class uint8
 
-// The column classes of a users table.
+// The column classes of a users table and of a ruled table.
 const (
 	Replaced   Class = iota // a rule replaces each non-empty value
 	Emptied                 // a rule empties each non-empty value
@@ -27,34 +35,71 @@ const (
 	classes
 )
 
+// KeyOutcome is what a run did with a row of a table of keys whose key
+// has a rule (M-003 D-15).
+type KeyOutcome uint8
+
+// The outcomes of a row of a table of keys.
+const (
+	KeyKept      KeyOutcome = iota // the key's rule keeps the value
+	KeyRewritten                   // the key's rule replaces, empties, or rewrites inside the value, empty or NULL included
+	KeyRemoved                     // the key's rule removes the row (M-003 D-08)
+)
+
+// textKeyNames is how many keys without a rule the text report names
+// per table, those with the most rows (M-003 D-12); the JSON names all.
+const textKeyNames = 50
+
+// otherKey is the name that the report gives an unreadable value's key
+// that the filter of D-12 does not show.
+const otherKey = "(a key that the report does not name)"
+
 // The lines on what a run did not check. They are fixed text.
 const (
-	lineOtherTables = "Only the users tables have rules yet: every other table, " +
-		"WordPress core tables such as usermeta, posts, comments, and options included, " +
-		"is a table without a rule."
+	lineOtherTables = "Only the tables of the core pack have rules: every other table, " +
+		"the tables of plugins and themes included, is a table without a rule."
 	lineRemoved = "The rows of the tables without a rule were removed, not checked; " +
 		"their other statements were kept as they are."
-	lineNotChecked = "The users-table columns that no rule names were kept as they are, " +
+	lineNotChecked = "The columns of the users tables and the ruled tables that no rule names were kept as they are, " +
 		"not checked: they can still hold personal data."
-	lineSerialized = "Values inside PHP-serialized or JSON data were not rewritten."
+	lineSerialized = "Values inside PHP-serialized or JSON data were not rewritten, " +
+		"but for the fields of PHP-serialized values that a rule names."
 	lineStatements = "Statements without rows, such as table definitions, triggers, " +
 		"and views, were kept as they are, not checked."
 	lineLinked = "The ID and user_registered of each users row were kept: they can link the row " +
 		"to the live site's public author data, such as /?author=<ID> and /wp-json/wp/v2/users/<ID>."
 	lineDisplayName = "Each realistic display_name is a name from a list of common names, never its row's own " +
 		"original, but it can equal another row's original display_name by chance."
+	// M-003 D-02.
+	lineFreeText = "Post content, titles, and excerpts, widgets, and cron arguments were kept as they are, " +
+		"not checked: they can still hold personal data."
+	// M-003 D-03.
+	lineDomain = "The site domain was kept everywhere: in siteurl and home, in guid, in the links inside content " +
+		"and settings, and in the domains of a multisite network. For a local copy, change it after the import " +
+		"with wp search-replace <old-url> <new-url>."
+	// M-003 D-04: the last line.
+	lineLogin = "No password of the dump works: after the import, set one with " +
+		"wp user update <ID> --user_pass=<new> to log in."
 )
 
 // Report is the report of one run.
 type Report struct {
-	version string
-	style   string
-	users   []*usersTable
-	without []*tableWithoutRule
-	usersOf map[string]*usersTable
-	withOf  map[string]*tableWithoutRule
+	version  string
+	style    string
+	users    []*usersTable
+	ruled    []*usersTable
+	keys     []*keyTable
+	unread   []*unreadable
+	without  []*tableWithoutRule
+	usersOf  map[string]*usersTable
+	ruledOf  map[string]*usersTable
+	keysOf   map[string]*keyTable
+	unreadOf map[[2]string]*unreadable
+	withOf   map[string]*tableWithoutRule
 }
 
+// usersTable is a users table, or a ruled table: a table whose columns
+// have rules and whose rows have no key.
 type usersTable struct {
 	name    string
 	rows    int
@@ -67,14 +112,35 @@ type tableWithoutRule struct {
 	removed int
 }
 
+// keyTable is a table of keys and values, such as usermeta (M-003
+// D-14).
+type keyTable struct {
+	name                                        string
+	rows, kept, rewritten, removed, withoutRule int
+	named                                       map[string]int        // a key without a rule, as D-12 shows it: its rows
+	other                                       map[[16]byte]struct{} // a digest of each key that D-12 does not show
+	otherRows                                   int
+}
+
+// unreadable counts the values of one table and key that a rule
+// rewrites inside and that could not be read, so were emptied (M-003
+// D-05).
+type unreadable struct {
+	table, key string
+	values     int
+}
+
 // New returns the empty report of a run of the tool's version in the
 // style, "realistic" or "synthetic".
 func New(version, style string) *Report {
 	return &Report{
-		version: version,
-		style:   style,
-		usersOf: map[string]*usersTable{},
-		withOf:  map[string]*tableWithoutRule{},
+		version:  version,
+		style:    style,
+		usersOf:  map[string]*usersTable{},
+		ruledOf:  map[string]*usersTable{},
+		keysOf:   map[string]*keyTable{},
+		unreadOf: map[[2]string]*unreadable{},
+		withOf:   map[string]*tableWithoutRule{},
 	}
 }
 
@@ -96,10 +162,13 @@ func (r *Report) usersTable(name string) *usersTable {
 // Column lists a column of a users table in its class, once per column
 // name compared without case.
 func (r *Report) Column(table, column string, c Class) {
+	r.usersTable(table).column(column, c)
+}
+
+func (u *usersTable) column(column string, c Class) {
 	if c >= classes {
 		c = NotChecked
 	}
-	u := r.usersTable(table)
 	key := strings.ToLower(column)
 	if u.seen[key] {
 		return
@@ -111,6 +180,154 @@ func (r *Report) Column(table, column string, c Class) {
 // Rows adds n rows to a users table.
 func (r *Report) Rows(table string, n int) {
 	r.usersTable(table).rows += n
+}
+
+// RuledTable lists a ruled table, once per name: a table of the packs
+// that is neither a users table nor a table of keys.
+func (r *Report) RuledTable(name string) {
+	r.ruledTable(name)
+}
+
+func (r *Report) ruledTable(name string) *usersTable {
+	if u, ok := r.ruledOf[name]; ok {
+		return u
+	}
+	u := &usersTable{name: name, seen: map[string]bool{}}
+	r.ruledOf[name] = u
+	r.ruled = append(r.ruled, u)
+	return u
+}
+
+// RuledColumn lists a column of a ruled table in its class, once per
+// column name compared without case.
+func (r *Report) RuledColumn(table, column string, c Class) {
+	r.ruledTable(table).column(column, c)
+}
+
+// RuledRows adds n rows to a ruled table.
+func (r *Report) RuledRows(table string, n int) {
+	r.ruledTable(table).rows += n
+}
+
+// KeyTable lists a table of keys, once per name.
+func (r *Report) KeyTable(name string) {
+	r.keyTable(name)
+}
+
+func (r *Report) keyTable(name string) *keyTable {
+	if k, ok := r.keysOf[name]; ok {
+		return k
+	}
+	k := &keyTable{name: name, named: map[string]int{}, other: map[[16]byte]struct{}{}}
+	r.keysOf[name] = k
+	r.keys = append(r.keys, k)
+	return k
+}
+
+// KeyRow counts a row of a table of keys whose key has a rule.
+func (r *Report) KeyRow(table string, o KeyOutcome) {
+	k := r.keyTable(table)
+	k.rows++
+	switch o {
+	case KeyKept:
+		k.kept++
+	case KeyRewritten:
+		k.rewritten++
+	default:
+		k.removed++
+	}
+}
+
+// KeyWithoutRule counts a row of a table of keys whose key has no rule,
+// so was removed. The key is named as D-12 shows it, or counted as
+// another key.
+func (r *Report) KeyWithoutRule(table string, key []byte) {
+	k := r.keyTable(table)
+	k.rows++
+	k.withoutRule++
+	if name, ok := keyName(key); ok {
+		k.named[name]++
+		return
+	}
+	sum := sha256.Sum256(key)
+	k.other[[16]byte(sum[:16])] = struct{}{}
+	k.otherRows++
+}
+
+// Unreadable counts a value of a table and key that a rule rewrites
+// inside and that could not be read, so was emptied (M-003 D-05). The
+// key is named as D-12 shows it.
+func (r *Report) Unreadable(table string, key []byte) {
+	name, ok := keyName(key)
+	if !ok {
+		name = otherKey
+	}
+	id := [2]string{table, name}
+	u, ok := r.unreadOf[id]
+	if !ok {
+		u = &unreadable{table: table, key: name}
+		r.unreadOf[id] = u
+		r.unread = append(r.unread, u)
+	}
+	u.values++
+}
+
+// keyName returns a key name as M-003 D-12 shows it, and false when the
+// report does not show it: a name of ASCII letters, digits, _, -, and
+// ., with each run of 6 or more hex digits as *, so that the names that
+// a plugin builds from an ID or a hash group into one.
+func keyName(key []byte) (string, bool) {
+	if len(key) == 0 {
+		return "", false
+	}
+	for _, c := range key {
+		if !isNameByte(c) {
+			return "", false
+		}
+	}
+	var b strings.Builder
+	for i := 0; i < len(key); {
+		j := i
+		for j < len(key) && isHex(key[j]) {
+			j++
+		}
+		switch {
+		case j-i >= 6:
+			b.WriteByte('*')
+			i = j
+		case j > i:
+			b.Write(key[i:j])
+			i = j
+		default:
+			b.WriteByte(key[i])
+			i++
+		}
+	}
+	return b.String(), true
+}
+
+func isNameByte(c byte) bool {
+	return 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' || '0' <= c && c <= '9' || c == '_' || c == '-' || c == '.'
+}
+
+func isHex(c byte) bool {
+	return '0' <= c && c <= '9' || 'a' <= c && c <= 'f' || 'A' <= c && c <= 'F'
+}
+
+// namedKeys returns the keys without a rule of a table as D-12 shows
+// them, the most rows first, then by name.
+func (k *keyTable) namedKeys() []jsonKeyCount {
+	out := make([]jsonKeyCount, 0, len(k.named))
+	for name, rows := range k.named {
+		out = append(out, jsonKeyCount{Name: name, Rows: rows})
+	}
+	slices.SortFunc(out, func(a, b jsonKeyCount) int {
+		if c := cmp.Compare(b.Rows, a.Rows); c != 0 {
+			return c
+		}
+		return strings.Compare(a.Name, b.Name)
+	})
+	return out
 }
 
 // TableWithoutRule lists a table without a rule, once per name.
@@ -129,11 +346,14 @@ func (r *Report) tableWithoutRule(name string) *tableWithoutRule {
 }
 
 // Listed reports whether the report lists a table of the name, as a
-// users table or as a table without a rule.
+// users table, a ruled table, a table of keys, or a table without a
+// rule.
 func (r *Report) Listed(name string) bool {
 	_, users := r.usersOf[name]
+	_, ruled := r.ruledOf[name]
+	_, keys := r.keysOf[name]
 	_, without := r.withOf[name]
-	return users || without
+	return users || ruled || keys || without
 }
 
 // RowsRemoved adds n removed rows to a table without a rule.
@@ -153,23 +373,64 @@ func (r *Report) notChecked() []string {
 	if len(r.without) > 0 {
 		lines = append(lines, lineRemoved)
 	}
-	for _, u := range r.users {
+	for _, u := range slices.Concat(r.users, r.ruled) {
 		if len(u.columns[NotChecked]) > 0 {
 			lines = append(lines, lineNotChecked)
 			break
 		}
 	}
-	return append(lines, lineSerialized, lineStatements)
+	// The lines of a WordPress site's tables beyond the users tables
+	// (M-003 D-02, D-03, D-04): a dump of those alone holds no content,
+	// settings, or domain, and is not a site to log in to.
+	site := len(r.ruled) > 0 || len(r.keys) > 0
+	if site {
+		lines = append(lines, lineFreeText, lineDomain)
+	}
+	lines = append(lines, lineSerialized, lineStatements)
+	if site && len(r.users) > 0 {
+		lines = append(lines, lineLogin)
+	}
+	return lines
 }
 
-// The JSON report of D-13.
+// The JSON report of D-13, with the keys of M-003 D-14.
 type jsonReport struct {
 	Format            int                    `json:"format"`
 	Version           string                 `json:"version"`
 	Style             string                 `json:"style"`
 	UsersTables       []jsonUsersTable       `json:"users_tables"`
+	RuledTables       []jsonUsersTable       `json:"ruled_tables"`
+	KeyTables         []jsonKeyTable         `json:"key_tables"`
+	UnreadableValues  []jsonUnreadable       `json:"unreadable_values"`
 	TablesWithoutRule []jsonTableWithoutRule `json:"tables_without_rule"`
 	NotChecked        []string               `json:"not_checked"`
+}
+
+type jsonKeyTable struct {
+	Name                   string           `json:"name"`
+	Rows                   int              `json:"rows"`
+	RowsKept               int              `json:"rows_kept"`
+	RowsRewritten          int              `json:"rows_rewritten"`
+	RowsRemovedByRule      int              `json:"rows_removed_by_rule"`
+	RowsRemovedWithoutRule int              `json:"rows_removed_without_rule"`
+	KeysWithoutRule        []jsonKeyCount   `json:"keys_without_rule"`
+	OtherKeysWithoutRule   jsonOtherKeyRows `json:"other_keys_without_rule"`
+}
+
+type jsonKeyCount struct {
+	Name string `json:"name"`
+	Rows int    `json:"rows"`
+}
+
+type jsonOtherKeyRows struct {
+	Keys int `json:"keys"`
+	Rows int `json:"rows"`
+}
+
+type jsonUnreadable struct {
+	Table  string `json:"table"`
+	Key    string `json:"key"`
+	Values int    `json:"values"`
 }
 
 type jsonUsersTable struct {
@@ -193,18 +454,32 @@ func (r *Report) WriteJSON(w io.Writer) error {
 		Version:           r.version,
 		Style:             r.style,
 		UsersTables:       []jsonUsersTable{},
+		RuledTables:       []jsonUsersTable{},
+		KeyTables:         []jsonKeyTable{},
+		UnreadableValues:  []jsonUnreadable{},
 		TablesWithoutRule: []jsonTableWithoutRule{},
 		NotChecked:        r.notChecked(),
 	}
 	for _, u := range r.users {
-		j.UsersTables = append(j.UsersTables, jsonUsersTable{
-			Name:       u.name,
-			Rows:       u.rows,
-			Replaced:   list(u.columns[Replaced]),
-			Emptied:    list(u.columns[Emptied]),
-			Kept:       list(u.columns[Kept]),
-			NotChecked: list(u.columns[NotChecked]),
+		j.UsersTables = append(j.UsersTables, u.json())
+	}
+	for _, u := range r.ruled {
+		j.RuledTables = append(j.RuledTables, u.json())
+	}
+	for _, k := range r.keys {
+		j.KeyTables = append(j.KeyTables, jsonKeyTable{
+			Name:                   k.name,
+			Rows:                   k.rows,
+			RowsKept:               k.kept,
+			RowsRewritten:          k.rewritten,
+			RowsRemovedByRule:      k.removed,
+			RowsRemovedWithoutRule: k.withoutRule,
+			KeysWithoutRule:        k.namedKeys(),
+			OtherKeysWithoutRule:   jsonOtherKeyRows{Keys: len(k.other), Rows: k.otherRows},
 		})
+	}
+	for _, u := range r.unread {
+		j.UnreadableValues = append(j.UnreadableValues, jsonUnreadable{Table: u.table, Key: u.key, Values: u.values})
 	}
 	for _, t := range r.without {
 		j.TablesWithoutRule = append(j.TablesWithoutRule, jsonTableWithoutRule{Name: t.name, RowsRemoved: t.removed})
@@ -215,6 +490,17 @@ func (r *Report) WriteJSON(w io.Writer) error {
 	}
 	_, err = w.Write(append(b, '\n'))
 	return err
+}
+
+func (u *usersTable) json() jsonUsersTable {
+	return jsonUsersTable{
+		Name:       u.name,
+		Rows:       u.rows,
+		Replaced:   list(u.columns[Replaced]),
+		Emptied:    list(u.columns[Emptied]),
+		Kept:       list(u.columns[Kept]),
+		NotChecked: list(u.columns[NotChecked]),
+	}
 }
 
 // list returns names, or an empty list for none, so that the JSON holds
@@ -235,8 +521,9 @@ var classLabels = [classes]string{
 }
 
 // WriteText writes the report as text: a line per table with its rows,
-// a line per column class of each users table, and the lines on what the
-// run did not check.
+// a line per column class of each users table and ruled table, the
+// counts and the keys without a rule of each table of keys, the
+// unreadable values, and the lines on what the run did not check.
 func (r *Report) WriteText(w io.Writer) error {
 	var b strings.Builder
 	b.WriteString("wanonymizer " + printable(r.version) + " report, " + r.style + " style\n")
@@ -244,24 +531,21 @@ func (r *Report) WriteText(w io.Writer) error {
 		b.WriteString("users tables: none\n")
 	}
 	for _, u := range r.users {
-		b.WriteString("users table " + printable(u.name) + ": " + count(u.rows, "row", "rows") + "\n")
-		for c := range classes {
-			b.WriteString("  " + classLabels[c] + ": ")
-			if len(u.columns[c]) == 0 {
-				b.WriteString("none")
-			}
-			for i, col := range u.columns[c] {
-				if i > 0 {
-					b.WriteString(", ")
-				}
-				b.WriteString(printable(col))
-			}
-			b.WriteString("\n")
-		}
+		u.writeText(&b, "users table ")
+	}
+	for _, u := range r.ruled {
+		u.writeText(&b, "ruled table ")
+	}
+	for _, k := range r.keys {
+		k.writeText(&b)
 	}
 	for _, t := range r.without {
 		b.WriteString("table without a rule " + printable(t.name) + ": " +
 			count(t.removed, "row removed", "rows removed") + "\n")
+	}
+	for _, u := range r.unread {
+		b.WriteString("unreadable values emptied in " + printable(u.table) + ", key " + u.key + ": " +
+			count(u.values, "value", "values") + "\n")
 	}
 	b.WriteString("not checked by this run:\n")
 	for _, l := range r.notChecked() {
@@ -269,6 +553,50 @@ func (r *Report) WriteText(w io.Writer) error {
 	}
 	_, err := io.WriteString(w, b.String())
 	return err
+}
+
+func (u *usersTable) writeText(b *strings.Builder, label string) {
+	b.WriteString(label + printable(u.name) + ": " + count(u.rows, "row", "rows") + "\n")
+	for c := range classes {
+		b.WriteString("  " + classLabels[c] + ": ")
+		if len(u.columns[c]) == 0 {
+			b.WriteString("none")
+		}
+		for i, col := range u.columns[c] {
+			if i > 0 {
+				b.WriteString(", ")
+			}
+			b.WriteString(printable(col))
+		}
+		b.WriteString("\n")
+	}
+}
+
+// writeText writes a table of keys: its counts, the keys without a rule
+// with the most rows (D-12), how many more there are, and the other
+// keys without a rule.
+func (k *keyTable) writeText(b *strings.Builder) {
+	b.WriteString("table of keys " + printable(k.name) + ": " + count(k.rows, "row", "rows") + ": " +
+		strconv.Itoa(k.kept) + " kept, " + strconv.Itoa(k.rewritten) + " rewritten, " +
+		strconv.Itoa(k.removed) + " removed by a rule, " + strconv.Itoa(k.withoutRule) + " removed without a rule\n")
+	named := k.namedKeys()
+	if len(named) > 0 {
+		b.WriteString("  keys without a rule:")
+		for i, n := range named[:min(len(named), textKeyNames)] {
+			if i > 0 {
+				b.WriteString(",")
+			}
+			b.WriteString(" " + n.Name + " (" + count(n.Rows, "row", "rows") + ")")
+		}
+		b.WriteString("\n")
+	}
+	if more := len(named) - textKeyNames; more > 0 {
+		b.WriteString("  and " + count(more, "more key", "more keys") + " without a rule, in the JSON report\n")
+	}
+	if k.otherRows > 0 {
+		b.WriteString("  other keys without a rule, not named: " + count(len(k.other), "key", "keys") + ", " +
+			count(k.otherRows, "row", "rows") + "\n")
+	}
 }
 
 func count(n int, one, many string) string {
