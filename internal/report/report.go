@@ -77,6 +77,10 @@ const (
 	lineDomain = "The site domain was kept everywhere: in siteurl and home, in guid, in the links inside content " +
 		"and settings, and in the domains of a multisite network. For a local copy, change it after the import " +
 		"with wp search-replace <old-url> <new-url>."
+	// M-003 D-09: a run without the first pass.
+	lineOwnNames = "The dump was read once, from stdin, a pipe, or another input that is not a regular file, " +
+		"so first and last names, nicknames, and comment authors were drawn on their own: " +
+		"they do not match the new names of their users. Give the dump as a FILE to match them."
 	// M-003 D-04: the last line.
 	lineLogin = "No password of the dump works: after the import, set one with " +
 		"wp user update <ID> --user_pass=<new> to log in."
@@ -96,6 +100,7 @@ type Report struct {
 	keysOf   map[string]*keyTable
 	unreadOf map[[2]string]*unreadable
 	withOf   map[string]*tableWithoutRule
+	ownNames bool // names of users were drawn on their own (M-003 D-09)
 }
 
 // usersTable is a users table, or a ruled table: a table whose columns
@@ -207,6 +212,13 @@ func (r *Report) RuledColumn(table, column string, c Class) {
 // RuledRows adds n rows to a ruled table.
 func (r *Report) RuledRows(table string, n int) {
 	r.ruledTable(table).rows += n
+}
+
+// OwnNames records that the run drew the names that a rule takes from
+// the row's user on their own, since it read the dump once, with no
+// first pass over its users tables (M-003 D-09).
+func (r *Report) OwnNames() {
+	r.ownNames = true
 }
 
 // KeyTable lists a table of keys, once per name.
@@ -387,6 +399,9 @@ func (r *Report) notChecked() []string {
 		lines = append(lines, lineFreeText, lineDomain)
 	}
 	lines = append(lines, lineSerialized, lineStatements)
+	if r.ownNames {
+		lines = append(lines, lineOwnNames)
+	}
 	if site && len(r.users) > 0 {
 		lines = append(lines, lineLogin)
 	}
