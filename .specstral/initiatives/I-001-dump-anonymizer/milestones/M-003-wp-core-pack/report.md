@@ -26,6 +26,11 @@ M-003 (feature, strict, uat: yes) gives every WordPress 7.1 core table its rules
 - 4803c92: go test -count=1 -run TestAnonymizeFirstPassKeepsMemoryBounded ./cmd/wanonymizer/ → 1 failing: key_tables and ruled_tables are empty and user 1's comment author and nickname rows are missing, the core pack has no usermeta or comments rules yet (D-32)
 
 
+## Blockers
+
+- Gate 3: `TestAnonymizeOnStdinDrawsProfileAndCommentNamesOfTheirOwn` (`cmd/wanonymizer/core_test.go:119`, f279d97) asks the FILE and stdin runs to differ in every name kind, but in synthetic style `internal/testutil/core.go:150` asks the first name to be exactly `User` in both, so correct code cannot pass. Skip the first-name kind of that comparison in synthetic style, in a new AC-test commit?
+- Gate 3: T-06 (e4100b5) goes past the spec's lists in three rules: `wporg_favorites` (usermeta, a wordpress.org username in R-004) emptied, not kept; `delete_blog_hash` (per-site options, a pending hash like `adminhash`) removed; `auto_core_update_notified` also removed in sitemeta. Amend the spec to keep each, or revert it to the spec?
+
 ## Decisions
 
 | ID | Decision | Why | Rejected alternative |
