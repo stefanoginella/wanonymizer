@@ -27,6 +27,13 @@ M-003 (feature, strict, uat: yes) gives every WordPress 7.1 core table its rules
 - 594dea1: go test -count=1 -run TestAnonymizeOnStdinDrawsProfileAndCommentNamesOfTheirOwn ./cmd/wanonymizer/ → green: the core pack (e4100b5) exists, and the commit only skips the synthetic first-name comparison that no code could pass (D-35)
 
 
+## Blockers
+
+- Gate 3: F-04: a posts row is held until its `post_type` (the 21st column) is read, for the privacy-request `when:` rule, so a post with more than 64 MiB before `post_type` stops the run. Accept and document it, or raise the hold cap for such rows?
+- Gate 3: F-12: D-12 shows a dotted IPv4 address or a dashed phone number in a key name without a rule as is (`llar_blocked_203.0.113.45`). Amend D-12 to mask digit groups split by `.` or `-`, with an AC-07 test case?
+- Gate 3: F-13: the audio and video ID3 fields at the top of `_wp_attachment_metadata` (artist, album, composer, and others; R-004 lists them as personal) are kept, as AC-04 says. Amend the Scope and AC-04 to empty them, with a fixture case?
+- Gate 3: F-18 to F-23, F-57, F-69, F-70: AC tests that a mutation passes (README backtick pairing, stdin name comparison, `widget` substring, text-report counts, stdin line content, the D-12 6-digit boundary, the first-pass memory bound, no canary for the D-36 rules, 47 kept core keys with no fixture row). Strengthen them in one new AC-test commit?
+
 ## Decisions
 
 | ID | Decision | Why | Rejected alternative |
