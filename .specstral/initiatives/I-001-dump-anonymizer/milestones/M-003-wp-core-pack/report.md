@@ -1,10 +1,19 @@
 ---
 id: M-003
+changelog:
+  - "Changed: the rows of every WordPress 7.1 core table (usermeta, comments, options, posts, postmeta, terms, links, and the multisite tables, per-site tables included) are now kept, with their personal data replaced, emptied, or removed, instead of the whole table being removed."
+  - "Added: fields inside PHP-serialized values, such as the network's super admins and the image and audio metadata of attachments, are rewritten with correct lengths; a value that cannot be read is emptied and counted in the report."
+  - "Added: with a FILE input, profile first and last names, nicknames, and the authors of registered users' comments match each user's new display name and login; on stdin they are drawn on their own and the report says so."
+  - "Added: comment bodies become filler text of the same length, IP addresses become documentation-range addresses, and protected posts get the password `wanonymizer-post`."
+  - "Added: the report lists each ruled table, each table of keys with its kept, rewritten, and removed rows and its key names without a rule (digit runs masked), the unreadable values, and what was not checked: post content, the kept domain with a `wp search-replace` hint, and how to set a password with `wp user update`."
+  - "Added: the run stops on an INSERT that names a column twice, on a table-of-keys INSERT without its key column, and on a posts row whose values before `post_type` take more than 64 MiB."
 ---
 
 ## Summary
 
-M-003 (feature, strict, uat: yes) gives every WordPress 7.1 core table its rules. AC-test commits: f279d97 (AC-01 to AC-08), a517fc5 (the AC-03 tag, D-20), 34b07d3 (a lint-only fix, D-24). AC-09 is the manual import check of `uat`: `cmd/wanonymizer/testdata/uat/M-003.AC-09-import-check.md`. T-01 to T-07 done (2796ee1 .. ae33765); AC-test commits also 4803c92 (D-32) and 594dea1 (D-35); spec amendments D-20, D-24, D-32, D-35, D-36 approved by the user. Build decisions D-14 to D-28 below; implementer briefs carry the ones their task touches.
+M-003 (feature, strict, uat: yes) gives every WordPress 7.1 core table its rules: `packs/core.yaml`, the pack format additions of D-06 (`keys:`, patterns, `remove`, `serialized:`, `when:`, `user:`), `internal/rewrite` for PHP-serialized values, the new `internal/pseudo` kinds, the first pass over a FILE (D-09), and the report additions. All seven plan tasks are done (2796ee1..ae33765). AC-test commits: f279d97, a517fc5 (D-20), 34b07d3 (D-24), 4803c92 (D-32), 594dea1 (D-35), 6460ee8 (D-37 to D-39); spec amendments D-20, D-24, D-32, D-35 to D-39 were approved by the user. AC-09 is the manual import check of `uat`: `cmd/wanonymizer/testdata/uat/M-003.AC-09-import-check.md`.
+
+The review found 84 findings ([findings-closed.md](findings-closed.md)); two fix rounds (5fdb86c..fe443e3, bb1e944..c74aea2) fixed 14 code findings and the doc findings, and 6460ee8 strengthened the AC tests that mutations passed. Open for `uat`: the blocker F-83 (D-38 names `lyrics` and `copyright`, but WordPress writes `unsynchronised_lyric`, `copyright_message`, and other ID3 keys, which stay). Verify passed at c74aea2. Build decisions D-14 to D-34 and D-40 are below.
 
 ## Checklist
 
@@ -15,8 +24,8 @@ M-003 (feature, strict, uat: yes) gives every WordPress 7.1 core table its rules
 - [x] T-05: `internal/anonymize` first pass over a regular file (D-09), user maps, prefix link, stdin fallback; memory test (8dba9ab, 5d340b2: every package but cmd/wanonymizer passes under -race, the same 11 core AC tests wait on T-06 and T-07; vet, lint, tidy, build, deps clean; with a throwaway pack the memory test's heap and name checks passed)
 - [x] T-06: `packs/core.yaml`: every table, column, key, and pattern of the spec's Scope from R-004 (e4100b5: every core AC test passes but the README test of T-07 and the synthetic first-name check of D-35; vet, lint, tidy, build, deps clean; patterns of D-18 for other sites' usermeta keys; D-36 rules)
 - [x] T-07: golden fixtures, README, `testing.md`, and the AC-09 procedure in `cmd/wanonymizer/testdata/uat/` (fixtures in the AC-test commit f279d97; 9230169 README, checked with the built binary on both fixtures; ae33765 AC-09 procedure; `testing.md` by the session; `make check` and `go test -race -count=1 ./...` pass; `specstral check` 0 errors)
-- [ ] review
-- [ ] verify
+- [x] review (c9bc7b5..40ab829: spec/intent, correctness, security, simplicity, test quality, performance, data/API contract, documentation quality, and one re-read per lens of its unread files; 84 findings, verifiers on every Medium+ and a panel on F-01; fix round 1 5fdb86c..fe443e3 and fix round 2 6460ee8 (AC tests, D-37 to D-39), bb1e944..c74aea2, each re-reviewed by a combined and a security reviewer; open: F-83, a blocker; skipped: UI/a11y: no UI; agent instructions: no prompt, skill, AGENTS.md, or CLAUDE.md change)
+- [x] verify (checker at c74aea2: `make check` exit 0 and an uncached `go test -race -count=1 ./...` pass; each AC-test commit red as recorded, 34b07d3 and 594dea1 green by design; `specstral check` 0 errors; DoD: every key rule of `packs/core.yaml` has a fixture row, README and pack docs match; AC-09 skipped: manual uat check by the user; visual check skipped: no UI)
 
 ## AC tests
 
@@ -27,6 +36,17 @@ M-003 (feature, strict, uat: yes) gives every WordPress 7.1 core table its rules
 - 594dea1: go test -count=1 -run TestAnonymizeOnStdinDrawsProfileAndCommentNamesOfTheirOwn ./cmd/wanonymizer/ → green: the core pack (e4100b5) exists, and the commit only skips the synthetic first-name comparison that no code could pass (D-35)
 - 6460ee8: go test -count=1 ./... → 5 failing in cmd/wanonymizer: the new audio attachment keeps its ID3 `title` where the templates expect it empty (D-38, 4 tests), and the report shows digit groups in key names unmasked (D-37, TestAnonymizeReportMasksDigitGroupsInKeyNames); the strengthened tests of D-39 pass and each failed on its finding's mutation
 
+
+## Blockers
+
+- F-83: the D-38 list empties `lyrics` and `copyright`, but WordPress (wp_add_id3_tag_data, getID3 frame names) writes an MP3's lyrics as `unsynchronised_lyric`, its copyright notice as `copyright_message` (`copyright` is the WCOP URL), and also `file_owner`, `original_artist`, `lyricist`, `original_lyricist`, `conductor`, `remixer`, `involved_people_list`, `musician_credits_list`, `content_group_description`, `text`, `url_user`, `subtitle`; these stay in the output (confirmed by a run after fix round 2). Amend D-38 to these key names, with a fixture canary per key?
+
+## Findings
+
+| ID | Severity | Confidence | Pre-existing | Lens | Location | Text | Result |
+|---|---|---|---|---|---|---|---|
+| F-83 | Medium | high | no | security | packs/core.yaml:574 | sensitive-data-exposure: the D-38 field names miss the ID3 keys WordPress writes (`unsynchronised_lyric`, `copyright_message`, `file_owner`, …) | blocker |
+| F-84 | Low | high | yes | security | internal/rewrite/rewrite.go:145 | sensitive-data-exposure: a `*` list keyed by numeric data keeps it in its integer keys; core never writes it, and a 0..n-1 check would empty core's gappy site_admins (lowered from Medium) | listed |
 
 ## Decisions
 
@@ -51,3 +71,11 @@ M-003 (feature, strict, uat: yes) gives every WordPress 7.1 core table its rules
 | D-33 | The first pass runs only when `os.Stat` finds a regular file (gzip too); its user maps are split by database (`USE`), and a users row with neither login nor email is not stored. A first-pass parse error lets the run read up to that error, so stdout, the delimiter, and the message match M-002 | A table never takes names from another database; a row without a memo would get other values in the run; the M-002 failure output stays (T-05) | Stop at once on a first-pass error: the failure line comes in the wrong delimiter |
 | D-34 | A pack table names its user column with `user:` (the users table `user: ID`, usermeta and comments `user: user_id`); the name rules use the user of that column | The pack says which column links a row to a user, so the engine stays generic (T-05, packs doc comment) | A hard-coded `user_id` column: plugin tables name it otherwise |
 | D-40 | A posts row stays held until its `post_type` is read, for the privacy-request `when:` rule; a post with more than 64 MiB before `post_type` stops the run, a documented limit (review F-04, the user's choice 2026-11-30) | Memory stays bounded by the 64 MiB hold cap, and no original value goes to a temporary file (constitution) | A larger hold cap for tables with `when:` rules: much more memory per row |
+
+## Learnings
+
+- The verifiers' mutation runs found nine AC tests that a broken build passed; a test design that names the mutation each AC test must catch finds these before the AC-test commit.
+- A spec amendment that adds rules (D-36) needs its fixture rows in an AC-test commit, or nothing tests it (F-69).
+- WordPress copies getID3's frame short names into attachment metadata (`unsynchronised_lyric`, `copyright_message`, `file_owner`), not names like `lyrics`; take ID3 keys from the getID3 frame table (F-83).
+- On macOS, opening `/dev/stdin` or `/dev/fd/N` duplicates the descriptor and shares its offset, so a regular-file check does not prove an input can be read twice (F-08).
+- A serialized rule must fail closed on every shape it does not expect: a non-string at a path end, a plain string mid-path, a string key under `*` (F-11, F-82).
