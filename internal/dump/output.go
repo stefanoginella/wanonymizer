@@ -299,6 +299,45 @@ func (o *Output) WriteValue(v []byte) error {
 	return nil
 }
 
+// WriteValueLike writes v, a value made from the bytes of the row value
+// token t, such as a serialized value rewritten inside, in t's form: t's
+// _charset introducer, if any, then a hex literal when t is a hex or a
+// bit literal (0x… for 0x…, else X'…'), else a single-quoted string as
+// WriteValue writes it. So the server reads v's kept bytes in the
+// character set that it read t's in.
+func (o *Output) WriteValueLike(t Token, v []byte) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	body := skipIntroducer(t.Raw)
+	b := append(o.scratch[:0], t.Raw[:len(t.Raw)-len(body)]...)
+	switch {
+	case (t.Type == TokHex || t.Type == TokBit) && len(v) > 0 && body[0] == '0':
+		b = append(b, "0x"...)
+		b = appendHex(b, v)
+	case t.Type == TokHex || t.Type == TokBit:
+		b = append(b, "X'"...)
+		b = appendHex(b, v)
+		b = append(b, '\'')
+	default:
+		b = appendQuoted(b, v)
+	}
+	o.scratch = b
+	if err := o.write(b); err != nil {
+		return err
+	}
+	o.lineComment = false
+	return nil
+}
+
+// appendHex appends the bytes of v as upper-case hex digits.
+func appendHex(dst, v []byte) []byte {
+	const digits = "0123456789ABCDEF"
+	for _, c := range v {
+		dst = append(dst, digits[c>>4], digits[c&0x0f])
+	}
+	return dst
+}
+
 func (o *Output) write(p []byte) error {
 	if o.err != nil {
 		return o.err

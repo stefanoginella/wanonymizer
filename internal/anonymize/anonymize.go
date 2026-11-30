@@ -1286,7 +1286,9 @@ func (r *run) keyValue(tok dump.Token) error {
 		// Nothing changed: the value keeps its bytes as written.
 		return r.out.WriteToken(tok)
 	}
-	return r.out.WriteValue(v)
+	// The value keeps the original's other bytes: in the original
+	// token's form, so that they keep its character set.
+	return r.out.WriteValueLike(tok, v)
 }
 
 // replace returns the replacement of a decoded value under a rule, outside
