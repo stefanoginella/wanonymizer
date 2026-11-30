@@ -75,6 +75,7 @@ const (
 	IP           Rule = "ip"            // an address of the documentation ranges (D-07)
 	Filler       Rule = "filler"        // ASCII words of the original's byte length (D-02)
 	PostPassword Rule = "post-password" // one fixed value (D-11)
+	EmptyList    Rule = "empty-list"    // the value becomes [] (report D-21)
 	Remove       Rule = "remove"        // the row leaves the output: a key's rule only
 )
 
@@ -84,7 +85,7 @@ var rules = map[Rule]bool{
 	Keep: true, Empty: true, Login: true, Slug: true,
 	Email: true, URL: true, DisplayName: true, Password: true,
 	FirstName: true, LastName: true, Nickname: true, Name: true,
-	IP: true, Filler: true, PostPassword: true,
+	IP: true, Filler: true, PostPassword: true, EmptyList: true,
 }
 
 // userRules take their value from the row's user, so a table that uses
