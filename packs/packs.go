@@ -28,8 +28,10 @@
 //     on the order of its map. A key's rule is a column rule, remove
 //     (the row leaves the output), or serialized: a map from a field
 //     path inside the PHP-serialized value (keys joined by ".", * for
-//     each element) to a column rule. A row whose key matches no rule
-//     has no rule.
+//     each element) to a column rule. A path part compares with its key
+//     byte for byte, with case, so a key that holds a "." or is "*"
+//     cannot be named on its own. A row whose key matches no rule has no
+//     rule.
 //   - when: blocks of a column, a value, and columns, the rules that
 //     replace the table's rules in a row where that column holds that
 //     value.
@@ -56,8 +58,8 @@ const Format = 1
 // Rule is what a run does with the values of a column.
 type Rule string
 
-// The rules of a pack. Every rule but keep leaves an empty or NULL
-// value as it is (D-10).
+// The rules of a pack. Every rule leaves an empty or NULL value as it
+// is (D-10), but remove, which drops the row whatever its value.
 const (
 	Keep        Rule = "keep"         // the value stays as it is
 	Empty       Rule = "empty"        // the value becomes ''
@@ -70,9 +72,9 @@ const (
 
 	// The rules of M-003 (D-06).
 	FirstName    Rule = "first-name"    // the first word of the new display name of the row's user
-	LastName     Rule = "last-name"     // the last word of the new display name of the row's user
+	LastName     Rule = "last-name"     // what follows the first word of the new display name of the row's user
 	Nickname     Rule = "nickname"      // the new login of the row's user
-	Name         Rule = "name"          // a realistic name, the row's user's when the table names its user column
+	Name         Rule = "name"          // a name in the run's style, the row's user's when the table names its user column
 	IP           Rule = "ip"            // an address of the documentation ranges (D-07)
 	Filler       Rule = "filler"        // ASCII words of the original's byte length (D-02)
 	PostPassword Rule = "post-password" // one fixed value (D-11)

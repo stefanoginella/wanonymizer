@@ -219,8 +219,8 @@ WP-CLI: see [Logging in after an import](#logging-in-after-an-import).
 ### What a run changes in the other core tables
 
 The rules are in [`packs/core.yaml`](packs/core.yaml), each with a
-comment that says why. Under every rule, an empty or NULL value stays
-as it is. A column that a table below does not name, such as a
+comment that says why. Under every rule but `remove`, an empty or NULL
+value stays as it is; `remove` drops the row whatever its value. A column that a table below does not name, such as a
 plugin's column, is kept as it is, and the report names it as not
 checked.
 
@@ -322,7 +322,7 @@ such as `wp_2_capabilities`, which are kept.
 | blogmeta | core writes no key there, so every row is removed |
 | sitemeta | `admin_email`, `new_admin_email`, and `first_comment_email` get the new address that the same address gets everywhere in the run; in `site_admins`, each login becomes the new login that the same login gets in the users table, so the super admins keep their rights; the rows of `network_admin_hash`, `auto_core_update_notified`, and every `_site_transient_*` are removed; every other key that core writes, such as `site_name` and `siteurl`, is kept; the rows of any other key are removed |
 | signups | `user_login` and `user_email` get the new login and address that the same originals get in the users table; `activation_key` is emptied; the other columns, the domain, path, and title of the new site included, are kept |
-| registration_log | `email` gets the new address that the same address gets everywhere in the run, and `IP` an address of the documentation ranges |
+| registration_log | `email` gets the new address that the same address gets everywhere in the run, and `IP` an address of the documentation ranges; `ID`, `blog_id`, and `date_registered` are kept |
 
 #### Values inside PHP-serialized data
 
@@ -395,7 +395,8 @@ A user ID without a users row gets names of its own.
 On stdin, from a pipe, or from another input that is not a regular
 file, such as a path under `/dev` (`/dev/stdin` or `/dev/fd/3`, also
 with a file behind it), the dump is read once. Then these names are drawn on their own,
-like a guest's: realistic, and the same for the same original, but they
+like a guest's: in the style of `--style` (realistic, or synthetic
+with `--style synthetic`), and the same for the same original, but they
 do not match the new names of their users, and the report says so. To
 match them, save the dump to a file first:
 
@@ -640,7 +641,7 @@ not checked by this run:
 A key name is data from the dump too, and a plugin can build one from
 an email or an ID. So the report names a key without a rule only when
 the name is made of ASCII letters, digits, `_`, `-`, and `.`, and shows
-each run of 6 or more hex digits (`0`-`9`, `a`-`f`) as `*`, so that
+each run of 6 or more hex digits (`0`-`9`, `a`-`f`, `A`-`F`) as `*`, so that
 such names group: `_transient_feed_9f86d081884c` shows as
 `_transient_feed_*`. A name with any other character, such as an `@`,
 is only counted, among the other keys. The text report names the 50

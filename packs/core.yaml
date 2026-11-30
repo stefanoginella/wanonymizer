@@ -21,7 +21,8 @@
 # The rules: keep, empty, login, slug, email, url, display-name,
 # password, first-name, last-name, nickname, name, ip, filler,
 # post-password, empty-list, and, for a key only, remove. An empty or
-# NULL value stays as it is under every rule (M-002 D-10).
+# NULL value stays as it is under every rule but remove, which drops the
+# row whatever its value (M-002 D-10).
 format: 1
 
 tables:
@@ -205,7 +206,8 @@ tables:
       comment_post_ID: keep
       comment_parent: keep
       # The author's name: the new display name of the registered user,
-      # else a realistic name, the same for the same original (D-09).
+      # else a name of its own in the style of --style, the same for
+      # the same original (D-09).
       comment_author: name
       # The author's email: the replacement that the same address gets
       # everywhere in the run, so a person's comments stay together.
@@ -602,7 +604,6 @@ tables:
         # them again when missing, and they hold the remote page's
         # embed, not the site's visitors.
         _oembed_*: keep
-        _oembed_time_*: keep
         # The menu item's type, object, target, classes, and URL.
         _menu_item_*: keep
         # The Customizer's draft state and starter content.
