@@ -39,6 +39,10 @@ The review found 84 findings ([findings-closed.md](findings-closed.md)); two fix
 - 38a5fbe: go test -count=1 -run TestAnonymizeEmptiesTheOtherID3FrameFieldsOfAttachmentMetadata ./cmd/wanonymizer/ → 2 failing (FILE and stdin): the 14 D-42 fields keep their canaries in all 3 rows (84 per-key failures); no D-38 or D-41 field fails (D-42, uat)
 - 478ca78: go test -count=1 -run TestAnonymizeEmptiesTheLastID3FrameFieldsOfAttachmentMetadata ./cmd/wanonymizer/ → 2 failing (FILE and stdin): the 6 D-43 fields keep their canaries in all 3 rows; the kept technical keys and the D-38, D-41, D-42 checks pass (D-43, uat)
 
+## Blockers
+
+- Gate 3: F-87: an ID3v2.3/v2.2 IPLS frame stores `involved_people_list` as an array (getID3 gives four shapes: a string, a list of strings, position/person pairs, one-element arrays); the D-41 `empty` rule fails closed on an array and the whole `_wp_attachment_metadata` is emptied (no leak; length and sizes lost, against AC-04). No pack path handles every shape, so the fix is a pack-format choice: a new rule that empties every string under a field whatever its shape (A), `empty` itself doing so on an array (B), or keeping the fail-closed emptying as a known limit (C)? Repro text: `.specstral/.local/tmp/F-87-repro_test.go.txt`.
+
 ## Findings
 
 | ID | Severity | Confidence | Pre-existing | Lens | Location | Text | Result |
@@ -46,7 +50,8 @@ The review found 84 findings ([findings-closed.md](findings-closed.md)); two fix
 | F-83 | Medium | high | no | security | packs/core.yaml:574 | sensitive-data-exposure: the D-38 field names miss the ID3 keys WordPress writes (`unsynchronised_lyric`, `copyright_message`, `file_owner`, …) | fixed in 18be95f (red: 87254c5, the 18 D-41 fields kept their canaries) |
 | F-84 | Low | high | yes | security | internal/rewrite/rewrite.go:145 | sensitive-data-exposure: a `*` list keyed by numeric data keeps it in its integer keys; core never writes it, and a 0..n-1 check would empty core's gappy site_admins (lowered from Medium) | listed |
 | F-85 | Medium | medium | yes | security | packs/core.yaml:568 | sensitive-data-exposure: 14 getID3 frames outside D-41 (`performer_sort_order`, `terms_of_use`, `url_station`, …) keep their values, and the pack comment says every name, free-text, or URL frame is emptied (uat fix review; verifier confirmed, red repro) | fixed in 6ce4369 (red: 38a5fbe, the 14 D-42 fields kept their canaries) |
-| F-86 | Medium | high | yes | security | packs/core.yaml:616 | sensitive-data-exposure: 6 getID3 frames outside D-42 (`featured_artist`, `recording_studio`, `internet_radio_station_name`, `linked_information`, `mood`, `recording_dates`) keep their values (uat fix review, combined and security; verifier confirmed, red repro) | blocker |
+| F-86 | Medium | high | yes | security | packs/core.yaml:616 | sensitive-data-exposure: 6 getID3 frames outside D-42 (`featured_artist`, `recording_studio`, `internet_radio_station_name`, `linked_information`, `mood`, `recording_dates`) keep their values (uat fix review, combined and security; verifier confirmed, red repro) | fixed in 5b9ecbe (red: 478ca78, the 6 D-43 fields kept their canaries) |
+| F-87 | Medium | high | no | correctness | packs/core.yaml:599 | edge-path: an IPLS `involved_people_list` array makes the D-41 `empty` rule fail closed, so the whole `_wp_attachment_metadata` is emptied, against AC-04 and AC-06 (uat fix review, security reviewer note; verifier confirmed, red repro) | blocker |
 
 ## Decisions
 
@@ -76,6 +81,7 @@ The review found 84 findings ([findings-closed.md](findings-closed.md)); two fix
 
 - change: blocker F-83, the getID3 frame fields that WordPress copies into attachment metadata stay → D-41, fixed in 18be95f
 - change: uat fix review F-85, 14 more getID3 name, text, and URL frames stay → D-42, fixed in 6ce4369
+- change: uat fix review F-86, the last 6 getID3 name, text, and URL frames stay → D-43, fixed in 5b9ecbe
 
 ## Learnings
 
