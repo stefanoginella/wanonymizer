@@ -4,8 +4,10 @@ title: sweep
 type: feature
 rigor: strict
 uat: yes
-status: defined
+status: building
 spec_hash: 60da12ceefd5794181c2da22f5e2385632ffdd11cca029bd3c2e710045ec0fc9
+ac_test_commits:
+  - 54f97f96ebd19cf3fbcb557f4c8c467642a9abac 60da12ceefd5
 ---
 
 ## Goal
