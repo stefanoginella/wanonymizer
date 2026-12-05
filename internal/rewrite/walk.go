@@ -37,6 +37,15 @@ func Walk(value []byte, visit visitFunc) ([]byte, error) {
 	return writeDoc(make([]byte, 0, sizeDoc(d)), d), nil
 }
 
+// LooksSerialized reports whether WordPress's is_serialized() (strict)
+// takes value for a serialized value, so that maybe_unserialize() would
+// read it. A value that does not look serialized is text: Walk reports
+// it as unreadable, as it does a value that looks serialized and cannot
+// be read whole.
+func LooksSerialized(value []byte) bool {
+	return looksSerialized(value)
+}
+
 // expand reads each string under n that looks serialized as a value of
 // its own, at any depth, so that a value that cannot be read whole fails
 // before visit sees a leaf. An inner value's strings point into the
