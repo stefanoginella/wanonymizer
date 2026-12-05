@@ -9,8 +9,8 @@ id: M-004
 - [x] T-03: phone detector on `nyaruka/phonenumbers/v2` (D-05) with its region list; `make check` with the D-08 deny check (d9b8fb5: phonenumbers v2.1.0 and protobuf v1.36.11; every AC-02 and AC-04 sweep test passes; gofmt, tidy, build, the D-08 deny check on 6 targets and the host pass; vet and lint clean outside internal/rewrite (T-04); stripped binary +3.3 MB)
 - [x] T-04: `internal/rewrite` string-leaf walk for serialized and JSON values, with a fuzz target (c806159: `rewrite.Walk`, `rewrite.WalkJSON`; rewrite tests pass under -race; fuzz by hand 2 min each: walk 49.9M, keep 45.3M, read-back 98.3M execs, no failure; gofmt, vet, lint, tidy, build, deps clean)
 - [x] T-05: wire the sweep into `internal/anonymize` (kept rows, unnamed columns, kept values, known users, unreadable values, length cut) (79008a1, d2c9368, 840bd17, 162d67a, 49aad1b: every golden template matches but one cell that T-10 fixes; make fmt, vet, lint, tidy, build, deps clean; cmd tests still red wait on T-06, T-07, T-08, T-10)
-- [ ] T-10: the M-003 unnamed-column regression test to the swept result (D-01, D-24); the email and IP hints stay as built (D-18)
-- [ ] T-06: `--strict` (D-02) in the CLI and the engine
+- [x] T-10: the M-003 unnamed-column regression test to the swept result (D-01, D-24); the email and IP hints stay as built (D-18) (772b3f3: the test passes at HEAD with no production change; gofmt, vet, lint clean; T-07 keeps `acme_owner_email` named in the text block of `wp_options` and in `swept_columns`)
+- [x] T-06: `--strict` (D-02) in the CLI and the engine (6874ea4: strict golden tests and `--help` pass in all 8 runs; fmt, vet, lint, tidy, build, deps clean; strict report assertions wait on T-07)
 - [ ] T-07: `internal/report` swept and strict sections, the `swept` class, the new not-checked lines
 - [ ] T-08: golden dumps and templates, plugin canaries, memory tests at 128 MB (D-14), swept-table memory test, throughput (D-13)
 - [ ] T-09: README, `architecture.md`, `testing.md`, `glossary.md`
