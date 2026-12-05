@@ -53,30 +53,31 @@ func (f insertForm) insert(rows []string) string {
 	return f.statements + " " + f.head + strings.Join(rows, f.sep) + f.end
 }
 
-// M-003.AC-08 and AC-04 (risk: a rewritten value breaks the dump): in
-// each INSERT form of the D-06 tools, a table of keys loses its first,
-// a middle, and its last row (a remove rule, and keys without a rule)
-// and keeps the rows of core keys with every byte around them, so the
-// statement stays valid SQL; an INSERT whose every row is removed
-// leaves no statement, and the bytes after it stay.
+// M-004.AC-01 (supersedes M-003.AC-08 and M-003.AC-04; risk: a
+// rewritten value breaks the dump): in each INSERT form of the D-06
+// tools, a table of keys loses its first, a middle, and its last row
+// (remove rules) and keeps the rows of core keys and of a key without a
+// rule (swept, M-004 D-01) with every byte around them, so the statement
+// stays valid SQL; an INSERT whose every row a rule removes leaves no
+// statement, and the bytes after it stay.
 func TestAnonymizeRemovesRowsOfKeysInEachInsertForm(t *testing.T) {
 	for _, f := range insertForms {
 		t.Run(f.name, func(t *testing.T) {
 			mixed := []string{
 				f.row(1, "auth_key", "xcnry-auth-key"),
 				f.row(2, "blogname", "Kcnry Blog"),
-				f.row(3, "acme_secret", "xcnry-acme"),
+				f.row(3, "acme_flag", "kcnry-acme"),
 				f.row(4, "siteurl", "https://kcnry.test"),
 				f.row(5, "_transient_acme", "xcnry-transient"),
 			}
 			removed := []string{
 				f.row(6, "auth_salt", "xcnry-auth-salt"),
-				f.row(7, "acme_other", "xcnry-other"),
+				f.row(7, "secure_auth_key", "xcnry-secure-auth-key"),
 			}
 			in := stopHeader + optionsTable + f.insert(mixed) + f.insert(removed) + "-- end\n"
 			// The removed statement goes from its first keyword through its
 			// delimiter; the line end after it stays (M-002 D-16).
-			want := stopHeader + optionsTable + f.insert([]string{mixed[1], mixed[3]}) +
+			want := stopHeader + optionsTable + f.insert([]string{mixed[1], mixed[2], mixed[3]}) +
 				f.end[strings.LastIndex(f.end, ";")+1:] + "-- end\n"
 			r := runCLI(t, []string{"anonymize"}, strings.NewReader(in), testutil.SeededReader("forms "+f.name))
 			mustExit(t, r, 0)
@@ -90,7 +91,7 @@ func TestAnonymizeRemovesRowsOfKeysInEachInsertForm(t *testing.T) {
 	}
 }
 
-// M-003.AC-02 (D-02): in a latin1 dump, a comment body's filler has the
+// M-004.AC-01 (supersedes M-003.AC-02) (D-02): in a latin1 dump, a comment body's filler has the
 // byte length of the original's latin1 bytes, and the other ruled
 // columns of the comment are replaced as in a UTF-8 dump.
 func TestAnonymizeFillsALatin1CommentBodyToItsByteLength(t *testing.T) {

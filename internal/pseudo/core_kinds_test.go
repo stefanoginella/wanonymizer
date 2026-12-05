@@ -68,7 +68,7 @@ func TestCoreKindsChangeWithTheRunKey(t *testing.T) {
 	}
 }
 
-// M-003.AC-02 (D-02), edges: a filler has exactly the original's byte
+// M-004.AC-01 (supersedes M-003.AC-02) (D-02), edges: a filler has exactly the original's byte
 // length, also for one or two bytes and for a multibyte original, cut
 // to the declared length, and it is ASCII words that start with a
 // letter.
@@ -99,7 +99,7 @@ func TestFillerHasTheOriginalsByteLengthCutToTheColumn(t *testing.T) {
 	}
 }
 
-// M-003.AC-02 and AC-05 (D-07), edges: an IPv6 original gets an IPv6
+// M-004.AC-01 (supersedes M-003.AC-02 and M-003.AC-05; D-07), edges: an IPv6 original gets an IPv6
 // address of 2001:db8::/32 that fits the 30 characters of
 // registration_log's IP column, an IPv4 original an address of the
 // three IPv4 ranges, and an IPv6 original in a column too short for an

@@ -1,0 +1,42 @@
+[
+    {
+        "name": "plugin-settings",
+        "replace": {
+            "jane.scnry@scnry-shop.com": "maria.rossi.k7q2@example.com",
+            "it's a \"quoted\" \\ back\nslash; call +39 312 345 6789": "it's a \"quoted\" \\ back\nslash; call +39 398 102 7741",
+            "+39 312 345 6789": "+39 398 102 7741",
+            "5550100": "8302914"
+        },
+        "empty": [
+            "api_key",
+            "city"
+        ]
+    },
+    {
+        "name": "plugin-settings-double",
+        "replace": {
+            "jane.scnry@scnry-shop.com": "maria.rossi.k7q2@example.com",
+            "it's a \"quoted\" \\ back\nslash; call +39 312 345 6789": "it's a \"quoted\" \\ back\nslash; call +39 398 102 7741",
+            "+39 312 345 6789": "+39 398 102 7741",
+            "5550100": "8302914"
+        },
+        "empty": [
+            "api_key",
+            "city"
+        ]
+    },
+    {
+        "name": "signups-meta",
+        "replace": {
+            "scnry.inviter@scnry-mail.com": "user-q3vk@example.com"
+        },
+        "empty": []
+    },
+    {
+        "name": "string-root",
+        "replace": {
+            "jane.scnry@scnry-shop.com": "maria.rossi.k7q2@example.com"
+        },
+        "empty": []
+    }
+]

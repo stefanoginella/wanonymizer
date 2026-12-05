@@ -20,10 +20,11 @@ func bits(s string) string {
 	return b.String()
 }
 
-// F-19, M-002.AC-03 (risk: an original value in a report): the values
-// of a users table's plugin columns (D-09), kept in the dump, reach
-// neither stderr nor the --report file, in any literal form of R-003:
-// as text, as hex in either case, or as the raw token.
+// F-19, M-004.AC-07 (supersedes M-002.AC-03; risk: an original value in
+// a report): the values of a users table's plugin columns, swept and
+// kept in the dump since no detector changes them (M-004 D-01), reach
+// neither stderr nor the --report file, in any literal form of R-003: as
+// text, as hex in either case, or as the raw token.
 func TestPluginColumnValuesInEachLiteralFormStayOutOfTheReports(t *testing.T) {
 	canaries := map[string]string{
 		"acme_str": "kcnry-plugin-string",
@@ -54,7 +55,7 @@ func TestPluginColumnValuesInEachLiteralFormStayOutOfTheReports(t *testing.T) {
 	mustExit(t, r, 0)
 	for _, c := range order {
 		if !bytes.Contains(r.stdout, []byte(tokens[c])) {
-			t.Fatalf("the output does not keep the plugin value %s as it is (D-09)", tokens[c])
+			t.Fatalf("the output does not keep the plugin value %s as it is (M-004 D-01)", tokens[c])
 		}
 	}
 	report := readFile(t, reportFile)

@@ -220,3 +220,136 @@ foreach ($unreadable as $name => $v) {
     }
     file_put_contents(__DIR__ . "/unreadable/$name.ser", $v);
 }
+
+// The string-leaf walk of the sweep (M-004 T-04, AC-05). It writes:
+//   walk/<name>.in      a serialized value as PHP writes it
+//   walk/<name>.leaves  JSON: each string leaf, in the order of the value,
+//                       as [name, string]: the name is its array key or
+//                       property name, an integer key in decimal, and ""
+//                       for a value that is a string itself; a string
+//                       that WordPress reads as serialized is no leaf, its
+//                       own leaves are
+//   walk/<name>.want    the value after the changes of walk.json, as PHP
+//                       serializes the changed structure
+//   walk.json           the changes of each case: "replace", a map from an
+//                       old string to its new one, and "empty", the names
+//                       whose strings are emptied
+
+// is_ser is WordPress's is_serialized($data, true).
+function is_ser($data): bool {
+    if (!is_string($data)) {
+        return false;
+    }
+    $data = trim($data);
+    if ($data === 'N;') {
+        return true;
+    }
+    if (strlen($data) < 4 || $data[1] !== ':') {
+        return false;
+    }
+    $last = substr($data, -1);
+    if ($last !== ';' && $last !== '}') {
+        return false;
+    }
+    $token = $data[0];
+    switch ($token) {
+        case 's':
+            return substr($data, -2, 1) === '"';
+        case 'a':
+        case 'O':
+        case 'E':
+            return (bool)preg_match("/^{$token}:[0-9]+:/s", $data);
+        case 'b':
+        case 'i':
+        case 'd':
+            return (bool)preg_match("/^{$token}:[0-9.E+-]+;\$/", $data);
+    }
+    return false;
+}
+
+function walk(&$v, string $name, array $replace, array $empty, array &$leaves): void {
+    if (is_string($v)) {
+        if (is_ser($v)) {
+            $inner = @unserialize($v);
+            if ($inner !== false || $v === 'b:0;') {
+                walk($inner, $name, $replace, $empty, $leaves);
+                $v = serialize($inner);
+                return;
+            }
+        }
+        $leaves[] = [$name, $v];
+        if (in_array($name, $empty, true)) {
+            $v = '';
+        } elseif (array_key_exists($v, $replace)) {
+            $v = $replace[$v];
+        }
+        return;
+    }
+    if (is_array($v)) {
+        foreach (array_keys($v) as $k) {
+            walk($v[$k], (string)$k, $replace, $empty, $leaves);
+        }
+        return;
+    }
+    if (is_object($v)) {
+        foreach (array_keys(get_object_vars($v)) as $k) {
+            walk($v->$k, (string)$k, $replace, $empty, $leaves);
+        }
+    }
+}
+
+$settingsObject = new stdClass;
+$settingsObject->city = 'Scnryville';
+$settingsObject->zip = '20121';
+$settings = [
+    'api_key' => 'Scnry-key-77',
+    'from_email' => 'jane.scnry@scnry-shop.com',
+    'host' => '127.0.0.1',
+    'port' => 587,
+    'note' => "it's a \"quoted\" \\ back\nslash; call +39 312 345 6789",
+    'contacts' => [
+        ['name' => 'Kcnry Ann', 'phone' => '+39 312 345 6789'],
+        ['name' => 'Zoë 日本', 'phone' => '5550100'],
+    ],
+    'enabled' => true,
+    'ratio' => 0.5,
+    'none' => null,
+    7 => 'int key',
+    'address' => $settingsObject,
+];
+$settingsChanges = [
+    'replace' => [
+        'jane.scnry@scnry-shop.com' => 'maria.rossi.k7q2@example.com',
+        "it's a \"quoted\" \\ back\nslash; call +39 312 345 6789" => "it's a \"quoted\" \\ back\nslash; call +39 398 102 7741",
+        '+39 312 345 6789' => '+39 398 102 7741',
+        '5550100' => '8302914',
+    ],
+    'empty' => ['api_key', 'city'],
+];
+$walkCases = [
+    'plugin-settings' => [serialize($settings), $settings, $settingsChanges],
+    'plugin-settings-double' => [serialize(serialize($settings)), $settings, $settingsChanges],
+    'signups-meta' => [
+        serialize(['add_to_blog' => 2, 'new_role' => 'subscriber', 'invited_by' => 'scnry.inviter@scnry-mail.com']),
+        ['add_to_blog' => 2, 'new_role' => 'subscriber', 'invited_by' => 'scnry.inviter@scnry-mail.com'],
+        ['replace' => ['scnry.inviter@scnry-mail.com' => 'user-q3vk@example.com'], 'empty' => []],
+    ],
+    'string-root' => [serialize('jane.scnry@scnry-shop.com'), 'jane.scnry@scnry-shop.com',
+        ['replace' => ['jane.scnry@scnry-shop.com' => 'maria.rossi.k7q2@example.com'], 'empty' => []]],
+];
+@mkdir(__DIR__ . '/walk');
+$walkManifest = [];
+foreach ($walkCases as $name => [$in, $value, $changes]) {
+    $leaves = [];
+    $copy = $in;
+    walk($copy, '', $changes['replace'], $changes['empty'], $leaves);
+    if (@unserialize($copy) === false) {
+        fwrite(STDERR, "walk $name: the changed value does not read back\n");
+        exit(1);
+    }
+    file_put_contents(__DIR__ . "/walk/$name.in", $in);
+    file_put_contents(__DIR__ . "/walk/$name.want", $copy);
+    file_put_contents(__DIR__ . "/walk/$name.leaves", json_encode($leaves, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n");
+    $walkManifest[] = ['name' => $name] + $changes;
+}
+file_put_contents(__DIR__ . '/walk.json', json_encode($walkManifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n");

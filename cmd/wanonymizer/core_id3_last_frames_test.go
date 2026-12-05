@@ -100,7 +100,7 @@ func id3LastDump(want bool) string {
 		"INSERT INTO `wp_2_postmeta` VALUES (1,7,'_wp_attachment_metadata'," + sqlStr(videoMetaD43("site2", want)) + ");\n"
 }
 
-// M-003.AC-04 (D-43): in every postmeta table, the
+// M-004.AC-01 (supersedes M-003.AC-04) (D-43): in every postmeta table, the
 // _wp_attachment_metadata of an audio or video attachment holds an
 // empty string (s:0:"") in each of the last getID3 frame fields of D-43,
 // first, last, and between the others, serialized and

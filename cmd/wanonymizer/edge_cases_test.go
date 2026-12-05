@@ -59,7 +59,7 @@ const (
 	colName  = 9
 )
 
-// F-17 (a), M-003.AC-08 and M-002 D-10: an empty or NULL user_login,
+// F-17 (a), M-004.AC-01 (supersedes M-003.AC-08) and M-002 D-10: an empty or NULL user_login,
 // user_nicename, and user_pass stays as it is; a row without a login
 // takes its identity from its email, compared without case, and a row
 // with neither from a row counter, so that each still gets its own
@@ -104,7 +104,7 @@ func TestEmptyAndNullValuesStayAndLoginlessRowsGetAnIdentity(t *testing.T) {
 	}
 }
 
-// F-17 (b), M-003.AC-08 and M-002 D-07: a users table that the dump gives only
+// F-17 (b), M-004.AC-01 (supersedes M-003.AC-08) and M-002 D-07: a users table that the dump gives only
 // through its INSERT's column list, with no CREATE TABLE, is matched,
 // and its values are replaced.
 func TestAUsersTableKnownOnlyFromItsColumnListIsReplaced(t *testing.T) {
@@ -120,9 +120,10 @@ func TestAUsersTableKnownOnlyFromItsColumnListIsReplaced(t *testing.T) {
 	}
 }
 
-// F-17 (c, d), D-21 and M-002.AC-03: a declared table with no rows is
-// in both reports with 0 rows; the rows of a table split over several
-// INSERTs are summed.
+// F-17 (c, d), D-21 and M-004.AC-07 (supersedes M-002.AC-03): a
+// declared table with no rows is in both reports with 0 rows; the rows
+// of a table split over several INSERTs are summed: a table without a
+// rule lists its rows swept and none removed (M-004 D-01).
 func TestReportsListEmptyTablesAndSumSplitInserts(t *testing.T) {
 	row := func(id string) string {
 		return "(" + id + ",'rcnry_l" + id + "','$P$Brcnry','rcnry-n" + id + "','rcnry." + id + "@mail.test','','2019-03-04 05:06:07','',0,'Rcnry')"
@@ -144,19 +145,19 @@ func TestReportsListEmptyTablesAndSumSplitInserts(t *testing.T) {
 	if len(users) != 2 || users["wp_users"] != 5 || users["blog_users"] != 0 {
 		t.Errorf("users_tables rows = %v, want wp_users 5 and blog_users 0", users)
 	}
-	without := map[string]int{}
-	for _, w := range rep.TablesWithoutRule {
-		without[w.Name] = w.RowsRemoved
-	}
-	if len(without) != 2 || without["wp_acme_log"] != 3 || without["wp_acme_empty"] != 0 {
-		t.Errorf("tables_without_rule = %v, want wp_acme_log 3 and wp_acme_empty 0", without)
-	}
-	for _, line := range []string{
-		"users table wp_users: 5 rows", "users table blog_users: 0 rows",
-		"table without a rule wp_acme_log: 3 rows removed", "table without a rule wp_acme_empty: 0 rows removed",
-	} {
+	checkTablesWithoutRule(t, rep, []tableWithoutRule{
+		{name: "wp_acme_log", rows: 3, changed: &jsonCounts{}},
+		{name: "wp_acme_empty", rows: 0, changed: &jsonCounts{}},
+	}, false)
+	for _, line := range []string{"users table wp_users: 5 rows", "users table blog_users: 0 rows"} {
 		if !hasLinePrefix(r.stderr, line) {
 			t.Errorf("the text report has no line %q; stderr:\n%s", line, r.stderr)
+		}
+	}
+	lines := strings.Split(string(r.stderr), "\n")
+	for name, rows := range map[string]int{"wp_acme_log": 3, "wp_acme_empty": 0} {
+		if !countsLine(lines, []string{name}, []string{"swept"}, rows, &jsonCounts{}) {
+			t.Errorf("the text report has no line that names %s, says swept, and holds its %d rows; stderr:\n%s", name, rows, r.stderr)
 		}
 	}
 }
@@ -180,16 +181,16 @@ func TestAUsersRowWithAnotherValueCountStops(t *testing.T) {
 	}
 }
 
-// F-17 (f), M-002.AC-03 and D-13: the not-checked lines say what the run
-// did not check, each line only when it applies, in both reports; each
-// users table's column lists are JSON arrays, also when empty.
+// F-17 (f), M-004.AC-07 (supersedes M-002.AC-03) and D-13: the
+// not-checked lines say what the run did not check, each line only when
+// it applies, in both reports: with a plugin column and a table without
+// a rule, what the sweep does not find, and no longer that rows were
+// removed or columns kept unchecked; each users table's column lists
+// are JSON arrays, also when empty.
 func TestTheNotCheckedLinesSayWhatTheRunDidNotCheck(t *testing.T) {
 	// The topic of each line: a phrase that only that line holds.
 	const (
 		other      = "every other table"
-		removed    = "were removed"
-		columns    = "can still hold personal data"
-		serialized = "PHP-serialized or JSON"
 		statements = "Statements without rows"
 		linked     = "/?author=<ID>"
 		display    = "another row's original display_name" // D-30
@@ -201,17 +202,17 @@ func TestTheNotCheckedLinesSayWhatTheRunDidNotCheck(t *testing.T) {
 		topics     []string
 	}{
 		{"a users table only", stopHeader + stopUsersTable + stopUsersRow,
-			[]string{other, linked, display, serialized, statements}},
+			[]string{other, linked, display, statements}},
 		{"a plugin column and a table without a rule", stopHeader + plugin + pluginRow +
 			"CREATE TABLE `wp_acme` (`id` int);\nINSERT INTO `wp_acme` VALUES (1);\n",
-			[]string{other, linked, display, removed, columns, serialized, statements}},
+			[]string{other, linked, display, statements}},
 		{"no users table", stopHeader + "CREATE TABLE `wp_acme` (`id` int);\n",
-			[]string{other, removed, serialized, statements}},
+			[]string{other, statements}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			r, rep, raw := anonymizeDump(t, c.dump)
-			if len(rep.NotChecked) != len(c.topics) {
-				t.Errorf("not_checked holds %d lines, want %d: %q", len(rep.NotChecked), len(c.topics), rep.NotChecked)
+			if c.name == "a plugin column and a table without a rule" {
+				checkSweepLimits(t, rep.NotChecked, false)
 			}
 			for _, topic := range c.topics {
 				n := 0
@@ -236,7 +237,7 @@ func TestTheNotCheckedLinesSayWhatTheRunDidNotCheck(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, u := range tree.UsersTables {
-				for _, key := range []string{"replaced", "emptied", "kept", "not_checked"} {
+				for _, key := range []string{"replaced", "emptied", "kept", "swept"} {
 					if v, ok := u[key]; !ok || !bytes.HasPrefix(bytes.TrimSpace(v), []byte("[")) {
 						t.Errorf("users table %s: %s is %s, want a JSON array", u["name"], key, v)
 					}
@@ -246,14 +247,15 @@ func TestTheNotCheckedLinesSayWhatTheRunDidNotCheck(t *testing.T) {
 	}
 }
 
-// F-17 (g), M-002.AC-03: the text report labels each column class of a
-// users table with its name.
+// F-17 (g), M-004.AC-07 (supersedes M-002.AC-03; D-12): the text report
+// labels each column class of a users table with its name, swept for a
+// column that the pack does not name.
 func TestTheTextReportLabelsEachColumnClass(t *testing.T) {
 	plugin := strings.Replace(stopUsersTable, "  PRIMARY KEY", "  `acme_note` text,\n  PRIMARY KEY", 1)
 	row := strings.Replace(stopUsersRow, "'Rcnry Stop Display')", "'Rcnry Stop Display','kcnry')", 1)
 	r, _, _ := anonymizeDump(t, stopHeader+plugin+row)
 	for label, col := range map[string]string{
-		"replaced": "user_login", "emptied": "user_activation_key", "kept": "user_registered", "not checked": "acme_note",
+		"replaced": "user_login", "emptied": "user_activation_key", "kept": "user_registered", "swept": "acme_note",
 	} {
 		if !hasLineWith(r.stderr, "  "+label+": ", col) {
 			t.Errorf("the text report has no line %q with %s; stderr:\n%s", "  "+label+": ", col, r.stderr)

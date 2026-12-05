@@ -8,7 +8,7 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
 )
 
-// F-55, M-002 D-40, M-003.AC-08: a synthetic display name that equals the
+// F-55, M-002 D-40, M-004.AC-01 (supersedes M-003.AC-08): a synthetic display name that equals the
 // row's own original takes the next form that keeps the tag as far as
 // the length allows: U <tag>, then <tag>, cut to fit.
 func TestSyntheticDisplayNameTakesAShorterFormOfItsTag(t *testing.T) {

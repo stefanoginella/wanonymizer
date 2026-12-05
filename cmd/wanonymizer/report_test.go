@@ -2,6 +2,7 @@ package main
 
 import (
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -9,12 +10,13 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
 )
 
-// reportCase is one run whose reports AC-03 checks.
+// reportCase is one run whose reports M-004.AC-07 checks.
 type reportCase struct {
 	name        string
 	input       string // fixture name
 	args        []string
 	style       string
+	strict      bool // the run has --strict (M-004 D-02)
 	users       []usersTable
 	withoutRule []tableWithoutRule
 }
@@ -27,24 +29,27 @@ func reportCases() []reportCase {
 			users: fx.users, withoutRule: fx.withoutRule,
 		})
 	}
-	// With --prefix, the users table of another prefix has no rule (D-13).
+	// With --prefix, the users table of another prefix has no rule (D-13):
+	// its rows are swept, and what its user_pass and display_name get
+	// is not pinned.
 	cases = append(cases, reportCase{
 		name: "mysqldump-8.4 --prefix wp2_ --style synthetic", input: "mysqldump-8.4",
 		args: []string{"--prefix", "wp2_", "--style", "synthetic"}, style: testutil.Synthetic,
 		users: []usersTable{{name: "wp2_users", rows: 3}},
 		withoutRule: []tableWithoutRule{
-			{name: "wp_users", rowsRemoved: 4},
-			{name: "wp_acme_visits", rowsRemoved: 3},
+			{name: "wp_users", rows: 4},
+			{name: "wp_acme_visits", rows: 3, changed: &jsonCounts{NameHint: 3}},
 		},
 	})
 	return cases
 }
 
-// M-002.AC-03: the text report on stderr and the --report JSON list each
-// users table with its row count and its replaced, emptied, kept, and
-// not-checked columns, each table without a rule with the rows removed,
-// and the lines on what the run did not check; neither holds a value
-// from the dump.
+// M-004.AC-07 (supersedes M-002.AC-03): the text report on stderr and
+// the --report JSON list each users table with its row count and its
+// replaced, emptied, kept, and swept columns, what the sweep changed in
+// each swept column per detector, each table without a rule with its
+// rows swept and what the sweep changed in them, and the lines on what
+// the run did not check; neither holds a value from the dump.
 func TestAnonymizeReportsEachTableAndWhatItDidNotCheck(t *testing.T) {
 	version := versionOf(t)
 	for _, c := range reportCases() {
@@ -60,7 +65,7 @@ func TestAnonymizeReportsEachTableAndWhatItDidNotCheck(t *testing.T) {
 
 			dates := dateValues(in)
 			for what, b := range map[string][]byte{"stderr": r.stderr, "the --report file": data} {
-				assertNoCanary(t, what, b, ruledCanary, keptCanary, removedCanary)
+				assertNoCanary(t, what, b, ruledCanary, keptCanary, removedCanary, sweptCanary)
 				assertNoValue(t, what, b, dates)
 			}
 
@@ -100,39 +105,27 @@ func checkJSONReport(t *testing.T, rep jsonReport, c reportCase, version string)
 		if got.Rows != want.rows {
 			t.Errorf("%s: rows = %d, want %d", want.name, got.Rows, want.rows)
 		}
+		emptied, swept := emptiedColumns, want.swept
+		if c.strict {
+			// --strict empties the columns that the pack does not name.
+			emptied, swept = slices.Concat(emptiedColumns, want.swept), nil
+		}
 		for _, col := range []struct {
 			key       string
 			got, want []string
 		}{
 			{"replaced", got.Replaced, replacedColumns},
-			{"emptied", got.Emptied, emptiedColumns},
+			{"emptied", got.Emptied, emptied},
 			{"kept", got.Kept, keptOf(want)},
-			{"not_checked", got.NotChecked, want.notChecked},
+			{"swept", got.Swept, swept},
 		} {
 			if !sameSet(col.got, col.want) {
 				t.Errorf("%s: %s = %q, want %q", want.name, col.key, col.got, col.want)
 			}
 		}
+		checkSweptColumns(t, rep, want.name, swept, want.changed, nil)
 	}
-
-	if len(rep.TablesWithoutRule) != len(c.withoutRule) {
-		t.Errorf("tables_without_rule lists %d tables, want %d: %+v",
-			len(rep.TablesWithoutRule), len(c.withoutRule), rep.TablesWithoutRule)
-	}
-	for _, want := range c.withoutRule {
-		found := false
-		for _, got := range rep.TablesWithoutRule {
-			if got.Name == want.name {
-				found = true
-				if got.RowsRemoved != want.rowsRemoved {
-					t.Errorf("%s: rows_removed = %d, want %d", want.name, got.RowsRemoved, want.rowsRemoved)
-				}
-			}
-		}
-		if !found {
-			t.Errorf("tables_without_rule does not list %s", want.name)
-		}
-	}
+	checkTablesWithoutRule(t, rep, c.withoutRule, c.strict)
 
 	if len(rep.NotChecked) == 0 {
 		t.Errorf("not_checked holds no line on what the run did not check")
@@ -144,12 +137,80 @@ func checkJSONReport(t *testing.T, rep jsonReport, c reportCase, version string)
 	}
 }
 
+// checkSweptColumns checks the swept_columns of the JSON for the swept
+// columns of a table: each is listed, with what the sweep changed when
+// changed pins it and its rows when rows pins them; with --strict, the
+// columns that the pack does not name are not listed (not swept).
+func checkSweptColumns(t *testing.T, rep jsonReport, table string, swept []string, changed map[string]jsonCounts, rows map[string]int) {
+	t.Helper()
+	for _, col := range swept {
+		i := slices.IndexFunc(rep.SweptColumns, func(s jsonSweptColumn) bool { return s.Table == table && s.Column == col })
+		if i < 0 {
+			t.Errorf("swept_columns does not list %s.%s: %+v", table, col, rep.SweptColumns)
+			continue
+		}
+		got := rep.SweptColumns[i]
+		if want, ok := changed[col]; ok && got.ValuesChanged != want {
+			t.Errorf("swept_columns %s.%s: values_changed = %+v, want %+v", table, col, got.ValuesChanged, want)
+		}
+		if want, ok := rows[col]; ok && got.Rows != want {
+			t.Errorf("swept_columns %s.%s: rows = %d, want %d", table, col, got.Rows, want)
+		}
+	}
+}
+
+// checkTablesWithoutRule checks the tables without a rule in the JSON:
+// tables_without_rule lists each with its rows removed (none, but with
+// --strict all), and swept_tables lists each with its rows and what the
+// sweep changed (none with --strict).
+func checkTablesWithoutRule(t *testing.T, rep jsonReport, without []tableWithoutRule, strict bool) {
+	t.Helper()
+	if len(rep.TablesWithoutRule) != len(without) {
+		t.Errorf("tables_without_rule lists %d tables, want %d: %+v", len(rep.TablesWithoutRule), len(without), rep.TablesWithoutRule)
+	}
+	wantSwept := len(without)
+	if strict {
+		wantSwept = 0
+	}
+	if len(rep.SweptTables) != wantSwept {
+		t.Errorf("swept_tables lists %d tables, want %d: %+v", len(rep.SweptTables), wantSwept, rep.SweptTables)
+	}
+	for _, want := range without {
+		i := slices.IndexFunc(rep.TablesWithoutRule, func(w jsonTableWithoutRule) bool { return w.Name == want.name })
+		removed := 0
+		if strict {
+			removed = want.rows
+		}
+		switch {
+		case i < 0:
+			t.Errorf("tables_without_rule does not list %s", want.name)
+		case rep.TablesWithoutRule[i].RowsRemoved != removed:
+			t.Errorf("%s: rows_removed = %d, want %d", want.name, rep.TablesWithoutRule[i].RowsRemoved, removed)
+		}
+		if strict {
+			continue
+		}
+		j := slices.IndexFunc(rep.SweptTables, func(s jsonSweptTable) bool { return s.Name == want.name })
+		switch {
+		case j < 0:
+			t.Errorf("swept_tables does not list %s", want.name)
+		case rep.SweptTables[j].Rows != want.rows:
+			t.Errorf("swept_tables %s: rows = %d, want %d", want.name, rep.SweptTables[j].Rows, want.rows)
+		case want.changed != nil && rep.SweptTables[j].ValuesChanged != *want.changed:
+			t.Errorf("swept_tables %s: values_changed = %+v, want %+v", want.name, rep.SweptTables[j].ValuesChanged, *want.changed)
+		}
+	}
+}
+
 // checkTextReport checks the text report without its wording: the first
-// line that names a table holds its row count (users table) or its rows
-// removed (table without a rule); from there to the line that names the
-// next table, each column class of a users table is on one line that
-// holds no column of another class; and each not_checked line of the
-// JSON is in the text.
+// line that names a users table holds its row count; from there to the
+// line that names the next table, each column class of a users table is
+// on one line that holds no column of another class, and each swept
+// column is on a line that says swept with what the sweep changed per
+// detector; a line names each table without a rule with its rows, and
+// says swept with what the sweep changed per detector (default) or holds
+// its rows removed (--strict); and each not_checked line of the JSON is
+// in the text.
 func checkTextReport(t *testing.T, stderr string, rep jsonReport, c reportCase) {
 	t.Helper()
 	lines := strings.Split(stderr, "\n")
@@ -186,11 +247,15 @@ func checkTextReport(t *testing.T, stderr string, rep jsonReport, c reportCase) 
 	}
 
 	for _, w := range c.withoutRule {
-		if first[w.name] < 0 {
+		if c.strict {
+			if !countsLine(lines, []string{w.name}, []string{"removed"}, w.rows, nil) {
+				t.Errorf("no line of the text report names %s with its %d rows removed; stderr:\n%s", w.name, w.rows, stderr)
+			}
 			continue
 		}
-		if l := lines[first[w.name]]; !word(strconv.Itoa(w.rowsRemoved)).MatchString(l) {
-			t.Errorf("the text report line %q does not hold the %d rows removed from %s", l, w.rowsRemoved, w.name)
+		if !countsLine(lines, []string{w.name}, []string{"swept"}, w.rows, w.changed) {
+			t.Errorf("no line of the text report names %s, says swept, and holds its %d rows and the values changed %+v per detector; stderr:\n%s",
+				w.name, w.rows, w.changed, stderr)
 		}
 	}
 	for _, u := range c.users {
@@ -200,13 +265,24 @@ func checkTextReport(t *testing.T, stderr string, rep jsonReport, c reportCase) 
 		if l := lines[first[u.name]]; !word(strconv.Itoa(u.rows)).MatchString(l) {
 			t.Errorf("the text report line %q does not hold the %d rows of %s", l, u.rows, u.name)
 		}
+		emptied, swept := emptiedColumns, u.swept
+		if c.strict {
+			emptied, swept = slices.Concat(emptiedColumns, u.swept), nil
+		}
 		classes := map[string][]string{
-			"replaced":    replacedColumns,
-			"emptied":     emptiedColumns,
-			"kept":        keptOf(u),
-			"not checked": u.notChecked,
+			"replaced": replacedColumns,
+			"emptied":  emptied,
+			"kept":     keptOf(u),
+			"swept":    swept,
 		}
 		sec := section(u.name)
+		for _, col := range swept {
+			want, ok := u.changed[col]
+			if ok && !countsLine(sec, []string{col}, []string{"swept"}, -1, &want) {
+				t.Errorf("the text report of %s has no line that names the swept column %s with the values changed %+v per detector; section:\n%s",
+					u.name, col, want, strings.Join(sec, "\n"))
+			}
+		}
 		for class, cols := range classes {
 			if len(cols) == 0 {
 				continue

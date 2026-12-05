@@ -30,7 +30,7 @@ func gzipped(t *testing.T, parts ...[]byte) []byte {
 	return buf.Bytes()
 }
 
-// M-003.AC-08: a dump reads the same from a file and from stdin, plain
+// M-004.AC-01 (supersedes M-003.AC-08): a dump reads the same from a file and from stdin, plain
 // or gzip-compressed, with UpdraftPlus's several gzip members read in
 // turn.
 func TestOpenInputReadsAFileOrStdinPlainOrGzip(t *testing.T) {

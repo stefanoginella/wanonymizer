@@ -53,7 +53,7 @@ var splitReaders = map[string]func(io.Reader) io.Reader{
 	"half":     iotest.HalfReader,
 }
 
-// F-20, M-003.AC-08 (risk: a rewritten value breaks the dump): a reader
+// F-20, M-004.AC-01 (supersedes M-003.AC-08) (risk: a rewritten value breaks the dump): a reader
 // that gives the input in pieces, one byte or half a read at a time,
 // gives the same tokens and statements, and a byte-identical copy, for
 // each input of D-06.

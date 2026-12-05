@@ -74,7 +74,9 @@ CREATE TABLE `wp_acme_users` (
 
 LOCK TABLES `wp_acme_users` WRITE;
 /*!40000 ALTER TABLE `wp_acme_users` DISABLE KEYS */;
-
+INSERT INTO `wp_acme_users` VALUES
+(1,'xcnry-label-one',{{email xcnry.owner.one@mail.test 100}}),
+(2,'xcnry-label-two',{{email xcnry.owner.two@mail.test 100}});
 /*!40000 ALTER TABLE `wp_acme_users` ENABLE KEYS */;
 UNLOCK TABLES;
 

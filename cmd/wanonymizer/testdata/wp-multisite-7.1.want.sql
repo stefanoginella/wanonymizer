@@ -34,7 +34,7 @@ CREATE TABLE `wp_2_commentmeta` (
 
 LOCK TABLES `wp_2_commentmeta` WRITE;
 /*!40000 ALTER TABLE `wp_2_commentmeta` DISABLE KEYS */;
-INSERT INTO `wp_2_commentmeta` VALUES (1,1,'_wp_trash_meta_status','1');
+INSERT INTO `wp_2_commentmeta` VALUES (1,1,'_wp_trash_meta_status','1'),(2,1,'akismet_result','xcnry-true'),(3,1,'acme_reply_to',{{email scnry.c2@scnry-mail.it 4294967295}});
 /*!40000 ALTER TABLE `wp_2_commentmeta` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -123,7 +123,7 @@ CREATE TABLE `wp_2_options` (
 
 LOCK TABLES `wp_2_options` WRITE;
 /*!40000 ALTER TABLE `wp_2_options` DISABLE KEYS */;
-INSERT INTO `wp_2_options` VALUES (2,'siteurl','https://kcnry-net.test/two','on'),(3,'home','https://kcnry-net.test/two','on'),(4,'blogname','Kcnry Site Two','on'),(5,'admin_email',{{email rcnry.site2.admin@mail.test 4294967295}},'on'),(6,'new_admin_email',{{email rcnry.dana@mail.test 4294967295}},'on'),(7,'wp_2_user_roles','a:2:{s:13:\"administrator\";a:2:{s:4:\"name\";s:13:\"Administrator\";s:12:\"capabilities\";a:2:{s:13:\"switch_themes\";b:1;s:10:\"edit_posts\";b:1;}}s:10:\"subscriber\";a:2:{s:4:\"name\";s:10:\"Subscriber\";s:12:\"capabilities\";a:1:{s:4:\"read\";b:1;}}}','on');
+INSERT INTO `wp_2_options` VALUES (2,'siteurl','https://kcnry-net.test/two','on'),(3,'home','https://kcnry-net.test/two','on'),(4,'blogname','Kcnry Site Two','on'),(5,'admin_email',{{email rcnry.site2.admin@mail.test 4294967295}},'on'),(6,'new_admin_email',{{email rcnry.dana@mail.test 4294967295}},'on'),(7,'wp_2_user_roles','a:2:{s:13:\"administrator\";a:2:{s:4:\"name\";s:13:\"Administrator\";s:12:\"capabilities\";a:2:{s:13:\"switch_themes\";b:1;s:10:\"edit_posts\";b:1;}}s:10:\"subscriber\";a:2:{s:4:\"name\";s:10:\"Subscriber\";s:12:\"capabilities\";a:1:{s:4:\"read\";b:1;}}}','on'),(10,'acme_site_two_setting','xcnry setting','on'),(12,'acme_two_gateway','a:2:{s:13:\"client_secret\";s:0:\"\";s:4:\"mode\";s:7:\"sandbox\";}','on');
 /*!40000 ALTER TABLE `wp_2_options` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -146,7 +146,7 @@ CREATE TABLE `wp_2_postmeta` (
 
 LOCK TABLES `wp_2_postmeta` WRITE;
 /*!40000 ALTER TABLE `wp_2_postmeta` DISABLE KEYS */;
-INSERT INTO `wp_2_postmeta` VALUES (1,1,'_edit_last','4'),(2,3,'_wp_attachment_metadata','');
+INSERT INTO `wp_2_postmeta` VALUES (1,1,'_edit_last','4'),(2,3,'_wp_attachment_metadata',''),(4,1,'acme_ip_log',{{ip4 ip8 4294967295}});
 /*!40000 ALTER TABLE `wp_2_postmeta` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -188,7 +188,7 @@ CREATE TABLE `wp_2_posts` (
 
 LOCK TABLES `wp_2_posts` WRITE;
 /*!40000 ALTER TABLE `wp_2_posts` DISABLE KEYS */;
-INSERT INTO `wp_2_posts` VALUES (1,4,'2026-11-01 09:00:00','2026-11-01 09:00:00','Kcnry post content <!-- wp:paragraph --><p>kcnry</p><!-- /wp:paragraph -->','Kcnry two protected','','publish','open','open',{{postpass 255}},'kcnry-post-1','','','2026-11-01 09:00:00','2026-11-01 09:00:00','',0,'https://kcnry-net.test/two/?p=1',0,'post','',0),(2,4,'2026-11-01 09:00:00','2026-11-01 09:00:00','[]',{{email rcnry.dana@mail.test 65535}},'','request-pending','open','open','','export_personal_data','','','2026-11-01 09:00:00','2026-11-01 09:00:00','',0,'https://kcnry-net.test/two/?p=2',0,'user_request','',0),(3,4,'2026-11-01 09:00:00','2026-11-01 09:00:00','Kcnry attachment content <!-- wp:paragraph --><p>kcnry</p><!-- /wp:paragraph -->','Kcnry attachment title','','publish','open','open','','kcnry-attachment-3','','','2026-11-01 09:00:00','2026-11-01 09:00:00','',0,'https://kcnry-net.test/two/?p=3',0,'attachment','image/jpeg',0);
+INSERT INTO `wp_2_posts` VALUES (1,4,'2026-11-01 09:00:00','2026-11-01 09:00:00','Kcnry post content <!-- wp:paragraph --><p>kcnry {{~email scnry.two@scnry-mail.it}}</p><!-- /wp:paragraph -->','Kcnry two protected','','publish','open','open',{{postpass 255}},'kcnry-post-1','','','2026-11-01 09:00:00','2026-11-01 09:00:00','',0,'https://kcnry-net.test/two/?p=1',0,'post','',0),(2,4,'2026-11-01 09:00:00','2026-11-01 09:00:00','[]',{{email rcnry.dana@mail.test 65535}},'','request-pending','open','open','','export_personal_data','','','2026-11-01 09:00:00','2026-11-01 09:00:00','',0,'https://kcnry-net.test/two/?p=2',0,'user_request','',0),(3,4,'2026-11-01 09:00:00','2026-11-01 09:00:00','Kcnry attachment content <!-- wp:paragraph --><p>kcnry</p><!-- /wp:paragraph -->','Kcnry attachment title','','publish','open','open','','kcnry-attachment-3','','','2026-11-01 09:00:00','2026-11-01 09:00:00','',0,'https://kcnry-net.test/two/?p=3',0,'attachment','image/jpeg',0);
 /*!40000 ALTER TABLE `wp_2_posts` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -258,7 +258,7 @@ CREATE TABLE `wp_2_termmeta` (
 
 LOCK TABLES `wp_2_termmeta` WRITE;
 /*!40000 ALTER TABLE `wp_2_termmeta` DISABLE KEYS */;
-
+INSERT INTO `wp_2_termmeta` VALUES (1,1,'acme_term_color','xcnry-blue');
 /*!40000 ALTER TABLE `wp_2_termmeta` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -304,7 +304,7 @@ CREATE TABLE `wp_blogmeta` (
 
 LOCK TABLES `wp_blogmeta` WRITE;
 /*!40000 ALTER TABLE `wp_blogmeta` DISABLE KEYS */;
-
+INSERT INTO `wp_blogmeta` VALUES (1,2,'acme_blog_owner','xcnry.owner@mail.test'),(2,2,'acme_blog_flag','xcnry'),(3,2,'acme_blog_admin_phone',{{phone pb5550100 4294967295 5550100}});
 /*!40000 ALTER TABLE `wp_blogmeta` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -358,7 +358,7 @@ CREATE TABLE `wp_options` (
 
 LOCK TABLES `wp_options` WRITE;
 /*!40000 ALTER TABLE `wp_options` DISABLE KEYS */;
-INSERT INTO `wp_options` VALUES (2,'siteurl','https://kcnry-net.test','on'),(3,'home','https://kcnry-net.test','on'),(4,'blogname','Kcnry Network','on'),(5,'admin_email',{{email rcnry.net.admin@mail.test 4294967295}},'on'),(6,'wp_user_roles','a:2:{s:13:\"administrator\";a:2:{s:4:\"name\";s:13:\"Administrator\";s:12:\"capabilities\";a:2:{s:13:\"switch_themes\";b:1;s:10:\"edit_posts\";b:1;}}s:10:\"subscriber\";a:2:{s:4:\"name\";s:10:\"Subscriber\";s:12:\"capabilities\";a:1:{s:4:\"read\";b:1;}}}','on');
+INSERT INTO `wp_options` VALUES (2,'siteurl','https://kcnry-net.test','on'),(3,'home','https://kcnry-net.test','on'),(4,'blogname','Kcnry Network','on'),(5,'admin_email',{{email rcnry.net.admin@mail.test 4294967295}},'on'),(6,'wp_user_roles','a:2:{s:13:\"administrator\";a:2:{s:4:\"name\";s:13:\"Administrator\";s:12:\"capabilities\";a:2:{s:13:\"switch_themes\";b:1;s:10:\"edit_posts\";b:1;}}s:10:\"subscriber\";a:2:{s:4:\"name\";s:10:\"Subscriber\";s:12:\"capabilities\";a:1:{s:4:\"read\";b:1;}}}','on'),(7,'acme_network_option','xcnry','on');
 /*!40000 ALTER TABLE `wp_options` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -412,7 +412,7 @@ CREATE TABLE `wp_signups` (
 
 LOCK TABLES `wp_signups` WRITE;
 /*!40000 ALTER TABLE `wp_signups` DISABLE KEYS */;
-INSERT INTO `wp_signups` VALUES (1,'','','',{{login rcnry_dana 60}},{{email rcnry.dana@mail.test 100}},'2026-02-01 00:00:00','2026-02-01 01:00:00',1,'','a:0:{}'),(2,'kcnry-net.test','/three/','Kcnry Blog Three',{{login rcnry_pending 60}},{{email rcnry.pending@mail.test 100}},'2026-03-01 00:00:00','0000-00-00 00:00:00',0,'','a:2:{s:7:\"lang_id\";i:1;s:6:\"public\";i:1;}');
+INSERT INTO `wp_signups` VALUES (1,'','','',{{login rcnry_dana 60}},{{email rcnry.dana@mail.test 100}},'2026-02-01 00:00:00','2026-02-01 01:00:00',1,'','a:0:{}'),(2,'kcnry-net.test','/three/','Kcnry Blog Three',{{login rcnry_pending 60}},{{email rcnry.pending@mail.test 100}},'2026-03-01 00:00:00','0000-00-00 00:00:00',0,'','a:3:{s:7:\"lang_id\";i:1;s:6:\"public\";i:1;s:10:\"invited_by\";s:{{~n}}:\"{{~email scnry.inviter@scnry-mail.com}}\";}');
 /*!40000 ALTER TABLE `wp_signups` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -457,7 +457,7 @@ CREATE TABLE `wp_sitemeta` (
 
 LOCK TABLES `wp_sitemeta` WRITE;
 /*!40000 ALTER TABLE `wp_sitemeta` DISABLE KEYS */;
-INSERT INTO `wp_sitemeta` VALUES (2,1,'site_name','Kcnry Network'),(3,1,'admin_email',{{email rcnry.net.admin@mail.test 4294967295}}),(4,1,'admin_user_id','1'),(5,1,'registration','none'),(6,1,'upload_filetypes','jpg jpeg png gif'),(7,1,'blog_upload_space','100'),(8,1,'fileupload_maxk','1500'),(9,1,'site_admins',{{serlogins rcnry_net_admin rcnry_o'brien}}),(10,1,'allowedthemes','a:1:{s:16:\"twentytwentyfive\";b:1;}'),(11,1,'illegal_names','a:9:{i:0;s:3:\"www\";i:1;s:3:\"web\";i:2;s:4:\"root\";i:3;s:5:\"admin\";i:4;s:4:\"main\";i:5;s:6:\"invite\";i:6;s:13:\"administrator\";i:7;s:5:\"files\";i:8;s:4:\"blog\";}'),(12,1,'wpmu_upgrade_site','60421'),(13,1,'welcome_email','Howdy USERNAME,\nKcnry welcome to SITE_NAME.'),(14,1,'first_post','Welcome to %s. Kcnry first post.'),(15,1,'siteurl','https://kcnry-net.test/'),(16,1,'add_new_users','0'),(17,1,'upload_space_check_disabled','1'),(18,1,'subdomain_install','0'),(19,1,'ms_files_rewriting','0'),(20,1,'user_count','4'),(21,1,'initial_db_version','60421'),(22,1,'active_sitewide_plugins','a:0:{}'),(23,1,'WPLANG','en_US'),(24,1,'new_admin_email',{{email rcnry.net.newadmin@mail.test 4294967295}}),(25,1,'first_comment_email',{{email rcnry.first.commenter@mail.test 4294967295}}),(26,1,'first_comment_author','Kcnry Commenter'),(27,1,'first_comment_url','https://kcnry-commenter.test/'),(28,1,'first_comment','Kcnry first comment'),(29,1,'first_page','Kcnry first page'),(30,1,'registrationnotification','yes'),(31,1,'menu_items','a:0:{}'),(32,1,'welcome_user_email','Howdy USERNAME, kcnry'),(33,1,'limited_email_domains',''),(34,1,'banned_email_domains',''),(35,1,'blog_count','2'),(38,2,'site_name','Kcnry Network Two'),(39,2,'admin_email',{{email rcnry.dana@mail.test 4294967295}}),(40,2,'site_admins',{{serlogins2 rcnry_back\slash rcnry_dana}}),(42,1,'site_meta_supported','kcnry-1'),(43,1,'can_compress_scripts','kcnry-1'),(44,1,'auto_update_plugins','a:1:{i:0;s:15:\"kcnry/kcnry.php\";}'),(45,1,'auto_update_themes','a:1:{i:0;s:11:\"kcnry-theme\";}'),(46,1,'recently_activated','a:1:{s:19:\"kcnry/kcnry-old.php\";i:1700000000;}'),(47,1,'dismissed_update_core','a:1:{s:11:\"7.1.6|kcnry\";b:1;}'),(48,1,'wp_force_deactivated_plugins','a:1:{s:15:\"kcnry/kcnry.php\";s:5:\"7.1.5\";}');
+INSERT INTO `wp_sitemeta` VALUES (2,1,'site_name','Kcnry Network'),(3,1,'admin_email',{{email rcnry.net.admin@mail.test 4294967295}}),(4,1,'admin_user_id','1'),(5,1,'registration','none'),(6,1,'upload_filetypes','jpg jpeg png gif'),(7,1,'blog_upload_space','100'),(8,1,'fileupload_maxk','1500'),(9,1,'site_admins',{{serlogins rcnry_net_admin rcnry_o'brien}}),(10,1,'allowedthemes','a:1:{s:16:\"twentytwentyfive\";b:1;}'),(11,1,'illegal_names','a:9:{i:0;s:3:\"www\";i:1;s:3:\"web\";i:2;s:4:\"root\";i:3;s:5:\"admin\";i:4;s:4:\"main\";i:5;s:6:\"invite\";i:6;s:13:\"administrator\";i:7;s:5:\"files\";i:8;s:4:\"blog\";}'),(12,1,'wpmu_upgrade_site','60421'),(13,1,'welcome_email','Howdy USERNAME,\nKcnry welcome to SITE_NAME.'),(14,1,'first_post','Welcome to %s. Kcnry first post.'),(15,1,'siteurl','https://kcnry-net.test/'),(16,1,'add_new_users','0'),(17,1,'upload_space_check_disabled','1'),(18,1,'subdomain_install','0'),(19,1,'ms_files_rewriting','0'),(20,1,'user_count','4'),(21,1,'initial_db_version','60421'),(22,1,'active_sitewide_plugins','a:0:{}'),(23,1,'WPLANG','en_US'),(24,1,'new_admin_email',{{email rcnry.net.newadmin@mail.test 4294967295}}),(25,1,'first_comment_email',{{email rcnry.first.commenter@mail.test 4294967295}}),(26,1,'first_comment_author','Kcnry Commenter'),(27,1,'first_comment_url','https://kcnry-commenter.test/'),(28,1,'first_comment','Kcnry first comment'),(29,1,'first_page','Kcnry first page'),(30,1,'registrationnotification','yes'),(31,1,'menu_items','a:0:{}'),(32,1,'welcome_user_email','Howdy USERNAME, kcnry'),(33,1,'limited_email_domains',''),(34,1,'banned_email_domains',''),(35,1,'blog_count','2'),(38,2,'site_name','Kcnry Network Two'),(39,2,'admin_email',{{email rcnry.dana@mail.test 4294967295}}),(40,2,'site_admins',{{serlogins2 rcnry_back\slash rcnry_dana}}),(41,2,'acme_network_license','xcnry-license'),(42,1,'site_meta_supported','kcnry-1'),(43,1,'can_compress_scripts','kcnry-1'),(44,1,'auto_update_plugins','a:1:{i:0;s:15:\"kcnry/kcnry.php\";}'),(45,1,'auto_update_themes','a:1:{i:0;s:11:\"kcnry-theme\";}'),(46,1,'recently_activated','a:1:{s:19:\"kcnry/kcnry-old.php\";i:1700000000;}'),(47,1,'dismissed_update_core','a:1:{s:11:\"7.1.6|kcnry\";b:1;}'),(48,1,'wp_force_deactivated_plugins','a:1:{s:15:\"kcnry/kcnry.php\";s:5:\"7.1.5\";}'),(50,1,'acme_network_contact','Support {{~email scnry.net@scnry-mail.it}}, {{~phone p44 +44 20 7946 0123}}');
 /*!40000 ALTER TABLE `wp_sitemeta` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -480,7 +480,7 @@ CREATE TABLE `wp_usermeta` (
 
 LOCK TABLES `wp_usermeta` WRITE;
 /*!40000 ALTER TABLE `wp_usermeta` DISABLE KEYS */;
-INSERT INTO `wp_usermeta` VALUES (2,1,'nickname',{{nick rcnry_net_admin nicknet 4294967295}}),(3,1,'first_name',{{first rcnry_net_admin net 4294967295}}),(4,1,'wp_capabilities','a:1:{s:13:\"administrator\";b:1;}'),(5,1,'wp_user_level','10'),(6,1,'wp_2_capabilities','a:1:{s:13:\"administrator\";b:1;}'),(7,1,'wp_2_user_level','10'),(8,1,'primary_blog','1'),(9,1,'source_domain','kcnry-net.test'),(10,4,'nickname',{{nick rcnry_dana nickdana 4294967295}}),(11,4,'last_name',{{last rcnry_dana dlast 4294967295}}),(12,4,'wp_2_capabilities','a:1:{s:6:\"editor\";b:1;}'),(13,4,'primary_blog','2'),(15,1,'sites_network_per_page','kcnry-20');
+INSERT INTO `wp_usermeta` VALUES (2,1,'nickname',{{nick rcnry_net_admin nicknet 4294967295}}),(3,1,'first_name',{{first rcnry_net_admin net 4294967295}}),(4,1,'wp_capabilities','a:1:{s:13:\"administrator\";b:1;}'),(5,1,'wp_user_level','10'),(6,1,'wp_2_capabilities','a:1:{s:13:\"administrator\";b:1;}'),(7,1,'wp_2_user_level','10'),(8,1,'primary_blog','1'),(9,1,'source_domain','kcnry-net.test'),(10,4,'nickname',{{nick rcnry_dana nickdana 4294967295}}),(11,4,'last_name',{{last rcnry_dana dlast 4294967295}}),(12,4,'wp_2_capabilities','a:1:{s:6:\"editor\";b:1;}'),(13,4,'primary_blog','2'),(14,4,'acme_dana_pref','xcnry'),(15,1,'sites_network_per_page','kcnry-20');
 /*!40000 ALTER TABLE `wp_usermeta` ENABLE KEYS */;
 UNLOCK TABLES;
 

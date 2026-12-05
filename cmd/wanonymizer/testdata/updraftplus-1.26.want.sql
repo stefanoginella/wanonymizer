@@ -88,7 +88,8 @@ CREATE TABLE `wp_acme_stats` (
 # Data contents of table `wp_acme_stats`
 #
 
-
+INSERT INTO `wp_acme_stats` VALUES (1, {{ip4 s1 45}}, 12),
+ (2, {{ip4 s2 45}}, 3);
 
 #
 # End of data contents of table `wp_acme_stats`

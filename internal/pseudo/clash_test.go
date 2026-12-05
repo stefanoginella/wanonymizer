@@ -23,7 +23,7 @@ func isTag(s string) bool {
 	return true
 }
 
-// F-18, M-003.AC-08, M-002.AC-02 (risk: a replacement that can be
+// F-18, M-004.AC-01 (supersedes M-003.AC-08), M-002.AC-02 (risk: a replacement that can be
 // reversed): realistic users whose short columns cut the name part to a
 // few letters, so that 4-character tags clash and take longer ones.
 // Every value holds no original, and every email carries a tag of 4 or

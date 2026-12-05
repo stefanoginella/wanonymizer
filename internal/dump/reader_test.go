@@ -103,7 +103,7 @@ func statementKinds(tokens []dump.Token) []string {
 	return out
 }
 
-// M-003.AC-08 (risk: a rewritten value breaks the dump): each input of M-002
+// M-004.AC-01 (supersedes M-003.AC-08) (risk: a rewritten value breaks the dump): each input of M-002
 // D-06 reads to its end, its tokens give back every byte of it, and
 // each INSERT gives its table and all of its rows.
 func TestReaderReadsEachInputOfD06ByteForByte(t *testing.T) {
@@ -125,7 +125,7 @@ func TestReaderReadsEachInputOfD06ByteForByte(t *testing.T) {
 	}
 }
 
-// M-003.AC-08, M-002.AC-03: every statement without rows that the dump
+// M-004.AC-01 (supersedes M-003.AC-08, M-002.AC-03): every statement without rows that the dump
 // tools write passes through, with its kind; DELIMITER lines set the
 // delimiter; the INSERT family of D-11 reads as INSERTs.
 func TestReaderPassesTheStatementsWithoutRows(t *testing.T) {
@@ -190,7 +190,7 @@ func TestReaderPassesTheStatementsWithoutRows(t *testing.T) {
 	}
 }
 
-// M-003.AC-08: an INSERT gives its table and column list before its
+// M-004.AC-01 (supersedes M-003.AC-08): an INSERT gives its table and column list before its
 // first token, and each row value its row and column; the comments and
 // spaces between values are not values.
 func TestReaderGivesEachRowValueItsRowAndColumn(t *testing.T) {
@@ -220,7 +220,7 @@ func TestReaderGivesEachRowValueItsRowAndColumn(t *testing.T) {
 	}
 }
 
-// M-003.AC-08 (risk: a rewritten value breaks the dump): each literal
+// M-004.AC-01 (supersedes M-003.AC-08) (risk: a rewritten value breaks the dump): each literal
 // form of R-003 reads as one row value whose raw bytes are its bytes in
 // the input, and decodes to the bytes it stands for, escapes undone.
 func TestReaderReadsEachLiteralForm(t *testing.T) {
@@ -277,7 +277,7 @@ func TestReaderReadsEachLiteralForm(t *testing.T) {
 	}
 }
 
-// M-003.AC-08: a CREATE TABLE gives each column's name, type, declared
+// M-004.AC-01 (supersedes M-003.AC-08): a CREATE TABLE gives each column's name, type, declared
 // length, nullability, and default, which the replacements fit and the
 // users-table match (D-07) reads.
 func TestReaderReadsTheColumnsOfACreateTable(t *testing.T) {

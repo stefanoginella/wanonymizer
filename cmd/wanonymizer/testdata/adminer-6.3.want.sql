@@ -46,7 +46,10 @@ END;;
 
 DELIMITER ;
 
-
+INSERT INTO `wp_acme_queue` (`id`, `job`, `payload`, `created`) VALUES
+(1,	'xcnry-job-one',	X'78636e7279ff',	'2023-02-03 04:05:06'),
+(2,	'xcnry-job-two',	NULL,	'2023-02-04 04:05:06')
+ON DUPLICATE KEY UPDATE `id` = VALUES(`id`), `job` = VALUES(`job`), `payload` = VALUES(`payload`), `created` = VALUES(`created`);
 
 DROP TABLE IF EXISTS `wp_users`;
 CREATE TABLE `wp_users` (
@@ -70,7 +73,7 @@ CREATE TABLE `wp_users` (
 INSERT INTO `wp_users` (`ID`, `user_login`, `user_pass`, `user_nicename`, `user_email`, `user_url`, `user_registered`, `user_activation_key`, `user_status`, `display_name`, `acme_token`) VALUES
 (7601,	{{login rcnry_nia 60}},	{{pass 255}},	{{slug rcnry_nia 50}},	{{email rcnry.nia@mail.test 100 rcnry_nia}},	{{url 100}},	'2013-08-09 10:11:12',	'',	0,	{{name rcnry_nia 250}},	X'6b636e7279ff00'),
 (7602,	{{login rcnry_oto 60}},	{{pass 255}},	{{slug rcnry_oto 50}},	{{email rcnry.oto@mail.test 100 rcnry_oto}},	{{url 100}},	'2013-08-10 10:11:12',	'',	0,	{{name rcnry_oto 250}},	NULL),
-(7603,	{{login rcnry_pia 60}},	{{pass 255}},	{{slug rcnry_pia 50}},	{{email rcnry.pia@mail.test 100 rcnry_pia}},	'',	'2013-08-11 10:11:12',	'',	0,	{{name rcnry_pia 250}},	'kcnry-token')
+(7603,	{{login rcnry_pia 60}},	{{pass 255}},	{{slug rcnry_pia 50}},	{{email rcnry.pia@mail.test 100 rcnry_pia}},	'',	'2013-08-11 10:11:12',	'',	0,	{{name rcnry_pia 250}},	'')
 ON DUPLICATE KEY UPDATE `ID` = VALUES(`ID`), `user_login` = VALUES(`user_login`), `user_pass` = VALUES(`user_pass`), `user_nicename` = VALUES(`user_nicename`), `user_email` = VALUES(`user_email`), `user_url` = VALUES(`user_url`), `user_registered` = VALUES(`user_registered`), `user_activation_key` = VALUES(`user_activation_key`), `user_status` = VALUES(`user_status`), `display_name` = VALUES(`display_name`), `acme_token` = VALUES(`acme_token`);
 
 -- 2026-11-27 10:00:00 UTC

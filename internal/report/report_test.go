@@ -7,7 +7,7 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/report"
 )
 
-// M-002.AC-03: a table or column name with a control character, C0,
+// M-004.AC-07 (supersedes M-002.AC-03): a table or column name with a control character, C0,
 // DEL, or C1 (such as U+009B, which starts a terminal escape), is
 // written to the text report with '?' in its place, so a name of the
 // dump cannot move the cursor or end a line.

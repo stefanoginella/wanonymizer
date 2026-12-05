@@ -71,7 +71,7 @@ CREATE TABLE `wp_acme_visits` (
 
 LOCK TABLES `wp_acme_visits` WRITE;
 /*!40000 ALTER TABLE `wp_acme_visits` DISABLE KEYS */;
-
+INSERT INTO `wp_acme_visits` VALUES (1,{{email xcnry.visit.one@mail.test 100}},'2021-05-06 07:08:09'),(2,{{email xcnry.visit.two@mail.test 100}},'2021-05-07 07:08:09'),(3,{{email xcnry.visit.three@mail.test 100}},NULL);
 /*!40000 ALTER TABLE `wp_acme_visits` ENABLE KEYS */;
 UNLOCK TABLES;
 /*!50003 SET @saved_cs_client      = @@character_set_client */ ;

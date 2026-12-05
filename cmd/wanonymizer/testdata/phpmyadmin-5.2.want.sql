@@ -65,7 +65,11 @@ CREATE TABLE `wp_acme_log` (
 -- Dumping data for table `wp_acme_log`
 --
 
-
+INSERT INTO `wp_acme_log` (`id`, `message`, `payload`, `created`) VALUES
+(1, 'xcnry login by xcnry.log.one@mail.test', 0x78636e7279, '2022-01-02 03:04:05'),
+(2, 'xcnry login by xcnry.log.two@mail.test', NULL, '2022-01-03 03:04:05'),
+(3, 'xcnry login by xcnry.log.three@mail.test', 0x00ff, '2022-01-04 03:04:05'),
+(4, 'xcnry login by xcnry.log.four@mail.test', NULL, '2022-01-05 03:04:05');
 
 -- --------------------------------------------------------
 

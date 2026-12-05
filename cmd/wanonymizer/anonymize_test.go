@@ -8,13 +8,17 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
 )
 
-// M-003.AC-08 (supersedes M-002.AC-01), M-002.AC-03: each input of
-// M-002 D-06, in each style, comes out as its expected template: every
-// byte that no rule of the core pack changes or removes as it is, each
-// users value replaced in its style and fitting its column, the rows
-// of the tables without a rule removed with every other statement of
-// those tables kept; and a file, stdin, gzip, and -o FILE give the same
-// bytes, since these dumps hold no name of M-003 D-09.
+// M-004.AC-01 (supersedes M-003.AC-08 and M-002.AC-03), M-004.AC-04:
+// each input of M-002 D-06, in each style, comes out as its expected
+// template: every byte that no rule of the core pack and no detector
+// changes as it is, each users value replaced in its style and fitting
+// its column, the rows of the tables without a rule kept and swept (an
+// email column by its name hint, an ip column a documentation address)
+// with every other statement of those tables kept, and the users
+// columns that the pack does not name swept (acme_token and acme_city
+// emptied by their name hints); and a file, stdin, gzip, and -o FILE
+// give the same bytes, since these dumps hold no name of M-003 D-09 and
+// no value of a user before its users table.
 func TestAnonymizeWritesTheGoldenDumpOfEachInput(t *testing.T) {
 	for _, fx := range fixtures {
 		for _, style := range []string{testutil.Realistic, testutil.Synthetic} {
@@ -34,7 +38,7 @@ func TestAnonymizeWritesTheGoldenDumpOfEachInput(t *testing.T) {
 				first := runCLI(t, anonymize(file), nil, testutil.SeededReader(seed))
 				mustExit(t, first, 0)
 				testutil.MatchGolden(t, want, first.stdout, style)
-				assertNoCanary(t, "stdout", first.stdout, ruledCanary, removedCanary)
+				assertNoCanary(t, "stdout", first.stdout, ruledCanary)
 
 				variants := []struct {
 					name  string
@@ -74,9 +78,12 @@ func TestAnonymizeWritesTheGoldenDumpOfEachInput(t *testing.T) {
 	}
 }
 
-// M-003.AC-08: with --prefix wp2_, only wp2_users is replaced; wp_users
-// is a users table of another prefix, so it has no rule and loses its
-// rows (M-002 D-13), plugin column included.
+// M-004.AC-01 (supersedes M-003.AC-08), edge: with --prefix wp2_, only
+// wp2_users gets the users rules; wp_users is a users table of another
+// prefix, so it has no rule (M-002 D-13): its rows are kept and swept,
+// user_email by its name hint and a login of a user of wp2_users as that
+// user's new login (M-004 D-03); what a name hint gives user_pass,
+// user_activation_key, and display_name is not pinned.
 func TestAnonymizePrefixReplacesOnlyTheUsersTableOfThatPrefix(t *testing.T) {
 	in := readTestdata(t, "mysqldump-8.4.sql")
 	want := readTestdata(t, "mysqldump-8.4.prefix-wp2.want.sql")
@@ -87,7 +94,6 @@ func TestAnonymizePrefixReplacesOnlyTheUsersTableOfThatPrefix(t *testing.T) {
 			r := runCLI(t, args, nil, testutil.SeededReader("prefix "+style))
 			mustExit(t, r, 0)
 			testutil.MatchGolden(t, want, r.stdout, style)
-			assertNoCanary(t, "stdout", r.stdout, ruledCanary, keptCanary, removedCanary)
 		})
 	}
 }

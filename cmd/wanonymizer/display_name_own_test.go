@@ -83,7 +83,7 @@ func usersRowStrings(t *testing.T, dump []byte, table string) [][]string {
 	return rows
 }
 
-// M-003.AC-08 (M-002 D-30): a realistic display_name is never the row's own
+// M-004.AC-01 (supersedes M-003.AC-08) (M-002 D-30): a realistic display_name is never the row's own
 // original. Run 1 gives each row a name; run 2, with the same seed and
 // the same logins and emails (which seed the name), has each row's
 // original display_name set to that name, so a run without the redraw

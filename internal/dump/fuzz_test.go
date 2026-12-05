@@ -12,7 +12,7 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/dump"
 )
 
-// M-003.AC-08 property (risk: a rewritten value breaks the dump): on any
+// M-004.AC-01 (supersedes M-003.AC-08) property (risk: a rewritten value breaks the dump): on any
 // input, the reader never panics and never loops; the tokens that it
 // returns are a prefix of the input, and all of it when the read ends
 // at io.EOF; it fails only with an *dump.Error; and each value decodes.
@@ -81,7 +81,7 @@ func addDumpSeeds(f *testing.F) {
 	}
 }
 
-// M-003.AC-08 property (risk: a rewritten value breaks the dump): any
+// M-004.AC-01 (supersedes M-003.AC-08) property (risk: a rewritten value breaks the dump): any
 // input that the reader reads to its end comes out of the output byte
 // for byte when every token is kept.
 func FuzzOutputCopiesAReadDumpByteForByte(f *testing.F) {
@@ -120,7 +120,7 @@ func FuzzOutputCopiesAReadDumpByteForByte(f *testing.F) {
 const replaceTemplate = "INSERT INTO `t` VALUES (1,'a');\n" +
 	"DELIMITER ;;\nINSERT INTO `t` VALUES (2,'b');;\nDELIMITER ;\n"
 
-// M-003.AC-08 property (risk: a rewritten value breaks the dump): a
+// M-004.AC-01 (supersedes M-003.AC-08) property (risk: a rewritten value breaks the dump): a
 // replaced value of any bytes, written in place of a row value, reads
 // back as one string value that decodes to those bytes, and the rest of
 // the dump reads as before.

@@ -37,7 +37,23 @@ const (
 	// KindSerLogins2 is KindSerLogins serialized again, as WordPress
 	// stores a string that looks serialized (double serialization).
 	KindSerLogins2 = "serlogins2"
+
+	// The kinds of the sweep (M-004): see MatchGoldenInput.
+	KindPhone = "phone" // a phone number of D-06: the original's shape, other digits
+	KindAny   = "any"   // any value: a cell whose result no AC pins
+	KindCut   = "cut"   // a replacement cut to its column's declared length
+	KindKnown = "known" // a whole value equal to a known user's (D-03)
+	// KindOrig is the value of a {{known}} placeholder on a run whose
+	// users row came later on stdin: the original, unchanged.
+	KindOrig = "orig"
+	// KindN is a decimal number inside a value, such as the s: length of
+	// a changed serialized string; CheckSerializedValues checks it.
+	KindN = "n"
 )
+
+// spanPrefix marks a placeholder that stands for a part of a string
+// literal, not for a whole literal (M-004): {{~email G}} and the like.
+const spanPrefix = "~"
 
 // The inputs of a run, which D-09 tells apart: a FILE gets a first pass
 // that links profile and comment names to their user; stdin does not.
@@ -119,6 +135,31 @@ func MatchGolden(t testing.TB, want, got []byte, style string) Replacements {
 //	{{serlogins G...}}  a PHP-serialized list of the logins of groups G
 //	{{serlogins2 G...}} the same list serialized twice
 //
+// and these placeholders of the sweep (M-004), where ORIG is the rest of
+// the placeholder, spaces included:
+//
+//	{{phone G max ORIG}}     a phone number of D-06 for the original ORIG
+//	{{url max G}}            a url, one value per group G (a user's url)
+//	{{known K G max ORIG}}   a whole value equal to a user's (D-03): on a
+//	                         FileInput run the K (login, email, name, or
+//	                         url) of group G; on a StdinInput run, whose
+//	                         users row comes later, ORIG as it is
+//	{{cut max}}              a replacement cut to fit max
+//	{{any max}}              any value, empty included: a cell whose result
+//	                         depends on a choice that no AC pins
+//
+// A placeholder whose kind starts with ~ stands for a part of a string
+// literal, inside the literal bytes around it, with no quote of its own:
+//
+//	{{~email G}}        the email replacement of the original group G
+//	{{~ip4 G}}          an IP address of the original G, as {{ip4}}
+//	{{~ip6 G}}
+//	{{~phone G ORIG}}   a phone number of D-06 for the original ORIG
+//	{{~first G}}        a first name, last name, or full name drawn on
+//	{{~last G}}         its own, as {{first - G max}} and the like
+//	{{~author G}}
+//	{{~n}}              a decimal number, such as a changed s: length
+//
 // The checks, beyond each value being non-empty printable ASCII that
 // fits max:
 //
@@ -138,6 +179,14 @@ func MatchGolden(t testing.TB, want, got []byte, style string) Replacements {
 //   - serlogins is exactly PHP's serialize() of the list of the logins
 //     of its groups, in order, keys 0 to n-1; serlogins2 is serialize()
 //     of that string.
+//   - phone has the byte length of ORIG, a digit where ORIG has one and
+//     every other byte of ORIG, the + or 00 and the country code of an
+//     ORIG that starts with them, and is not ORIG (D-06); one group gives
+//     one value.
+//   - a url with a group: one group gives one value.
+//   - cut is non-empty printable ASCII that fits max.
+//   - a span of email, ip4, ip6, first, last, or author is checked as its
+//     whole-literal kind (first, last, and author as drawn on their own).
 func MatchGoldenInput(t testing.TB, want, got []byte, style, input string) Replacements {
 	t.Helper()
 	if input != FileInput && input != StdinInput {
@@ -147,6 +196,16 @@ func MatchGoldenInput(t testing.TB, want, got []byte, style, input string) Repla
 		t.Fatalf("MatchGolden: unknown style %q", style)
 	}
 	segs := parseTemplate(t, want)
+	for i := range segs {
+		if segs[i].kind != KindKnown {
+			continue
+		}
+		if input == FileInput {
+			segs[i].kind = segs[i].known
+		} else {
+			segs[i].kind = KindOrig
+		}
+	}
 	var vals []Value
 	var maxes []int
 	pos := 0
@@ -157,6 +216,18 @@ func MatchGoldenInput(t testing.TB, want, got []byte, style, input string) Repla
 				return nil
 			}
 			pos += len(s.lit)
+			continue
+		}
+		if s.span {
+			val, ok := matchSpan(s, got[pos:], style)
+			if !ok {
+				t.Fatalf("output byte %d (line %d), template line %d, {{%s}}: no %s here; output there: %q",
+					pos, lineAt(got, pos), s.line, s.raw, s.kind, snippet(got, pos))
+				return nil
+			}
+			vals = append(vals, Value{Kind: s.kind, Group: s.group, User: s.user, Value: val, Line: s.line})
+			maxes = append(maxes, s.max)
+			pos += len(val)
 			continue
 		}
 		val, end, err := readStringLiteral(got, pos)
@@ -176,6 +247,7 @@ func MatchGoldenInput(t testing.TB, want, got []byte, style, input string) Repla
 	}
 	checkValues(t, segs, vals, maxes, style)
 	checkCoreValues(t, segs, vals, maxes, style, input)
+	checkSweepValues(t, segs, vals)
 	return vals
 }
 
@@ -191,6 +263,23 @@ type segment struct {
 	groups    []string // serlogins: the login groups, in order
 	line      int      // template line of the segment's first byte
 	offset    int      // template offset of the segment's first byte
+	span      bool     // a part of a string literal, not a whole literal
+	orig      string   // phone, known: the original, as the template holds it
+	known     string   // known: the kind of the user's value
+}
+
+// afterFields returns raw after its first n space-separated fields, with
+// the spaces inside the rest kept.
+func afterFields(raw string, n int) string {
+	s := strings.TrimLeft(raw, " ")
+	for range n {
+		i := strings.IndexByte(s, ' ')
+		if i < 0 {
+			return ""
+		}
+		s = strings.TrimLeft(s[i:], " ")
+	}
+	return strings.TrimRight(s, " ")
 }
 
 func parseTemplate(t testing.TB, want []byte) []segment {
@@ -215,11 +304,44 @@ func parseTemplate(t testing.TB, want []byte) []segment {
 		s := segment{raw: raw, line: lineAt(want, start), offset: start}
 		f := strings.Fields(raw)
 		bad := func() { t.Fatalf("template line %d: malformed placeholder {{%s}}", s.line, raw) }
-		if len(f) < 2 {
+		if len(f) < 1 {
 			bad()
 		}
 		s.kind = f[0]
 		var maxField string
+		if k, ok := strings.CutPrefix(s.kind, spanPrefix); ok {
+			s.kind, s.span, maxField = k, true, "4294967295"
+			switch k {
+			case KindEmail, KindIP4, KindIP6:
+				if len(f) != 2 {
+					bad()
+				}
+				s.group = f[1]
+			case KindFirst, KindLast, KindAuthor:
+				if len(f) != 2 {
+					bad()
+				}
+				s.user, s.group = "-", f[1]
+			case KindPhone:
+				if len(f) < 3 {
+					bad()
+				}
+				s.group, s.orig = f[1], afterFields(raw, 2)
+			case KindN:
+				if len(f) != 1 {
+					bad()
+				}
+			default:
+				bad()
+			}
+			s.max = 4294967295
+			segs = append(segs, s)
+			pos = start + closing + 2
+			continue
+		}
+		if len(f) < 2 {
+			bad()
+		}
 		switch s.kind {
 		case KindLogin, KindSlug, KindName:
 			if len(f) != 3 {
@@ -234,11 +356,34 @@ func parseTemplate(t testing.TB, want []byte) []segment {
 			if len(f) == 4 {
 				s.loginLink = f[3]
 			}
-		case KindURL, KindPass, KindPostPass:
+		case KindURL:
+			if len(f) != 2 && len(f) != 3 {
+				bad()
+			}
+			maxField = f[1]
+			if len(f) == 3 {
+				s.group = f[2]
+			}
+		case KindPass, KindPostPass, KindAny, KindCut:
 			if len(f) != 2 {
 				bad()
 			}
 			maxField = f[1]
+		case KindPhone:
+			if len(f) < 4 {
+				bad()
+			}
+			s.group, maxField, s.orig = f[1], f[2], afterFields(raw, 3)
+		case KindKnown:
+			if len(f) < 5 {
+				bad()
+			}
+			switch f[1] {
+			case KindLogin, KindEmail, KindName, KindURL:
+			default:
+				bad()
+			}
+			s.known, s.group, maxField, s.orig = f[1], f[2], f[3], afterFields(raw, 4)
 		case KindFirst, KindLast, KindNick, KindAuthor:
 			if len(f) != 4 {
 				bad()
@@ -353,6 +498,10 @@ func checkValues(t testing.TB, segs []segment, vals []Value, maxes []int, style 
 	for i, v := range vals {
 		s := holders[i]
 		where := fmt.Sprintf("template line %d, {{%s}}", v.Line, s.raw)
+		switch v.Kind {
+		case KindAny, KindN, KindOrig:
+			continue // checkSweepValues
+		}
 		if v.Value == "" {
 			t.Errorf("%s: empty replacement of a non-empty original", where)
 			continue
@@ -367,9 +516,18 @@ func checkValues(t testing.TB, segs []segment, vals []Value, maxes []int, style 
 		case KindFirst, KindLast, KindNick, KindAuthor, KindIP4, KindIP6,
 			KindFiller, KindPostPass, KindSerLogins, KindSerLogins2:
 			continue // checkCoreValues
+		case KindPhone, KindCut:
+			continue // checkSweepValues
 		case KindURL:
 			if !reURL.MatchString(v.Value) {
 				t.Errorf("%s: %q is not an address under example.com", where, v.Value)
+			}
+			if s.group != "" {
+				key := v.Kind + " " + s.group
+				if prev, ok := byGroup[key]; ok && prev != v.Value {
+					t.Errorf("%s: %q differs from %q of the same user", where, v.Value, prev)
+				}
+				byGroup[key] = v.Value
 			}
 			continue
 		case KindPass:

@@ -50,9 +50,10 @@ func coreRun(t *testing.T, fx coreFixture, style, input, seed string, extra ...s
 	return runCLI(t, args, bytes.NewReader(in), testutil.SeededReader(seed))
 }
 
-// M-003.AC-01, M-003.AC-02, M-003.AC-03, M-003.AC-04, M-003.AC-05,
-// M-003.AC-06: each WordPress 7.1 fixture, in each style, from a FILE
-// and from stdin, comes out as its expected template:
+// M-004.AC-01 (supersedes M-003.AC-01 to AC-05), M-004.AC-02,
+// M-004.AC-04, M-004.AC-05, M-003.AC-06: each WordPress 7.1 fixture, in
+// each style, from a FILE and from stdin, comes out as its expected
+// template:
 //
 //   - usermeta (AC-01): first_name and last_name are the words of the
 //     user's new display name and nickname the new login on a FILE,
@@ -88,8 +89,25 @@ func coreRun(t *testing.T, fx coreFixture, style, input, seed string, extra ...s
 //     rewritten inside, also double-serialized and with \' and \\ in a
 //     login; a wrong length, a C: object, and data after the end
 //     emptied.
+//   - the sweep (M-004): a plugin table (wp_acme_leads), plugin keys in
+//     each table of keys, a plugin column in a users table (acme_note)
+//     and in a ruled table (acme_rating, a varchar(20) whose email
+//     replacement is cut to fit), and post content, titles, and
+//     excerpts, kept and swept: emails at other domains get the email
+//     replacement of the same address, phone numbers a number of the
+//     same shape, public IPs a documentation address, tokens are cut
+//     out, and name-hinted columns, keys, and serialized and JSON fields
+//     get their kind's replacement (AC-01, AC-02, AC-04); emails at
+//     reserved domains, private addresses, version numbers, order IDs,
+//     timestamps, dates, prices, ZIP codes, a UUID, digests, a nonce,
+//     and a password hash stay; serialized values, a widget's included,
+//     get their new s: lengths, a JSON value stays JSON, a value that
+//     starts like JSON but is not is swept as text, and an unreadable
+//     serialized value is emptied (AC-05).
 //
-// No ruled or removed canary and no original IP is left in the output.
+// No ruled or swept canary, no original IP, and no swept phone number or
+// address is left in the output, and every serialized value of the
+// output reads whole as PHP reads it.
 func TestAnonymizeCoreDumpsMatchTheirTemplates(t *testing.T) {
 	for _, fx := range coreFixtures {
 		for _, style := range []string{testutil.Realistic, testutil.Synthetic} {
@@ -99,15 +117,18 @@ func TestAnonymizeCoreDumpsMatchTheirTemplates(t *testing.T) {
 					r := coreRun(t, fx, style, input, "core "+fx.name+" "+style)
 					mustExit(t, r, 0)
 					testutil.MatchGoldenInput(t, want, r.stdout, style, input)
-					assertNoCanary(t, "stdout", r.stdout, ruledCanary, removedCanary)
+					testutil.CheckSerializedValues(t, r.stdout)
+					assertNoCanary(t, "stdout", r.stdout, ruledCanary, sweptCanary)
 					assertNoValue(t, "stdout", r.stdout, fx.ips)
+					assertNoValue(t, "stdout", r.stdout, sweptValues)
 				})
 			}
 		}
 	}
 }
 
-// M-003.AC-01, M-003.AC-02 (D-09): on stdin, the first and last names,
+// M-004.AC-01 (supersedes M-003.AC-01, M-003.AC-02; D-09): on stdin,
+// the first and last names,
 // nicknames, and comment authors of registered users are names of their
 // own in every install of the dump, also in the hand_ install, whose
 // users table comes before its usermeta and comments: no placeholder of
@@ -252,7 +273,8 @@ func backtickSpans(md []byte) []string {
 	return spans
 }
 
-// M-003.AC-04 (D-11): every non-empty post_password of a post other than
+// M-004.AC-01 (supersedes M-003.AC-04; D-11): every non-empty
+// post_password of a post other than
 // a privacy request holds one fixed value, the same in each run, style,
 // and fixture, and the README names it.
 func TestAnonymizePostPasswordIsTheFixedValueThatTheReadmeNames(t *testing.T) {
@@ -287,10 +309,13 @@ func TestAnonymizePostPasswordIsTheFixedValueThatTheReadmeNames(t *testing.T) {
 	}
 }
 
-// M-003.AC-05, AC-08: with --prefix wp_2_, only the tables of site 2 get
-// rules: their rows follow the rules of their single-site form, and the
-// global tables and the tables of wp_ have no rule, so their rows are
-// removed.
+// M-004.AC-01 (supersedes M-003.AC-05, M-003.AC-08), edge: with
+// --prefix wp_2_, only the tables of site 2 get rules: their rows follow
+// the rules of their single-site form, and the global tables and the
+// tables of wp_ are tables of another prefix with no rule, so their rows
+// are kept and swept by value and by column name: user_email and email
+// hold the email replacement, IP a documentation address; what a name
+// hint gives user_pass, activation_key, and display_name is not pinned.
 func TestAnonymizePrefixGivesRulesOnlyToTheCoreTablesOfThatPrefix(t *testing.T) {
 	fx := coreFixtures[1]
 	want := readTestdata(t, fx.name+".prefix-wp2.want.sql")
@@ -300,14 +325,16 @@ func TestAnonymizePrefixGivesRulesOnlyToTheCoreTablesOfThatPrefix(t *testing.T) 
 				r := coreRun(t, fx, style, input, "prefix wp_2_ "+style, "--prefix", "wp_2_")
 				mustExit(t, r, 0)
 				testutil.MatchGoldenInput(t, want, r.stdout, style, input)
-				assertNoCanary(t, "stdout", r.stdout, ruledCanary, removedCanary)
+				testutil.CheckSerializedValues(t, r.stdout)
+				assertNoCanary(t, "stdout", r.stdout, sweptCanary)
 				assertNoValue(t, "stdout", r.stdout, fx.ips)
 			})
 		}
 	}
 }
 
-// M-003.AC-08: the single-site fixture gives one output from a FILE, a
+// M-004.AC-01 (supersedes M-003.AC-08): the single-site fixture gives
+// one output from a FILE, a
 // gzip FILE, and with -o FILE, and one output on stdin, as - and
 // gzip-compressed, which differs from the FILE's only in the names of
 // D-09 (its template in the stdin form).

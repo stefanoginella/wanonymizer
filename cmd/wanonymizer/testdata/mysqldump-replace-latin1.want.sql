@@ -35,7 +35,7 @@ CREATE TABLE `wp_acme_cache` (
 
 LOCK TABLES `wp_acme_cache` WRITE;
 /*!40000 ALTER TABLE `wp_acme_cache` DISABLE KEYS */;
-
+REPLACE INTO `wp_acme_cache` VALUES ('xcnry-key-one','xcnry Köln'),('xcnry-key-two','xcnry Zürich');
 /*!40000 ALTER TABLE `wp_acme_cache` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -71,7 +71,7 @@ CREATE TABLE `wp_users` (
 
 LOCK TABLES `wp_users` WRITE;
 /*!40000 ALTER TABLE `wp_users` DISABLE KEYS */;
-REPLACE INTO `wp_users` VALUES (7801,{{login rcnry_vic 20}},{{pass 64}},{{slug rcnry_vic 20}},{{email rcnry.vic@mail.test 40}},{{url 40}},'2010-11-12 13:14:15','',0,{{name rcnry_vic 250}},'kcnry café crème'),(7802,{{login rcnry_wes 20}},{{pass 64}},{{slug rcnry_wes 20}},{{email rcnry.wes@mail.test 40}},{{url 40}},'2010-11-13 13:14:15','',0,{{name rcnry_wes 250}},'kcnry München'),(7803,{{login rcnry_xia 20}},{{pass 64}},{{slug rcnry_xia 20}},{{email rcnry.xia@mail.test 40}},{{url 40}},'2010-11-14 13:14:15','',0,{{name rcnry_xia 250}},NULL);
+REPLACE INTO `wp_users` VALUES (7801,{{login rcnry_vic 20}},{{pass 64}},{{slug rcnry_vic 20}},{{email rcnry.vic@mail.test 40}},{{url 40}},'2010-11-12 13:14:15','',0,{{name rcnry_vic 250}},''),(7802,{{login rcnry_wes 20}},{{pass 64}},{{slug rcnry_wes 20}},{{email rcnry.wes@mail.test 40}},{{url 40}},'2010-11-13 13:14:15','',0,{{name rcnry_wes 250}},''),(7803,{{login rcnry_xia 20}},{{pass 64}},{{slug rcnry_xia 20}},{{email rcnry.xia@mail.test 40}},{{url 40}},'2010-11-14 13:14:15','',0,{{name rcnry_xia 250}},NULL);
 /*!40000 ALTER TABLE `wp_users` ENABLE KEYS */;
 UNLOCK TABLES;
 

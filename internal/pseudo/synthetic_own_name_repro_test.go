@@ -8,7 +8,7 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
 )
 
-// M-003.AC-08: for display_name, never the row's own original, in the
+// M-004.AC-01 (supersedes M-003.AC-08): for display_name, never the row's own original, in the
 // synthetic style too.
 func TestSyntheticDisplayNameNeverOwnOriginal(t *testing.T) {
 	g, err := pseudo.New(testutil.SeededReader("synthetic own"), pseudo.Synthetic)

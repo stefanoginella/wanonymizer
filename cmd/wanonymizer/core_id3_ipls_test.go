@@ -98,7 +98,7 @@ func iplsDump(want bool) string {
 	return b.String()
 }
 
-// M-003.AC-04, M-003.AC-06 (D-44, uat F-87): in an MP3's
+// M-004.AC-01 (supersedes M-003.AC-04), M-003.AC-06 (D-44, uat F-87): in an MP3's
 // _wp_attachment_metadata, involved_people_list in each shape that
 // getID3 gives it (a string, a list of strings, position/person pairs,
 // one-element arrays), serialized and double-serialized, has each of

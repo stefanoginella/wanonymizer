@@ -19,7 +19,7 @@ const partialUsermeta = "CREATE TABLE `wp_usermeta` (\n" +
 	"INSERT INTO `wp_usermeta` VALUES (1,7,'nickname','janed'),(2,7,'first_name','Jane');\n"
 
 // A users INSERT with a column list that leaves out display_name: on a
-// FILE input, nickname must hold the user's new login (M-003.AC-01).
+// FILE input, nickname must hold the user's new login (M-004.AC-01 (supersedes M-003.AC-01)).
 func TestReproPartialUsersColumnsLinksUsermeta(t *testing.T) {
 	cases := map[string]string{
 		"full list":    "INSERT INTO `wp_users` (`ID`,`user_login`,`user_pass`,`user_email`,`display_name`) VALUES (7,'janed','$P$Bx','jane@mail.test','Jane Doe');\n",
