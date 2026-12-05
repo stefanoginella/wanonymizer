@@ -37,10 +37,6 @@ The review found 84 findings ([findings-closed.md](findings-closed.md)); two fix
 - 6460ee8: go test -count=1 ./... → 5 failing in cmd/wanonymizer: the new audio attachment keeps its ID3 `title` where the templates expect it empty (D-38, 4 tests), and the report shows digit groups in key names unmasked (D-37, TestAnonymizeReportMasksDigitGroupsInKeyNames); the strengthened tests of D-39 pass and each failed on its finding's mutation
 
 
-## Blockers
-
-- F-83: the D-38 list empties `lyrics` and `copyright`, but WordPress (wp_add_id3_tag_data, getID3 frame names) writes an MP3's lyrics as `unsynchronised_lyric`, its copyright notice as `copyright_message` (`copyright` is the WCOP URL), and also `file_owner`, `original_artist`, `lyricist`, `original_lyricist`, `conductor`, `remixer`, `involved_people_list`, `musician_credits_list`, `content_group_description`, `text`, `url_user`, `subtitle`; these stay in the output (confirmed by a run after fix round 2). Amend D-38 to these key names, with a fixture canary per key?
-
 ## Findings
 
 | ID | Severity | Confidence | Pre-existing | Lens | Location | Text | Result |
