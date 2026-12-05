@@ -562,9 +562,12 @@ tables:
             image_meta.keywords.*: empty
             # An audio or video file's ID3 text fields: R-004 lists
             # them as personal (a person's name, a comment, lyrics),
-            # so they are emptied too (D-38); the technical fields,
-            # such as the length, the bitrate, the genre, and the
-            # year, stay.
+            # so they are emptied too (D-38). WordPress
+            # (wp_add_id3_tag_data) copies each of getID3's frame
+            # names to the top level, so the frames that hold a
+            # person's name, free text, or a URL are emptied as well
+            # (D-41); the technical fields, such as the length, the
+            # bitrate, the genre, and the year, stay.
             artist: empty
             album: empty
             title: empty
@@ -575,6 +578,24 @@ tables:
             publisher: empty
             copyright: empty
             encoded_by: empty
+            unsynchronised_lyric: empty
+            copyright_message: empty
+            file_owner: empty
+            original_artist: empty
+            lyricist: empty
+            original_lyricist: empty
+            conductor: empty
+            remixer: empty
+            involved_people_list: empty
+            musician_credits_list: empty
+            content_group_description: empty
+            subtitle: empty
+            text: empty
+            url_user: empty
+            url_artist: empty
+            url_file: empty
+            url_publisher: empty
+            url_source: empty
         # The data of a personal data export (the full export and the
         # export file's name, path, and URL): removed (D-08).
         _export_*: remove
