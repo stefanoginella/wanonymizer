@@ -5,10 +5,11 @@ type: feature
 rigor: strict
 uat: yes
 status: building
-spec_hash: a0819b61747b8ef39230d30745581972cbdd9cb8e019991a6c5721036ec512b4
+spec_hash: 7c60c0f2a1ed5e3d0eb5f2072f6229150cd80b6dd30dd21fcf62a1c39edcf4b8
 ac_test_commits:
   - 54f97f96ebd19cf3fbcb557f4c8c467642a9abac 60da12ceefd5
   - 939602cb608f2c628d888fe3bb72928b9cc8e456 a0819b61747b
+  - a58355d013f2a4a975d0f097093324c3b757bcb2 7c60c0f2a1ed
 ---
 
 ## Goal
@@ -71,3 +72,4 @@ A WordPress developer, agency, or support team runs `wanonymizer anonymize` on t
 ## Amendments
 
 - D-24: Inside a field whose name is an email or IP name hint, AC-04 holds over AC-02: the field gets the hint's replacement whatever its value, a D-10 email and a D-07 kept address included; elsewhere AC-02 keeps them. The AC-test cell of `cmd/wanonymizer/testdata/wp-multisite-7.1.prefix-wp2.want.sql` line 460 (`wp_sitemeta` row 49, serialized `email` field, under `--prefix wp_2_`) becomes a replaced email with its recomputed `s:` length, in a new AC-test commit. The user's choice (2026-12-05): 8 AC tests already take this side, and the goldens keep showing the email hint replacing a mailbox. Rejected: AC-02 under hints too: about 9 template cells and the fixture domains change, and `smtp_ip`-style settings would be the only gain
+- D-25: The memory tests `TestAnonymizeStreamsALargeDumpInBoundedMemory` (M-003.AC-08) and `TestAnonymizeFirstPassKeepsMemoryBounded` (M-003.AC-01), which AC-01 supersedes, move to the M-004 result in a new AC-test commit: rows of a table without a rule kept and swept, the D-14 ceiling of 128 MB with every input larger than it (the first-pass FILE grows to about 230 MB), and the tag M-004.AC-01. The user's choice (2026-12-05): the first AC-test commit left them out, and the supersede rule changes them in an AC-test commit. Rejected: keep them on the M-003 result: the milestone could not pass them
