@@ -204,8 +204,10 @@ func keyRuleOf(n *yaml.Node) (KeyRule, error) {
 			return KeyRule{}, fmt.Errorf("serialized: %w", err)
 		}
 		rule := Rule(value.Value)
-		if err := checkRule(rule); err != nil {
-			return KeyRule{}, fmt.Errorf("serialized: %s: %w", path.Value, err)
+		if rule != EmptyAll {
+			if err := checkRule(rule); err != nil {
+				return KeyRule{}, fmt.Errorf("serialized: %s: %w", path.Value, err)
+			}
 		}
 		out = append(out, Field{Path: path.Value, Rule: rule})
 	}

@@ -30,8 +30,9 @@
 //     path inside the PHP-serialized value (keys joined by ".", * for
 //     each element) to a column rule. A path part compares with its key
 //     byte for byte, with case, so a key that holds a "." or is "*"
-//     cannot be named on its own. A row whose key matches no rule has no
-//     rule.
+//     cannot be named on its own. A field's rule can also be empty-all,
+//     which empties every string under the path, whatever its shape.
+//     A row whose key matches no rule has no rule.
 //   - when: blocks of a column, a value, and columns, the rules that
 //     replace the table's rules in a row where that column holds that
 //     value.
@@ -80,10 +81,16 @@ const (
 	PostPassword Rule = "post-password" // one fixed value (D-11)
 	EmptyList    Rule = "empty-list"    // the value becomes [] (report D-21)
 	Remove       Rule = "remove"        // the row leaves the output: a key's rule only
+
+	// EmptyAll empties every string under a field's path, whatever the
+	// shape there, and keeps its keys, numbers, booleans, nulls, and
+	// structure: a rule of a serialized field only (report D-44).
+	EmptyAll Rule = "empty-all"
 )
 
 // rules are the rules of a column, and of a field of a serialized
-// value. Remove is not one: only a key's rule can remove its row.
+// value. Remove is not one: only a key's rule can remove its row; nor
+// is EmptyAll, which only a serialized field takes.
 var rules = map[Rule]bool{
 	Keep: true, Empty: true, Login: true, Slug: true,
 	Email: true, URL: true, DisplayName: true, Password: true,
@@ -386,6 +393,9 @@ func newTable(tf tableFile) (*Table, error) {
 func checkRule(rule Rule) error {
 	if rule == Remove {
 		return errors.New("remove is a rule of a key only")
+	}
+	if rule == EmptyAll {
+		return errors.New("empty-all is a rule of a serialized field only")
 	}
 	if !rules[rule] {
 		return fmt.Errorf("unknown rule %q", rule)

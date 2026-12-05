@@ -20,6 +20,14 @@
 // serialized, or a * part meets an element of a string key, which a
 // list does not have. A path that ends at or meets N or b, or that the
 // value does not hold, changes nothing.
+//
+// A rule with All takes every string under its path, whatever the
+// shape there (M-003 D-44): the string at the path, or each string of
+// the array or object at the path, at any depth and through r: and R:,
+// a string that holds a serialized value included, which is replaced
+// whole. Keys, class names, N, b, integers, floats, and enums under the
+// path stay as they are; on its way to the end of its path, it reads
+// the value as any rule does.
 package rewrite
 
 import (
@@ -43,10 +51,14 @@ type Rule struct {
 	// Replace returns the new bytes of a string from its decoded old
 	// bytes. It must not change old.
 	Replace func(old []byte) []byte
+	// All gives Replace every string under the path, whatever the
+	// shape there, and keeps every other value; without it, the path
+	// must end at a string.
+	All bool
 }
 
 // Rewrite reads value whole and returns it with the strings that the
-// rules name replaced. With no rule, or when no rule names a string, it
+// rules name, or that are under the path of an All rule, replaced. With no rule, or when no rule names a string, it
 // returns a copy of value. A string that two rules name takes the first
 // rule. An error is ErrUnreadable.
 func Rewrite(value []byte, rules []Rule) ([]byte, error) {
@@ -124,12 +136,17 @@ func (w *walker) visit(n *node, states []state) error {
 		// A path that ends at, or goes on through, an integer, a float,
 		// or an enum finds its data in another shape than a string: the
 		// value is unreadable (D-05 fails closed). N and b hold no data.
+		// Under the path of an All rule, every value but a string stays.
 		if n.tok != 'N' && n.tok != 'b' {
-			return unreadable("a ruled field that is not a string", n.start)
+			for _, st := range states {
+				if !w.under(st) {
+					return unreadable("a ruled field that is not a string", n.start)
+				}
+			}
 		}
 	case kindArray, kindObject:
 		for _, st := range states {
-			if st.part == len(w.parts[st.rule]) {
+			if st.part == len(w.parts[st.rule]) && !w.under(st) {
 				return unreadable("a ruled field that is not a string", n.start)
 			}
 		}
@@ -139,6 +156,8 @@ func (w *walker) visit(n *node, states []state) error {
 			for _, st := range states {
 				parts := w.parts[st.rule]
 				if st.part >= len(parts) {
+					// An All rule: every element is under its path.
+					next = append(next, st)
 					continue
 				}
 				if parts[st.part] == "*" {
@@ -161,6 +180,12 @@ func (w *walker) visit(n *node, states []state) error {
 		}
 	}
 	return nil
+}
+
+// under reports whether st is an All rule at or under the end of its
+// path, where every value but a string stays.
+func (w *walker) under(st state) bool {
+	return st.part == len(w.parts[st.rule]) && w.rules[st.rule].All
 }
 
 // visitString replaces a string at the end of a path, or reads it as a

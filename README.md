@@ -299,7 +299,7 @@ is emptied.
 
 | postmeta key | In the output |
 |---|---|
-| `_wp_attachment_metadata` | in its `image_meta`, the `credit`, `copyright`, `caption`, and `title` emptied, and each of the `keywords` emptied (the list keeps its length); for an audio or video file, the ID3 text fields `artist`, `album`, `title`, `band`, `composer`, `comment`, `lyrics`, `publisher`, `copyright`, and `encoded_by` emptied, and the ID3 frame fields that WordPress copies next to them, `unsynchronised_lyric`, `copyright_message`, `file_owner`, `original_artist`, `lyricist`, `original_lyricist`, `conductor`, `remixer`, `involved_people_list`, `musician_credits_list`, `content_group_description`, `subtitle`, `text`, `url_user`, `url_artist`, `url_file`, `url_publisher`, `url_source`, `performer_sort_order`, `album_artist_sort_order`, `composer_sort_order`, `title_sort_order`, `album_sort_order`, `original_album`, `set_subtitle`, `internet_radio_station_owner`, `produced_notice`, `terms_of_use`, `url_station`, `url_payment`, `commercial_information`, `original_filename`, `featured_artist`, `recording_studio`, `internet_radio_station_name`, `linked_information`, `mood`, and `recording_dates`, emptied too; the sizes, the file names, the camera data, and the technical fields, such as `length`, `bitrate`, `genre`, and `year`, kept |
+| `_wp_attachment_metadata` | in its `image_meta`, the `credit`, `copyright`, `caption`, and `title` emptied, and each of the `keywords` emptied (the list keeps its length); for an audio or video file, the ID3 text fields `artist`, `album`, `title`, `band`, `composer`, `comment`, `lyrics`, `publisher`, `copyright`, and `encoded_by` emptied, and the ID3 frame fields that WordPress copies next to them, `unsynchronised_lyric`, `copyright_message`, `file_owner`, `original_artist`, `lyricist`, `original_lyricist`, `conductor`, `remixer`, `involved_people_list`, `musician_credits_list`, `content_group_description`, `subtitle`, `text`, `url_user`, `url_artist`, `url_file`, `url_publisher`, `url_source`, `performer_sort_order`, `album_artist_sort_order`, `composer_sort_order`, `title_sort_order`, `album_sort_order`, `original_album`, `set_subtitle`, `internet_radio_station_owner`, `produced_notice`, `terms_of_use`, `url_station`, `url_payment`, `commercial_information`, `original_filename`, `featured_artist`, `recording_studio`, `internet_radio_station_name`, `linked_information`, `mood`, and `recording_dates`, emptied too, and in `involved_people_list`, which getID3 writes as a string or as a list of names, of position and person pairs, or of one-element lists, each string emptied, with its keys and elements kept; the sizes, the file names, the camera data, and the technical fields, such as `length`, `bitrate`, `genre`, and `year`, kept |
 | `_export_*` (a personal data export and its file) | the row is removed |
 | the other keys of core, such as `_edit_lock`, `_wp_page_template`, `_thumbnail_id`, `_wp_attached_file`, `_wp_attachment_image_alt`, `_menu_item_*`, `_oembed_*`, and `footnotes` | kept as they are |
 | any other key, such as a custom field | the row is removed |
@@ -346,7 +346,10 @@ where a ruled field holds something other than a string: a list, an
 object, or a number where the rule expects a string, or a plain string
 where it expects a list, such as `keywords`, or a list keyed by
 strings, such as `site_admins` keyed by login, where WordPress writes
-integer keys. A field that is missing,
+integer keys. The one field that may take any shape is
+`involved_people_list` in `_wp_attachment_metadata`: each string in
+it is emptied, at any depth, and its keys, numbers, booleans, and
+nulls stay, so its list keeps its elements. A field that is missing,
 `NULL`, or a boolean changes nothing. The run goes on,
 and the report counts these values by table and key. WordPress reads
 an empty value as a missing one.

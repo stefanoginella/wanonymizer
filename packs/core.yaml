@@ -20,9 +20,10 @@
 #
 # The rules: keep, empty, login, slug, email, url, display-name,
 # password, first-name, last-name, nickname, name, ip, filler,
-# post-password, empty-list, and, for a key only, remove. An empty or
-# NULL value stays as it is under every rule but remove, which drops the
-# row whatever its value (M-002 D-10).
+# post-password, empty-list, for a field of a serialized value only
+# empty-all (every string under the field, whatever its shape), and, for
+# a key only, remove. An empty or NULL value stays as it is under every
+# rule but remove, which drops the row whatever its value (M-002 D-10).
 format: 1
 
 tables:
@@ -596,7 +597,13 @@ tables:
             original_lyricist: empty
             conductor: empty
             remixer: empty
-            involved_people_list: empty
+            # getID3 gives the involved people in four shapes: a
+            # string (ID3v2.4 TIPL), and for an ID3v2.3 or v2.2 IPLS
+            # frame a list of names, of position and person pairs, or
+            # of one-element lists. So each string under the field is
+            # emptied, whatever the shape, and its keys, its elements,
+            # and every other field stay (D-44).
+            involved_people_list: empty-all
             musician_credits_list: empty
             content_group_description: empty
             subtitle: empty

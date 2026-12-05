@@ -1327,7 +1327,7 @@ func (r *run) keyValue(tok dump.Token) error {
 	rules := make([]rewrite.Rule, len(kr.Fields))
 	for i, f := range kr.Fields {
 		rule := f.Rule
-		rules[i] = rewrite.Rule{Path: f.Path, Replace: func(old []byte) []byte {
+		rules[i] = rewrite.Rule{Path: f.Path, All: rule == packs.EmptyAll, Replace: func(old []byte) []byte {
 			v, err := r.replace(rule, old, 0)
 			if err != nil {
 				if ferr == nil {
@@ -1370,7 +1370,7 @@ func (r *run) replace(rule packs.Rule, orig []byte, limit int) ([]byte, error) {
 	var v string
 	var err error
 	switch rule {
-	case packs.Empty:
+	case packs.Empty, packs.EmptyAll: // EmptyAll: each string under a field's path
 	case packs.EmptyList:
 		v = "[]"
 	case packs.Login:
