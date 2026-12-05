@@ -5,18 +5,22 @@
 # dump is the pack table when its name ends in the suffix (or, with
 # --prefix, is exactly the prefix plus the suffix) and its columns hold
 # every match column (M-002 D-07), so the per-site tables of a network
-# (wp_2_posts) follow the rules of their single-site form. A column that
-# a table does not name stays as it is and the report names it as not
-# checked (M-002 D-09).
+# (wp_2_posts) follow the rules of their single-site form. A table of
+# the dump that is no pack table has no rule: its rows are kept and
+# swept, or, with --strict, removed. A column that a table does not
+# name, such as a plugin's, is kept and swept with its name, and the
+# report names it as swept; with --strict, its string values are
+# emptied. A value that a rule keeps is still swept (M-004 D-01, D-02,
+# D-12).
 #
 # A table of keys (usermeta, options, the meta tables) rules its value
 # column by the key of the row: an exact name, a name with * (any run of
 # characters), or a name that starts with {prefix} (the table's own
 # prefix: wp_2_ in wp_2_options). An exact name wins over a pattern, and
 # a longer pattern over a shorter one. A row whose key has no rule here
-# is removed and its key named in the report, until the sweep (M-004)
-# and the plugin packs give it one. The key and option names come from
-# R-004 (WordPress 7.1.5).
+# is kept and its value swept with the key's name, and the report names
+# the key as swept; with --strict, the row is removed (M-004 D-01,
+# D-02). The key and option names come from R-004 (WordPress 7.1.5).
 #
 # The rules: keep, empty, login, slug, email, url, display-name,
 # password, first-name, last-name, nickname, name, ip, filler,
@@ -31,9 +35,10 @@ tables:
   # one row per account, with the login, email, and name of a person.
   - suffix: users
     # Every column of core's single-site users table. A table without
-    # one of them is not a users table, and its rows are removed
-    # with the other tables without a rule. Multisite's spam and deleted
-    # are not here, so a single-site table matches too.
+    # one of them is not a users table: it is a table without a rule,
+    # whose rows are kept and swept, or removed with --strict.
+    # Multisite's spam and deleted are not here, so a single-site table
+    # matches too.
     match:
       - ID
       - user_login
@@ -317,8 +322,8 @@ tables:
         # (wp_user_roles, wp_2_user_roles): core does not rebuild them.
         "{prefix}user_roles": keep
         # The widgets of each kind and the theme settings of each theme:
-        # the site needs them. Widget text is kept and named as not
-        # checked in the report (D-02).
+        # the site needs them. Widget text is kept and swept (M-004
+        # D-01).
         widget_*: keep
         theme_mods_*: keep
         # The settings that core writes at install (populate_options):
@@ -423,10 +428,9 @@ tables:
         initial_db_version: keep
         # The settings that core writes after the install: the install
         # and upgrade state, the language, the widget areas, the
-        # scheduled events (kept and named as not checked in the
-        # report, D-02), the theme's name, update locks and choices,
-        # the menu and dashboard settings, and caches of flags. They
-        # name no one.
+        # scheduled events (kept and swept, M-004 D-01), the theme's
+        # name, update locks and choices, the menu and dashboard
+        # settings, and caches of flags. They name no one.
         fresh_site: keep
         WPLANG: keep
         db_upgraded: keep
@@ -498,9 +502,10 @@ tables:
       post_modified: keep
       post_modified_gmt: keep
       # The content, title, and excerpt are the site's own text, needed
-      # to debug layouts: kept, and named as not checked in the report
-      # until the sweep (D-02). The filtered content is a copy of the
-      # content that some plugins write.
+      # to debug layouts: kept, and swept, so the emails, phone
+      # numbers, public IP addresses, and keys in them are replaced or
+      # cut out (D-02, M-004 D-01). The filtered content is a copy of
+      # the content that some plugins write.
       post_content: keep
       post_title: keep
       post_excerpt: keep
@@ -725,8 +730,9 @@ tables:
       term_taxonomy_id: keep
       term_order: keep
 
-  # wp_termmeta: core writes no key here, so every row is a plugin's
-  # and is removed, its key named in the report, until M-004 (D-16).
+  # wp_termmeta: core writes no key here, so every row is a plugin's:
+  # kept and swept with its key's name, or removed with --strict, its
+  # key named in the report (D-16, M-004 D-01, D-02).
   - suffix: termmeta
     match: [meta_id, term_id, meta_key, meta_value]
     columns:
@@ -810,7 +816,8 @@ tables:
       path: keep
 
   # Multisite: wp_blogmeta: core writes no key here, so every row is a
-  # plugin's and is removed, its key named in the report (D-16).
+  # plugin's: kept and swept with its key's name, or removed with
+  # --strict, its key named in the report (D-16, M-004 D-01, D-02).
   - suffix: blogmeta
     match: [meta_id, blog_id, meta_key, meta_value]
     columns:
