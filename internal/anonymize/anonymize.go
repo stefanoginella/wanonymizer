@@ -65,6 +65,11 @@ type Options struct {
 	Prefix  string // the --prefix PREFIX, or "" for every prefix
 	Style   pseudo.Style
 	Version string // the tool's version, for the report
+	// Strict: what no rule names leaves the output (M-004 D-02): the rows
+	// of the tables and keys without a rule are removed, and the strings
+	// of the columns that no rule names are emptied. The values with a
+	// rule are still swept.
+	Strict bool
 
 	// Stop, when it is not nil, delivers the signals that end the run
 	// (D-28, D-39). On one, the temporary files go at once, also while
@@ -257,6 +262,7 @@ func newRun(opts Options, in *dump.Input, out *dump.Output, gen *pseudo.Generato
 	return &run{
 		input:   in.Name,
 		prefix:  opts.Prefix,
+		strict:  opts.Strict,
 		rd:      dump.NewReader(in, in.Name),
 		out:     out,
 		gen:     gen,
@@ -439,6 +445,7 @@ func kindOf(t *packs.Table, names []string) kind {
 type run struct {
 	input  string
 	prefix string
+	strict bool // --strict (M-004 D-02)
 	rd     *dump.Reader
 	out    *dump.Output
 	gen    *pseudo.Generator
@@ -578,10 +585,15 @@ type rowState struct {
 // sweptColumn is what the sweep did in a column of the current INSERT
 // of a table of the pack: the rows whose value it checked, and what it
 // changed in them. unnamed: no rule names the column in one of them.
+// With --strict, emptied: the rows of the column that no rule names in
+// them, and empties counts the strings among them that it emptied
+// (M-004 D-02).
 type sweptColumn struct {
 	rows    int
 	changed report.Counts
 	unnamed bool
+	emptied bool
+	empties int
 }
 
 // stream copies the input to the output, token by token.
@@ -631,7 +643,9 @@ func (r *run) start(st *dump.Statement) error {
 		return r.stop(reasonUnknownColumns, nil)
 	case packs.NoRule:
 		r.rep.TableWithoutRule(st.Table)
-		if r.first {
+		if r.first || r.strict {
+			// --strict removes the rows of a table without a rule; its
+			// other statements stay (M-004 D-02).
 			r.mode = modeDrop
 			return nil
 		}
@@ -721,11 +735,11 @@ func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column, k ki
 		r.cols = append(r.cols, c)
 		switch r.kind {
 		case kindUsers:
-			r.rep.Column(st.Table, name, columnClass(table, name))
+			r.rep.Column(st.Table, name, columnClass(table, name, r.strict))
 		case kindRuled:
-			r.rep.RuledColumn(st.Table, name, columnClass(table, name))
+			r.rep.RuledColumn(st.Table, name, columnClass(table, name, r.strict))
 		case kindKeys:
-			keyColumn(r.rep, st.Table, table, name)
+			keyColumn(r.rep, st.Table, table, name, r.strict)
 		}
 		if keys != nil && lower == keys.Key() && r.keyCol < 0 {
 			r.keyCol = i
@@ -879,6 +893,9 @@ func (r *run) reportSweptColumns(name string) {
 		if s.rows > 0 && (s.unnamed || s.changed != (report.Counts{})) {
 			r.rep.SweptColumn(name, r.cols[i].name, s.rows, s.changed)
 		}
+		if s.emptied {
+			r.rep.EmptiedColumn(name, r.cols[i].name, s.empties)
+		}
 	}
 }
 
@@ -967,17 +984,17 @@ func (r *run) createTable(st *dump.Statement) {
 		case kindUsers:
 			r.rep.UsersTable(st.Table)
 			for _, d := range defs {
-				r.rep.Column(st.Table, d.name, columnClass(table, d.name))
+				r.rep.Column(st.Table, d.name, columnClass(table, d.name, r.strict))
 			}
 		case kindRuled:
 			r.rep.RuledTable(st.Table)
 			for _, d := range defs {
-				r.rep.RuledColumn(st.Table, d.name, columnClass(table, d.name))
+				r.rep.RuledColumn(st.Table, d.name, columnClass(table, d.name, r.strict))
 			}
 		case kindKeys:
 			r.rep.KeyTable(st.Table)
 			for _, d := range defs {
-				keyColumn(r.rep, st.Table, table, d.name)
+				keyColumn(r.rep, st.Table, table, d.name, r.strict)
 			}
 		}
 	case packs.NoRule:
@@ -985,11 +1002,15 @@ func (r *run) createTable(st *dump.Statement) {
 	}
 }
 
-// keyColumn lists a column of a table of keys that no rule names as not
-// checked: it stays as it is (M-002 D-09). The value column takes the
-// rules of the keys.
-func keyColumn(rep *report.Report, name string, table *packs.Table, column string) {
+// keyColumn lists a column of a table of keys that no rule names: as
+// not checked, since the sweep checks it (M-004 D-01), or with --strict
+// as emptied (D-02). The value column takes the rules of the keys.
+func keyColumn(rep *report.Report, name string, table *packs.Table, column string, strict bool) {
 	if _, ok := table.Rule(column); ok || strings.ToLower(column) == table.Keys().Value() {
+		return
+	}
+	if strict {
+		rep.EmptiedColumn(name, column, 0)
 		return
 	}
 	rep.KeyColumnNotChecked(name, column)
@@ -998,10 +1019,13 @@ func keyColumn(rep *report.Report, name string, table *packs.Table, column strin
 // columnClass returns the class of a column of a pack table by every
 // rule that can apply to it, its when blocks' included: replaced when a
 // rule replaces it, else emptied when a rule empties it, else kept; not
-// checked when no rule names it.
-func columnClass(table *packs.Table, column string) report.Class {
+// checked when no rule names it, or with --strict emptied (M-004 D-02).
+func columnClass(table *packs.Table, column string, strict bool) report.Class {
 	rule, _ := table.Rule(column)
 	c := classOf(rule)
+	if c == report.NotChecked && strict {
+		c = report.Emptied
+	}
 	for _, w := range table.WhenRules(column) {
 		switch classOf(w) {
 		case report.Replaced:
@@ -1283,6 +1307,11 @@ func (r *run) decide() error {
 		key := r.heldValue(r.keyCol)
 		kr, ok := r.table.Keys().Rule(r.stmt.Table, string(key))
 		switch {
+		case !ok && r.strict:
+			// --strict removes the rows of a key without a rule (M-004
+			// D-02).
+			r.rep.KeyWithoutRule(r.stmt.Table, key)
+			row.drop = true
 		case !ok:
 			// Kept and swept (M-004 D-01): counted at the row's end.
 			row.noRule = true
@@ -1416,14 +1445,17 @@ func (row *rowState) userPerson() *pseudo.Person {
 
 // value writes the value of column c of a decided row by its rule
 // (D-10): each value of a column that no rule names, swept with the
-// column's name, and of a kept column, swept with none (M-004 D-01,
-// D-15); an empty or NULL value as it is; every other value as its
-// replacement.
+// column's name, or with --strict emptied when it is a string, and of a
+// kept column, swept with none (M-004 D-01, D-02, D-15); an empty or
+// NULL value as it is; every other value as its replacement.
 func (r *run) value(tok dump.Token, c int) error {
 	if c == r.valueCol {
 		return r.keyValue(tok)
 	}
 	rule := r.row.rules[c]
+	if rule == "" && r.strict {
+		return r.emptyColumn(tok, c)
+	}
 	if rule == "" || rule == packs.Keep {
 		return r.sweepColumn(tok, c, rule)
 	}
@@ -1452,6 +1484,19 @@ func (r *run) value(tok dump.Token, c int) error {
 		return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", r.cols[c].name, err))
 	}
 	return r.out.WriteValue(v)
+}
+
+// emptyColumn writes, with --strict, the value of column c of a decided
+// row that no rule names: a string empty, every other literal and NULL
+// as it is (M-004 D-02).
+func (r *run) emptyColumn(tok dump.Token, c int) error {
+	s := &r.sweptCols[c]
+	s.emptied = true
+	if tok.Type != dump.TokString || tok.Empty() {
+		return r.out.WriteToken(tok)
+	}
+	s.empties++
+	return r.out.WriteValue(nil)
 }
 
 // sweepColumn writes the value of column c of a decided row, whose rule

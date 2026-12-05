@@ -126,6 +126,18 @@ type Report struct {
 	// their first rows.
 	sweptCols  []*sweptColumn
 	sweptColOf map[[2]string]*sweptColumn
+
+	// What --strict emptied (M-004 D-02): the columns that no rule names,
+	// of every table of the pack, in the order the run met them.
+	emptiedCols  []*emptiedColumn
+	emptiedColOf map[[2]string]*emptiedColumn
+}
+
+// emptiedColumn is a column of a table of the pack that no rule names,
+// whose strings --strict emptied (M-004 D-02): values is how many.
+type emptiedColumn struct {
+	table, column string
+	values        int
 }
 
 // sweptColumn is a column whose values the sweep checked: one that no
@@ -194,6 +206,8 @@ func New(version, style string) *Report {
 		unreadOf:   map[[3]string]*unreadable{},
 		withOf:     map[string]*tableWithoutRule{},
 		sweptColOf: map[[2]string]*sweptColumn{},
+
+		emptiedColOf: map[[2]string]*emptiedColumn{},
 	}
 }
 
@@ -540,6 +554,21 @@ func (r *Report) SweptColumn(table, column string, n int, c Counts) {
 	}
 	s.rows += n
 	s.changed.Add(c)
+}
+
+// EmptiedColumn lists a column of a users table, a ruled table, or a
+// table of keys that no rule names, whose strings --strict empties, once
+// per column name compared without case, and adds n emptied values to
+// it (M-004 D-02).
+func (r *Report) EmptiedColumn(table, column string, n int) {
+	id := [2]string{table, strings.ToLower(column)}
+	e, ok := r.emptiedColOf[id]
+	if !ok {
+		e = &emptiedColumn{table: table, column: column}
+		r.emptiedColOf[id] = e
+		r.emptiedCols = append(r.emptiedCols, e)
+	}
+	e.values += n
 }
 
 // notChecked returns the lines on what the run did not check.

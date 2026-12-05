@@ -15,19 +15,22 @@ It applies the rules of every core table of WordPress 7.1 to a SQL
 dump, single site or multisite: it replaces the logins, emails, names,
 URLs, IP addresses, and password hashes of users, comments, settings,
 and signups, fills comment bodies with filler text, and removes the
-secrets, sessions, and transients. It removes the rows of every other
-table, the tables of plugins and themes included, and the rows of each
-key that no rule names. It reads FILE, or stdin when FILE is absent or
--, plain or gzip-compressed, and writes the dump to stdout. The run
-report goes to stderr. Give the dump as a FILE, so that profile and
-comment names match their users.
+secrets, sessions, and transients. It keeps and sweeps every other
+value: the rows of the tables of plugins and themes, the rows of each
+key that no rule names, the columns that no rule names, and the values
+that a rule keeps, such as post content. The sweep replaces the
+emails, phone numbers, public IP addresses, and values of known users
+that it finds, cuts out keys and tokens, and keeps every other byte.
+It reads FILE, or stdin when FILE is absent or -, plain or
+gzip-compressed, and writes the dump to stdout. The run report goes to
+stderr. Give the dump as a FILE, so that profile and comment names and
+the values of known users match their users.
 
-What stays: post content, titles, and excerpts, widgets, and cron
-arguments, kept as they are and not checked; the site domain; the IDs
-and dates, which can link a row to the live site's public author data;
-and the columns that no rule names, which can still hold personal
-data. No password of the dump works: set one with wp user update
-after the import. Check the output before you share it.
+What stays: names, addresses, and other text that the sweep finds no
+pattern in; the site domain; the IDs and dates, which can link a row
+to the live site's public author data. No password of the dump works:
+set one with wp user update after the import. Check the output before
+you share it.
 
 Flags:
   -o, --output FILE    write the dump to FILE instead of stdout
@@ -35,6 +38,9 @@ Flags:
                        default) or synthetic
       --prefix PREFIX  apply the rules only to the tables of PREFIX
       --report FILE    also write the run report to FILE as JSON
+      --strict         remove what no rule names: the rows of the
+                       tables and keys without a rule, and the strings
+                       of the columns that no rule names
   -h, --help           print this help
 
 Flags go before or after FILE.
@@ -55,6 +61,7 @@ type anonymizeOptions struct {
 	style  string
 	prefix string
 	report string // the --report FILE, or "" for none
+	strict bool   // --strict (M-004 D-02)
 }
 
 // runAnonymize parses the arguments of anonymize, runs it, and returns
@@ -80,6 +87,7 @@ func runAnonymize(args []string, stdin io.Reader, stdout, stderr io.Writer, rand
 		Prefix:  opts.prefix,
 		Style:   style,
 		Version: buildVersion(),
+		Strict:  opts.strict,
 	}
 	if stop != nil {
 		ao.Stop, ao.Stopped = stop.signals, stop.stopped
@@ -104,6 +112,7 @@ func parseAnonymize(args []string) (anonymizeOptions, error) {
 	fs.StringVar(&opts.style, "style", styleRealistic, "")
 	fs.StringVar(&opts.prefix, "prefix", "", "")
 	fs.StringVar(&opts.report, "report", "", "")
+	fs.BoolVar(&opts.strict, "strict", false, "")
 
 	var files []string
 	for {
