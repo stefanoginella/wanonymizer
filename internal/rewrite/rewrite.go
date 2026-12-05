@@ -28,6 +28,11 @@
 // whole. Keys, class names, N, b, integers, floats, and enums under the
 // path stay as they are; on its way to the end of its path, it reads
 // the value as any rule does.
+//
+// Walk and WalkJSON hand every string leaf of a serialized value, or of
+// a JSON object or array, to the sweep (M-004) with its field name, and
+// write the value again with only the changed strings rewritten: s:
+// lengths recomputed, or JSON escapes written for the new string.
 package rewrite
 
 import (
