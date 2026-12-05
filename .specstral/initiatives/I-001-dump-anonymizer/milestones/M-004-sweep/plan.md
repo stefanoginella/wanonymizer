@@ -22,7 +22,7 @@ The sweep is one new package, `internal/sweep` (a sensitive path), called by `in
 - T-07: Extend `internal/report` (text and JSON) with the swept and strict sections, the `swept` class, and the new not-checked lines.
 - T-08: Update the golden dumps and their `.want.sql` templates (rows now kept and swept), add plugin data with canaries of every detected kind, raise the memory tests to 128 MB with inputs larger than it (D-14), add a memory test of a swept table, and record the throughput of D-13.
 - T-09: Update the README, `architecture.md` (Structure, the report format line, the stack's new module), `testing.md` (memory ceiling, fixtures, the sweep's fuzz target), and `glossary.md` (name hint, known user).
-- T-10: Keep the D-10 emails and the D-07 kept addresses unchanged under an email or IP name hint too (AC-02 over AC-04, D-18), and update the M-003 regression test of a key table's unnamed column to the swept result (D-01).
+- T-10: Update the M-003 regression test of a key table's unnamed column to the swept result (D-01); the AC-02 and AC-04 conflict of the email and IP hints is settled by D-24 (gate 3, a template fix).
 
 ## Test design
 

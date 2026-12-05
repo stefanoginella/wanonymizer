@@ -5,9 +5,10 @@ type: feature
 rigor: strict
 uat: yes
 status: building
-spec_hash: 60da12ceefd5794181c2da22f5e2385632ffdd11cca029bd3c2e710045ec0fc9
+spec_hash: a0819b61747b8ef39230d30745581972cbdd9cb8e019991a6c5721036ec512b4
 ac_test_commits:
   - 54f97f96ebd19cf3fbcb557f4c8c467642a9abac 60da12ceefd5
+  - 939602cb608f2c628d888fe3bb72928b9cc8e456 a0819b61747b
 ---
 
 ## Goal
@@ -66,3 +67,7 @@ A WordPress developer, agency, or support team runs `wanonymizer anonymize` on t
 | D-13 | No speed target: `build` measures the throughput on a generated dump of about 1 GB before and after the sweep, records it in `report.md`, and the README gives a rough figure | The user's choice (2026-12-05): speed varies per machine, and a timing test on shared CI runners is flaky | An AC with a floor in MB/s: a flaky test, and a number picked without data |
 
 | D-14 | The memory tests' ceiling rises from 64 MB to 128 MB of peak heap, and each memory test's input stays larger than the ceiling, so the tests still prove that memory does not grow with the dump | The user's choice (2026-12-05): room for the phone metadata and the D-03 set of known user values; users mostly run the tool on their own machine | Keep 64 MB: a blocker if the phone metadata does not fit. 256 MB: larger test inputs, slower tests |
+
+## Amendments
+
+- D-24: Inside a field whose name is an email or IP name hint, AC-04 holds over AC-02: the field gets the hint's replacement whatever its value, a D-10 email and a D-07 kept address included; elsewhere AC-02 keeps them. The AC-test cell of `cmd/wanonymizer/testdata/wp-multisite-7.1.prefix-wp2.want.sql` line 460 (`wp_sitemeta` row 49, serialized `email` field, under `--prefix wp_2_`) becomes a replaced email with its recomputed `s:` length, in a new AC-test commit. The user's choice (2026-12-05): 8 AC tests already take this side, and the goldens keep showing the email hint replacing a mailbox. Rejected: AC-02 under hints too: about 9 template cells and the fixture domains change, and `smtp_ip`-style settings would be the only gain
