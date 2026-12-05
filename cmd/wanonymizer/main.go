@@ -32,9 +32,10 @@ const rootHelp = `Usage: wanonymizer <command> [flags] [args]
 
 Commands:
   anonymize   apply the rules of every WordPress core table to a SQL
-              dump, and remove the rows of every other table; post
-              content, titles, and the domain stay, and no password
-              of the dump works
+              dump, and sweep each value that no rule changes, the
+              tables of plugins included, for emails, phone numbers,
+              IP addresses, and keys; names in text and the domain
+              stay, and no password of the dump works
 
 Flags:
   -h, --help     print this help

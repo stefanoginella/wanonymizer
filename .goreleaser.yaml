@@ -38,6 +38,10 @@ archives:
     files:
       - LICENSE
       - README.md
+      # M-004 D-11: the MIT notice of Betterleaks ships with its token
+      # patterns, compiled into the binary, at the archive's root.
+      - src: internal/sweep/LICENSE-betterleaks
+        strip_parent: true
 
 checksum:
   name_template: checksums.txt

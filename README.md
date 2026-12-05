@@ -2,9 +2,11 @@
 
 > **Work in progress: not ready for real data.** There is no release
 > yet. The current binary changes the tables of WordPress core, on a
-> single site and on a multisite network, and removes the rows of every
-> other table, the tables of plugins and themes included. Do not use it
-> on real data before the first release.
+> single site and on a multisite network, and sweeps every other value,
+> the tables of plugins and themes included, for the emails, phone
+> numbers, IP addresses, and keys that it can recognise: the rest of
+> that data stays as it is. Do not use it on real data before the first
+> release.
 
 wanonymizer is meant to be a command-line filter for WordPress SQL
 dumps: it will read a dump from a file or stdin and write a dump in
@@ -24,13 +26,19 @@ No release yet, and the tool is not ready for real data before the
 release. The `anonymize` command has rules for every core table of
 WordPress 7.1: users, usermeta, posts, postmeta, comments, commentmeta,
 options, the terms tables, links, and the tables of a multisite
-network. For now, it removes the rows of every other table, and the
-rows of each key that no rule names, such as a plugin's options. It
-rewrites fields inside PHP-serialized values only where a rule names
-them, and nothing inside JSON values. It keeps post content, titles,
-and excerpts as they are, unchecked, and gives each password-protected
-post the password `wanonymizer-post`. The rest of the features above is
-planned, not shipped. See
+network. Every value that no rule changes goes through the sweep: the
+rows of the tables of plugins and themes, the rows of each key that no
+rule names, such as a plugin's options, the columns that no rule
+names, and the values that a rule keeps, such as post content, titles,
+and excerpts. The sweep replaces the emails, phone numbers, public IP
+addresses, and values of known users that it recognises, also inside
+PHP-serialized and JSON values, cuts out the keys and tokens of known
+providers, and keeps every other byte, so names, street addresses, and
+other text without a pattern stay (see [The sweep](#the-sweep)).
+`--strict` removes instead what no rule names. Each password-protected
+post gets the password `wanonymizer-post`. Rules for the tables of
+plugins, such as WooCommerce, and a project config are planned, not
+shipped. See
 [What it does not cover yet](#what-it-does-not-cover-yet).
 
 ## Usage
@@ -52,7 +60,7 @@ Both exit 0. `wanonymizer anonymize --help` prints the flags of
 
 ```text
 wanonymizer anonymize [FILE] [-o FILE] [--style realistic|synthetic]
-                      [--prefix PREFIX] [--report FILE]
+                      [--prefix PREFIX] [--report FILE] [--strict]
 ```
 
 It reads FILE, or stdin when FILE is absent or `-`. It writes the dump
@@ -99,15 +107,27 @@ Flags:
   table, for any prefix. So the per-site tables of a network
   (`wp_2_posts`, `wp_2_options`) follow the rules of their single-site
   form. With it, a core table of another prefix is a table without a
-  rule, and its rows are removed: `--prefix wp_2_` removes the rows of
-  `wp_users`, `wp_usermeta`, and the network tables, and the comment
-  authors of `wp_2_comments` get names of their own (see
-  [FILE, stdin, and the names](#file-stdin-and-the-names)).
+  rule: its rows are kept and swept like the rows of a plugin's table,
+  or removed with `--strict`. The sweep has no rule of a users table
+  for them: `--prefix wp_2_` keeps the logins, password hashes, display
+  names, and URLs of `wp_users` as they are, and replaces only what the
+  sweep finds, such as each `user_email`, which a name hint covers. Add
+  `--strict` to remove those rows. The comment authors of
+  `wp_2_comments` get names of their own (see
+  [FILE, stdin, and the names](#file-stdin-and-the-names)), and only
+  the users tables of PREFIX give known users to the sweep.
 - `--report FILE`: also write the run report to FILE as JSON. The file
   is written like `-o`, with mode 0600, and a path that names the input
   file, or the same file as `-o`, is refused; two new paths that differ
   only in case count as the same file. A successful run saves the
   report first, then the dump.
+- `--strict`: remove what no rule names, instead of sweeping it. A
+  table without a rule keeps its `CREATE TABLE` and its other
+  statements but loses its rows, the rows of each key without a rule
+  are removed, and each string value of a column that no rule names is
+  emptied (numbers and NULL stay). The values with a rule are still
+  swept: a value that a rule keeps, such as post content, as without
+  the flag. The report counts the rows removed and the values emptied.
 - `-h`, `--help`: print the usage of `anonymize` to stdout.
 
 ### Exit codes
@@ -134,6 +154,7 @@ Flags:
 | `user_pass` | one fixed value that matches no password |
 | `user_activation_key` | emptied |
 | `ID`, `user_registered`, `user_status`, `spam`, `deleted` | kept as they are |
+| a column that no rule names, such as a plugin's | swept with its column's name (see [The sweep](#the-sweep)); its strings emptied with `--strict` |
 
 An empty or NULL value stays as it is. Each replacement fits the length
 that its column declares. Within one run, the same login gets the same
@@ -220,18 +241,24 @@ WP-CLI: see [Logging in after an import](#logging-in-after-an-import).
 
 The rules are in [`packs/core.yaml`](packs/core.yaml), each with a
 comment that says why. Under every rule but `remove`, an empty or NULL
-value stays as it is; `remove` drops the row whatever its value. A column that a table below does not name, such as a
-plugin's column, is kept as it is, and the report names it as not
-checked.
+value stays as it is; `remove` drops the row whatever its value. A
+column that a table below does not name, such as a plugin's column, is
+swept with its column's name, and the report names it as swept; with
+`--strict`, its strings are emptied. A value that a rule keeps, "kept"
+below, keeps its rule but is still swept, with no name hint from its
+column or key (see [The sweep](#the-sweep)): an email, a phone number,
+a public IP address, or a key that the sweep finds in it is replaced
+or cut out, and every other byte stays.
 
 usermeta, commentmeta, options, postmeta, termmeta, blogmeta, and
 sitemeta hold one key and its value per row. The pack gives a rule to
 the keys that WordPress 7.1 core writes. The row of a key without a
-rule, such as most settings of a plugin, is removed, and the report
-names the key. The widget settings (`widget_*`, a plugin's widgets
-included) and the theme settings (`theme_mods_*` and
-`customize_stashed_theme_mods`) are core keys: they are kept as they
-are. An exact key name wins over a pattern, such as
+rule, such as most settings of a plugin, is kept and its value swept
+with the key's name, and the report names the key; with `--strict`,
+the row is removed. The widget settings (`widget_*`, a plugin's
+widgets included) and the theme settings (`theme_mods_*` and
+`customize_stashed_theme_mods`) are core keys: they are kept, and
+swept. An exact key name wins over a pattern, such as
 `_transient_*`.
 
 #### usermeta: the profiles
@@ -242,8 +269,8 @@ are. An exact key name wins over a pattern, such as
 | `nickname` | the user's new login |
 | `description` (the biography), `wporg_favorites` | emptied |
 | `session_tokens`, `_application_passwords`, `_new_email`, `community-events-location` | the row is removed |
-| the roles and levels (`wp_capabilities`, `wp_user_level`, and the `wp_2_capabilities` of the other sites of a network), the editor and admin settings, the screen options, `primary_blog`, `source_domain` | kept as they are |
-| any other key | the row is removed |
+| the roles and levels (`wp_capabilities`, `wp_user_level`, and the `wp_2_capabilities` of the other sites of a network), the editor and admin settings, the screen options, `primary_blog`, `source_domain` | kept |
+| any other key | the row is kept and swept with the key's name; removed with `--strict` |
 
 #### comments and commentmeta
 
@@ -255,7 +282,7 @@ are. An exact key name wins over a pattern, such as
 | `comment_author_IP` | an address of the documentation ranges, the same for the same original (see below) |
 | `comment_agent` | emptied |
 | `comment_content` | ASCII filler words (lorem ipsum) of the original's length in bytes, cut to the length that the column declares |
-| `comment_ID`, `comment_post_ID`, `comment_parent`, `user_id`, the dates, `comment_karma`, `comment_approved`, `comment_type` | kept as they are |
+| `comment_ID`, `comment_post_ID`, `comment_parent`, `user_id`, the dates, `comment_karma`, `comment_approved`, `comment_type` | kept |
 
 An IPv4 address becomes one of 192.0.2.0/24, 198.51.100.0/24, and
 203.0.113.0/24 (RFC 5737), and an IPv6 address one of 2001:db8::/32
@@ -267,7 +294,8 @@ gets only those that fit it, and a column shorter than 9 characters
 
 In commentmeta, the trash and note keys (`_wp_trash_meta_status`,
 `_wp_trash_meta_time`, `_wp_note_status`) are kept, and the rows of
-every other key, such as a spam filter's, are removed.
+every other key, such as a spam filter's, are kept and swept, or
+removed with `--strict`.
 
 #### options: the settings
 
@@ -277,18 +305,18 @@ every other key, such as a spam filter's, are removed.
 | `moderation_keys`, `disallowed_keys` | emptied |
 | the salts and keys (`auth_key`, `auth_salt`, and the others), `recovery_mode_auth_*`, `recovery_keys`, `mailserver_pass`, `adminhash`, `delete_blog_hash`, `auto_core_update_notified`, `ftp_credentials` | the row is removed; WordPress makes new salts and keys when they are missing |
 | every transient: `_transient_*`, `_site_transient_*`, and their `_timeout_` rows | the row is removed; WordPress fetches or computes them again |
-| `siteurl`, `home` | kept as they are (see [The site domain](#the-site-domain)) |
-| `wp_user_roles` (under the table's prefix), `widget_*`, `theme_mods_*`, and every other option that core writes, such as `blogname`, `active_plugins`, `sidebars_widgets`, and `cron` | kept as they are |
-| any other option | the row is removed |
+| `siteurl`, `home` | kept (see [The site domain](#the-site-domain)) |
+| `wp_user_roles` (under the table's prefix), `widget_*`, `theme_mods_*`, and every other option that core writes, such as `blogname`, `active_plugins`, `sidebars_widgets`, and `cron` | kept |
+| any other option | the row is kept and swept with the option's name; removed with `--strict` |
 
 #### posts and postmeta
 
 | Column | In the output |
 |---|---|
 | `post_password` | `wanonymizer-post` in every post that has a password, so a protected post stays protected and opens with that password |
-| `post_content`, `post_title`, `post_excerpt`, `post_content_filtered` | kept as they are, not checked: they can still hold personal data |
-| `guid` | kept as it is (see [The site domain](#the-site-domain)) |
-| every other column | kept as it is |
+| `post_content`, `post_title`, `post_excerpt`, `post_content_filtered` | kept, and swept: the emails, phone numbers, public IP addresses, and keys that the sweep finds are replaced or cut out; names, addresses, and other personal data without a pattern stay |
+| `guid` | kept (see [The site domain](#the-site-domain)) |
+| every other column | kept |
 
 A privacy request (Tools > Export Personal Data or Erase Personal Data,
 a post of type `user_request`) stays, so the privacy screens work in
@@ -301,16 +329,15 @@ is emptied.
 |---|---|
 | `_wp_attachment_metadata` | in its `image_meta`, the `credit`, `copyright`, `caption`, and `title` emptied, and each of the `keywords` emptied (the list keeps its length); for an audio or video file, the ID3 text fields `artist`, `album`, `title`, `band`, `composer`, `comment`, `lyrics`, `publisher`, `copyright`, and `encoded_by` emptied, and the ID3 frame fields that WordPress copies next to them, `unsynchronised_lyric`, `copyright_message`, `file_owner`, `original_artist`, `lyricist`, `original_lyricist`, `conductor`, `remixer`, `involved_people_list`, `musician_credits_list`, `content_group_description`, `subtitle`, `text`, `url_user`, `url_artist`, `url_file`, `url_publisher`, `url_source`, `performer_sort_order`, `album_artist_sort_order`, `composer_sort_order`, `title_sort_order`, `album_sort_order`, `original_album`, `set_subtitle`, `internet_radio_station_owner`, `produced_notice`, `terms_of_use`, `url_station`, `url_payment`, `commercial_information`, `original_filename`, `featured_artist`, `recording_studio`, `internet_radio_station_name`, `linked_information`, `mood`, and `recording_dates`, emptied too, and in `involved_people_list`, which getID3 writes as a string or as a list of names, of position and person pairs, or of one-element lists, each string emptied, with its keys and elements kept; the sizes, the file names, the camera data, and the technical fields, such as `length`, `bitrate`, `genre`, and `year`, kept |
 | `_export_*` (a personal data export and its file) | the row is removed |
-| the other keys of core, such as `_edit_lock`, `_wp_page_template`, `_thumbnail_id`, `_wp_attached_file`, `_wp_attachment_image_alt`, `_menu_item_*`, `_oembed_*`, and `footnotes` | kept as they are |
-| any other key, such as a custom field | the row is removed |
+| the other keys of core, such as `_edit_lock`, `_wp_page_template`, `_thumbnail_id`, `_wp_attached_file`, `_wp_attachment_image_alt`, `_menu_item_*`, `_oembed_*`, and `footnotes` | kept |
+| any other key, such as a custom field | the row is kept and swept with the key's name; removed with `--strict` |
 
 #### terms and links
 
-- terms, term_taxonomy, and term_relationships: kept as they are.
-- termmeta: core writes no key there, so every row is removed, and
-  the report names its keys.
-- links: kept as they are, but `link_notes`, the private notes, is
-  emptied.
+- terms, term_taxonomy, and term_relationships: kept.
+- termmeta: core writes no key there, so every row is kept and swept
+  (removed with `--strict`), and the report names its keys.
+- links: kept, but `link_notes`, the private notes, is emptied.
 
 #### Multisite
 
@@ -321,9 +348,9 @@ such as `wp_2_capabilities`, which are kept.
 
 | Table | In the output |
 |---|---|
-| blogs, site | kept as they are |
-| blogmeta | core writes no key there, so every row is removed |
-| sitemeta | `admin_email`, `new_admin_email`, and `first_comment_email` get the new address that the same address gets everywhere in the run; in `site_admins`, each login becomes the new login that the same login gets in the users table, so the super admins keep their rights; the rows of `network_admin_hash`, `auto_core_update_notified`, and every `_site_transient_*` are removed; every other key that core writes, such as `site_name` and `siteurl`, is kept; the rows of any other key are removed |
+| blogs, site | kept |
+| blogmeta | core writes no key there, so every row is kept and swept; removed with `--strict` |
+| sitemeta | `admin_email`, `new_admin_email`, and `first_comment_email` get the new address that the same address gets everywhere in the run; in `site_admins`, each login becomes the new login that the same login gets in the users table, so the super admins keep their rights; the rows of `network_admin_hash`, `auto_core_update_notified`, and every `_site_transient_*` are removed; every other key that core writes, such as `site_name` and `siteurl`, is kept; the rows of any other key are kept and swept, or removed with `--strict` |
 | signups | `user_login` and `user_email` get the new login and address that the same originals get in the users table; `activation_key` is emptied; the other columns, the domain, path, and title of the new site included, are kept |
 | registration_log | `email` gets the new address that the same address gets everywhere in the run, and `IP` an address of the documentation ranges; `ID`, `blog_id`, and `date_registered` are kept |
 
@@ -336,8 +363,12 @@ bytes. Every other byte of the value stays as it is. A string that
 holds a serialized value of its own, as WordPress writes some values
 twice, is read again where the field is inside it, and both lengths are
 written again. As WordPress does, a value is read inside the spaces and
-line ends around it, which stay as they are. Every other serialized or
-JSON value is kept as it is, not checked.
+line ends around it, which stay as they are. The fields of these two
+values that no rule names are kept as they are, without a sweep, so
+that the sweep never replaces a replacement again; the report says so
+in its not-checked lines. Every other serialized or JSON value is
+swept, field by field (see
+[Serialized and JSON values](#serialized-and-json-values)).
 
 A value that the run cannot read whole (a wrong `s:` length, an
 unknown token, a `C:` object, data after the end, or more than 4096
@@ -360,7 +391,10 @@ The site's domain stays everywhere: in `siteurl` and `home`, in each
 `guid`, in the links inside content and settings, and in the domains of
 a network (blogs, site, signups, `source_domain`). A domain usually
 names the business, not a person; if it names a person, that stays in
-the copy. To run the copy on a local address, change the domain after
+the copy. The sweep keeps the domain in links too, but it replaces each
+email address at the site's domain, such as a staff mailbox, and a site
+address written as a public IP address, such as `http://8.8.8.8/`.
+To run the copy on a local address, change the domain after
 the import with WP-CLI, which also fixes serialized values:
 
 ```sh
@@ -398,15 +432,23 @@ user, not per row of usermeta or comments), then the run reads the
 whole dump. A gzip-compressed FILE is read twice too. A table takes the
 names of the users table of the longest prefix that its own name starts
 with, in the same database: `wp_2_comments` takes those of `wp_users`.
-A user ID without a users row gets names of its own.
+A user ID without a users row gets names of its own. The first pass
+also gives the sweep its known users: the login, email, display name,
+and URL of every user of every users table (see
+[What the sweep finds](#what-the-sweep-finds)).
 
 On stdin, from a pipe, or from another input that is not a regular
 file, such as a path under `/dev` (`/dev/stdin` or `/dev/fd/3`, also
 with a file behind it), the dump is read once. Then these names are drawn on their own,
 like a guest's: in the style of `--style` (realistic, or synthetic
 with `--style synthetic`), and the same for the same original, but they
-do not match the new names of their users, and the report says so. To
-match them, save the dump to a file first:
+do not match the new names of their users, and the report says so. The
+sweep then knows only the users whose rows came earlier in the dump:
+in a plugin table that the dump holds before its users table, as
+mysqldump writes `wp_actionscheduler_logs` before `wp_users`, a user's
+login, display name, or URL stays as it is, unless a name hint covers
+its field (an email is still found as an email). To match them, save
+the dump to a file first:
 
 ```sh
 wp db export dump.sql
@@ -604,53 +646,295 @@ The last line ends in the dump's current delimiter. So
 `wanonymizer anonymize dump.sql | mysql db` fails at that line, also
 without `set -o pipefail`.
 
+### The sweep
+
+The rules above name the tables, columns, and keys of WordPress core.
+Every other value, and every value that a rule keeps, goes through the
+sweep:
+
+- the rows of each table without a rule, such as a plugin's or a
+  theme's table, or, with `--prefix`, a core table of another prefix:
+  the rows are kept, and each value is swept with its column's name;
+- the rows of each key without a rule in each table of keys (usermeta,
+  commentmeta, options, postmeta, termmeta, sitemeta, and blogmeta):
+  the rows are kept, and each value is swept with its key's name;
+- each column of a core table that the pack does not name, such as a
+  plugin's column in a users table or in posts: swept with its name;
+- each value that a rule keeps, such as post content, titles, and
+  excerpts, widgets, theme settings, the arguments of scheduled events,
+  kept options and meta, and the `meta` of signups: swept with no name,
+  so only the detectors of values below apply to it, while the fields
+  inside a kept serialized or JSON value take their own names.
+
+Sweeping replaces what a detector recognises and keeps every other
+byte: nothing is removed because the sweep does not recognise it. Only
+string values are swept: numbers, hex and bit literals, NULL, and a
+whole date, datetime, or time value pass as they are. Each replacement
+fits the length that its column declares in the dump's `CREATE TABLE`:
+it is cut to fit, as in the users tables, or emptied where no form of
+it fits. A value of a column that the dump does not name, such as a row
+of an `INSERT` without a column list and without a `CREATE TABLE`
+before it, is swept with no name and no length. With `--strict`, the
+rows and columns that no rule names are removed or emptied instead,
+and only the values that a rule keeps are swept.
+
+#### What the sweep finds
+
+A whole value of a known user, and a field that a
+[name hint](#name-hints) covers, get their replacement first. In every
+other string, the detectors of keys and tokens, emails, IP addresses,
+and phone numbers run in this order, and a later one never reads inside
+what an earlier one found:
+
+- Keys and tokens, by the 229 fixed-prefix rules of
+  [Betterleaks](https://github.com/betterleaks/betterleaks) v1.10.1
+  (regular expressions only, MIT License), such as the keys of Stripe
+  (`sk_live_`, `rk_live_`), AWS (`AKIA`), Google Cloud (`AIza`),
+  GitHub (`ghp_`), Slack (`xoxb-`), SendGrid (`SG.`), Brevo
+  (`xkeysib-`), OpenAI, and Anthropic (`sk-ant-api03-`), JSON Web
+  Tokens, and PEM private keys. A token is cut out of its value, and a
+  value that is all token becomes empty. Left out of Betterleaks: its
+  generic rules for random-looking strings, its rules that find a value
+  by the provider's name before it (`stripe_key = ...`), its rules that
+  it does not report on their own, its rules for one file type, and its
+  online checks of a key. A name hint covers a key found by its name.
+- Emails: an address at any domain becomes the new address that the
+  same address gets everywhere in the run, by the email rule and in the
+  style of `--style`, compared without case for the letters A to Z, so
+  a swept email equals the replacement of the same address in the
+  users tables and comments. An address at the site's own domain is
+  replaced too. Kept as they are: the addresses at the reserved domains
+  of RFC 2606, which the tool's own replacements use: `example.com`,
+  `example.net`, `example.org`, and every domain that ends in `.test`,
+  `.example`, `.invalid`, or `.localhost`, with their subdomains. The
+  name of a high-density image, such as `logo@2x.png`, is no address.
+- Public IP addresses, IPv4 and IPv6: an address of the documentation
+  ranges, the same for the same original, as in the comments (see
+  [comments and commentmeta](#comments-and-commentmeta)). Kept as they
+  are, so that a plugin's Redis or SMTP host keeps working: loopback
+  (`127.0.0.0/8`, `::1`), private (`10.0.0.0/8`, `172.16.0.0/12`,
+  `192.168.0.0/16`, `fc00::/7`), link-local (`169.254.0.0/16`,
+  `fe80::/10`), multicast, broadcast, and unspecified (`0.0.0.0`, `::`)
+  addresses, and the documentation ranges themselves. A dotted quad
+  right after a letter or a digit (`v1.2.3.4`), next to more dotted
+  numbers, or under a name that holds `version` is a version number,
+  not an address.
+- Phone numbers, by the text matcher of libphonenumber (its Go port
+  `github.com/nyaruka/phonenumbers/v2` v2.1.0, at the leniency VALID),
+  in a string with 7 digits or more: a number written with `+` and its
+  country code, of any country; a number with `00` and a country code,
+  of any country; and a national number of one of these 15 regions:
+  the United States (US), Canada (CA), the United Kingdom (GB), Ireland
+  (IE), Germany (DE), France (FR), Italy (IT), Spain (ES), the
+  Netherlands (NL), Belgium (BE), Switzerland (CH), Austria (AT),
+  Australia (AU), Brazil (BR), and India (IN). So that IDs, timestamps,
+  dates, prices, and ZIP codes stay, a number must also hold 7 digits
+  or more and not sit inside a longer run of letters or digits, also
+  not one joined by a `.`, `-`, or `/` (`2026-0123-4567`); and a number
+  without `+` must hold a separator and be grouped as its region writes
+  it, with the area code or mobile prefix as a group of its own:
+  `(201) 555-0123` and `0412 345 678` are found, `2015550123` and the
+  ZIP+4 code `90210-1234` are not. A number becomes one of the same
+  shape: its `+` or `00`, its country code, its spaces, dashes, dots,
+  and brackets, and its length stay, and every other digit comes from
+  the run key, so equal numbers get equal replacements in a run, also
+  when they are written with other separators. The new number is not
+  checked against any list: it can be a working number of someone else,
+  though it links to no one in the dump.
+- Values of known users: a whole value equal to the login, email,
+  display name, or URL of a user of a users table, compared without
+  case (`jane doe` is `Jane Doe`), gets the new value that the user got
+  for it, cut to its column's length. With a FILE, every user of the
+  dump is known, as the first pass reads every users table; on stdin,
+  only the users whose rows came earlier in the dump (see
+  [FILE, stdin, and the names](#file-stdin-and-the-names)). With
+  `--prefix`, only the users tables of PREFIX count. A login or a name
+  inside longer text is not matched: in `Hi Jane Doe`, it stays.
+
+#### Name hints
+
+The sweep also reads the name of each column, key, or field that no
+rule names: a column that the pack does not name, a key without a
+rule, and an array key or property inside a swept serialized or JSON
+value. A name that holds one of the hints below, as whole words (split
+at underscores, hyphens, dots, spaces, and case changes, so that
+billing_phone and billingPhone hold phone, and telephone_id holds no
+ip), gets that kind's replacement whatever its value. Where a name
+holds hints of several kinds, the first kind below wins.
+
+- Passwords, secrets, tokens, and API and license keys, emptied:
+  `password`, `passwd`, `pwd`, `secret`, `token`, `api_key`, `apikey`,
+  `access_key`, `private_key`, `license_key`.
+- Emails, the new address that the same address gets everywhere in the
+  run: `email`, `e_mail`.
+- Phone numbers, a number of the same shape with other digits, also
+  for a phone written as digits only: `phone`, `telephone`, `tel`.
+- IP addresses, an address of the documentation ranges: `ip`,
+  `ipaddress`, `remote_addr`.
+- Full names, a name of the style: `full_name`, `fullname`,
+  `your_name`.
+- First names: `first_name`, `firstname`, `given_name`.
+- Last names: `last_name`, `lastname`, `surname`, `family_name`.
+- Address parts and birth dates, emptied: `street`, `address`, `city`,
+  `postcode`, `postal_code`, `zipcode`, `zip_code`, `birth_date`,
+  `birthdate`, `birthday`, `date_of_birth`.
+
+A hint empties a secret or an address part first. Then a value of a
+known user gets that user's replacement, and then the other hints
+apply. An email or IP hint replaces its value also when it is an
+address at example.com or 127.0.0.1, which the sweep keeps everywhere
+else. A replacement that does not fit its column is emptied.
+
+The word key alone is no hint: the names of meta keys and cache keys
+hold names, not secrets. A column or key whose rule keeps its value
+gives no hint either, so that a core setting whose name holds a hint
+word, such as require_name_email or admin_email_lifespan, keeps its
+value; the fields inside such a value still give theirs.
+
+#### Serialized and JSON values
+
+A swept value that WordPress reads as PHP-serialized is read whole:
+each string in it is swept with its array key or object property as
+its name, and each changed string's `s:` length is written again, in
+bytes. A string that holds a serialized or JSON value of its own, as
+WordPress writes some values twice, is read again, up to 16 levels
+deep, and every length around it is written again. A value whose first
+byte other than a space is `{` or `[` and that reads whole as JSON is
+swept the same way, each string with its property name, and stays
+valid JSON; a value that only looks like JSON is swept as text. Every
+byte that the sweep does not change stays as it is.
+
+A swept value that starts like a serialized value and cannot be read
+whole is emptied, so that nothing inside it leaks, and the report
+counts it by table and key or column, as for a value that a rule
+rewrites (see [Values inside PHP-serialized data](#values-inside-php-serialized-data)).
+WordPress reads an empty value as a missing one.
+
+#### What the sweep does not find
+
+The sweep finds only what has a pattern or a known name. These stay as
+they are, and the report's not-checked lines name the first three and
+the last two:
+
+- names, street addresses, and other personal data without a pattern
+  inside text, such as a post, a comment in plugin data, or a form
+  message, unless the whole value equals a known user's value or a
+  name hint covers its field;
+- the login, display name, or URL of a known user inside longer text;
+- values in base64, compressed, or URL-encoded form (`jane%40mail.com`),
+  and characters written as `\u` escapes in JSON (`jane\u0040mail.com`);
+- keys and passwords without a provider prefix that the Betterleaks
+  rules know, such as the secrets of PayPal or reCAPTCHA, unless a name
+  hint covers their field: no rule looks for random-looking strings,
+  and hashes and nonces stay too;
+- phone numbers written as digits only, grouped in another way than
+  their region writes them, or national numbers of a region outside
+  the list above, unless a name hint covers their field;
+- email addresses with a domain in letters outside ASCII
+  (`jo@müller.de`);
+- inside a serialized value that rules rewrite field by field
+  (`_wp_attachment_metadata` and `site_admins`), the fields that no
+  rule names;
+- statements without rows, such as table definitions, triggers, and
+  views.
+
+#### Speed and memory
+
+The sweep costs time. On one machine, a generated dump of about 1 GB
+ran at about 220 MB/s before the sweep, and runs now at about 14 MiB/s
+with plugin data full of phone numbers and dates in every post, or
+about 18 MiB/s without that plugin table. Most of the time goes to the
+phone matcher, on text with many digits. Your speed depends on your
+data and your machine.
+
+The run streams the dump, so its memory does not grow with the dump's
+size, but with two things: the users (see
+[FILE, stdin, and the names](#file-stdin-and-the-names)), and each
+distinct email address that the sweep replaces, about 600 B to 800 B
+each, which the run keeps so that equal addresses get equal
+replacements and no two get the same one. So a dump with a million
+distinct emails in plugin data needs about 0.6 GB to 0.8 GB more.
+
 ### The report
 
 At the end of a successful run, the text report goes to stderr. A
 failed run prints only its error. The report lists:
 
 - each users table, with its row count and its replaced, emptied, kept,
-  and not-checked columns (the columns that no rule names);
+  and swept columns (the columns that no rule names; with `--strict`,
+  they are listed as emptied);
 - each ruled table, a core table whose rows have no key, such as posts
   or comments, the same way; a column is listed by every rule that can
   change it, so `post_title` and `post_content`, which privacy
   requests replace and empty, are listed as replaced and emptied;
+- under a users table, a ruled table, or a table of keys, a line per
+  swept column, the columns that no rule names and those whose rule
+  keeps their values, with the rows swept and the values that each
+  detector changed; with
+  `--strict`, a line per column whose strings it emptied, with the
+  values emptied;
 - each table of keys, such as usermeta or options, with its rows: kept,
   rewritten (the key's rule replaced or emptied the value, also when it
-  was empty or NULL), removed by a rule, and removed without a rule,
-  the names of the keys without a rule (see below), and its
-  not-checked columns, which the not-checked line also names as
-  `table.column`;
+  was empty or NULL), removed by a rule, swept without a rule, and
+  removed without a rule (with `--strict`); its columns that no rule
+  names, swept or, with `--strict`, emptied; the values that each
+  detector changed in the whole table; and the keys without a rule
+  (see below), each with its rows and, without `--strict`, the values
+  that each detector changed in them;
+- each table without a rule, with the rows removed (none without
+  `--strict`), and, without `--strict`, the rows swept and the values
+  that each detector changed;
 - the values emptied because they could not be read, by table and key
-  (see [Values inside PHP-serialized data](#values-inside-php-serialized-data));
-- each table without a rule, with the number of rows removed;
-- the lines on what the run did not check: among them, that post
-  content, titles, and excerpts, widgets, and cron arguments were kept;
-  that the domain was kept, with the `wp search-replace` command; on
-  stdin, that the profile and comment names do not match the users;
-  and, last, how to set a password with `wp user update`.
+  or column (see
+  [Values inside PHP-serialized data](#values-inside-php-serialized-data)
+  and [Serialized and JSON values](#serialized-and-json-values));
+- the lines on what the run did not check: among them, what the sweep
+  does not find; with `--strict`, what it removed and emptied without a
+  sweep; that the domain was kept, with the `wp search-replace`
+  command; on stdin, that the profile and comment names do not match
+  the users; and, last, how to set a password with `wp user update`.
+
+The detectors are email, phone, IP, token, known user, and name hint.
+A value counts once per detector that changed it, however many times
+that detector changed it. A value that a name hint changed counts under
+each detector that finds something in it, and as a name hint only when
+none does.
 
 For example:
 
 ```text
 wanonymizer <version> report, realistic style
-users table wp_users: 4 rows
+users table wp_users: 3 rows
   replaced: user_login, user_pass, user_nicename, user_email, user_url, display_name
   emptied: user_activation_key
   kept: ID, user_registered, user_status
-  not checked: acme_note
-ruled table wp_comments: 7 rows
-  replaced: comment_author, comment_author_email, comment_author_url, comment_author_IP, comment_content
-  emptied: comment_agent
-  kept: comment_ID, comment_post_ID, comment_date, comment_date_gmt, comment_karma, comment_approved, comment_type, comment_parent, user_id
-  not checked: none
-table of keys wp_options: 148 rows: 117 kept, 5 rewritten, 23 removed by a rule, 3 removed without a rule
-  keys without a rule: acme_license_key (1 row), acme_plugin_settings (1 row), widget (1 row)
-table without a rule wp_acme_visits: 3 rows removed
+  swept: acme_note
+  swept column acme_note: 3 rows; values changed: 0 email, 1 phone, 0 IP, 0 token, 0 known user, 0 name hint
+ruled table wp_posts: 21 rows
+  replaced: post_title, post_password
+  emptied: post_content
+  kept: ID, post_author, post_date, ...
+  swept: none
+  swept column post_content: 19 rows; values changed: 1 email, 1 phone, 1 IP, 0 token, 0 known user, 0 name hint
+table of keys wp_options: 165 rows: 132 kept, 5 rewritten, 23 removed by a rule, 5 swept without a rule, 0 removed without a rule
+  whole table: values changed: 2 email, 1 phone, 0 IP, 0 token, 0 known user, 3 name hint
+  keys without a rule, rows kept and swept:
+    acme_form_entries: 1 row; values changed: 0 email, 1 phone, 0 IP, 0 token, 0 known user, 1 name hint
+    acme_smtp_settings: 1 row; values changed: 1 email, 0 phone, 0 IP, 0 token, 0 known user, 1 name hint
+table without a rule wp_acme_leads: 0 rows removed
+swept table wp_acme_leads: 2 rows; values changed: 4 email, 3 phone, 2 IP, 0 token, 0 known user, 8 name hint
+unreadable values emptied in wp_acme_leads, column fields: 1 value
 unreadable values emptied in wp_postmeta, key _wp_attachment_metadata: 3 values
 not checked by this run:
   - ...
 ```
+
+With `--strict`, the same run reports
+`emptied column acme_note (--strict): 3 values` under `wp_users`,
+`5 removed without a rule` in `wp_options`, with its keys under
+`keys without a rule, rows removed:`, and
+`table without a rule wp_acme_leads: 2 rows removed`, with no swept
+table.
 
 A key name is data from the dump too, and a plugin can build one from
 an email or an ID. So the report names a key without a rule only when
@@ -674,69 +958,50 @@ keys:
 
 - `format` (1), `version`, `style`;
 - `users_tables` and `ruled_tables`, each with `name`, `rows`,
-  `replaced`, `emptied`, `kept`, and `not_checked`;
+  `replaced`, `emptied`, `kept`, and `swept`;
 - `key_tables`, each with `name`, `rows`, `rows_kept`,
   `rows_rewritten`, `rows_removed_by_rule`,
-  `rows_removed_without_rule`, `keys_without_rule` (each with `name`
-  and `rows`), and `other_keys_without_rule` (with `keys` and `rows`);
-- `unreadable_values`, each with `table`, `key`, and `values`;
+  `rows_removed_without_rule`, `keys_without_rule` (each with `name`,
+  `rows`, and `values_changed`), `other_keys_without_rule` (with
+  `keys`, `rows`, and `values_changed`), and `values_changed`, for the
+  whole table;
+- `unreadable_values`, each with `table`, `key`, `column`, and
+  `values`, where `key` is empty for a column and `column` for a key;
 - `tables_without_rule`, each with `name` and `rows_removed`;
+- `swept_tables`, each with `name`, `rows`, and `values_changed`
+  (empty with `--strict`);
+- `swept_columns`, each with `table`, `column`, `rows`, and
+  `values_changed`: the columns that no rule names and those whose rule
+  keeps their values;
 - `not_checked`: the lines on what the run did not check.
 
-A key added to the JSON report does not change its `format`.
+Each `values_changed` holds the values changed per detector: `email`,
+`phone`, `ip`, `token`, `known_user`, and `name_hint`. With
+`--strict`, a column whose strings it emptied is listed under
+`emptied`. A key added to the JSON report does not change its
+`format`.
 
 Neither report holds a value from the dump: only table names, column
 names, the key names above, and counts.
 
-### Name hints
-
-The sweep reads the name of each column, key, or field inside a
-serialized or JSON value that no rule names. A name that holds one of
-the hints below, as whole words (split at underscores, hyphens, dots,
-spaces, and case changes, so that billing_phone and billingPhone hold
-phone, and telephone_id holds no ip), gets that kind's replacement
-whatever its value. Where a name holds hints of several kinds, the first kind below
-wins.
-
-- Passwords, secrets, tokens, and API and license keys, emptied:
-  `password`, `passwd`, `pwd`, `secret`, `token`, `api_key`, `apikey`,
-  `access_key`, `private_key`, `license_key`.
-- Emails, the new address that the same address gets everywhere in the
-  run: `email`, `e_mail`.
-- Phone numbers, a number of the same shape with other digits: `phone`,
-  `telephone`, `tel`.
-- IP addresses, an address of the documentation ranges: `ip`,
-  `ipaddress`, `remote_addr`.
-- Full names, a name of the style: `full_name`, `fullname`,
-  `your_name`.
-- First names: `first_name`, `firstname`, `given_name`.
-- Last names: `last_name`, `lastname`, `surname`, `family_name`.
-- Address parts and birth dates, emptied: `street`, `address`, `city`,
-  `postcode`, `postal_code`, `zipcode`, `zip_code`, `birth_date`,
-  `birthdate`, `birthday`, `date_of_birth`.
-
 ### What it does not cover yet
 
-- Personal data in the text that the run keeps: post content, titles,
-  and excerpts, widget text, and the arguments of scheduled events
-  (cron), which the report names as not checked, and the theme
-  settings (`theme_mods_*` and `customize_stashed_theme_mods`). They
-  are kept as they are.
-- A sweep of the tables, columns, and keys that no rule names. For now,
-  the rows of a table or a key without a rule are removed, and a column
-  without a rule, such as a plugin's column in a users table, is kept
-  as it is and named as not checked: it can still hold personal data.
-- Values inside JSON data, and the fields of PHP-serialized values that
-  no rule names.
+- Personal data that the sweep does not find (see
+  [What the sweep does not find](#what-the-sweep-does-not-find)): in
+  post content, titles, and excerpts, in widget text, in the arguments
+  of scheduled events (cron), in the theme settings, and in the tables,
+  keys, and columns of plugins and themes, names, street addresses, and
+  other text without a pattern stay as they are.
+- Rules for the data of plugins and themes, WooCommerce included:
+  their tables, and their keys that no core rule names, get the sweep
+  only, or are removed with `--strict`.
+- Rules for fields inside JSON values.
 - The dates, such as `user_registered`, `post_date`, and
   `comment_date`: they are kept as they are.
 - Replacing the site domain: the run keeps it on purpose (see
   [The site domain](#the-site-domain)).
-- The data of plugins and themes, WooCommerce included: their tables,
-  and their keys that no core rule names, are removed for now. Their
-  widgets (`widget_*`) and the theme settings (`theme_mods_*` and
-  `customize_stashed_theme_mods`) are kept as they are, not checked.
-- A project config, for rules of your own plugins' tables and columns.
+- A project config, for rules of your own plugins' tables and columns,
+  and a choice per table to keep, sweep, or empty its rows.
 
 Until these are done, check the output yourself before you share it.
 What is fit to share with a given recipient remains your decision.
@@ -770,8 +1035,9 @@ These are the channels of the first release, which is not out yet.
 
 - Archives: a `.tar.gz` for macOS and Linux and a `.zip` for Windows,
   each for amd64 and arm64, on the releases page. An archive has no top
-  folder: it unpacks `LICENSE`, `README.md`, and the binary into the
-  folder you unpack it in, where `tar` replaces files of the same name.
+  folder: it unpacks `LICENSE`, `LICENSE-betterleaks`, `README.md`, and
+  the binary into the folder you unpack it in, where `tar` replaces
+  files of the same name.
   So unpack it into an empty folder:
 
   ```sh
@@ -869,3 +1135,10 @@ detector needs cgo there. macOS needs none.
 ## License
 
 [MIT](LICENSE).
+
+The key and token patterns of the sweep, in
+`internal/sweep/tokens_gen.go`, are adapted from the rules of
+[Betterleaks](https://github.com/betterleaks/betterleaks) v1.10.1,
+Copyright (c) 2026 Zachary Rice, under the MIT License. Its notice is
+in [`internal/sweep/LICENSE-betterleaks`](internal/sweep/LICENSE-betterleaks),
+and each release archive holds it as `LICENSE-betterleaks`.
