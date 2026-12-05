@@ -564,10 +564,14 @@ tables:
             # them as personal (a person's name, a comment, lyrics),
             # so they are emptied too (D-38). WordPress
             # (wp_add_id3_tag_data) copies each of getID3's frame
-            # names to the top level, so the frames that hold a
-            # person's name, free text, or a URL are emptied as well
-            # (D-41); the technical fields, such as the length, the
-            # bitrate, the genre, and the year, stay.
+            # names to the top level, so the frames listed below that
+            # hold a person's name, free text, or a URL are emptied as
+            # well (D-41), and so are the sort-order names, the original
+            # album and file name, the set subtitle, the station owner,
+            # the produced notice, the terms of use, and the station,
+            # payment, and commercial URLs (D-42); the technical fields,
+            # such as the length, the bitrate, the genre, and the year,
+            # stay.
             artist: empty
             album: empty
             title: empty
@@ -596,6 +600,20 @@ tables:
             url_file: empty
             url_publisher: empty
             url_source: empty
+            performer_sort_order: empty
+            album_artist_sort_order: empty
+            composer_sort_order: empty
+            title_sort_order: empty
+            album_sort_order: empty
+            original_album: empty
+            set_subtitle: empty
+            internet_radio_station_owner: empty
+            produced_notice: empty
+            terms_of_use: empty
+            url_station: empty
+            url_payment: empty
+            commercial_information: empty
+            original_filename: empty
         # The data of a personal data export (the full export and the
         # export file's name, path, and URL): removed (D-08).
         _export_*: remove
