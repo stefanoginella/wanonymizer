@@ -23,6 +23,7 @@ The sweep is one new package, `internal/sweep` (a sensitive path), called by `in
 - T-08: Update the golden dumps and their `.want.sql` templates (rows now kept and swept), add plugin data with canaries of every detected kind, raise the memory tests to 128 MB with inputs larger than it (D-14), add a memory test of a swept table, and record the throughput of D-13.
 - T-09: Update the README, `architecture.md` (Structure, the report format line, the stack's new module), `testing.md` (memory ceiling, fixtures, the sweep's fuzz target), and `glossary.md` (name hint, known user).
 - T-10: Update the M-003 regression test of a key table's unnamed column to the swept result (D-01); the AC-02 and AC-04 conflict of the email and IP hints is settled by D-24 (gate 3, a template fix).
+- T-11: Speed up the phone detector: run the matcher only on windows around runs of digits that can hold a number, with every phone AC test and the D-20 filter unchanged (the 1 GB benchmark gave 0.9 MB/s on phone-dense text).
 
 ## Test design
 
