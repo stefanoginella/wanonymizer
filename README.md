@@ -698,9 +698,9 @@ phone, and telephone_id holds no ip), gets that kind's replacement
 whatever its value. Where a name holds hints of several kinds, the first kind below
 wins.
 
-- Passwords, secrets, tokens, and API keys, emptied: `password`,
-  `passwd`, `pwd`, `secret`, `token`, `api_key`, `apikey`,
-  `access_key`, `private_key`.
+- Passwords, secrets, tokens, and API and license keys, emptied:
+  `password`, `passwd`, `pwd`, `secret`, `token`, `api_key`, `apikey`,
+  `access_key`, `private_key`, `license_key`.
 - Emails, the new address that the same address gets everywhere in the
   run: `email`, `e_mail`.
 - Phone numbers, a number of the same shape with other digits: `phone`,

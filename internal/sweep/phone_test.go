@@ -1,0 +1,24 @@
+package sweep_test
+
+import (
+	"testing"
+
+	"github.com/stefanoginella/wanonymizer/internal/pseudo"
+	"github.com/stefanoginella/wanonymizer/internal/sweep"
+)
+
+// M-004.AC-04 (D-04, D-06): a phone-hinted field that holds a number
+// with + or 00 gets a number of D-06 that keeps its country code, the
+// one that the same number gets in text.
+func TestSweepKeepsTheCountryCodeOfAPhoneHintedNumber(t *testing.T) {
+	s, _ := newSweeper(t, pseudo.Realistic, "hinted phones")
+	for _, orig := range []string{"+39 312 345 6789", "0044 20 7946 0123", "+1 201-555-0123"} {
+		got, c := s.Value(orig, "billing_phone", 0)
+		if why := samePhoneShape(got, orig); why != "" || c != (sweep.Counts{NameHint: 1}) {
+			t.Errorf("billing_phone = %q: %q (%s), %+v; want a number of the same shape, 1 name hint", orig, got, why, c)
+		}
+		if inText, _ := s.Value(orig, "", 0); inText != got {
+			t.Errorf("%q: hinted %q, in text %q; want the same number", orig, got, inText)
+		}
+	}
+}

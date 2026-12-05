@@ -1,8 +1,9 @@
 // Package sweep finds the personal data and secrets that a value holds
-// without a rule (M-004): emails, IP addresses, keys and tokens, and the
-// fields whose name says what they hold. It replaces what it finds and
-// keeps every other byte. Every replacement comes from internal/pseudo,
-// the only holder of the run key, so the sweep holds no key.
+// without a rule (M-004): emails, IP addresses, phone numbers, keys and
+// tokens, and the fields whose name says what they hold. It replaces
+// what it finds and keeps every other byte. Every replacement comes from
+// internal/pseudo, the only holder of the run key, so the sweep holds
+// no key.
 package sweep
 
 import (
@@ -36,12 +37,14 @@ const (
 	kindToken spanKind = iota
 	kindEmail
 	kindIP
+	kindPhone
 )
 
 // span is the part [start, end) of a value that a detector found.
 type span struct {
 	start, end int
 	kind       spanKind
+	country    int // a phone number's calling code
 }
 
 // Value sweeps one string value. name is the value's column, key, or
@@ -51,10 +54,11 @@ type span struct {
 // A name that holds a name hint gives the whole value its kind's
 // replacement (D-04). Else the detectors run in their order, each on
 // the parts that no earlier one found: tokens (cut out, D-08), emails
-// (D-10), and public IP addresses (D-07). It returns the new value,
-// every byte that no detector changed as it is, and how many values
-// each detector changed: 0 or 1 each. A replacement that does not fit
-// in what limit leaves of the value is emptied.
+// (D-10), public IP addresses (D-07), and phone numbers (D-05, D-06).
+// It returns the new value, every byte that no detector changed as it
+// is, and how many values each detector changed: 0 or 1 each. A
+// replacement that does not fit in what limit leaves of the value is
+// emptied.
 func (s *Sweeper) Value(value, name string, limit int) (string, Counts) {
 	if value == "" {
 		return value, Counts{}
@@ -66,6 +70,9 @@ func (s *Sweeper) Value(value, name string, limit int) (string, Counts) {
 	spans = claim(spans, value, emailSpans)
 	spans = claim(spans, value, func(v string, base int) []span {
 		return ipSpans(v, base, value, name)
+	})
+	spans = claim(spans, value, func(v string, base int) []span {
+		return phoneSpans(v, base, value)
 	})
 	if len(spans) == 0 {
 		return value, Counts{}
@@ -113,9 +120,10 @@ func merge(spans []span) []span {
 }
 
 // replace writes value with each span replaced: a token cut out, an
-// email by the email rule, an address by the IP rule. Each replacement
-// gets, in characters, what limit leaves after the rest of the value,
-// the tokens cut out first.
+// email by the email rule, an address by the IP rule, a phone number by
+// one of D-06 with its calling code kept. Each replacement gets, in
+// characters, what limit leaves after the rest of the value, the tokens
+// cut out first.
 func (s *Sweeper) replace(value string, spans []span, limit int) (string, Counts) {
 	var c Counts
 	repl := make([]string, len(spans))
@@ -147,6 +155,12 @@ func (s *Sweeper) replace(value string, spans []span, limit int) (string, Counts
 			c.IP = 1
 			if fits {
 				repl[i] = s.ip(orig, room)
+			}
+		case kindPhone:
+			// A number of D-06 has the length of orig.
+			c.Phone = 1
+			if limit == 0 || utf8.RuneCountInString(orig) <= room {
+				repl[i] = s.gen.Phone(orig, sp.country)
 			}
 		}
 		total = rest + utf8.RuneCountInString(repl[i])
@@ -186,7 +200,8 @@ func (s *Sweeper) ip(orig string, limit int) string {
 
 // hinted returns the replacement of a value whose name holds a hint of
 // kind (D-04), whatever the value: a secret or an address part
-// emptied, an email by the email rule, a phone number of D-06 (a value
+// emptied, an email by the email rule, a phone number of D-06 with the
+// calling code of a value that parses as a number of D-05 kept (a value
 // with no digit stays: it holds no number), an IP address of the
 // documentation ranges, a name of the style. A replacement that cannot
 // fit limit is empty.
@@ -198,7 +213,7 @@ func (s *Sweeper) hinted(value string, kind hintKind, limit int) (string, Counts
 	case hintEmail:
 		v = s.email(value, limit)
 	case hintPhone:
-		v = s.gen.Phone(value, 0)
+		v = s.gen.Phone(value, phoneCountry(value))
 	case hintIP:
 		v = s.ip(value, limit)
 	case hintFullName:

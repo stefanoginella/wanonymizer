@@ -35,6 +35,7 @@ var nameHints = [...]struct {
 	{"apikey", hintSecret},
 	{"access_key", hintSecret},
 	{"private_key", hintSecret},
+	{"license_key", hintSecret},
 	{"email", hintEmail},
 	{"e_mail", hintEmail},
 	{"phone", hintPhone},
