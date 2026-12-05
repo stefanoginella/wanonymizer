@@ -23,10 +23,11 @@ const (
 	// firstPassSessions and firstPassBody are the bytes of each
 	// session_tokens value and comment body, so that the usermeta and
 	// comments of the dump, which come before their users, hold about
-	// 100 MB: clearly over the heap limit, so a run that held them, or
-	// the whole file, in memory could not stay under it (D-09).
-	firstPassSessions = 6000
-	firstPassBody     = 800
+	// 220 MB: clearly over the heap limit, so a run that held them, or
+	// the whole file, in memory could not stay under it (M-003 D-09,
+	// M-004 D-14).
+	firstPassSessions = 14000
+	firstPassBody     = 1600
 )
 
 // firstPassMinBytes is the smallest dump that the memory test accepts:
@@ -121,15 +122,16 @@ func padTo(s string, n int) string {
 	return b.String()[:n]
 }
 
-// M-003.AC-01 (risk: memory growth on a multi-GB dump; D-09): a FILE
-// whose 50,000 usermeta rows and 50,000 comments, about 100 MB, come
-// before their 10,000 users runs with the first pass and the heap under
-// 64 MB at its peak, so the run holds neither those rows nor the file in
-// memory; the names of the profiles and the comments are their users'
-// new names, and the report counts every row.
+// M-004.AC-01 (supersedes M-003.AC-01; risk: memory growth on a
+// multi-GB dump; M-003 D-09, M-004 D-14): a FILE whose 50,000 usermeta
+// rows and 50,000 comments, about 220 MB, come before their 10,000
+// users runs with the first pass and the sweep with the heap under
+// 128 MB at its peak, so the run holds neither those rows nor the file
+// in memory; the names of the profiles and the comments are their
+// users' new names, and the report counts every row.
 func TestAnonymizeFirstPassKeepsMemoryBounded(t *testing.T) {
 	if testing.Short() {
-		t.Skip("streams 100 MB twice; runs without -short")
+		t.Skip("streams 220 MB twice; runs without -short")
 	}
 	dir := t.TempDir()
 	in := filepath.Join(dir, "dump.sql")
@@ -176,8 +178,10 @@ func TestAnonymizeFirstPassKeepsMemoryBounded(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit code %d, want 0; stderr:\n%s", code, stderr.Bytes())
 	}
-	if got := peak.Load(); got >= heapLimit {
-		t.Errorf("peak heap %d MB, want under %d MB", got>>20, heapLimit>>20)
+	peakHeap := peak.Load()
+	t.Logf("peak heap %d MB, limit %d MB", peakHeap>>20, heapLimit>>20)
+	if peakHeap >= heapLimit {
+		t.Errorf("peak heap %d MB, want under %d MB", peakHeap>>20, heapLimit>>20)
 	}
 
 	rep := decodeReport(t, readFile(t, reportFile))

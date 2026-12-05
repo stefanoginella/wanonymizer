@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"hash"
 	"io"
 	"path/filepath"
 	"runtime"
@@ -18,20 +20,28 @@ import (
 const (
 	bigInsertBytes = 512 << 20 // the INSERT of the table without a rule
 	memoryUsers    = 50000     // the distinct users of the users INSERT
-	heapLimit      = 64 << 20
+	heapLimit      = 128 << 20 // M-004 D-14
 )
 
-// M-003.AC-08 (risk: memory growth on a multi-GB dump): a generated
-// 512 MB INSERT of a table without a rule and an INSERT of 50,000
-// distinct users stream through run with the heap under 64 MB at its
-// peak; the report shows that the whole input was read.
+// M-004.AC-01 (supersedes M-003.AC-08; risk: memory growth on a
+// multi-GB dump; D-14): a generated 512 MB INSERT of a table without a
+// rule and an INSERT of 50,000 distinct users stream through run with
+// the heap under 128 MB at its peak; the rows of the table without a
+// rule are kept and swept, and no detector matches them, so the output
+// starts with every byte of the dump up to the end of those rows; the
+// report shows that the whole input was read and names the table as
+// swept with all its rows and none removed.
 func TestAnonymizeStreamsALargeDumpInBoundedMemory(t *testing.T) {
 	if testing.Short() {
 		t.Skip("streams 512 MB; runs without -short")
 	}
+	if bigInsertBytes <= heapLimit {
+		t.Fatalf("the INSERT of %d MB is not larger than the heap limit of %d MB", bigInsertBytes>>20, heapLimit>>20)
+	}
+	blobSum, blobBytes, blobRows := blobPrefix()
 	reportFile := filepath.Join(t.TempDir(), "report.json")
 	gen := newDumpGenerator()
-	var out countingWriter
+	out := prefixHashWriter{limit: blobBytes, h: sha256.New()}
 	var stderr bytes.Buffer
 
 	runtime.GC()
@@ -68,20 +78,66 @@ func TestAnonymizeStreamsALargeDumpInBoundedMemory(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit code %d, want 0; stderr:\n%s", code, stderr.Bytes())
 	}
-	if got := peak.Load(); got >= heapLimit {
-		t.Errorf("peak heap %d MB, want under %d MB", got>>20, heapLimit>>20)
+	peakHeap := peak.Load()
+	t.Logf("peak heap %d MB, limit %d MB", peakHeap>>20, heapLimit>>20)
+	if peakHeap >= heapLimit {
+		t.Errorf("peak heap %d MB, want under %d MB", peakHeap>>20, heapLimit>>20)
 	}
 	rep := decodeReport(t, readFile(t, reportFile))
 	if len(rep.UsersTables) != 1 || rep.UsersTables[0].Name != "wp_users" || rep.UsersTables[0].Rows != memoryUsers {
 		t.Errorf("users_tables = %+v, want wp_users with %d rows", rep.UsersTables, memoryUsers)
 	}
+	if gen.bigRows != blobRows {
+		t.Fatalf("the run read %d rows of wp_acme_blob, want %d", gen.bigRows, blobRows)
+	}
 	if len(rep.TablesWithoutRule) != 1 || rep.TablesWithoutRule[0].Name != "wp_acme_blob" ||
-		rep.TablesWithoutRule[0].RowsRemoved != gen.bigRows {
-		t.Errorf("tables_without_rule = %+v, want wp_acme_blob with %d rows removed", rep.TablesWithoutRule, gen.bigRows)
+		rep.TablesWithoutRule[0].RowsRemoved != 0 {
+		t.Errorf("tables_without_rule = %+v, want wp_acme_blob with 0 rows removed", rep.TablesWithoutRule)
 	}
-	if out.n == 0 || out.n >= bigInsertBytes {
-		t.Errorf("the output has %d bytes; want the dump without the rows of wp_acme_blob", out.n)
+	if len(rep.SweptTables) != 1 || rep.SweptTables[0].Name != "wp_acme_blob" ||
+		rep.SweptTables[0].Rows != blobRows || rep.SweptTables[0].ValuesChanged != (jsonCounts{}) {
+		t.Errorf("swept_tables = %+v, want wp_acme_blob with %d rows and no value changed", rep.SweptTables, blobRows)
 	}
+	if out.n <= blobBytes {
+		t.Fatalf("the output has %d bytes; want the %d bytes of the dump up to the end of the rows of wp_acme_blob, then the users",
+			out.n, blobBytes)
+	}
+	if got := [32]byte(out.h.Sum(nil)); got != blobSum {
+		t.Errorf("the first %d bytes of the output differ from the dump up to the end of the rows of wp_acme_blob", blobBytes)
+	}
+}
+
+// blobPrefix returns the SHA-256 and the byte count of the generated
+// dump up to the end of the rows of wp_acme_blob (its statements before
+// them, and the INSERT without its closing ;), and the count of those
+// rows, from a generator of its own.
+func blobPrefix() (sum [32]byte, n int64, rows int) {
+	g := newDumpGenerator()
+	h := sha256.New()
+	for g.stage == 0 {
+		h.Write(g.pending)
+		n += int64(len(g.pending))
+		if !g.next() {
+			break
+		}
+	}
+	return [32]byte(h.Sum(nil)), n, g.bigRows
+}
+
+// prefixHashWriter counts the bytes written to it and hashes the first
+// limit of them, so its heap stays flat.
+type prefixHashWriter struct {
+	n     int64
+	limit int64
+	h     hash.Hash
+}
+
+func (w *prefixHashWriter) Write(p []byte) (int, error) {
+	if w.n < w.limit {
+		w.h.Write(p[:min(int64(len(p)), w.limit-w.n)])
+	}
+	w.n += int64(len(p))
+	return len(p), nil
 }
 
 var heapSample = []metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}}
