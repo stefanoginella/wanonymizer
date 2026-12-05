@@ -43,7 +43,9 @@ const minPhoneDigits = 7
 // Where the matches of several regions overlap, the longest wins, then
 // the first, then the one of the earlier region.
 func phoneSpans(part string, base int, value string) []span {
-	if digitCount(part) < minPhoneDigits {
+	if n := digitCount(part); n < minPhoneDigits || n == len(part) {
+		// Too few digits, or digits only: phoneKept keeps no number
+		// without + and a separator.
 		return nil
 	}
 	type found struct {

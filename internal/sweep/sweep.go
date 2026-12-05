@@ -7,8 +7,10 @@
 package sweep
 
 import (
+	"crypto/sha256"
 	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/stefanoginella/wanonymizer/internal/pseudo"
@@ -23,10 +25,12 @@ type Counts struct {
 // use, as its generator is not.
 type Sweeper struct {
 	gen *pseudo.Generator
-	// known maps each value of a known user (D-03), in lower case, to
-	// the replacement that the user's row got for it. It grows with the
-	// users of the dump only.
-	known map[string]string
+	// known maps the digest of each value of a known user (D-03), in
+	// lower case, to the replacement that the user's row got for it, so
+	// that it grows with the users of the dump only, not with the
+	// length of their values. knownRunes is the most characters of one.
+	known      map[[sha256.Size]byte]string
+	knownRunes int
 }
 
 // New returns a sweeper whose replacements come from gen.
@@ -44,11 +48,12 @@ func (s *Sweeper) Know(orig, repl string) {
 		return
 	}
 	if s.known == nil {
-		s.known = map[string]string{}
+		s.known = map[[sha256.Size]byte]string{}
 	}
-	key := strings.ToLower(orig)
+	key := foldDigest(orig)
 	if _, ok := s.known[key]; !ok {
 		s.known[key] = repl
+		s.knownRunes = max(s.knownRunes, utf8.RuneCountInString(orig))
 	}
 }
 
@@ -106,11 +111,42 @@ func (s *Sweeper) Value(value, name string, limit int) (string, Counts) {
 	if hinted {
 		return s.hintedCounts(value, name, kind, limit)
 	}
+	if dateTime(value) {
+		// A date or a time holds nothing that a detector replaces
+		// (AC-02), and the phone matcher is slow on its 7 digits or more.
+		return value, Counts{}
+	}
 	spans := detect(value, name)
 	if len(spans) == 0 {
 		return value, Counts{}
 	}
 	return s.replace(value, spans, limit)
+}
+
+// dateTime reports whether v is a MySQL date, datetime, or time as a
+// dump writes it: 2026-11-30, 2026-11-30 09:00:00, or 09:00:00, the two
+// with a time maybe with a fraction of up to 6 digits.
+func dateTime(v string) bool {
+	shape := func(v, form string) bool {
+		if len(v) != len(form) {
+			return false
+		}
+		for i := 0; i < len(form); i++ {
+			if form[i] == 'd' && !isDigit(v[i]) || form[i] != 'd' && v[i] != form[i] {
+				return false
+			}
+		}
+		return true
+	}
+	if i := strings.IndexByte(v, '.'); i >= 0 {
+		frac := v[i+1:]
+		if len(frac) == 0 || len(frac) > 6 || digitCount(frac) != len(frac) {
+			return false
+		}
+		v = v[:i]
+		return shape(v, "dddd-dd-dd dd:dd:dd") || shape(v, "dd:dd:dd")
+	}
+	return shape(v, "dddd-dd-dd") || shape(v, "dddd-dd-dd dd:dd:dd") || shape(v, "dd:dd:dd")
 }
 
 // detect returns the spans of value that the detectors find, in their
@@ -317,9 +353,36 @@ func (s *Sweeper) hinted(value string, kind hintKind, limit int) (string, Counts
 // knownValue returns the replacement of a value of a known user equal to
 // value without case, and false when there is none.
 func (s *Sweeper) knownValue(value string) (string, bool) {
-	if len(s.known) == 0 {
+	// A character takes 4 bytes at most, and lower case keeps the
+	// characters' count, so a longer value equals no known one.
+	if len(s.known) == 0 || len(value) > utf8.UTFMax*s.knownRunes {
 		return "", false
 	}
-	repl, ok := s.known[strings.ToLower(value)]
+	repl, ok := s.known[foldDigest(value)]
 	return repl, ok
+}
+
+// foldDigest returns the SHA-256 digest of v in lower case: each
+// character as unicode.ToLower gives it, and each byte that is no UTF-8
+// character (a latin1 dump's) as it is, so that the case of ASCII
+// letters never matters and no byte is lost.
+func foldDigest(v string) [sha256.Size]byte {
+	h := sha256.New()
+	var buf [64]byte
+	b := buf[:0]
+	for i := 0; i < len(v); {
+		r, n := utf8.DecodeRuneInString(v[i:])
+		if r == utf8.RuneError && n == 1 {
+			b = append(b, v[i])
+		} else {
+			b = utf8.AppendRune(b, unicode.ToLower(r))
+		}
+		i += n
+		if len(b) > len(buf)-utf8.UTFMax {
+			h.Write(b)
+			b = b[:0]
+		}
+	}
+	h.Write(b)
+	return [sha256.Size]byte(h.Sum(nil))
 }
