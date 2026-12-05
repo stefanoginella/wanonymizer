@@ -4,7 +4,7 @@ title: wp core pack
 type: feature
 rigor: strict
 uat: yes
-status: building
+status: done
 spec_hash: 2542d778ec22adda02b7241cd2d89871f43098cdeae75291a3291093387afdab
 ac_test_commits:
   - f279d971415a2f9c9e09dd7c856fb8e17f33d04c e3b544689b61

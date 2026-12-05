@@ -81,6 +81,7 @@ The review found 84 findings ([findings-closed.md](findings-closed.md)); two fix
 - change: uat fix review F-85, 14 more getID3 name, text, and URL frames stay → D-42, fixed in 6ce4369
 - change: uat fix review F-86, the last 6 getID3 name, text, and URL frames stay → D-43, fixed in 5b9ecbe
 - bug: uat fix review F-87, an ID3v2.3 IPLS `involved_people_list` array emptied the whole attachment metadata → D-44 (`empty-all`), fixed in 06f4569 (red: the list, pairs, and singles shapes emptied the whole value, 6 unreadable values)
+- accepted: 2026-12-05
 
 ## Learnings
 
