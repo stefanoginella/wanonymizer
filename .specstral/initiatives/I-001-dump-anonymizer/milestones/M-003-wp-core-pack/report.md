@@ -38,10 +38,6 @@ The review found 84 findings ([findings-closed.md](findings-closed.md)); two fix
 - 87254c5: go test -count=1 -run TestAnonymizeEmptiesTheID3FrameFieldsOfAttachmentMetadata ./cmd/wanonymizer/ → 1 failing (FILE and stdin): the 18 D-41 fields keep their canaries in all 3 rows (single, double-serialized, `wp_2_postmeta`); the D-38 fields are already empty (D-41, uat)
 - 38a5fbe: go test -count=1 -run TestAnonymizeEmptiesTheOtherID3FrameFieldsOfAttachmentMetadata ./cmd/wanonymizer/ → 2 failing (FILE and stdin): the 14 D-42 fields keep their canaries in all 3 rows (84 per-key failures); no D-38 or D-41 field fails (D-42, uat)
 
-## Blockers
-
-- Gate 3: F-86: after D-42, six getID3 frames that WordPress copies to the top level of `_wp_attachment_metadata` still hold a name, free text, or a URL: `featured_artist`, `recording_studio`, `internet_radio_station_name`, `linked_information`, `mood`, `recording_dates` (the verifier's trace of the full frame table finds no other; the rest are codes, numbers, dates, or binary). Amend D-42 to empty them too (D-43, a new AC test; repro text in `.specstral/.local/tmp/F-86-repro_test.go.txt`), or accept them as a known risk?
-
 ## Findings
 
 | ID | Severity | Confidence | Pre-existing | Lens | Location | Text | Result |
