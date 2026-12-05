@@ -156,7 +156,7 @@ func phoneWindows(text string) []phoneWindow {
 		if w.last < len(text) && text[w.last] == '#' {
 			w.to++
 		}
-		if w.from == first && w.to == w.last && plainCluster(text[first:w.last], text[w.last:]) {
+		if plainCluster(text[first:w.last], text[w.last:], w.from == first && w.to == w.last) {
 			return
 		}
 		w.end = runesAfter(text, w.last, phoneTrail)
@@ -213,22 +213,50 @@ func phonePunct(r rune) bool {
 	return r >= utf8.RuneSelf || strings.ContainsRune("-xX ()[]./~", r)
 }
 
-// plainCluster reports whether c, a cluster of digits that no match can
-// start before or end after, with after the text after it, holds no
-// number that phoneKept keeps: c is ASCII digits only, so every match in
-// it is a bare digit run; or c is groups of up to 20 ASCII digits joined
-// by up to 4 of - . / and space, so the matcher's first candidate in it
-// is c as a whole, and the matcher drops that candidate, before it tries
-// any part of it, as a date with slashes (30/11/2026) or as a time stamp
-// followed by :mm (2026-11-30 10:00), with its own patterns.
-func plainCluster(c, after string) bool {
-	if digitCount(c) == len(c) {
+// plainCluster reports whether c, a cluster of digits from its first
+// digit to its last, with after the text after it, holds no number that
+// phoneKept keeps. bare reports that no match can start before c or end
+// after it.
+//
+// A bare c holds none when it is ASCII digits only, so every match in
+// it is a bare digit run, or when it is an ISO date of isoDate
+// (2026-11-30, also the date of 2026-11-30T10:00:00Z).
+//
+// Any c holds none when it is groups of up to 20 ASCII digits joined by
+// up to 4 of - . / and space, and is a date with slashes (30/11/2026) or
+// a time stamp followed by :mm (2026-11-30 10:00): the matcher's first
+// candidate of the cluster is c as a whole, after the ( [ + and
+// punctuation before it if any (they hold no digit, so its patterns read
+// the same in both), and the matcher drops that candidate, before it
+// tries any part of it, with those patterns.
+func plainCluster(c, after string, bare bool) bool {
+	if bare && (digitCount(c) == len(c) || isoDate(c)) {
 		return true
 	}
 	if !rePlainCluster.MatchString(c) {
 		return false
 	}
 	return reSlashDate.MatchString(c) || reTimeStamp.MatchString(c) && reTimeStampEnd.MatchString(after)
+}
+
+// isoDate reports whether c is an ISO date in the digits of the
+// matcher's time stamps (2026-11-30): yyyy-mm-dd with the year from 1000
+// to 2999, the month from 00 to 19, and the day from 00 to 39.
+//
+// In a bare cluster, such a date holds no number that phoneKept keeps:
+// every part of it with 7 digits or more but the whole is joined to a
+// digit, and the matcher at VALID finds the whole as a number of no
+// region of D-05 that phoneKept keeps. Of the text around the date, the
+// matcher and phoneKept read only the runes next to it, and those can
+// only drop a match. A check of every such date alone against
+// phonenumbers v2.1.0 found none (2026-12-05); and a date is no phone
+// by AC-02 whatever the matcher's data.
+func isoDate(c string) bool {
+	if len(c) != len("2026-11-30") || c[4] != '-' || c[7] != '-' {
+		return false
+	}
+	return (c[0] == '1' || c[0] == '2') && c[5] <= '1' && c[8] <= '3' &&
+		digitCount(c[:4]) == 4 && digitCount(c[5:7]) == 2 && digitCount(c[8:]) == 2
 }
 
 var (
