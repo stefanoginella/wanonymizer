@@ -88,6 +88,23 @@ const (
 		"wp user update <ID> --user_pass=<new> to log in."
 )
 
+// Counts are the values that the sweep changed, per detector (M-004):
+// each SQL value counts once per detector that changed it, also when
+// the detector changed it in more than one place.
+type Counts struct {
+	Email, Phone, IP, Token, KnownUser, NameHint int
+}
+
+// Add adds the counts of o to c.
+func (c *Counts) Add(o Counts) {
+	c.Email += o.Email
+	c.Phone += o.Phone
+	c.IP += o.IP
+	c.Token += o.Token
+	c.KnownUser += o.KnownUser
+	c.NameHint += o.NameHint
+}
+
 // Report is the report of one run.
 type Report struct {
 	version  string
@@ -100,9 +117,23 @@ type Report struct {
 	usersOf  map[string]*usersTable
 	ruledOf  map[string]*usersTable
 	keysOf   map[string]*keyTable
-	unreadOf map[[2]string]*unreadable
+	unreadOf map[[3]string]*unreadable
 	withOf   map[string]*tableWithoutRule
 	ownNames bool // names of users were drawn on their own (M-003 D-09)
+
+	// What the sweep checked (M-004): the swept columns of the users
+	// tables, the ruled tables, and the tables of keys, in the order of
+	// their first rows.
+	sweptCols  []*sweptColumn
+	sweptColOf map[[2]string]*sweptColumn
+}
+
+// sweptColumn is a column whose values the sweep checked: one that no
+// rule names, or one whose rule keeps its values (M-004 D-01).
+type sweptColumn struct {
+	table, column string
+	rows          int
+	changed       Counts
 }
 
 // usersTable is a users table, or a ruled table: a table whose columns
@@ -117,6 +148,8 @@ type usersTable struct {
 type tableWithoutRule struct {
 	name    string
 	removed int
+	swept   int    // the rows that the run kept and swept (M-004 D-01)
+	changed Counts // what the sweep changed in them
 }
 
 // keyTable is a table of keys and values, such as usermeta (M-003
@@ -129,27 +162,38 @@ type keyTable struct {
 	otherRows                                   int
 	notChecked                                  []string        // the columns that no rule names, kept (D-09)
 	seen                                        map[string]bool // the not-checked columns so far, in lower case
+
+	// What the sweep changed (M-004): in the rows of each key without a
+	// rule that D-12 shows, in those of the other keys without a rule,
+	// and in the whole table, the rows whose key's rule keeps the value
+	// included.
+	namedChanged map[string]Counts
+	otherChanged Counts
+	changed      Counts
 }
 
 // unreadable counts the values of one table and key that a rule
 // rewrites inside and that could not be read, so were emptied (M-003
-// D-05).
+// D-05), or the swept values of one table and key or column that start
+// like a serialized value and could not be read whole (M-004 D-09).
+// key is empty for a column, and column for a key.
 type unreadable struct {
-	table, key string
-	values     int
+	table, key, column string
+	values             int
 }
 
 // New returns the empty report of a run of the tool's version in the
 // style, "realistic" or "synthetic".
 func New(version, style string) *Report {
 	return &Report{
-		version:  version,
-		style:    style,
-		usersOf:  map[string]*usersTable{},
-		ruledOf:  map[string]*usersTable{},
-		keysOf:   map[string]*keyTable{},
-		unreadOf: map[[2]string]*unreadable{},
-		withOf:   map[string]*tableWithoutRule{},
+		version:    version,
+		style:      style,
+		usersOf:    map[string]*usersTable{},
+		ruledOf:    map[string]*usersTable{},
+		keysOf:     map[string]*keyTable{},
+		unreadOf:   map[[3]string]*unreadable{},
+		withOf:     map[string]*tableWithoutRule{},
+		sweptColOf: map[[2]string]*sweptColumn{},
 	}
 }
 
@@ -234,7 +278,8 @@ func (r *Report) keyTable(name string) *keyTable {
 	if k, ok := r.keysOf[name]; ok {
 		return k
 	}
-	k := &keyTable{name: name, named: map[string]int{}, other: map[[16]byte]struct{}{}, seen: map[string]bool{}}
+	k := &keyTable{name: name, named: map[string]int{}, other: map[[16]byte]struct{}{}, seen: map[string]bool{},
+		namedChanged: map[string]Counts{}}
 	r.keysOf[name] = k
 	r.keys = append(r.keys, k)
 	return k
@@ -271,30 +316,65 @@ func (r *Report) KeyRow(table string, o KeyOutcome) {
 // so was removed. The key is named as D-12 shows it, or counted as
 // another key.
 func (r *Report) KeyWithoutRule(table string, key []byte) {
+	r.keyTable(table).withoutRule++
+	r.keyWithoutRule(table, key, Counts{})
+}
+
+// KeySwept counts a row of a table of keys whose key has no rule, which
+// the run kept and swept, and what the sweep changed in it (M-004 D-01).
+// The key is named as D-12 shows it, or counted as another key.
+func (r *Report) KeySwept(table string, key []byte, c Counts) {
+	r.keyWithoutRule(table, key, c)
+}
+
+func (r *Report) keyWithoutRule(table string, key []byte, c Counts) {
 	k := r.keyTable(table)
 	k.rows++
-	k.withoutRule++
+	k.changed.Add(c)
 	if name, ok := keyName(key); ok {
 		k.named[name]++
+		n := k.namedChanged[name]
+		n.Add(c)
+		k.namedChanged[name] = n
 		return
 	}
 	sum := sha256.Sum256(key)
 	k.other[[16]byte(sum[:16])] = struct{}{}
 	k.otherRows++
+	k.otherChanged.Add(c)
 }
 
-// Unreadable counts a value of a table and key that a rule rewrites
-// inside and that could not be read, so was emptied (M-003 D-05). The
-// key is named as D-12 shows it.
+// KeyKeptSwept adds what the sweep changed in the value of a row of a
+// table of keys whose key's rule keeps it (M-004 D-01); KeyRow counts
+// the row.
+func (r *Report) KeyKeptSwept(table string, c Counts) {
+	r.keyTable(table).changed.Add(c)
+}
+
+// Unreadable counts a value of a table and key that could not be read,
+// so was emptied: one that a rule rewrites inside (M-003 D-05), or a
+// swept one that starts like a serialized value (M-004 D-09). The key
+// is named as D-12 shows it.
 func (r *Report) Unreadable(table string, key []byte) {
 	name, ok := keyName(key)
 	if !ok {
 		name = otherKey
 	}
-	id := [2]string{table, name}
+	r.unreadable(table, name, "")
+}
+
+// UnreadableColumn counts a swept value of a column of a table that
+// starts like a serialized value and could not be read whole, so was
+// emptied (M-004 D-09).
+func (r *Report) UnreadableColumn(table, column string) {
+	r.unreadable(table, "", column)
+}
+
+func (r *Report) unreadable(table, key, column string) {
+	id := [3]string{table, key, column}
 	u, ok := r.unreadOf[id]
 	if !ok {
-		u = &unreadable{table: table, key: name}
+		u = &unreadable{table: table, key: key, column: column}
 		r.unreadOf[id] = u
 		r.unread = append(r.unread, u)
 	}
@@ -436,6 +516,30 @@ func (r *Report) Listed(name string) bool {
 // RowsRemoved adds n removed rows to a table without a rule.
 func (r *Report) RowsRemoved(table string, n int) {
 	r.tableWithoutRule(table).removed += n
+}
+
+// RowsSwept adds n rows of a table without a rule that the run kept and
+// swept, and what the sweep changed in them (M-004 D-01).
+func (r *Report) RowsSwept(table string, n int, c Counts) {
+	w := r.tableWithoutRule(table)
+	w.swept += n
+	w.changed.Add(c)
+}
+
+// SweptColumn adds n rows of a column of a users table, a ruled table,
+// or a table of keys whose values the sweep checked, and what it
+// changed in them (M-004 D-01): a column that no rule names, or one
+// whose rule keeps its values.
+func (r *Report) SweptColumn(table, column string, n int, c Counts) {
+	id := [2]string{table, strings.ToLower(column)}
+	s, ok := r.sweptColOf[id]
+	if !ok {
+		s = &sweptColumn{table: table, column: column}
+		r.sweptColOf[id] = s
+		r.sweptCols = append(r.sweptCols, s)
+	}
+	s.rows += n
+	s.changed.Add(c)
 }
 
 // notChecked returns the lines on what the run did not check.
