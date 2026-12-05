@@ -13,7 +13,8 @@ id: M-004
 - [x] T-11: faster phone detector: the matcher on windows around digit runs only (21bd997: same matches as before on 111,105 fixture cases and 4.3M generated strings, 0 differences; sweep.Value on phone-dense rows 0.22 to 1.15 MB/s (170 B), 0.29 to 1.29 MB/s (1 KB); make check passes)
 - [x] T-06: `--strict` (D-02) in the CLI and the engine (6874ea4: strict golden tests and `--help` pass in all 8 runs; fmt, vet, lint, tidy, build, deps clean; strict report assertions wait on T-07)
 - [x] T-07: `internal/report` swept and strict sections, the `swept` class, the new not-checked lines (07c030c: `go test -race ./...` passes but the 64 MB memory test (T-08); make check steps clean on 6 targets and the host)
-- [ ] T-08: golden dumps and templates, plugin canaries, memory tests at 128 MB (D-14), swept-table memory test, throughput (D-13)
+- [x] T-08: golden dumps and templates, plugin canaries, memory tests at 128 MB (D-14), swept-table memory test, throughput (D-13) (templates and canaries in 54f97f9, memory tests in a58355d; 7ec69db: `TestAnonymizeSweepsALargePluginTableInBoundedMemory`, 144 MB swept table, peak heap 15 MB, 5.4 s, skipped under -short and -race (112 s under race); make check passes; throughput in `## Learnings`)
+- [ ] T-12: skip the phone matcher for ISO dates and datetimes inside text
 - [ ] T-09: README, `architecture.md`, `testing.md`, `glossary.md`
 - [ ] review
 - [ ] verify
@@ -38,3 +39,7 @@ id: M-004
 | D-22 | A whole MySQL date, datetime, or time value is not swept, and a digits-only part skips the phone matcher; the known-user index holds a SHA-256 of each lower-cased value, and a value longer than the longest indexed one is not looked up | The matcher ran 15 regions over each datetime (446 s for the first-pass memory test); the index then grows with the number of users only | Match every value: 10-minute test timeouts, and memory that grows with long display names |
 | D-23 | In `sweep.Value`, secret and address hints empty first, then known users, then the other hints, then the detectors; a value that a hint changes counts under each detector that finds something in it, and as a name hint only when none does | AC-07 pins `acme_ip_log` (`8.8.4.4`) as one IP change | Count every hinted change as a name hint |
 | D-26 | Replaces M-004.D-14: memory grows with each distinct email that the sweep replaces (about 590 B of heap each, stored so that equal addresses get equal replacements with no clash); the 128 MB ceiling holds for the memory tests, whose swept-table test draws its emails from a fixed pool; the README and the testing.md risk row name the growth | The user's choice at gate 3 (2026-12-05): the no-clash rule of the email replacement stays for every email | B: swept emails made from the run key with no stored entry (memory flat, rare clashes); C: the tables in a temporary file (I/O, and originals on disk) |
+
+## Learnings
+
+- D-13 throughput on a generated ~1 GB dump (FILE, `-o`, 3 runs, median, this machine): before the sweep (aaf00f9) 218 MB/s, 47.8 MB RSS; before T-11 3.99 MB/s, 301.6 MB RSS; at 7ec69db 3.92 MiB/s and 424.7 MB RSS with ISO dates in post text, 16.2 MiB/s with word dates (23.1 MiB/s without the 210 MB plugin table of 402,634 distinct emails and phones). Each phone-like span, and each ISO date inside text, costs about 140 µs in the phone matcher; plain text sweeps at about 280 MB/s. T-12 re-measures.
