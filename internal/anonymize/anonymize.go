@@ -1,10 +1,20 @@
 // Package anonymize runs one anonymization: it reads the dump's tokens
 // from internal/dump, matches each table to its rules through packs,
 // asks internal/pseudo for the replacements, rewrites the fields of
-// serialized values through internal/rewrite, removes the rows of the
-// tables without a rule and the rows of keys that a rule removes or no
-// rule names, counts into internal/report, and writes the result through
+// serialized values through internal/rewrite, removes the rows of keys
+// that a rule removes, sweeps through internal/sweep every string value
+// that leaves the run without a rule or that a rule keeps (M-004 D-01),
+// counts into internal/report, and writes the result through
 // internal/dump.
+//
+// The sweep checks the rows of the tables without a rule and of the keys
+// without a rule, which stay, the columns that no rule names, and the
+// values that a rule keeps: each string as text, or each string inside
+// it when WordPress reads it as serialized or it reads as JSON. A value
+// that looks serialized and cannot be read whole is emptied (D-09). The
+// sweep knows the login, email, display name, and URL of each user of a
+// users table, and their replacements (D-03): from the first pass when
+// there is one, else from the users rows so far.
 //
 // When the input is a regular file, a first pass reads it before the
 // run with the same reader and stops at nothing but the rows of the
@@ -18,11 +28,12 @@
 //
 // It holds in memory the head of the current row (up to the values that
 // its rules need: its when column, its key, its user ID, and the login,
-// email, and display name of a users row), the tokens of an INSERT of
-// keys before its first kept row and between two rows, the column names
-// and lengths of each CREATE TABLE, the new display name and login of
-// each user of the first pass, and the report's names and counts, never
-// a statement or a whole table.
+// email, display name, and URL of a users row), the tokens of an
+// INSERT of keys before its first kept row and between two rows, the
+// column names and lengths of each CREATE TABLE, the new display name
+// and login of each user of the first pass, the values of the known
+// users of the sweep and their replacements, and the report's names and
+// counts, never a statement or a whole table.
 package anonymize
 
 import (
@@ -42,6 +53,7 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/pseudo"
 	"github.com/stefanoginella/wanonymizer/internal/report"
 	"github.com/stefanoginella/wanonymizer/internal/rewrite"
+	"github.com/stefanoginella/wanonymizer/internal/sweep"
 	"github.com/stefanoginella/wanonymizer/packs"
 )
 
@@ -213,12 +225,13 @@ func Run(opts Options, stdin io.Reader, stdout, stderr io.Writer, random io.Read
 		return o.fail(err)
 	}
 
+	sw := sweep.New(gen)
 	var users userTables
 	var firstErr error
 	if regularFile(opts.Input) {
-		users, firstErr = firstPass(opts, gen, pack)
+		users, firstErr = firstPass(opts, gen, sw, pack)
 	}
-	r := newRun(opts, in, out, gen, pack, report.New(opts.Version, styleName(opts.Style)))
+	r := newRun(opts, in, out, gen, sw, pack, report.New(opts.Version, styleName(opts.Style)))
 	r.users = users
 	if err := r.stream(); err != nil {
 		return o.fail(err)
@@ -239,13 +252,15 @@ func Run(opts Options, stdin io.Reader, stdout, stderr io.Writer, random io.Read
 }
 
 // newRun returns a run of opts over the input in.
-func newRun(opts Options, in *dump.Input, out *dump.Output, gen *pseudo.Generator, pack *packs.Pack, rep *report.Report) *run {
+func newRun(opts Options, in *dump.Input, out *dump.Output, gen *pseudo.Generator, sw *sweep.Sweeper,
+	pack *packs.Pack, rep *report.Report) *run {
 	return &run{
 		input:   in.Name,
 		prefix:  opts.Prefix,
 		rd:      dump.NewReader(in, in.Name),
 		out:     out,
 		gen:     gen,
+		sw:      sw,
 		pack:    pack,
 		rep:     rep,
 		tables:  map[string][]column{},
@@ -293,17 +308,18 @@ func descriptorPath(path string) bool {
 // D-09): with the run's reader, table knowledge, and matcher, it asks
 // gen for the replacement of each users row in dump order, as the run
 // will, so that the run gets the same replacements from gen's memo, and
-// keeps per users table the new display name and login of each user ID.
-// It writes nothing and its report is dropped. On an error it returns
+// keeps per users table the new display name and login of each user ID,
+// and gives sw the values of each user (D-03). It writes nothing and its
+// report is dropped. On an error it returns
 // the users so far with it: the run, which reads the same statements,
 // stops at that error or before it. The file is only read.
-func firstPass(opts Options, gen *pseudo.Generator, pack *packs.Pack) (userTables, error) {
+func firstPass(opts Options, gen *pseudo.Generator, sw *sweep.Sweeper, pack *packs.Pack) (userTables, error) {
 	in, err := dump.OpenInput(opts.Input, nil)
 	if err != nil {
 		return userTables{}, err
 	}
 	defer func() { _ = in.Close() }()
-	r := newRun(opts, in, nil, gen, pack, report.New(opts.Version, styleName(opts.Style)))
+	r := newRun(opts, in, nil, gen, sw, pack, report.New(opts.Version, styleName(opts.Style)))
 	r.first = true
 	r.users = userTables{}
 	err = r.stream()
@@ -388,7 +404,8 @@ type mode uint8
 
 const (
 	modeCopy  mode = iota // every token as it is
-	modeDrop              // the INSERT of a table without a rule: no token (D-16)
+	modeDrop              // no token: an INSERT that the first pass does not read
+	modeSweep             // the INSERT of a table without a rule: its rows swept (M-004 D-01)
 	modeRules             // the INSERT of a table of the pack: its rows by their rules
 )
 
@@ -425,6 +442,7 @@ type run struct {
 	rd     *dump.Reader
 	out    *dump.Output
 	gen    *pseudo.Generator
+	sw     *sweep.Sweeper
 	pack   *packs.Pack
 	rep    *report.Report
 
@@ -456,6 +474,12 @@ type run struct {
 	mode mode
 	rows int // the rows of the current INSERT
 
+	// What the sweep changed in the rows of the current INSERT of a
+	// table without a rule, and in each column of the current INSERT of
+	// a table of the pack, by value position (M-004 D-01).
+	sweptRows report.Counts
+	sweptCols []sweptColumn
+
 	// The current INSERT of a table of the pack.
 	table    *packs.Table
 	kind     kind
@@ -469,6 +493,9 @@ type run struct {
 	// it is made from.
 	identity bool
 	idCols   []int
+	// urlCol: the position of the url column of a users table, whose
+	// value the sweep's known users take (D-03), or -1.
+	urlCol   int
 	lengths  pseudo.Lengths
 	password []byte
 	// link: in the first pass, the people of the current users INSERT;
@@ -541,6 +568,20 @@ type rowState struct {
 	hasPerson bool
 	key       packs.KeyRule
 	keyName   []byte // the decoded key, for the report's unreadable count
+	// noRule: the row's key has no rule, so its value is swept with the
+	// key's name (M-004 D-01, D-15). swept is what the sweep changed in
+	// the value of a row of a key without a rule or whose rule keeps it.
+	noRule bool
+	swept  report.Counts
+}
+
+// sweptColumn is what the sweep did in a column of the current INSERT
+// of a table of the pack: the rows whose value it checked, and what it
+// changed in them. unnamed: no rule names the column in one of them.
+type sweptColumn struct {
+	rows    int
+	changed report.Counts
+	unnamed bool
 }
 
 // stream copies the input to the output, token by token.
@@ -589,8 +630,12 @@ func (r *run) start(st *dump.Statement) error {
 	case packs.ColumnsUnknown:
 		return r.stop(reasonUnknownColumns, nil)
 	case packs.NoRule:
-		r.mode = modeDrop
 		r.rep.TableWithoutRule(st.Table)
+		if r.first {
+			r.mode = modeDrop
+			return nil
+		}
+		r.sweepInsert(st, defs)
 		return nil
 	}
 	r.mode = modeRules
@@ -615,6 +660,27 @@ func (r *run) start(st *dump.Statement) error {
 	return nil
 }
 
+// sweepInsert begins an INSERT of a table without a rule, whose rows the
+// run keeps and sweeps (M-004 D-01): each value maps to its column, and
+// to the column's name and declared length, as insert says; a value of
+// no known column is swept with no name or length.
+func (r *run) sweepInsert(st *dump.Statement, defs []column) {
+	r.mode = modeSweep
+	r.sweptRows = report.Counts{}
+	lengths := make(map[string]int, len(defs))
+	for _, d := range defs {
+		lengths[strings.ToLower(d.name)] = d.length
+	}
+	names := st.Columns
+	if names == nil {
+		names = namesOf(defs)
+	}
+	r.cols = r.cols[:0]
+	for _, name := range names {
+		r.cols = append(r.cols, column{name: name, length: lengths[strings.ToLower(name)]})
+	}
+}
+
 // insert sets the rules of the values of an INSERT of a pack table of
 // the kind k: each value maps to its column through the INSERT's column
 // list, else through the CREATE TABLE's order, and takes its declared
@@ -633,7 +699,7 @@ func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column, k ki
 	r.table, r.kind = table, k
 	r.cols = r.cols[:0]
 	r.keyCol, r.valueCol, r.whenCol = -1, -1, -1
-	r.identity, r.idCols, r.lengths = false, r.idCols[:0], pseudo.Lengths{}
+	r.identity, r.idCols, r.urlCol, r.lengths = false, r.idCols[:0], -1, pseudo.Lengths{}
 	r.password = []byte(pseudo.Password)
 	r.removable = r.kind == kindKeys
 	r.head.reset()
@@ -681,6 +747,9 @@ func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column, k ki
 			r.lengths.Slug = c.length
 		case packs.URL:
 			r.lengths.URL = c.length
+			if r.kind == kindUsers && r.urlCol < 0 {
+				r.urlCol = i
+			}
 		case packs.DisplayName:
 			r.lengths.DisplayName = c.length
 			r.idCols = append(r.idCols, i)
@@ -696,7 +765,13 @@ func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column, k ki
 	}
 	if !r.identity {
 		r.idCols = r.idCols[:0]
+		r.urlCol = -1
 	}
+	if cap(r.sweptCols) < len(r.cols) {
+		r.sweptCols = make([]sweptColumn, len(r.cols))
+	}
+	r.sweptCols = r.sweptCols[:len(r.cols)]
+	clear(r.sweptCols)
 	r.linkUsers(st.Table, table, names)
 	if cap(r.row.at) < len(r.cols) {
 		r.row.at = make([]int, len(r.cols))
@@ -777,16 +852,34 @@ func (r *run) end(st *dump.Statement) {
 		r.createTable(st)
 	case r.mode == modeDrop:
 		r.rep.RowsRemoved(st.Table, r.rows)
+	case r.mode == modeSweep:
+		r.rep.RowsSwept(st.Table, r.rows, r.sweptRows)
 	case r.mode == modeRules && r.kind == kindUsers:
 		r.rep.Rows(st.Table, r.rows)
 	case r.mode == modeRules && r.kind == kindRuled:
 		r.rep.RuledRows(st.Table, r.rows)
+	}
+	if r.mode == modeRules {
+		r.reportSweptColumns(st.Table)
 	}
 	if st.Class == dump.ClassInsert {
 		r.exists(st.Table)
 	}
 	r.forget(st)
 	r.stmt, r.mode, r.rows = nil, modeCopy, 0
+}
+
+// reportSweptColumns lists in the report the swept columns of the
+// INSERT into the table name that ends: each column that no rule names
+// in one of its rows, and each column whose rule keeps its value in which
+// the sweep changed one (M-004 D-01), with its rows and what the sweep
+// changed in them.
+func (r *run) reportSweptColumns(name string) {
+	for i, s := range r.sweptCols {
+		if s.rows > 0 && (s.unnamed || s.changed != (report.Counts{})) {
+			r.rep.SweptColumn(name, r.cols[i].name, s.rows, s.changed)
+		}
+	}
 }
 
 // exists records that the table name exists in the current database.
@@ -976,6 +1069,13 @@ func (r *run) token(tok dump.Token) error {
 			r.rows++
 		}
 		return nil
+	case modeSweep:
+		if tok.Type == dump.TokRowClose {
+			r.rows++
+		}
+		if tok.Row >= 0 && tok.Column >= 0 {
+			return r.sweepRowValue(tok)
+		}
 	case modeRules:
 		if tok.Row >= 0 {
 			return r.rowToken(tok)
@@ -985,6 +1085,19 @@ func (r *run) token(tok dump.Token) error {
 		}
 	}
 	return r.out.WriteToken(tok)
+}
+
+// sweepRowValue writes a value of a row of a table without a rule after
+// the sweep, with its column's name and declared length when they are
+// known (M-004 D-01, D-15).
+func (r *run) sweepRowValue(tok dump.Token) error {
+	var c column
+	if tok.Column < len(r.cols) {
+		c = r.cols[tok.Column]
+	}
+	counts, err := r.sweepToken(tok, c.name, c.length, func() { r.rep.UnreadableColumn(r.stmt.Table, c.name) })
+	r.sweptRows.Add(counts)
+	return err
 }
 
 // outside handles a token of an INSERT whose rows can leave the output,
@@ -1032,7 +1145,7 @@ func (r *run) rowToken(tok dump.Token) error {
 	switch {
 	case tok.Type == dump.TokRowOpen:
 		row.decided, row.drop, row.values = false, false, 0
-		row.key, row.keyName = packs.KeyRule{}, nil
+		row.key, row.keyName, row.noRule, row.swept = packs.KeyRule{}, nil, false, report.Counts{}
 		for i := range row.at {
 			row.at[i] = -1
 		}
@@ -1084,7 +1197,24 @@ func (r *run) rowToken(tok dump.Token) error {
 	if !row.decided {
 		return r.hold(tok)
 	}
+	if tok.Type == dump.TokRowClose {
+		r.endKeyRow()
+	}
 	return r.out.WriteToken(tok)
+}
+
+// endKeyRow counts in the report what the sweep changed in a kept row of
+// a table of keys: one of a key without a rule, with its key, or one
+// whose key's rule keeps its value (M-004 D-01).
+func (r *run) endKeyRow() {
+	row := &r.row
+	switch {
+	case r.kind != kindKeys || r.keyCol < 0 || r.first:
+	case row.noRule:
+		r.rep.KeySwept(r.stmt.Table, row.keyName, row.swept)
+	case row.key.Rule == packs.Keep:
+		r.rep.KeyKeptSwept(r.stmt.Table, row.swept)
+	}
 }
 
 // hold keeps a token of a row that is not decided yet.
@@ -1101,12 +1231,12 @@ func (r *run) hold(tok dump.Token) error {
 
 // ready reports whether the row holds the values that its rules need:
 // the when column, the key, the user ID of a row that takes its names
-// from its user, and the login, email, and display name of a row that
-// takes a users-row replacement.
+// from its user, and the login, email, display name, and URL of a row
+// that takes a users-row replacement.
 func (r *run) ready() bool {
 	at := r.row.at
 	if r.whenCol >= 0 && at[r.whenCol] < 0 || r.keyCol >= 0 && at[r.keyCol] < 0 ||
-		r.userCol >= 0 && at[r.userCol] < 0 {
+		r.userCol >= 0 && at[r.userCol] < 0 || r.urlCol >= 0 && at[r.urlCol] < 0 {
 		return false
 	}
 	for _, c := range r.idCols {
@@ -1154,8 +1284,8 @@ func (r *run) decide() error {
 		kr, ok := r.table.Keys().Rule(r.stmt.Table, string(key))
 		switch {
 		case !ok:
-			r.rep.KeyWithoutRule(r.stmt.Table, key)
-			row.drop = true
+			// Kept and swept (M-004 D-01): counted at the row's end.
+			row.noRule = true
 		case kr.Rule == packs.Remove:
 			r.rep.KeyRow(r.stmt.Table, report.KeyRemoved)
 			row.drop = true
@@ -1191,6 +1321,9 @@ func (r *run) decide() error {
 			return r.stop(r.reasonReplace(), err)
 		}
 		row.user = u
+		if r.kind == kindUsers {
+			r.knowUser(orig, u)
+		}
 		if r.first {
 			r.keepPerson(orig, u)
 		}
@@ -1232,6 +1365,18 @@ func (r *run) decide() error {
 	return nil
 }
 
+// knowUser gives the sweep the login, email, display name, and URL of
+// the current users row with the replacements that the row gets for
+// them, so that a swept value equal to one gets the same (D-03).
+func (r *run) knowUser(orig pseudo.Original, u pseudo.User) {
+	r.sw.Know(orig.Login, u.Login)
+	r.sw.Know(orig.Email, u.Email)
+	r.sw.Know(orig.DisplayName, u.DisplayName)
+	if r.urlCol >= 0 {
+		r.sw.Know(string(r.heldValue(r.urlCol)), u.URL)
+	}
+}
+
 // keepPerson keeps, in the first pass, the new display name and login
 // of the current users row by its ID. A row with neither a login nor an
 // email has no memo in gen, so the run gives it other replacements: its
@@ -1270,15 +1415,19 @@ func (row *rowState) userPerson() *pseudo.Person {
 }
 
 // value writes the value of column c of a decided row by its rule
-// (D-10): an empty or NULL value, and each value of a kept column or of
-// a column that no rule names (D-09), as it is; every other value as its
+// (D-10): each value of a column that no rule names, swept with the
+// column's name, and of a kept column, swept with none (M-004 D-01,
+// D-15); an empty or NULL value as it is; every other value as its
 // replacement.
 func (r *run) value(tok dump.Token, c int) error {
 	if c == r.valueCol {
 		return r.keyValue(tok)
 	}
 	rule := r.row.rules[c]
-	if rule == "" || rule == packs.Keep || tok.Type == dump.TokNull || tok.Empty() {
+	if rule == "" || rule == packs.Keep {
+		return r.sweepColumn(tok, c, rule)
+	}
+	if tok.Type == dump.TokNull || tok.Empty() {
 		return r.out.WriteToken(tok)
 	}
 	if r.identity {
@@ -1305,14 +1454,42 @@ func (r *run) value(tok dump.Token, c int) error {
 	return r.out.WriteValue(v)
 }
 
+// sweepColumn writes the value of column c of a decided row, whose rule
+// in the row is rule: none, so the sweep takes the column's name, or
+// keep, so it takes none (M-004 D-01, D-15).
+func (r *run) sweepColumn(tok dump.Token, c int, rule packs.Rule) error {
+	col := r.cols[c]
+	name := ""
+	if rule == "" {
+		name = col.name
+	}
+	counts, err := r.sweepToken(tok, name, col.length, func() { r.rep.UnreadableColumn(r.stmt.Table, col.name) })
+	s := &r.sweptCols[c]
+	s.rows++
+	s.unnamed = s.unnamed || rule == ""
+	s.changed.Add(counts)
+	return err
+}
+
 // keyValue writes the value of a kept row of a table of keys by its
-// key's rule: as it is for keep, and for an empty or NULL value (D-10);
-// with the fields of its serialized value replaced; else replaced
-// whole. A serialized value that cannot be read is emptied and counted
-// (M-003 D-05).
+// key's rule: swept with the key's name for a key without a rule, and
+// with none for keep (M-004 D-01, D-15); as it is for an empty or NULL
+// value (D-10); with the fields of its serialized value replaced; else
+// replaced whole. A serialized value that cannot be read is emptied and
+// counted (M-003 D-05, M-004 D-09).
 func (r *run) keyValue(tok dump.Token) error {
 	kr := r.row.key
-	if kr.Rule == packs.Keep || tok.Type == dump.TokNull || tok.Empty() {
+	if r.row.noRule || kr.Rule == packs.Keep {
+		name := ""
+		if r.row.noRule {
+			name = string(r.row.keyName)
+		}
+		counts, err := r.sweepToken(tok, name, r.cols[r.valueCol].length,
+			func() { r.rep.Unreadable(r.stmt.Table, r.row.keyName) })
+		r.row.swept.Add(counts)
+		return err
+	}
+	if tok.Type == dump.TokNull || tok.Empty() {
 		return r.out.WriteToken(tok)
 	}
 	orig := tok.Decode()

@@ -1,0 +1,162 @@
+package anonymize
+
+import (
+	"bytes"
+	"unicode/utf8"
+
+	"github.com/stefanoginella/wanonymizer/internal/dump"
+	"github.com/stefanoginella/wanonymizer/internal/report"
+	"github.com/stefanoginella/wanonymizer/internal/rewrite"
+	"github.com/stefanoginella/wanonymizer/internal/sweep"
+)
+
+// maxNest bounds how deep the sweep reads JSON and serialized values
+// inside the strings of each other; a string deeper than that is swept
+// as text.
+const maxNest = 16
+
+// sweepToken writes a row value that leaves the run without a rule, or
+// whose rule keeps it, after the sweep (M-004 D-01): a string as the
+// sweep leaves it, every other literal and NULL as it is. name is the
+// value's column or key name, "" for a value that a rule keeps (D-15);
+// limit is its column's declared length in characters, 0 for none. A
+// string that starts like a serialized value and cannot be read whole is
+// written empty, and unreadable is called (D-09). It returns what the
+// sweep changed in the value: 0 or 1 per detector.
+func (r *run) sweepToken(tok dump.Token, name string, limit int, unreadable func()) (report.Counts, error) {
+	if tok.Type != dump.TokString || tok.Empty() {
+		return report.Counts{}, r.out.WriteToken(tok)
+	}
+	orig := tok.Decode()
+	v, c, ok := sweepValue(r.sw, orig, name, limit)
+	if !ok {
+		unreadable()
+		return report.Counts{}, r.out.WriteValue(nil)
+	}
+	if bytes.Equal(v, orig) {
+		// Nothing changed: the value keeps its bytes as written.
+		return report.Counts{}, r.out.WriteToken(tok)
+	}
+	// The kept bytes stay in the token's form, so that they keep its
+	// character set.
+	return countsOf(c), r.out.WriteValueLike(tok, v)
+}
+
+// sweepValue sweeps a decoded string value whose name and limit are as
+// sweepToken takes them. A value that WordPress reads as serialized is
+// read whole and each of its strings swept with its array key or
+// property name; one that reads as a JSON object or array, the same with
+// each of its strings; any other value is swept as text. A string root
+// of either takes the value's name. When the value has a limit and its
+// sweep does not fit it, it is swept again with each string of it cut to
+// its own length, so that it is no longer than before (M-002 D-31).
+//
+// It returns the new value, every byte that no detector changed as it
+// is, and what each detector changed in it, 0 or 1 each; ok is false for
+// a value that looks serialized and cannot be read whole.
+func sweepValue(sw *sweep.Sweeper, v []byte, name string, limit int) (out []byte, c sweep.Counts, ok bool) {
+	s := valueSweep{sw: sw}
+	out, nested := s.value(v, name, limit, 0)
+	if s.unreadable {
+		return nil, sweep.Counts{}, false
+	}
+	if nested && limit > 0 && utf8.RuneCount(out) > limit {
+		s = valueSweep{sw: sw, fit: true}
+		out, _ = s.value(v, name, limit, 0)
+		if s.unreadable {
+			return nil, sweep.Counts{}, false
+		}
+	}
+	return out, s.counts, true
+}
+
+// valueSweep is the sweep of one value and of the strings inside it.
+type valueSweep struct {
+	sw *sweep.Sweeper
+	// fit: each string inside a serialized or JSON value gets its own
+	// length as its limit.
+	fit        bool
+	counts     sweep.Counts
+	unreadable bool
+}
+
+// value sweeps v, a value or a string inside one at the depth, and
+// reports whether it read v as a serialized or JSON value.
+func (s *valueSweep) value(v []byte, name string, limit, depth int) ([]byte, bool) {
+	if depth < maxNest {
+		leaf := func(field string, old []byte) []byte {
+			if field == "" {
+				field = name
+			}
+			l := 0
+			if s.fit {
+				l = utf8.RuneCount(old)
+			}
+			nv, _ := s.value(old, field, l, depth+1)
+			return nv
+		}
+		if rewrite.LooksSerialized(v) {
+			out, err := rewrite.Walk(v, leaf)
+			if err != nil {
+				s.unreadable = true
+				return v, true
+			}
+			return out, true
+		}
+		if looksJSON(v) {
+			// Text that is not JSON is swept as text below.
+			if out, err := rewrite.WalkJSON(v, leaf); err == nil {
+				return out, true
+			}
+		}
+	}
+	nv, c := s.sw.Value(string(v), name, limit)
+	s.counts = either(s.counts, c)
+	if nv == string(v) {
+		return v, false
+	}
+	return []byte(nv), false
+}
+
+// looksJSON reports whether v starts as a JSON object or array: its
+// first byte that is no JSON space is { or [.
+func looksJSON(v []byte) bool {
+	for _, b := range v {
+		switch b {
+		case ' ', '\t', '\n', '\r':
+			continue
+		case '{', '[':
+			return true
+		}
+		return false
+	}
+	return false
+}
+
+// either returns per detector 1 when a or b holds one there, so that a
+// value counts once per detector, however many of its strings the
+// detector changed.
+func either(a, b sweep.Counts) sweep.Counts {
+	one := func(x, y int) int {
+		if x > 0 || y > 0 {
+			return 1
+		}
+		return 0
+	}
+	return sweep.Counts{
+		Email:     one(a.Email, b.Email),
+		Phone:     one(a.Phone, b.Phone),
+		IP:        one(a.IP, b.IP),
+		Token:     one(a.Token, b.Token),
+		KnownUser: one(a.KnownUser, b.KnownUser),
+		NameHint:  one(a.NameHint, b.NameHint),
+	}
+}
+
+// countsOf returns the sweep's counts of one value as the report's.
+func countsOf(c sweep.Counts) report.Counts {
+	return report.Counts{
+		Email: c.Email, Phone: c.Phone, IP: c.IP, Token: c.Token,
+		KnownUser: c.KnownUser, NameHint: c.NameHint,
+	}
+}
