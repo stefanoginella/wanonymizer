@@ -1,0 +1,1452 @@
+// Package anonymize runs one anonymization: it reads the dump's tokens
+// from internal/dump, matches each table to its rules through packs,
+// asks internal/pseudo for the replacements, rewrites the fields of
+// serialized values through internal/rewrite, removes the rows of the
+// tables without a rule and the rows of keys that a rule removes or no
+// rule names, counts into internal/report, and writes the result through
+// internal/dump.
+//
+// When the input is a regular file, a first pass reads it before the
+// run with the same reader and stops at nothing but the rows of the
+// users tables (M-003 D-09). It asks internal/pseudo for each users row
+// in dump order, as the run will, and keeps per users table the new
+// display name and login of each user ID, so that the first and last
+// names, nicknames, and names of a row whose table names its user column
+// follow that user's new names, also when the dump writes them before
+// the users table. On stdin, a pipe, or a FIFO there is no first pass:
+// those names are drawn on their own, and the report says so.
+//
+// It holds in memory the head of the current row (up to the values that
+// its rules need: its when column, its key, its user ID, and the login,
+// email, and display name of a users row), the tokens of an INSERT of
+// keys before its first kept row and between two rows, the column names
+// and lengths of each CREATE TABLE, the new display name and login of
+// each user of the first pass, and the report's names and counts, never
+// a statement or a whole table.
+package anonymize
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/stefanoginella/wanonymizer/internal/dump"
+	"github.com/stefanoginella/wanonymizer/internal/pseudo"
+	"github.com/stefanoginella/wanonymizer/internal/report"
+	"github.com/stefanoginella/wanonymizer/internal/rewrite"
+	"github.com/stefanoginella/wanonymizer/packs"
+)
+
+// Options are the settings of one run.
+type Options struct {
+	Input   string // the FILE, or "" for stdin
+	Output  string // the -o FILE, or "" for stdout
+	Report  string // the --report FILE, or "" for none
+	Prefix  string // the --prefix PREFIX, or "" for every prefix
+	Style   pseudo.Style
+	Version string // the tool's version, for the report
+
+	// Stop, when it is not nil, delivers the signals that end the run
+	// (D-28, D-39). On one, the temporary files go at once, also while
+	// the run waits in a read or in a write that a full pipe blocks; the
+	// failure line follows on stdout if the output comes free within a
+	// short wait; then Stopped is called with the error. The caller's
+	// Stopped is expected to exit the process; the outputs stay closed
+	// to the run from then on.
+	Stop    <-chan os.Signal
+	Stopped func(error)
+}
+
+// The reasons of the run's own stops: fixed text, never a byte of the
+// dump (D-15).
+const (
+	reasonUnknownColumns = "rows of a table named like a table of the rules whose columns are unknown " +
+		"(no column list, and no CREATE TABLE before them, or an ALTER TABLE, a DROP TABLE, " +
+		"a USE, or a CREATE TABLE of a table that may exist since)"
+	reasonValueCount = "a row whose number of values differs from its CREATE TABLE"
+	reasonReplace    = "cannot replace a value of the users row"
+	reasonReplaceRow = "cannot replace a value of the row"
+	// M-003: the rule of a value of a table of keys comes from its key.
+	reasonKeylessValue = "an INSERT into a table of keys whose column list names the value column but not the key column"
+	reasonStopped      = "the run was stopped by a signal"
+	reasonHeld         = "a users row whose values before its login, email, and display name take more than 64 MiB"
+	reasonHeldRow      = "a row whose values before the ones that its rules need take more than 64 MiB"
+	reasonHeldInsert   = "an INSERT whose bytes outside its rows, before a row that stays, take more than 64 MiB"
+
+	// F-81: a value maps to its rule through its column's name.
+	reasonTwiceColumn = "an INSERT into a table of the rules whose column list, or CREATE TABLE when it has none, names one column twice"
+)
+
+// stopWait is how long a signal waits for the output to come free, so
+// that it can end stdout in the failure line, before the run ends
+// without it (D-39).
+const stopWait = time.Second
+
+// maxHeld caps the bytes of a users row that the run holds until its
+// login, email, and display name are read (D-24, D-30): far beyond any WordPress row, and a
+// bound on memory that does not grow with a plugin's columns.
+const maxHeld = 64 << 20
+
+// outputs are the -o or stdout output and the --report file of a run,
+// which the run and a stop end once, under one lock: committed, or
+// failed (D-02). state tells, without the lock, whether a signal or the
+// commit came first.
+type outputs struct {
+	mu     sync.Mutex
+	input  string // the input, as errors name it
+	out    *dump.Output
+	report *dump.File // nil without --report; set before the watch starts
+	ended  bool
+	state  atomic.Uint32
+}
+
+// The states of a run's outputs.
+const (
+	stateRunning   uint32 = iota
+	stateStopped          // a signal ended the run
+	stateFailed           // the run failed on its own
+	stateCommitted        // the run saved its outputs
+)
+
+// fail runs the failure path once: it ends the output as D-02 says and
+// removes the report's temporary file. It returns err.
+func (o *outputs) fail(err error) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.failLocked()
+	return err
+}
+
+func (o *outputs) failLocked() {
+	if o.ended {
+		return
+	}
+	o.ended = true
+	o.state.CompareAndSwap(stateRunning, stateFailed)
+	_ = o.out.Fail()
+	if o.report != nil {
+		_ = o.report.Abort()
+	}
+}
+
+// watch runs the failure path on a signal of stop, until done is
+// closed (D-28, D-39). It removes the temporary files, and a report
+// that the commit saved, without waiting for a lock, since a write to a
+// full pipe can hold the output's lock for as long as the reader does
+// not read. It then waits up to stopWait for the locks, to end stdout
+// in the failure line, and calls stopped. Once it has the run's lock it
+// keeps it through stopped, so that the run, which may still be
+// reading, cannot end the outputs another way.
+func (o *outputs) watch(input string, stop <-chan os.Signal, stopped func(error), done <-chan struct{}) {
+	select {
+	case sig := <-stop:
+		if !o.state.CompareAndSwap(stateRunning, stateStopped) {
+			return // committed, or failed on its own
+		}
+		o.out.Discard()
+		if o.report != nil {
+			o.report.Discard()
+		}
+		failed := make(chan struct{})
+		go func() {
+			o.mu.Lock()
+			o.failLocked()
+			close(failed)
+			if stopped == nil {
+				o.mu.Unlock()
+			}
+		}()
+		select {
+		case <-failed:
+		case <-time.After(stopWait):
+		}
+		if stopped != nil {
+			stopped(&dump.Error{Input: input, Reason: reasonStopped, Err: errors.New(sig.String())})
+		}
+	case <-done:
+	}
+}
+
+// Run anonymizes the input of opts into its output. On success it saves
+// the --report file, if any, then the output, and then writes the text
+// report to stderr. On failure it returns the error, ends the output as
+// D-02 says, and leaves no -o or --report file. The error's text names
+// the input or the output, and holds no value of the dump.
+func Run(opts Options, stdin io.Reader, stdout, stderr io.Writer, random io.Reader) error {
+	input := dump.InputName(opts.Input)
+	out, err := dump.CreateOutput(opts.Output, input, stdout)
+	if err != nil {
+		return err
+	}
+	o := &outputs{input: input, out: out}
+	if opts.Report != "" {
+		// Before the watch starts, which reads o.report without the lock;
+		// a signal until then waits in its channel.
+		if o.report, err = dump.CreateFile(opts.Report, input); err != nil {
+			return o.fail(err)
+		}
+	}
+	if opts.Stop != nil {
+		done := make(chan struct{})
+		defer close(done)
+		go o.watch(input, opts.Stop, opts.Stopped, done)
+	}
+	in, err := dump.OpenInput(opts.Input, stdin)
+	if err != nil {
+		return o.fail(err)
+	}
+	defer func() { _ = in.Close() }()
+	gen, err := pseudo.New(random, opts.Style)
+	if err != nil {
+		return o.fail(err)
+	}
+	pack, err := packs.Core()
+	if err != nil {
+		return o.fail(err)
+	}
+
+	var users userTables
+	var firstErr error
+	if regularFile(opts.Input) {
+		users, firstErr = firstPass(opts, gen, pack)
+	}
+	r := newRun(opts, in, out, gen, pack, report.New(opts.Version, styleName(opts.Style)))
+	r.users = users
+	if err := r.stream(); err != nil {
+		return o.fail(err)
+	}
+	if firstErr != nil {
+		// The run reads what the first pass read, so it stops at the
+		// first pass's error or before it, with the output of M-002 up to
+		// there; it fails here only if the file changed in between.
+		return o.fail(firstErr)
+	}
+	if err := o.commit(r.rep); err != nil {
+		return err
+	}
+	// D-28: the run is committed; a text report that stderr cannot take
+	// does not change its outcome.
+	_ = r.rep.WriteText(stderr)
+	return nil
+}
+
+// newRun returns a run of opts over the input in.
+func newRun(opts Options, in *dump.Input, out *dump.Output, gen *pseudo.Generator, pack *packs.Pack, rep *report.Report) *run {
+	return &run{
+		input:   in.Name,
+		prefix:  opts.Prefix,
+		rd:      dump.NewReader(in, in.Name),
+		out:     out,
+		gen:     gen,
+		pack:    pack,
+		rep:     rep,
+		tables:  map[string][]column{},
+		present: map[string]bool{},
+		absent:  map[string]bool{},
+	}
+}
+
+// regularFile reports whether path names a regular file, which the run
+// can read twice (M-003 D-09); stdin, a pipe, a FIFO, and a device are
+// read once. So is a path that names an open descriptor, such as
+// /dev/stdin or /dev/fd/3 with a regular file behind it: an open of it
+// can share the read offset with every other one, so a first pass would
+// take the run's bytes.
+func regularFile(path string) bool {
+	if path == "" || descriptorPath(path) {
+		return false
+	}
+	fi, err := os.Stat(path)
+	return err == nil && fi.Mode().IsRegular()
+}
+
+// descriptorPath reports whether path, as given, made absolute, or with
+// its links followed, is under /dev, or under /proc and names a
+// descriptor (/proc/self/fd/0).
+func descriptorPath(path string) bool {
+	paths := []string{path}
+	if abs, err := filepath.Abs(path); err == nil {
+		paths = append(paths, abs)
+	}
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		paths = append(paths, real)
+	}
+	for _, p := range paths {
+		p = filepath.ToSlash(filepath.Clean(p))
+		if p == "/dev" || strings.HasPrefix(p, "/dev/") ||
+			strings.HasPrefix(p, "/proc/") && strings.Contains(p, "/fd/") {
+			return true
+		}
+	}
+	return false
+}
+
+// firstPass reads the input file of opts once before the run (M-003
+// D-09): with the run's reader, table knowledge, and matcher, it asks
+// gen for the replacement of each users row in dump order, as the run
+// will, so that the run gets the same replacements from gen's memo, and
+// keeps per users table the new display name and login of each user ID.
+// It writes nothing and its report is dropped. On an error it returns
+// the users so far with it: the run, which reads the same statements,
+// stops at that error or before it. The file is only read.
+func firstPass(opts Options, gen *pseudo.Generator, pack *packs.Pack) (userTables, error) {
+	in, err := dump.OpenInput(opts.Input, nil)
+	if err != nil {
+		return userTables{}, err
+	}
+	defer func() { _ = in.Close() }()
+	r := newRun(opts, in, nil, gen, pack, report.New(opts.Version, styleName(opts.Style)))
+	r.first = true
+	r.users = userTables{}
+	err = r.stream()
+	return r.users, err
+}
+
+// people are the users of one users table of the dump, from the first
+// pass (M-003 D-09): the new display name and login of each user ID.
+// They hold no original value: an ID is a number of the dump that the
+// run keeps as it is.
+type people struct {
+	name   string // the users table's name in lower case
+	prefix string // its prefix, in lower case
+	byID   map[string]pseudo.Person
+}
+
+// userTables are the users tables of the first pass: per database of
+// the dump, by the USE statements before it, the people of each users
+// table by its name in lower case. A table of another database never
+// takes their names.
+type userTables map[int]map[string]*people
+
+// commit ends a run that succeeded. D-29: the report first, so that a
+// report that cannot be saved fails the run before the dump looks
+// complete; a dump that cannot be saved takes the saved report with it.
+func (o *outputs) commit(rep *report.Report) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	stoppedErr := &dump.WriteError{Input: o.input, Output: o.out.Name, Reason: reasonStopped, Err: os.ErrClosed}
+	if o.ended || o.state.Load() != stateRunning {
+		o.failLocked()
+		return stoppedErr
+	}
+	if o.report != nil {
+		if err := rep.WriteJSON(o.report); err != nil {
+			o.failLocked()
+			return err
+		}
+		if err := o.report.Commit(); err != nil {
+			o.failLocked()
+			return err
+		}
+	}
+	if err := o.out.Commit(); err != nil {
+		if o.report != nil {
+			_ = o.report.Remove()
+		}
+		o.failLocked()
+		return err
+	}
+	if !o.state.CompareAndSwap(stateRunning, stateCommitted) {
+		// A signal came during the commit, and the watch removed what it
+		// found: remove what the commit saved since.
+		o.out.Discard()
+		if o.report != nil {
+			_ = o.report.Remove()
+		}
+		o.failLocked()
+		return stoppedErr
+	}
+	o.ended = true
+	return nil
+}
+
+func styleName(s pseudo.Style) string {
+	if s == pseudo.Synthetic {
+		return "synthetic"
+	}
+	return "realistic"
+}
+
+// column is a column of a table: its name and declared length, and in
+// an INSERT of a pack table the rule of its values.
+type column struct {
+	name   string
+	length int
+	rule   packs.Rule // "" for a column that no rule names (D-09)
+}
+
+// mode is what the run does with the tokens of the current statement.
+type mode uint8
+
+const (
+	modeCopy  mode = iota // every token as it is
+	modeDrop              // the INSERT of a table without a rule: no token (D-16)
+	modeRules             // the INSERT of a table of the pack: its rows by their rules
+)
+
+// kind is the kind of a table of the pack, as the report lists it.
+type kind uint8
+
+const (
+	kindUsers kind = iota // a login and a display-name rule: a users table
+	kindRuled             // column rules only: a ruled table
+	kindKeys              // a table of keys and values (M-003 D-06)
+)
+
+// kindOf returns the kind of a pack table whose dump table has the
+// column names.
+func kindOf(t *packs.Table, names []string) kind {
+	if t.Keys() != nil {
+		return kindKeys
+	}
+	login, display := false, false
+	for _, name := range names {
+		rule, _ := t.Rule(name)
+		login = login || rule == packs.Login
+		display = display || rule == packs.DisplayName
+	}
+	if login && display {
+		return kindUsers
+	}
+	return kindRuled
+}
+
+type run struct {
+	input  string
+	prefix string
+	rd     *dump.Reader
+	out    *dump.Output
+	gen    *pseudo.Generator
+	pack   *packs.Pack
+	rep    *report.Report
+
+	// first: the run is the first pass (M-003 D-09), which reads only the
+	// rows of the users tables and writes nothing. users are the users
+	// tables of the first pass: those it fills, or in the run those it
+	// filled; nil when there was no first pass. segment counts the USE
+	// statements so far, which both passes read alike.
+	first   bool
+	users   userTables
+	segment int
+
+	// What the run knows of the tables of the current database (D-37),
+	// by name in lower case: the columns of each CREATE TABLE so far,
+	// the tables known to exist, and those known not to exist since a
+	// DROP TABLE. A table in neither set may exist: the database may
+	// hold tables that the dump does not create.
+	tables  map[string][]column
+	present map[string]bool
+	absent  map[string]bool
+
+	// The tables that a CREATE TABLE declared, named like a table of the
+	// pack, whose columns are unknown: listed at the end when no INSERT
+	// listed them (D-21).
+	unlisted []string
+
+	// The current statement.
+	stmt *dump.Statement
+	mode mode
+	rows int // the rows of the current INSERT
+
+	// The current INSERT of a table of the pack.
+	table    *packs.Table
+	kind     kind
+	cols     []column // by value position
+	keyCol   int      // the position of the key column of a table of keys, or -1
+	valueCol int      // the position of its value column, or -1
+	whenCol  int      // the position of the column of the when blocks, or -1
+	// identity: the rows take a users-row replacement (M-002 D-10),
+	// since a column has a login, slug, or display-name rule; idCols
+	// are the positions of the login, email, and display-name columns
+	// it is made from.
+	identity bool
+	idCols   []int
+	lengths  pseudo.Lengths
+	password []byte
+	// link: in the first pass, the people of the current users INSERT;
+	// in the run, the people of the users table that the current
+	// INSERT's rows name their user from: of the longest prefix that
+	// the table's own starts with (wp_2_comments takes wp_users). nil
+	// when none. userCol is the position of the user column, or -1
+	// when link is nil.
+	link    *people
+	userCol int
+	// removable: a row can leave the output, so the tokens before the
+	// first kept row (head) and after the last row so far (between)
+	// are held until a kept row or the delimiter (M-003 plan).
+	removable bool
+	head      held
+	between   held
+	sawRow    bool // a row of the INSERT has begun
+	written   int  // the rows of the INSERT in the output so far
+
+	// The current row.
+	row rowState
+}
+
+// held is a run of tokens that the run holds, with their raw bytes in
+// arena.
+type held struct {
+	toks  []heldToken
+	arena []byte
+}
+
+type heldToken struct {
+	typ        dump.TokenType
+	col        int
+	start, end int
+}
+
+func (h *held) reset() {
+	h.toks, h.arena = h.toks[:0], h.arena[:0]
+}
+
+func (h *held) add(tok dump.Token) {
+	start := len(h.arena)
+	h.arena = append(h.arena, tok.Raw...)
+	h.toks = append(h.toks, heldToken{typ: tok.Type, col: tok.Column, start: start, end: len(h.arena)})
+}
+
+func (h *held) token(i int) dump.Token {
+	t := h.toks[i]
+	return dump.Token{Type: t.typ, Raw: h.arena[t.start:t.end], Row: 0, Column: t.col}
+}
+
+// rowState is a row of the current INSERT. Its tokens are held until
+// the values that its rules need are read: the when column, the key,
+// and the login, email, and display name of a row that takes a
+// users-row replacement. Then the row is decided: it stays or leaves
+// the output, and the rules of its values are fixed.
+type rowState struct {
+	decided bool
+	drop    bool  // the row leaves the output
+	values  int   // the values read so far
+	at      []int // by column, the index of its value in toks, or -1
+	toks    held
+	sep     held // the tokens between the row before and this one
+
+	rules []packs.Rule // the rules of the row's columns, when blocks applied
+	user  pseudo.User
+	// person: the new names of the row's user, from the first pass,
+	// when hasPerson is true (M-003 D-09).
+	person    pseudo.Person
+	hasPerson bool
+	key       packs.KeyRule
+	keyName   []byte // the decoded key, for the report's unreadable count
+}
+
+// stream copies the input to the output, token by token.
+func (r *run) stream() error {
+	for {
+		tok, err := r.rd.Next()
+		if errors.Is(err, io.EOF) {
+			for _, name := range r.unlisted {
+				if !r.rep.Listed(name) {
+					r.rep.TableWithoutRule(name)
+				}
+			}
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if tok.Stmt != r.stmt {
+			if err := r.start(tok.Stmt); err != nil {
+				return err
+			}
+		}
+		if err := r.token(tok); err != nil {
+			return err
+		}
+		if tok.Type == dump.TokDelimiter && tok.Stmt != nil {
+			r.end(tok.Stmt)
+		}
+	}
+}
+
+// start begins the statement st, or the tokens between statements when
+// st is nil.
+func (r *run) start(st *dump.Statement) error {
+	r.stmt, r.mode, r.rows = st, modeCopy, 0
+	if st == nil || st.Class != dump.ClassInsert {
+		return nil
+	}
+	defs, haveDefs := r.tables[strings.ToLower(st.Table)]
+	names := st.Columns
+	if haveDefs {
+		names = namesOf(defs)
+	}
+	table, match := r.pack.Match(st.Table, r.prefix, names)
+	switch match {
+	case packs.ColumnsUnknown:
+		return r.stop(reasonUnknownColumns, nil)
+	case packs.NoRule:
+		r.mode = modeDrop
+		r.rep.TableWithoutRule(st.Table)
+		return nil
+	}
+	r.mode = modeRules
+	if hasTwice(st, defs) {
+		// A rule maps to one column of each name: a second column of
+		// the same name would be copied as it is, so the run stops
+		// rather than guess which one the rule meant (F-81). A server
+		// rejects such an INSERT too.
+		return r.stop(reasonTwiceColumn, nil)
+	}
+	r.insert(st, table, defs, kindOf(table, names))
+	if r.kind == kindKeys && r.valueCol >= 0 && r.keyCol < 0 {
+		// The rule of a value comes from its row's key: with no key in
+		// the row, no rule can be told, so the run stops rather than
+		// copy or guess (D-05 fails closed the same way).
+		return r.stop(reasonKeylessValue, nil)
+	}
+	if r.first && r.kind != kindUsers {
+		// The first pass reads the rows of the users tables only.
+		r.mode = modeDrop
+	}
+	return nil
+}
+
+// insert sets the rules of the values of an INSERT of a pack table of
+// the kind k: each value maps to its column through the INSERT's column
+// list, else through the CREATE TABLE's order, and takes its declared
+// length from the CREATE TABLE. The kind comes from the columns that
+// matched the table, those of the CREATE TABLE when it is known, so a
+// column list that leaves out a column does not change it.
+func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column, k kind) {
+	lengths := make(map[string]int, len(defs))
+	for _, d := range defs {
+		lengths[strings.ToLower(d.name)] = d.length
+	}
+	names := st.Columns
+	if names == nil {
+		names = namesOf(defs)
+	}
+	r.table, r.kind = table, k
+	r.cols = r.cols[:0]
+	r.keyCol, r.valueCol, r.whenCol = -1, -1, -1
+	r.identity, r.idCols, r.lengths = false, r.idCols[:0], pseudo.Lengths{}
+	r.password = []byte(pseudo.Password)
+	r.removable = r.kind == kindKeys
+	r.head.reset()
+	r.between.reset()
+	r.sawRow, r.written = false, 0
+	switch r.kind {
+	case kindUsers:
+		r.rep.UsersTable(st.Table)
+	case kindRuled:
+		r.rep.RuledTable(st.Table)
+	case kindKeys:
+		r.rep.KeyTable(st.Table)
+	}
+	keys := table.Keys()
+	for i, name := range names {
+		rule, _ := table.Rule(name)
+		lower := strings.ToLower(name)
+		c := column{name: name, length: lengths[lower], rule: rule}
+		r.cols = append(r.cols, c)
+		switch r.kind {
+		case kindUsers:
+			r.rep.Column(st.Table, name, columnClass(table, name))
+		case kindRuled:
+			r.rep.RuledColumn(st.Table, name, columnClass(table, name))
+		case kindKeys:
+			keyColumn(r.rep, st.Table, table, name)
+		}
+		if keys != nil && lower == keys.Key() && r.keyCol < 0 {
+			r.keyCol = i
+		}
+		if keys != nil && lower == keys.Value() && r.valueCol < 0 {
+			r.valueCol = i
+		}
+		if lower == table.When() && r.whenCol < 0 {
+			r.whenCol = i
+		}
+		switch rule {
+		case packs.Login:
+			r.lengths.Login = c.length
+			r.idCols = append(r.idCols, i)
+		case packs.Email:
+			r.lengths.Email = c.length
+			r.idCols = append(r.idCols, i)
+		case packs.Slug:
+			r.lengths.Slug = c.length
+		case packs.URL:
+			r.lengths.URL = c.length
+		case packs.DisplayName:
+			r.lengths.DisplayName = c.length
+			r.idCols = append(r.idCols, i)
+		case packs.Password:
+			if c.length > 0 && c.length < len(r.password) {
+				r.password = r.password[:c.length]
+			}
+		}
+		switch rule {
+		case packs.Login, packs.Slug, packs.DisplayName:
+			r.identity = true
+		}
+	}
+	if !r.identity {
+		r.idCols = r.idCols[:0]
+	}
+	r.linkUsers(st.Table, table, names)
+	if cap(r.row.at) < len(r.cols) {
+		r.row.at = make([]int, len(r.cols))
+	}
+	r.row.at = r.row.at[:len(r.cols)]
+}
+
+// linkUsers sets the people and the user column of an INSERT of the
+// pack table into the dump table name, with its value columns names
+// (M-003 D-09). In the first pass, a users table's user column is its
+// ID column, and its rows fill its people. In the run, a table whose
+// rows name their user takes the people of the users table of the
+// longest prefix that its own starts with, in the same database; with
+// no first pass, its names are drawn on their own, and the report says
+// so.
+func (r *run) linkUsers(name string, table *packs.Table, names []string) {
+	r.link, r.userCol = nil, -1
+	user := table.User()
+	if user == "" {
+		return
+	}
+	at := slices.IndexFunc(names, func(n string) bool { return strings.ToLower(n) == user })
+	switch {
+	case r.first && r.kind == kindUsers:
+		if at >= 0 {
+			r.link = r.peopleOf(name, table)
+		}
+	case r.first || r.kind == kindUsers:
+		// Another table of the first pass, or a users table of the run:
+		// no names to link.
+	case r.users == nil:
+		r.rep.OwnNames()
+	case at >= 0:
+		r.link = r.linkOf(table.Prefix(name))
+	}
+	if r.link != nil {
+		r.userCol = at
+	}
+}
+
+// peopleOf returns the people of the users table name in the current
+// database, made empty at its first INSERT.
+func (r *run) peopleOf(name string, table *packs.Table) *people {
+	seg := r.users[r.segment]
+	if seg == nil {
+		seg = map[string]*people{}
+		r.users[r.segment] = seg
+	}
+	key := strings.ToLower(name)
+	p := seg[key]
+	if p == nil {
+		p = &people{name: key, prefix: table.Prefix(name), byID: map[string]pseudo.Person{}}
+		seg[key] = p
+	}
+	return p
+}
+
+// linkOf returns the people of the users table of the current database
+// whose prefix is the longest that prefix starts with, the first by
+// name of two with one prefix, or nil when none is.
+func (r *run) linkOf(prefix string) *people {
+	var best *people
+	for _, p := range r.users[r.segment] {
+		if !strings.HasPrefix(prefix, p.prefix) {
+			continue
+		}
+		if best == nil || len(p.prefix) > len(best.prefix) || len(p.prefix) == len(best.prefix) && p.name < best.name {
+			best = p
+		}
+	}
+	return best
+}
+
+// end ends the statement st at its delimiter.
+func (r *run) end(st *dump.Statement) {
+	switch {
+	case st.Class == dump.ClassCreateTable:
+		r.createTable(st)
+	case r.mode == modeDrop:
+		r.rep.RowsRemoved(st.Table, r.rows)
+	case r.mode == modeRules && r.kind == kindUsers:
+		r.rep.Rows(st.Table, r.rows)
+	case r.mode == modeRules && r.kind == kindRuled:
+		r.rep.RuledRows(st.Table, r.rows)
+	}
+	if st.Class == dump.ClassInsert {
+		r.exists(st.Table)
+	}
+	r.forget(st)
+	r.stmt, r.mode, r.rows = nil, modeCopy, 0
+}
+
+// exists records that the table name exists in the current database.
+func (r *run) exists(name string) {
+	key := strings.ToLower(name)
+	r.present[key] = true
+	delete(r.absent, key)
+}
+
+// forget follows what st changes in the run's table knowledge (D-25,
+// D-37): it drops the known columns of the tables that st may change in
+// number, order, or length, so that a later INSERT without a column
+// list into one of them stops as columns unknown, and follows which
+// tables exist. A USE forgets every table. Table names compare without
+// case, which fails closed where the server compares with it.
+func (r *run) forget(st *dump.Statement) {
+	if st.UseDatabase {
+		r.segment++
+		clear(r.tables)
+		clear(r.present)
+		clear(r.absent)
+		return
+	}
+	if st.ForgetAll {
+		clear(r.tables)
+	}
+	for _, name := range st.Forget {
+		delete(r.tables, strings.ToLower(name))
+	}
+	for _, name := range st.Drop {
+		key := strings.ToLower(name)
+		delete(r.present, key)
+		r.absent[key] = true
+	}
+	if st.NewNames {
+		clear(r.absent)
+	}
+	for _, name := range st.Exists {
+		r.exists(name)
+	}
+}
+
+// createTable keeps the columns of a CREATE TABLE and lists the table in
+// the report (D-21). A CREATE TABLE ... LIKE copies the known columns of
+// its source. The columns are unknown when the server may not use them
+// (D-37): a CREATE TABLE IF NOT EXISTS of a table that is not known to
+// be absent may leave an earlier table in place, and a CREATE TABLE of
+// a table known to exist fails.
+func (r *run) createTable(st *dump.Statement) {
+	key := strings.ToLower(st.Table)
+	var defs []column
+	known := false
+	switch {
+	case st.Like:
+		if src, ok := r.tables[strings.ToLower(st.LikeTable)]; ok && st.LikeTable != "" {
+			defs, known = append([]column(nil), src...), true
+		}
+	case len(st.Defs) > 0:
+		defs, known = make([]column, len(st.Defs)), true
+		for i, d := range st.Defs {
+			defs[i] = column{name: d.Name, length: d.Length}
+		}
+	}
+	if st.IfNotExists && !r.absent[key] || !st.IfNotExists && r.present[key] {
+		known = false
+	}
+	r.exists(st.Table)
+	if !known {
+		delete(r.tables, key)
+		if _, match := r.pack.Match(st.Table, r.prefix, nil); match == packs.ColumnsUnknown {
+			// Named like a table of the pack: its rows would stop the run, so
+			// it is listed at the end, as a table without a rule, unless
+			// an INSERT with a column list matched it first.
+			r.unlisted = append(r.unlisted, st.Table)
+			return
+		}
+		r.rep.TableWithoutRule(st.Table)
+		return
+	}
+	r.tables[key] = defs
+	table, match := r.pack.Match(st.Table, r.prefix, namesOf(defs))
+	switch match {
+	case packs.Matched:
+		switch kindOf(table, namesOf(defs)) {
+		case kindUsers:
+			r.rep.UsersTable(st.Table)
+			for _, d := range defs {
+				r.rep.Column(st.Table, d.name, columnClass(table, d.name))
+			}
+		case kindRuled:
+			r.rep.RuledTable(st.Table)
+			for _, d := range defs {
+				r.rep.RuledColumn(st.Table, d.name, columnClass(table, d.name))
+			}
+		case kindKeys:
+			r.rep.KeyTable(st.Table)
+			for _, d := range defs {
+				keyColumn(r.rep, st.Table, table, d.name)
+			}
+		}
+	case packs.NoRule:
+		r.rep.TableWithoutRule(st.Table)
+	}
+}
+
+// keyColumn lists a column of a table of keys that no rule names as not
+// checked: it stays as it is (M-002 D-09). The value column takes the
+// rules of the keys.
+func keyColumn(rep *report.Report, name string, table *packs.Table, column string) {
+	if _, ok := table.Rule(column); ok || strings.ToLower(column) == table.Keys().Value() {
+		return
+	}
+	rep.KeyColumnNotChecked(name, column)
+}
+
+// columnClass returns the class of a column of a pack table by every
+// rule that can apply to it, its when blocks' included: replaced when a
+// rule replaces it, else emptied when a rule empties it, else kept; not
+// checked when no rule names it.
+func columnClass(table *packs.Table, column string) report.Class {
+	rule, _ := table.Rule(column)
+	c := classOf(rule)
+	for _, w := range table.WhenRules(column) {
+		switch classOf(w) {
+		case report.Replaced:
+			c = report.Replaced
+		case report.Emptied:
+			if c == report.Kept {
+				c = report.Emptied
+			}
+		}
+	}
+	return c
+}
+
+func classOf(rule packs.Rule) report.Class {
+	switch rule {
+	case "":
+		return report.NotChecked
+	case packs.Keep:
+		return report.Kept
+	case packs.Empty, packs.EmptyList:
+		return report.Emptied
+	}
+	return report.Replaced
+}
+
+// hasTwice reports whether the columns that the values of the INSERT st
+// map to, its column list, else the CREATE TABLE's defs, name one
+// column twice, in any case.
+func hasTwice(st *dump.Statement, defs []column) bool {
+	names := st.Columns
+	if names == nil {
+		names = namesOf(defs)
+	}
+	seen := make(map[string]bool, len(names))
+	for _, n := range names {
+		lower := strings.ToLower(n)
+		if seen[lower] {
+			return true
+		}
+		seen[lower] = true
+	}
+	return false
+}
+
+func namesOf(cols []column) []string {
+	names := make([]string, len(cols))
+	for i, c := range cols {
+		names[i] = c.name
+	}
+	return names
+}
+
+// token handles one token of the current statement.
+func (r *run) token(tok dump.Token) error {
+	if r.first {
+		// The first pass writes nothing: it reads the users rows.
+		if r.mode == modeRules && tok.Row >= 0 {
+			return r.rowToken(tok)
+		}
+		return nil
+	}
+	switch r.mode {
+	case modeDrop:
+		if tok.Type == dump.TokRowClose {
+			r.rows++
+		}
+		return nil
+	case modeRules:
+		if tok.Row >= 0 {
+			return r.rowToken(tok)
+		}
+		if r.removable {
+			return r.outside(tok)
+		}
+	}
+	return r.out.WriteToken(tok)
+}
+
+// outside handles a token of an INSERT whose rows can leave the output,
+// outside its rows. The tokens before the first row are held until the
+// first kept row, and those after a row until the next row or the
+// delimiter: an INSERT whose rows all leave leaves no statement, and a
+// row that leaves takes its comma with it (M-003 plan).
+func (r *run) outside(tok dump.Token) error {
+	if tok.Type == dump.TokDelimiter {
+		if r.written == 0 {
+			r.head.reset()
+			r.between.reset()
+			return nil
+		}
+		if err := r.flush(&r.between); err != nil {
+			return err
+		}
+		return r.out.WriteToken(tok)
+	}
+	h := &r.head
+	if r.sawRow {
+		h = &r.between
+	}
+	if len(r.head.arena)+len(r.between.arena)+len(tok.Raw) > maxHeld {
+		return r.stop(reasonHeldInsert, nil)
+	}
+	h.add(tok)
+	return nil
+}
+
+// flush writes the held tokens of h and empties it.
+func (r *run) flush(h *held) error {
+	for i := range h.toks {
+		if err := r.out.WriteToken(h.token(i)); err != nil {
+			return err
+		}
+	}
+	h.reset()
+	return nil
+}
+
+// rowToken handles a token of a row, from its ( through its ).
+func (r *run) rowToken(tok dump.Token) error {
+	row := &r.row
+	switch {
+	case tok.Type == dump.TokRowOpen:
+		row.decided, row.drop, row.values = false, false, 0
+		row.key, row.keyName = packs.KeyRule{}, nil
+		for i := range row.at {
+			row.at[i] = -1
+		}
+		row.toks.reset()
+		// The tokens since the row before are this row's separator.
+		row.sep, r.between = r.between, row.sep
+		r.between.reset()
+		r.sawRow = true
+		if err := r.hold(tok); err != nil {
+			return err
+		}
+		if r.ready() {
+			return r.decide()
+		}
+		return nil
+	case tok.Column >= 0:
+		if tok.Column >= len(r.cols) {
+			return r.stop(reasonValueCount, nil)
+		}
+		row.values = tok.Column + 1
+		if row.drop {
+			return nil
+		}
+		if !row.decided {
+			row.at[tok.Column] = len(row.toks.toks)
+			if err := r.hold(tok); err != nil {
+				return err
+			}
+			if r.ready() {
+				return r.decide()
+			}
+			return nil
+		}
+		return r.value(tok, tok.Column)
+	case tok.Type == dump.TokRowClose:
+		if row.values != len(r.cols) {
+			return r.stop(reasonValueCount, nil)
+		}
+		r.rows++
+		if !row.decided {
+			if err := r.decide(); err != nil {
+				return err
+			}
+		}
+	}
+	if row.drop {
+		return nil
+	}
+	if !row.decided {
+		return r.hold(tok)
+	}
+	return r.out.WriteToken(tok)
+}
+
+// hold keeps a token of a row that is not decided yet.
+func (r *run) hold(tok dump.Token) error {
+	if len(r.row.toks.arena)+len(tok.Raw) > maxHeld {
+		if r.kind == kindUsers {
+			return r.stop(reasonHeld, nil)
+		}
+		return r.stop(reasonHeldRow, nil)
+	}
+	r.row.toks.add(tok)
+	return nil
+}
+
+// ready reports whether the row holds the values that its rules need:
+// the when column, the key, the user ID of a row that takes its names
+// from its user, and the login, email, and display name of a row that
+// takes a users-row replacement.
+func (r *run) ready() bool {
+	at := r.row.at
+	if r.whenCol >= 0 && at[r.whenCol] < 0 || r.keyCol >= 0 && at[r.keyCol] < 0 ||
+		r.userCol >= 0 && at[r.userCol] < 0 {
+		return false
+	}
+	for _, c := range r.idCols {
+		if at[c] < 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// heldValue returns the decoded value of column c of the row, or nil
+// when the row holds no value of it.
+func (r *run) heldValue(c int) []byte {
+	i := r.row.at[c]
+	if i < 0 {
+		return nil
+	}
+	return r.row.toks.token(i).Decode()
+}
+
+// decide fixes the row's rules from its when column, decides from its
+// key whether it stays, gets its users-row replacement and its user's
+// names, and writes the tokens held so far: after the INSERT's head for
+// its first kept row, else after its separator. In the first pass, it
+// keeps the users row's new names by its ID and drops the row.
+func (r *run) decide() error {
+	row := &r.row
+	row.decided = true
+	if cap(row.rules) < len(r.cols) {
+		row.rules = make([]packs.Rule, len(r.cols))
+	}
+	row.rules = row.rules[:len(r.cols)]
+	if r.whenCol >= 0 {
+		when := string(r.heldValue(r.whenCol))
+		for i, c := range r.cols {
+			row.rules[i], _ = r.table.RowRule(when, c.name)
+		}
+	} else {
+		for i, c := range r.cols {
+			row.rules[i] = c.rule
+		}
+	}
+	if r.keyCol >= 0 {
+		key := r.heldValue(r.keyCol)
+		kr, ok := r.table.Keys().Rule(r.stmt.Table, string(key))
+		switch {
+		case !ok:
+			r.rep.KeyWithoutRule(r.stmt.Table, key)
+			row.drop = true
+		case kr.Rule == packs.Remove:
+			r.rep.KeyRow(r.stmt.Table, report.KeyRemoved)
+			row.drop = true
+		case kr.Rule == packs.Keep:
+			r.rep.KeyRow(r.stmt.Table, report.KeyKept)
+		default:
+			r.rep.KeyRow(r.stmt.Table, report.KeyRewritten)
+		}
+		row.key, row.keyName = kr, key
+	}
+	if row.drop {
+		row.toks.reset()
+		row.sep.reset()
+		return nil
+	}
+	if r.identity {
+		var orig pseudo.Original
+		for _, c := range r.idCols {
+			v := string(r.heldValue(c))
+			switch r.cols[c].rule {
+			case packs.Login:
+				orig.Login = v
+			case packs.Email:
+				orig.Email = v
+			case packs.DisplayName:
+				// Only compared, so that the row never gets it back
+				// (D-30).
+				orig.DisplayName = v
+			}
+		}
+		u, err := r.gen.User(orig, r.lengths)
+		if err != nil {
+			return r.stop(r.reasonReplace(), err)
+		}
+		row.user = u
+		if r.first {
+			r.keepPerson(orig, u)
+		}
+	}
+	if r.first {
+		row.drop = true
+		row.toks.reset()
+		row.sep.reset()
+		return nil
+	}
+	row.hasPerson = false
+	if r.link != nil {
+		row.person, row.hasPerson = r.link.byID[string(r.heldValue(r.userCol))]
+	}
+	if r.removable {
+		before := &row.sep
+		if r.written == 0 {
+			before = &r.head
+		}
+		if err := r.flush(before); err != nil {
+			return err
+		}
+		row.sep.reset()
+	}
+	r.written++
+	for i, h := range row.toks.toks {
+		tok := row.toks.token(i)
+		var err error
+		if h.col >= 0 {
+			err = r.value(tok, h.col)
+		} else {
+			err = r.out.WriteToken(tok)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	row.toks.reset()
+	return nil
+}
+
+// keepPerson keeps, in the first pass, the new display name and login
+// of the current users row by its ID. A row with neither a login nor an
+// email has no memo in gen, so the run gives it other replacements: its
+// ID keeps no names, and the rows of that user draw names of their own.
+// A display name or login that the row holds empty (or NULL, or not at
+// all) stays so in the output, so the ID keeps none of it, and the names
+// that would follow it are drawn on their own.
+func (r *run) keepPerson(orig pseudo.Original, u pseudo.User) {
+	if r.link == nil || orig.Login == "" && orig.Email == "" {
+		return
+	}
+	id := r.heldValue(r.userCol)
+	if len(id) == 0 {
+		return
+	}
+	var p pseudo.Person
+	if orig.DisplayName != "" {
+		p.DisplayName = u.DisplayName
+	}
+	if orig.Login != "" {
+		p.Login = u.Login
+	}
+	if p != (pseudo.Person{}) {
+		r.link.byID[string(id)] = p
+	}
+}
+
+// userPerson returns the new names of the row's user, or nil when the
+// row has none: no first pass, no user column, or a user ID with no
+// users row.
+func (row *rowState) userPerson() *pseudo.Person {
+	if !row.hasPerson {
+		return nil
+	}
+	return &row.person
+}
+
+// value writes the value of column c of a decided row by its rule
+// (D-10): an empty or NULL value, and each value of a kept column or of
+// a column that no rule names (D-09), as it is; every other value as its
+// replacement.
+func (r *run) value(tok dump.Token, c int) error {
+	if c == r.valueCol {
+		return r.keyValue(tok)
+	}
+	rule := r.row.rules[c]
+	if rule == "" || rule == packs.Keep || tok.Type == dump.TokNull || tok.Empty() {
+		return r.out.WriteToken(tok)
+	}
+	if r.identity {
+		u := &r.row.user
+		switch rule {
+		case packs.Login:
+			return r.out.WriteValue([]byte(u.Login))
+		case packs.Slug:
+			return r.out.WriteValue([]byte(u.Slug))
+		case packs.Email:
+			return r.out.WriteValue([]byte(u.Email))
+		case packs.URL:
+			return r.out.WriteValue([]byte(u.URL))
+		case packs.DisplayName:
+			return r.out.WriteValue([]byte(u.DisplayName))
+		case packs.Password:
+			return r.out.WriteValue(r.password)
+		}
+	}
+	v, err := r.replace(rule, tok.Decode(), r.cols[c].length)
+	if err != nil {
+		return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", r.cols[c].name, err))
+	}
+	return r.out.WriteValue(v)
+}
+
+// keyValue writes the value of a kept row of a table of keys by its
+// key's rule: as it is for keep, and for an empty or NULL value (D-10);
+// with the fields of its serialized value replaced; else replaced
+// whole. A serialized value that cannot be read is emptied and counted
+// (M-003 D-05).
+func (r *run) keyValue(tok dump.Token) error {
+	kr := r.row.key
+	if kr.Rule == packs.Keep || tok.Type == dump.TokNull || tok.Empty() {
+		return r.out.WriteToken(tok)
+	}
+	orig := tok.Decode()
+	if kr.Fields == nil {
+		v, err := r.replace(kr.Rule, orig, r.cols[r.valueCol].length)
+		if err != nil {
+			return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", r.cols[r.valueCol].name, err))
+		}
+		return r.out.WriteValue(v)
+	}
+	var ferr error
+	rules := make([]rewrite.Rule, len(kr.Fields))
+	for i, f := range kr.Fields {
+		rule := f.Rule
+		rules[i] = rewrite.Rule{Path: f.Path, All: rule == packs.EmptyAll, Replace: func(old []byte) []byte {
+			v, err := r.replace(rule, old, 0)
+			if err != nil {
+				if ferr == nil {
+					ferr = err
+				}
+				return old
+			}
+			return v
+		}}
+	}
+	v, err := rewrite.Rewrite(orig, rules)
+	if err != nil {
+		// Rewrite's one error is ErrUnreadable; any other would be read
+		// the same way, so that nothing unread is copied (D-05).
+		r.rep.Unreadable(r.stmt.Table, r.row.keyName)
+		return r.out.WriteValue(nil)
+	}
+	if ferr != nil {
+		return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", r.cols[r.valueCol].name, ferr))
+	}
+	if bytes.Equal(v, orig) {
+		// Nothing changed: the value keeps its bytes as written.
+		return r.out.WriteToken(tok)
+	}
+	// The value keeps the original's other bytes: in the original
+	// token's form, so that they keep its character set.
+	return r.out.WriteValueLike(tok, v)
+}
+
+// replace returns the replacement of a decoded value under a rule, outside
+// the users-row replacement of a row: in a table whose rows take none, in
+// a key's value, and in a field of a serialized value. An empty value
+// stays empty (D-10). limit is the declared length in characters, zero
+// for none; every replacement is ASCII. The error names no value.
+func (r *run) replace(rule packs.Rule, orig []byte, limit int) ([]byte, error) {
+	if len(orig) == 0 || rule == packs.Keep {
+		return orig, nil
+	}
+	s := string(orig)
+	var v string
+	var err error
+	switch rule {
+	case packs.Empty, packs.EmptyAll: // EmptyAll: each string under a field's path
+	case packs.EmptyList:
+		v = "[]"
+	case packs.Login:
+		var u pseudo.User
+		u, err = r.gen.User(pseudo.Original{Login: s}, pseudo.Lengths{Login: limit})
+		v = u.Login
+	case packs.Slug:
+		var u pseudo.User
+		u, err = r.gen.User(pseudo.Original{Login: s}, pseudo.Lengths{Slug: limit})
+		v = u.Slug
+	case packs.Email:
+		var u pseudo.User
+		u, err = r.gen.User(pseudo.Original{Email: s}, pseudo.Lengths{Email: limit})
+		v = u.Email
+	case packs.URL:
+		v, err = fixed(siteURL, limit, false)
+	case packs.DisplayName:
+		v, err = r.gen.Name(s, nil, limit)
+	case packs.Name:
+		v, err = r.gen.Name(s, r.row.userPerson(), limit)
+	case packs.Password:
+		v, err = fixed(pseudo.Password, limit, true)
+	case packs.FirstName:
+		v, err = r.gen.FirstName(s, r.row.userPerson(), limit)
+	case packs.LastName:
+		v, err = r.gen.LastName(s, r.row.userPerson(), limit)
+	case packs.Nickname:
+		v, err = r.gen.Nickname(s, r.row.userPerson(), limit)
+	case packs.IP:
+		v, err = r.gen.IP(s, limit)
+	case packs.Filler:
+		v = r.gen.Filler(s, limit)
+	case packs.PostPassword:
+		v, err = fixed(pseudo.PostPassword, limit, true)
+	default:
+		// A rule that the run does not know: stop rather than copy the
+		// value.
+		return nil, fmt.Errorf("unknown rule %q", rule)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return []byte(v), nil
+}
+
+// siteURL is the url rule's value outside a users row: an address under
+// example.com that names no one.
+const siteURL = "https://example.com"
+
+// fixed returns a fixed value cut to limit characters, zero for none,
+// or an error when it does not fit and may not be cut.
+func fixed(v string, limit int, cut bool) (string, error) {
+	if limit == 0 || len(v) <= limit {
+		return v, nil
+	}
+	if !cut {
+		return "", fmt.Errorf("the column declares %d characters, too few for a replacement", limit)
+	}
+	return v[:limit], nil
+}
+
+// reasonReplace returns the reason of a value that cannot be replaced:
+// it names the users row in a users table, else the row.
+func (r *run) reasonReplace() string {
+	if r.kind == kindUsers {
+		return reasonReplace
+	}
+	return reasonReplaceRow
+}
+
+// stop returns the error of the current statement: its input, line, and
+// kind, and the reason, which is fixed text.
+func (r *run) stop(reason string, err error) error {
+	e := &dump.Error{Input: r.input, Reason: reason, Err: err}
+	if r.stmt != nil {
+		e.Line, e.Kind = r.stmt.Line, r.stmt.Kind
+	}
+	return e
+}

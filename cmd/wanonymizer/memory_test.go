@@ -1,0 +1,212 @@
+package main
+
+import (
+	"bytes"
+	"io"
+	"path/filepath"
+	"runtime"
+	"runtime/metrics"
+	"strconv"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/stefanoginella/wanonymizer/internal/testutil"
+)
+
+const (
+	bigInsertBytes = 512 << 20 // the INSERT of the table without a rule
+	memoryUsers    = 50000     // the distinct users of the users INSERT
+	heapLimit      = 64 << 20
+)
+
+// M-003.AC-08 (risk: memory growth on a multi-GB dump): a generated
+// 512 MB INSERT of a table without a rule and an INSERT of 50,000
+// distinct users stream through run with the heap under 64 MB at its
+// peak; the report shows that the whole input was read.
+func TestAnonymizeStreamsALargeDumpInBoundedMemory(t *testing.T) {
+	if testing.Short() {
+		t.Skip("streams 512 MB; runs without -short")
+	}
+	reportFile := filepath.Join(t.TempDir(), "report.json")
+	gen := newDumpGenerator()
+	var out countingWriter
+	var stderr bytes.Buffer
+
+	runtime.GC()
+	var peak atomic.Uint64
+	gen.sample = func() {
+		h := heapBytes()
+		for {
+			p := peak.Load()
+			if h <= p || peak.CompareAndSwap(p, h) {
+				return
+			}
+		}
+	}
+	done := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		tick := time.NewTicker(2 * time.Millisecond)
+		defer tick.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-tick.C:
+				gen.sample()
+			}
+		}
+	}()
+	code := run([]string{"anonymize", "--report", reportFile}, gen, &out, &stderr, testutil.SeededReader("memory"))
+	close(done)
+	wg.Wait()
+
+	if code != 0 {
+		t.Fatalf("exit code %d, want 0; stderr:\n%s", code, stderr.Bytes())
+	}
+	if got := peak.Load(); got >= heapLimit {
+		t.Errorf("peak heap %d MB, want under %d MB", got>>20, heapLimit>>20)
+	}
+	rep := decodeReport(t, readFile(t, reportFile))
+	if len(rep.UsersTables) != 1 || rep.UsersTables[0].Name != "wp_users" || rep.UsersTables[0].Rows != memoryUsers {
+		t.Errorf("users_tables = %+v, want wp_users with %d rows", rep.UsersTables, memoryUsers)
+	}
+	if len(rep.TablesWithoutRule) != 1 || rep.TablesWithoutRule[0].Name != "wp_acme_blob" ||
+		rep.TablesWithoutRule[0].RowsRemoved != gen.bigRows {
+		t.Errorf("tables_without_rule = %+v, want wp_acme_blob with %d rows removed", rep.TablesWithoutRule, gen.bigRows)
+	}
+	if out.n == 0 || out.n >= bigInsertBytes {
+		t.Errorf("the output has %d bytes; want the dump without the rows of wp_acme_blob", out.n)
+	}
+}
+
+var heapSample = []metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}}
+var heapSampleMu sync.Mutex
+
+// heapBytes returns the bytes of the heap's objects, live and not yet
+// freed.
+func heapBytes() uint64 {
+	heapSampleMu.Lock()
+	defer heapSampleMu.Unlock()
+	metrics.Read(heapSample)
+	return heapSample[0].Value.Uint64()
+}
+
+type countingWriter struct{ n int64 }
+
+func (w *countingWriter) Write(p []byte) (int, error) {
+	w.n += int64(len(p))
+	return len(p), nil
+}
+
+const (
+	memHeader = "/*!40101 SET NAMES utf8mb4 */;\n" +
+		"CREATE TABLE `wp_acme_blob` (\n  `id` bigint unsigned NOT NULL,\n  `body` text NOT NULL,\n  PRIMARY KEY (`id`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n" +
+		"INSERT INTO `wp_acme_blob` VALUES "
+	memUsers = ";\n" + stopUsersTable + "INSERT INTO `wp_users` VALUES "
+	memEnd   = ";\n-- Dump completed\n"
+)
+
+// dumpGenerator reads as a dump of one INSERT of bigInsertBytes into a
+// table without a rule, then one INSERT of memoryUsers distinct users.
+// It builds each row in one reused buffer, so its own heap stays flat,
+// and calls sample after each MB it gives.
+type dumpGenerator struct {
+	stage   int
+	row     int
+	bigRows int
+	written int // bytes of the big INSERT so far
+	pending []byte
+	buf     []byte
+	pad     []byte
+	sinceMB int
+	sample  func()
+}
+
+func newDumpGenerator() *dumpGenerator {
+	return &dumpGenerator{pending: []byte(memHeader), pad: bytes.Repeat([]byte("x"), 1000)}
+}
+
+func (g *dumpGenerator) Read(p []byte) (int, error) {
+	n := 0
+	for n < len(p) {
+		if len(g.pending) == 0 && !g.next() {
+			if n == 0 {
+				return 0, io.EOF
+			}
+			break
+		}
+		k := copy(p[n:], g.pending)
+		g.pending = g.pending[k:]
+		n += k
+	}
+	g.sinceMB += n
+	if g.sinceMB >= 1<<20 && g.sample != nil {
+		g.sinceMB = 0
+		g.sample()
+	}
+	return n, nil
+}
+
+// next sets pending to the next piece of the dump, and reports false at
+// its end.
+func (g *dumpGenerator) next() bool {
+	b := g.buf[:0]
+	switch g.stage {
+	case 0: // the rows of the table without a rule
+		if g.written >= bigInsertBytes {
+			g.stage = 1
+			g.row = 0
+			g.pending = []byte(memUsers)
+			return true
+		}
+		if g.row > 0 {
+			b = append(b, ',')
+		}
+		g.row++
+		g.bigRows++
+		b = append(b, '(')
+		b = strconv.AppendInt(b, int64(g.row), 10)
+		b = append(b, ",'xcnry-row-"...)
+		b = strconv.AppendInt(b, int64(g.row), 10)
+		b = append(b, ' ')
+		b = append(b, g.pad...)
+		b = append(b, "')"...)
+		g.written += len(b)
+	case 1: // the distinct users
+		if g.row >= memoryUsers {
+			g.stage = 2
+			g.pending = []byte(memEnd)
+			return true
+		}
+		if g.row > 0 {
+			b = append(b, ',')
+		}
+		g.row++
+		i := strconv.Itoa(g.row)
+		b = append(b, '(')
+		b = append(b, i...)
+		b = append(b, ",'rcnry_mem_"...)
+		b = append(b, i...)
+		b = append(b, "','$P$Brcnry.mem."...)
+		b = append(b, i...)
+		b = append(b, "','rcnry-mem-"...)
+		b = append(b, i...)
+		b = append(b, "','rcnry.mem."...)
+		b = append(b, i...)
+		b = append(b, "@mail.test','https://rcnry-mem-"...)
+		b = append(b, i...)
+		b = append(b, ".test','2020-01-01 00:00:00','',0,'Rcnry Mem "...)
+		b = append(b, i...)
+		b = append(b, "')"...)
+	default:
+		return false
+	}
+	g.buf = b
+	g.pending = b
+	return true
+}

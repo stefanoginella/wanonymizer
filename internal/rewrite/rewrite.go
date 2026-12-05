@@ -1,0 +1,316 @@
+// Package rewrite changes strings inside a PHP-serialized value and
+// keeps every other byte of it.
+//
+// It reads a value from its decoded bytes (the caller undoes and redoes
+// any SQL escaping) as PHP's unserialize() does, with the tokens N, b,
+// i, d, s, S, a, O, E, r, and R. It hands each s: or S: string that a
+// rule's path names to the rule, and writes the value again: a replaced
+// string as s: with its length in bytes, every other byte as read. No
+// element is added or removed, so the slots of r: and R: stay put.
+//
+// A string that WordPress would read as serialized (maybe_unserialize)
+// is read again when a path goes through it, so a double-serialized
+// value gets both of its lengths. As WordPress does, a value is read
+// inside the PHP whitespace around it, which stays as it is. A value that cannot be read whole is
+// unreadable (ErrUnreadable): a wrong length, an unknown token, C:,
+// data after the end, or nesting deeper than PHP's 4096. So is a value
+// where a rule's path meets its data in another shape than a string: it
+// ends at an array, an object, an integer, a float, or an enum, or goes
+// on through one of the last three or through a string that is not
+// serialized, or a * part meets an element of a string key, which a
+// list does not have. A path that ends at or meets N or b, or that the
+// value does not hold, changes nothing.
+//
+// A rule with All takes every string under its path, whatever the
+// shape there (M-003 D-44): the string at the path, or each string of
+// the array or object at the path, at any depth and through r: and R:,
+// a string that holds a serialized value included, which is replaced
+// whole. Keys, class names, N, b, integers, floats, and enums under the
+// path stay as they are; on its way to the end of its path, it reads
+// the value as any rule does.
+package rewrite
+
+import (
+	"bytes"
+	"errors"
+	"strconv"
+	"strings"
+)
+
+// ErrUnreadable reports a value that cannot be read whole. An error of
+// this package never holds a byte of the value.
+var ErrUnreadable = errors.New("unreadable serialized value")
+
+// Rule replaces the strings at a path of a serialized value.
+type Rule struct {
+	// Path names the strings: keys joined by ".", and * for each
+	// element of a list, whose keys are integers. An integer key
+	// matches its decimal form; an object property matches its name
+	// without its class.
+	Path string
+	// Replace returns the new bytes of a string from its decoded old
+	// bytes. It must not change old.
+	Replace func(old []byte) []byte
+	// All gives Replace every string under the path, whatever the
+	// shape there, and keeps every other value; without it, the path
+	// must end at a string.
+	All bool
+}
+
+// Rewrite reads value whole and returns it with the strings that the
+// rules name, or that are under the path of an All rule, replaced. With no rule, or when no rule names a string, it
+// returns a copy of value. A string that two rules name takes the first
+// rule. An error is ErrUnreadable.
+func Rewrite(value []byte, rules []Rule) ([]byte, error) {
+	d, err := parse(value, 0)
+	if err != nil {
+		return nil, err
+	}
+	w := walker{}
+	var states []state
+	for _, r := range rules {
+		if r.Replace == nil {
+			continue
+		}
+		states = append(states, state{rule: len(w.rules)})
+		w.rules = append(w.rules, r)
+		w.parts = append(w.parts, strings.Split(r.Path, "."))
+	}
+	if len(states) == 0 {
+		return bytes.Clone(value), nil
+	}
+	if d.refs {
+		w.seen = map[seen]struct{}{}
+	}
+	if err := w.visit(d.root, states); err != nil {
+		return nil, err
+	}
+	if !mark(d.root) {
+		return bytes.Clone(value), nil
+	}
+	return writeDoc(make([]byte, 0, sizeDoc(d)), d), nil
+}
+
+// state is a rule part way along its path: parts[rule][part] is the
+// next key to match; at the end of the path, the string is the rule's.
+type state struct {
+	rule, part int
+}
+
+// seen is a node that a state has reached, so that a value that r: or
+// R: names twice is walked once per state.
+type seen struct {
+	n  *node
+	st state
+}
+
+// walker applies the rules to a tree.
+type walker struct {
+	rules []Rule
+	parts [][]string
+	seen  map[seen]struct{} // nil when no value holds a reference
+}
+
+// visit applies the states that have reached n.
+func (w *walker) visit(n *node, states []state) error {
+	if w.seen != nil {
+		var fresh []state
+		for _, st := range states {
+			k := seen{n, st}
+			if _, ok := w.seen[k]; !ok {
+				w.seen[k] = struct{}{}
+				fresh = append(fresh, st)
+			}
+		}
+		states = fresh
+	}
+	if len(states) == 0 {
+		return nil
+	}
+	switch n.kind {
+	case kindRef:
+		return w.visit(n.target, states)
+	case kindString:
+		return w.visitString(n, states)
+	case kindScalar:
+		// A path that ends at, or goes on through, an integer, a float,
+		// or an enum finds its data in another shape than a string: the
+		// value is unreadable (D-05 fails closed). N and b hold no data.
+		// Under the path of an All rule, every value but a string stays.
+		if n.tok != 'N' && n.tok != 'b' {
+			for _, st := range states {
+				if !w.under(st) {
+					return unreadable("a ruled field that is not a string", n.start)
+				}
+			}
+		}
+	case kindArray, kindObject:
+		for _, st := range states {
+			if st.part == len(w.parts[st.rule]) && !w.under(st) {
+				return unreadable("a ruled field that is not a string", n.start)
+			}
+		}
+		var next []state
+		for _, it := range n.items {
+			next = next[:0]
+			for _, st := range states {
+				parts := w.parts[st.rule]
+				if st.part >= len(parts) {
+					// An All rule: every element is under its path.
+					next = append(next, st)
+					continue
+				}
+				if parts[st.part] == "*" {
+					if !it.intKey {
+						// * names the elements of a list, which WordPress
+						// writes with integer keys: a string key holds
+						// data that no rule reads (D-05 fails closed).
+						return unreadable("a ruled list element with a string key", it.keyStart)
+					}
+					next = append(next, state{st.rule, st.part + 1})
+				} else if parts[st.part] == string(it.name) {
+					next = append(next, state{st.rule, st.part + 1})
+				}
+			}
+			if len(next) > 0 {
+				if err := w.visit(it.val, next); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// under reports whether st is an All rule at or under the end of its
+// path, where every value but a string stays.
+func (w *walker) under(st state) bool {
+	return st.part == len(w.parts[st.rule]) && w.rules[st.rule].All
+}
+
+// visitString replaces a string at the end of a path, or reads it as a
+// serialized value when a path goes on through it. A string that does
+// not look serialized where a path goes on is unreadable: the field's
+// data is there in another shape (D-05 fails closed); an empty one
+// holds none.
+func (w *walker) visitString(n *node, states []state) error {
+	if n.replaced {
+		return nil
+	}
+	first := -1
+	for _, st := range states {
+		if st.part == len(w.parts[st.rule]) && (first < 0 || st.rule < first) {
+			first = st.rule
+		}
+	}
+	if first >= 0 {
+		n.newStr = w.rules[first].Replace(n.str)
+		n.replaced = true
+		return nil
+	}
+	if n.inner == nil {
+		if len(n.str) == 0 {
+			return nil
+		}
+		if !looksSerialized(n.str) {
+			return unreadable("a ruled field inside a string that is not serialized", n.start)
+		}
+		d, err := parse(n.str, n.depth+1)
+		if err != nil {
+			return err
+		}
+		n.inner = d
+		if d.refs && w.seen == nil {
+			w.seen = map[seen]struct{}{}
+		}
+	}
+	return w.visit(n.inner.root, states)
+}
+
+// mark sets changed on each node that holds a replaced string, and
+// reports whether n does. A reference never changes: the value that it
+// names does, where it sits.
+func mark(n *node) bool {
+	switch n.kind {
+	case kindString:
+		n.changed = n.replaced || n.inner != nil && mark(n.inner.root)
+	case kindArray, kindObject:
+		for _, it := range n.items {
+			if mark(it.val) {
+				n.changed = true
+			}
+		}
+	}
+	return n.changed
+}
+
+// sizeDoc returns the bytes that writeDoc appends for d.
+func sizeDoc(d *doc) int {
+	return d.lo + size(d, d.root) + len(d.src) - d.hi
+}
+
+// writeDoc appends d to buf: its value, with the whitespace around it
+// as read.
+func writeDoc(buf []byte, d *doc) []byte {
+	buf = append(buf, d.src[:d.lo]...)
+	buf = write(buf, d, d.root)
+	return append(buf, d.src[d.hi:]...)
+}
+
+// size returns the bytes that write appends for n of d. It keeps the
+// new length of each changed string read as a serialized value in its
+// node, so that write puts each level's bytes straight into one buffer:
+// the memory stays the size of the value, whatever its nesting.
+func size(d *doc, n *node) int {
+	if !n.changed {
+		return n.end - n.start
+	}
+	switch n.kind {
+	case kindString:
+		l := len(n.newStr)
+		if !n.replaced {
+			l = sizeDoc(n.inner)
+			n.innerSize = l
+		}
+		return len(`s:`) + len(strconv.Itoa(l)) + len(`:"`) + l + len(`";`)
+	default: // kindArray, kindObject
+		total := n.open - n.start + 1
+		for _, it := range n.items {
+			total += it.val.start - it.keyStart + size(d, it.val)
+		}
+		return total
+	}
+}
+
+// write appends n of d to buf: its bytes as read when nothing in it
+// changed, else its header, keys, and closing as read, around its
+// rewritten parts. A changed string read as a serialized value takes
+// the length that size kept, so size runs first.
+func write(buf []byte, d *doc, n *node) []byte {
+	if !n.changed {
+		return append(buf, d.src[n.start:n.end]...)
+	}
+	switch n.kind {
+	case kindString:
+		l := len(n.newStr)
+		if !n.replaced {
+			l = n.innerSize
+		}
+		buf = append(buf, "s:"...)
+		buf = strconv.AppendInt(buf, int64(l), 10)
+		buf = append(buf, ":\""...)
+		if n.replaced {
+			buf = append(buf, n.newStr...)
+		} else {
+			buf = writeDoc(buf, n.inner)
+		}
+		return append(buf, "\";"...)
+	default: // kindArray, kindObject
+		buf = append(buf, d.src[n.start:n.open]...)
+		for _, it := range n.items {
+			buf = append(buf, d.src[it.keyStart:it.val.start]...)
+			buf = write(buf, d, it.val)
+		}
+		return append(buf, d.src[n.end-1:n.end]...)
+	}
+}
