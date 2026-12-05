@@ -6,6 +6,7 @@ changelog:
   - "Added: with a FILE input, profile first and last names, nicknames, and the authors of registered users' comments match each user's new display name and login; on stdin they are drawn on their own and the report says so."
   - "Added: comment bodies become filler text of the same length, IP addresses become documentation-range addresses, and protected posts get the password `wanonymizer-post`."
   - "Added: the report lists each ruled table, each table of keys with its kept, rewritten, and removed rows and its key names without a rule (digit runs masked), the unreadable values, and what was not checked: post content, the kept domain with a `wp search-replace` hint, and how to set a password with `wp user update`."
+  - "Added: the pack rule `empty-all` empties every string under a field inside a serialized value, whatever its shape, keeping its keys, numbers, and structure; the core pack uses it for the people list of an MP3's ID3 tags."
   - "Added: the run stops on an INSERT that names a column twice, on a table-of-keys INSERT without its key column, and on a posts row whose values before `post_type` take more than 64 MiB."
 ---
 
@@ -13,7 +14,7 @@ changelog:
 
 M-003 (feature, strict, uat: yes) gives every WordPress 7.1 core table its rules: `packs/core.yaml`, the pack format additions of D-06 (`keys:`, patterns, `remove`, `serialized:`, `when:`, `user:`), `internal/rewrite` for PHP-serialized values, the new `internal/pseudo` kinds, the first pass over a FILE (D-09), and the report additions. All seven plan tasks are done (2796ee1..ae33765). AC-test commits: f279d97, a517fc5 (D-20), 34b07d3 (D-24), 4803c92 (D-32), 594dea1 (D-35), 6460ee8 (D-37 to D-39); spec amendments D-20, D-24, D-32, D-35 to D-39 were approved by the user. AC-09 is the manual import check of `uat`: `cmd/wanonymizer/testdata/uat/M-003.AC-09-import-check.md`.
 
-The review found 84 findings ([findings-closed.md](findings-closed.md)); two fix rounds (5fdb86c..fe443e3, bb1e944..c74aea2) fixed 14 code findings and the doc findings, and 6460ee8 strengthened the AC tests that mutations passed. In `uat`, the blocker F-83 was fixed by the amendment D-41 (87254c5, 18be95f); see `## UAT log`. AC-09 ran in `uat` by the session, on the user's request, on ddev (WordPress 7.1, MariaDB 11.8, synthetic data with an audio attachment): every step of `cmd/wanonymizer/testdata/uat/M-003.AC-09-import-check.md` passed at 18be95f, and the output held no original value. Verify passed at c74aea2. Build decisions D-14 to D-34 and D-40 are below.
+The review found 84 findings ([findings-closed.md](findings-closed.md)); two fix rounds (5fdb86c..fe443e3, bb1e944..c74aea2) fixed 14 code findings and the doc findings, and 6460ee8 strengthened the AC tests that mutations passed. In `uat`, the blocker F-83 was fixed by the amendment D-41 (87254c5, 18be95f), and the fix reviews found F-85 to F-87, fixed by D-42, D-43, and D-44; see `## UAT log`. AC-09 ran in `uat` by the session, on the user's request, on ddev (WordPress 7.1, MariaDB 11.8, synthetic data with an audio attachment): every step of `cmd/wanonymizer/testdata/uat/M-003.AC-09-import-check.md` passed at 18be95f and again at 06f4569 (after D-42 to D-44), and the output held no original value. Verify passed at c74aea2, and again after the uat fixes at 06f4569 (checker: `make check`, uncached race tests, each uat AC-test commit and the F-87 repro red, fixture and README DoD, fuzz 45 s per target). Build decisions D-14 to D-34 and D-40, and the uat decision D-44, are below.
 
 ## Checklist
 
@@ -47,7 +48,7 @@ The review found 84 findings ([findings-closed.md](findings-closed.md)); two fix
 | F-84 | Low | high | yes | security | internal/rewrite/rewrite.go:145 | sensitive-data-exposure: a `*` list keyed by numeric data keeps it in its integer keys; core never writes it, and a 0..n-1 check would empty core's gappy site_admins (lowered from Medium) | listed |
 | F-85 | Medium | medium | yes | security | packs/core.yaml:568 | sensitive-data-exposure: 14 getID3 frames outside D-41 (`performer_sort_order`, `terms_of_use`, `url_station`, …) keep their values, and the pack comment says every name, free-text, or URL frame is emptied (uat fix review; verifier confirmed, red repro) | fixed in 6ce4369 (red: 38a5fbe, the 14 D-42 fields kept their canaries) |
 | F-86 | Medium | high | yes | security | packs/core.yaml:616 | sensitive-data-exposure: 6 getID3 frames outside D-42 (`featured_artist`, `recording_studio`, `internet_radio_station_name`, `linked_information`, `mood`, `recording_dates`) keep their values (uat fix review, combined and security; verifier confirmed, red repro) | fixed in 5b9ecbe (red: 478ca78, the 6 D-43 fields kept their canaries) |
-| F-87 | Medium | high | no | correctness | packs/core.yaml:599 | edge-path: an IPLS `involved_people_list` array makes the D-41 `empty` rule fail closed, so the whole `_wp_attachment_metadata` is emptied, against AC-04 and AC-06 (uat fix review, security reviewer note; verifier confirmed, red repro) | blocker |
+| F-87 | Medium | high | no | correctness | packs/core.yaml:599 | edge-path: an IPLS `involved_people_list` array makes the D-41 `empty` rule fail closed, so the whole `_wp_attachment_metadata` is emptied, against AC-04 and AC-06 (uat fix review, security reviewer note; verifier confirmed, red repro) | fixed in 06f4569 (red: the list, pairs, and singles shapes emptied the whole value, 6 unreadable values) |
 
 ## Decisions
 
@@ -79,6 +80,7 @@ The review found 84 findings ([findings-closed.md](findings-closed.md)); two fix
 - change: blocker F-83, the getID3 frame fields that WordPress copies into attachment metadata stay → D-41, fixed in 18be95f
 - change: uat fix review F-85, 14 more getID3 name, text, and URL frames stay → D-42, fixed in 6ce4369
 - change: uat fix review F-86, the last 6 getID3 name, text, and URL frames stay → D-43, fixed in 5b9ecbe
+- bug: uat fix review F-87, an ID3v2.3 IPLS `involved_people_list` array emptied the whole attachment metadata → D-44 (`empty-all`), fixed in 06f4569 (red: the list, pairs, and singles shapes emptied the whole value, 6 unreadable values)
 
 ## Learnings
 
@@ -87,3 +89,4 @@ The review found 84 findings ([findings-closed.md](findings-closed.md)); two fix
 - WordPress copies getID3's frame short names into attachment metadata (`unsynchronised_lyric`, `copyright_message`, `file_owner`), not names like `lyrics`; take ID3 keys from the getID3 frame table (F-83).
 - On macOS, opening `/dev/stdin` or `/dev/fd/N` duplicates the descriptor and shares its offset, so a regular-file check does not prove an input can be read twice (F-08).
 - A serialized rule must fail closed on every shape it does not expect: a non-string at a path end, a plain string mid-path, a string key under `*` (F-11, F-82).
+- A rule list built from one finding leaks the next field: D-41, D-42, and D-43 took three review rounds; build such a list from the full source table (getID3's frame table and every branch that writes `comments`) and check each value's shapes, not only its names (F-85 to F-87).
