@@ -214,11 +214,11 @@ jobs:
           }
           for a in dist/*.tar.gz; do
             check "$a" "$(tar -tzf "$a" | LC_ALL=C sort | tr '\n' ' ')" \
-              'LICENSE README.md wanonymizer '
+              'LICENSE LICENSE-betterleaks README.md THIRD_PARTY_NOTICES wanonymizer '
           done
           for a in dist/*.zip; do
             check "$a" "$(unzip -Z1 "$a" | LC_ALL=C sort | tr '\n' ' ')" \
-              'LICENSE README.md wanonymizer.exe '
+              'LICENSE LICENSE-betterleaks README.md THIRD_PARTY_NOTICES wanonymizer.exe '
           done
           exit "$fail"
       - name: Install the .deb in Debian and run it

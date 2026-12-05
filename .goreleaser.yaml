@@ -42,6 +42,9 @@ archives:
       # patterns, compiled into the binary, at the archive's root.
       - src: internal/sweep/LICENSE-betterleaks
         strip_parent: true
+      # The notices of the code compiled into the binary: Betterleaks
+      # and the Go modules of go.mod, each with its version.
+      - THIRD_PARTY_NOTICES
 
 checksum:
   name_template: checksums.txt
@@ -69,6 +72,10 @@ nfpms:
     contents:
       - src: LICENSE
         dst: /usr/share/doc/wanonymizer/copyright
+      # The notices of the code compiled into the binary, the
+      # Betterleaks patterns included (M-004 D-11).
+      - src: THIRD_PARTY_NOTICES
+        dst: /usr/share/doc/wanonymizer/THIRD_PARTY_NOTICES
 
 homebrew_casks:
   - name: wanonymizer
