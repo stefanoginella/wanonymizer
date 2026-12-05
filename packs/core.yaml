@@ -569,9 +569,15 @@ tables:
             # well (D-41), and so are the sort-order names, the original
             # album and file name, the set subtitle, the station owner,
             # the produced notice, the terms of use, and the station,
-            # payment, and commercial URLs (D-42); the technical fields,
-            # such as the length, the bitrate, the genre, and the year,
-            # stay.
+            # payment, and commercial URLs (D-42), and the featured
+            # artist, the recording studio, the station name, the linked
+            # information, the mood, and the free-text recording dates
+            # (D-43): every frame that WordPress copies and that holds a
+            # name, free text, or a URL is emptied. The rest stay: the
+            # technical fields, such as the length and the bitrate, the
+            # codes, numbers, and dates, such as the language, the ISRC,
+            # the BPM, and the track number, binary data, such as the CD
+            # identifier, and the genre and the year (D-38).
             artist: empty
             album: empty
             title: empty
@@ -614,6 +620,12 @@ tables:
             url_payment: empty
             commercial_information: empty
             original_filename: empty
+            featured_artist: empty
+            recording_studio: empty
+            internet_radio_station_name: empty
+            linked_information: empty
+            mood: empty
+            recording_dates: empty
         # The data of a personal data export (the full export and the
         # export file's name, path, and URL): removed (D-08).
         _export_*: remove
