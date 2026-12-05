@@ -37,10 +37,6 @@ The review found 84 findings ([findings-closed.md](findings-closed.md)); two fix
 - 6460ee8: go test -count=1 ./... → 5 failing in cmd/wanonymizer: the new audio attachment keeps its ID3 `title` where the templates expect it empty (D-38, 4 tests), and the report shows digit groups in key names unmasked (D-37, TestAnonymizeReportMasksDigitGroupsInKeyNames); the strengthened tests of D-39 pass and each failed on its finding's mutation
 - 87254c5: go test -count=1 -run TestAnonymizeEmptiesTheID3FrameFieldsOfAttachmentMetadata ./cmd/wanonymizer/ → 1 failing (FILE and stdin): the 18 D-41 fields keep their canaries in all 3 rows (single, double-serialized, `wp_2_postmeta`); the D-38 fields are already empty (D-41, uat)
 
-## Blockers
-
-- Gate 3: F-85: 14 more getID3 frames that WordPress copies to the top level of `_wp_attachment_metadata` (`performer_sort_order`, `album_artist_sort_order`, `composer_sort_order`, `title_sort_order`, `album_sort_order`, `original_album`, `set_subtitle`, `internet_radio_station_owner`, `produced_notice`, `terms_of_use`, `url_station`, `url_payment`, `commercial_information`, `original_filename`) keep their values. Amend D-41 to empty them too (D-42, a new AC test, the repro test of `.specstral/.local/tmp/F-85-repro_test.go.txt`), or keep D-41 as it is, with the pack comment narrowed and a backlog row?
-
 ## Findings
 
 | ID | Severity | Confidence | Pre-existing | Lens | Location | Text | Result |
