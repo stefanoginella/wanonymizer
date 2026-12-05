@@ -1,6 +1,7 @@
 // Package pseudo gives the replacement values of the users rules (M-002
 // D-10) in the styles of D-04, and of the core pack's names, IP
-// addresses, fillers, and post password (M-003, kinds.go). It is the
+// addresses, fillers, and post password (M-003, kinds.go), and of the
+// phone numbers that the sweep finds (M-004, phone.go). It is the
 // only holder of the run key: 32
 // bytes from the random reader of New, kept in memory only, never stored
 // or printed. Every replacement comes from HMAC-SHA256 of the run key,
