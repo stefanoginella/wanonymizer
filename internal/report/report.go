@@ -1,6 +1,7 @@
 // Package report counts what a run did and writes the run report (M-002
 // D-03): as text for stderr, and as the JSON of D-13 for --report, with
-// the keys that M-003 adds under the same format (M-003 D-14).
+// the keys that M-003 adds under the same format (M-003 D-14) and those
+// of the sweep (M-004 AC-07, D-12).
 //
 // Its API takes table names, column names, key names, and counts only,
 // never a value of the dump, so neither form of the report can hold
@@ -28,10 +29,10 @@ type Class uint8
 
 // The column classes of a users table and of a ruled table.
 const (
-	Replaced   Class = iota // a rule replaces each non-empty value
-	Emptied                 // a rule empties each non-empty value
-	Kept                    // a rule keeps each value as it is
-	NotChecked              // no rule names the column: kept as it is (D-09)
+	Replaced Class = iota // a rule replaces each non-empty value
+	Emptied               // a rule empties each non-empty value
+	Kept                  // a rule keeps each value as it is
+	Swept                 // no rule names the column: the sweep checks each value (M-004 D-01, D-12)
 	classes
 )
 
@@ -58,23 +59,28 @@ const otherKey = "(a key that the report does not name)"
 const (
 	lineOtherTables = "Only the tables of the core pack have rules: every other table, " +
 		"the tables of plugins and themes included, is a table without a rule."
-	lineRemoved = "The rows of the tables without a rule were removed, not checked; " +
-		"their other statements were kept as they are."
-	lineNotChecked = "The columns of the users tables, the ruled tables, and the tables of keys " +
-		"that no rule names were kept as they are, " +
-		"not checked: they can still hold personal data."
-	lineKeyColumns = "Those of the tables of keys: "
-	lineSerialized = "Values inside PHP-serialized or JSON data were not rewritten, " +
-		"but for the fields of PHP-serialized values that a rule names."
+	// M-004 D-02: with --strict, what no rule names leaves unread.
+	lineStrict = "With --strict, the rows of the tables and keys without a rule were removed, " +
+		"and the strings of the columns that no rule names were emptied, without a sweep; " +
+		"the other statements of those tables were kept as they are."
+	lineKeyColumns = "The emptied columns of the tables of keys: "
+	// M-004 report D-21.
+	lineRuledFields = "Inside a PHP-serialized value that a rule rewrites field by field, " +
+		"such as _wp_attachment_metadata, the fields that no rule names were kept as they are, without a sweep."
+	// M-004 AC-07: what the sweep does not find.
+	lineSweepNames = "The sweep does not find names, street addresses, and other personal data without a pattern " +
+		"inside text: it replaces them only in a field whose name is on the name-hint list, " +
+		"or as a whole value equal to a known user's login, email, display name, or URL."
+	lineSweepWords = "The sweep does not find the login, display name, or URL of a known user inside longer text: " +
+		"it replaces only a whole value equal to one."
+	lineSweepForms = "The sweep does not read values in base64, compressed, or URL-encoded form, " +
+		`or characters written as \u escapes in JSON.`
 	lineStatements = "Statements without rows, such as table definitions, triggers, " +
 		"and views, were kept as they are, not checked."
 	lineLinked = "The ID and user_registered of each users row were kept: they can link the row " +
 		"to the live site's public author data, such as /?author=<ID> and /wp-json/wp/v2/users/<ID>."
 	lineDisplayName = "Each realistic display_name is a name from a list of common names, never its row's own " +
 		"original, but it can equal another row's original display_name by chance."
-	// M-003 D-02.
-	lineFreeText = "Post content, titles, and excerpts, widgets, and cron arguments were kept as they are, " +
-		"not checked: they can still hold personal data."
 	// M-003 D-03.
 	lineDomain = "The site domain was kept everywhere: in siteurl and home, in guid, in the links inside content " +
 		"and settings, and in the domains of a multisite network. For a local copy, change it after the import " +
@@ -105,6 +111,18 @@ func (c *Counts) Add(o Counts) {
 	c.NameHint += o.NameHint
 }
 
+func (c Counts) json() jsonCounts {
+	return jsonCounts(c)
+}
+
+// text returns the counts as the text report gives them, each before
+// its detector's words.
+func (c Counts) text() string {
+	return "values changed: " + strconv.Itoa(c.Email) + " email, " + strconv.Itoa(c.Phone) + " phone, " +
+		strconv.Itoa(c.IP) + " IP, " + strconv.Itoa(c.Token) + " token, " + strconv.Itoa(c.KnownUser) + " known user, " +
+		strconv.Itoa(c.NameHint) + " name hint"
+}
+
 // Report is the report of one run.
 type Report struct {
 	version  string
@@ -120,6 +138,7 @@ type Report struct {
 	unreadOf map[[3]string]*unreadable
 	withOf   map[string]*tableWithoutRule
 	ownNames bool // names of users were drawn on their own (M-003 D-09)
+	strict   bool // the run has --strict (M-004 D-02)
 
 	// What the sweep checked (M-004): the swept columns of the users
 	// tables, the ruled tables, and the tables of keys, in the order of
@@ -172,8 +191,9 @@ type keyTable struct {
 	named                                       map[string]int        // a key without a rule, as D-12 shows it: its rows
 	other                                       map[[16]byte]struct{} // a digest of each key that D-12 does not show
 	otherRows                                   int
-	notChecked                                  []string        // the columns that no rule names, kept (D-09)
-	seen                                        map[string]bool // the not-checked columns so far, in lower case
+	swept                                       int             // the rows of keys without a rule, kept and swept (M-004 D-01)
+	unnamed                                     []string        // the columns that no rule names, swept (M-004 D-01)
+	seen                                        map[string]bool // the unnamed columns so far, in lower case
 
 	// What the sweep changed (M-004): in the rows of each key without a
 	// rule that D-12 shows, in those of the other keys without a rule,
@@ -226,22 +246,34 @@ func (r *Report) usersTable(name string) *usersTable {
 	return u
 }
 
-// Column lists a column of a users table in its class, once per column
-// name compared without case.
-func (r *Report) Column(table, column string, c Class) {
-	r.usersTable(table).column(column, c)
+// Strict records that the run has --strict (M-004 D-02): the rows of the
+// tables and keys without a rule are removed, not swept.
+func (r *Report) Strict() {
+	r.strict = true
 }
 
-func (u *usersTable) column(column string, c Class) {
+// Column lists a column of a users table in its class, once per column
+// name compared without case. A swept column is listed in the swept
+// columns too, with no rows until SweptColumn adds them.
+func (r *Report) Column(table, column string, c Class) {
+	if r.usersTable(table).column(column, c) {
+		r.sweptColumn(table, column)
+	}
+}
+
+// column lists a column in its class, and reports whether it listed it
+// as swept.
+func (u *usersTable) column(column string, c Class) bool {
 	if c >= classes {
-		c = NotChecked
+		c = Swept
 	}
 	key := strings.ToLower(column)
 	if u.seen[key] {
-		return
+		return false
 	}
 	u.seen[key] = true
 	u.columns[c] = append(u.columns[c], column)
+	return c == Swept
 }
 
 // Rows adds n rows to a users table.
@@ -268,7 +300,9 @@ func (r *Report) ruledTable(name string) *usersTable {
 // RuledColumn lists a column of a ruled table in its class, once per
 // column name compared without case.
 func (r *Report) RuledColumn(table, column string, c Class) {
-	r.ruledTable(table).column(column, c)
+	if r.ruledTable(table).column(column, c) {
+		r.sweptColumn(table, column)
+	}
 }
 
 // RuledRows adds n rows to a ruled table.
@@ -299,17 +333,18 @@ func (r *Report) keyTable(name string) *keyTable {
 	return k
 }
 
-// KeyColumnNotChecked lists a column of a table of keys that no rule
-// names, so was kept as it is, not checked (M-002 D-09), once per column
-// name compared without case.
-func (r *Report) KeyColumnNotChecked(table, column string) {
+// KeyColumnSwept lists a column of a table of keys that no rule names,
+// so is swept (M-004 D-01), once per column name compared without case,
+// and in the swept columns, with no rows until SweptColumn adds them.
+func (r *Report) KeyColumnSwept(table, column string) {
 	k := r.keyTable(table)
 	key := strings.ToLower(column)
 	if k.seen[key] {
 		return
 	}
 	k.seen[key] = true
-	k.notChecked = append(k.notChecked, column)
+	k.unnamed = append(k.unnamed, column)
+	r.sweptColumn(table, column)
 }
 
 // KeyRow counts a row of a table of keys whose key has a rule.
@@ -338,6 +373,7 @@ func (r *Report) KeyWithoutRule(table string, key []byte) {
 // the run kept and swept, and what the sweep changed in it (M-004 D-01).
 // The key is named as D-12 shows it, or counted as another key.
 func (r *Report) KeySwept(table string, key []byte, c Counts) {
+	r.keyTable(table).swept++
 	r.keyWithoutRule(table, key, c)
 }
 
@@ -490,7 +526,7 @@ func isHex(c byte) bool {
 func (k *keyTable) namedKeys() []jsonKeyCount {
 	out := make([]jsonKeyCount, 0, len(k.named))
 	for name, rows := range k.named {
-		out = append(out, jsonKeyCount{Name: name, Rows: rows})
+		out = append(out, jsonKeyCount{Name: name, Rows: rows, ValuesChanged: k.namedChanged[name].json()})
 	}
 	slices.SortFunc(out, func(a, b jsonKeyCount) int {
 		if c := cmp.Compare(b.Rows, a.Rows); c != 0 {
@@ -545,6 +581,14 @@ func (r *Report) RowsSwept(table string, n int, c Counts) {
 // changed in them (M-004 D-01): a column that no rule names, or one
 // whose rule keeps its values.
 func (r *Report) SweptColumn(table, column string, n int, c Counts) {
+	s := r.sweptColumn(table, column)
+	s.rows += n
+	s.changed.Add(c)
+}
+
+// sweptColumn returns the swept column of a table, listed once per
+// column name compared without case.
+func (r *Report) sweptColumn(table, column string) *sweptColumn {
 	id := [2]string{table, strings.ToLower(column)}
 	s, ok := r.sweptColOf[id]
 	if !ok {
@@ -552,8 +596,7 @@ func (r *Report) SweptColumn(table, column string, n int, c Counts) {
 		r.sweptColOf[id] = s
 		r.sweptCols = append(r.sweptCols, s)
 	}
-	s.rows += n
-	s.changed.Add(c)
+	return s
 }
 
 // EmptiedColumn lists a column of a users table, a ruled table, or a
@@ -580,34 +623,17 @@ func (r *Report) notChecked() []string {
 			lines = append(lines, lineDisplayName)
 		}
 	}
-	if len(r.without) > 0 {
-		lines = append(lines, lineRemoved)
-	}
-	unnamed := slices.ContainsFunc(slices.Concat(r.users, r.ruled), func(u *usersTable) bool {
-		return len(u.columns[NotChecked]) > 0
-	})
-	// The columns of the tables of keys have no list of classes in the
-	// JSON, so the line names them, table by table.
-	var keyColumns []string
-	for _, k := range r.keys {
-		for _, col := range k.notChecked {
-			keyColumns = append(keyColumns, printable(k.name)+"."+printable(col))
-		}
-	}
-	switch {
-	case len(keyColumns) > 0:
-		lines = append(lines, lineNotChecked+" "+lineKeyColumns+strings.Join(keyColumns, ", ")+".")
-	case unnamed:
-		lines = append(lines, lineNotChecked)
+	if line, ok := r.strictLine(); ok {
+		lines = append(lines, line)
 	}
 	// The lines of a WordPress site's tables beyond the users tables
-	// (M-003 D-02, D-03, D-04): a dump of those alone holds no content,
-	// settings, or domain, and is not a site to log in to.
+	// (M-003 D-03, D-04): a dump of those alone holds no settings or
+	// domain, and is not a site to log in to.
 	site := len(r.ruled) > 0 || len(r.keys) > 0
 	if site {
-		lines = append(lines, lineFreeText, lineDomain)
+		lines = append(lines, lineDomain, lineRuledFields)
 	}
-	lines = append(lines, lineSerialized, lineStatements)
+	lines = append(lines, lineSweepNames, lineSweepWords, lineSweepForms, lineStatements)
 	if r.ownNames {
 		lines = append(lines, lineOwnNames)
 	}
@@ -617,7 +643,33 @@ func (r *Report) notChecked() []string {
 	return lines
 }
 
-// The JSON report of D-13, with the keys of M-003 D-14.
+// strictLine returns the line on what --strict removed and emptied, and
+// false when the run has no --strict or removed and emptied nothing. The
+// emptied columns of the tables of keys have no list of classes in the
+// JSON, so the line names them, table by table.
+func (r *Report) strictLine() (string, bool) {
+	if !r.strict {
+		return "", false
+	}
+	applies := len(r.without) > 0 || len(r.emptiedCols) > 0 ||
+		slices.ContainsFunc(r.keys, func(k *keyTable) bool { return k.withoutRule > 0 })
+	if !applies {
+		return "", false
+	}
+	var keyColumns []string
+	for _, e := range r.emptiedCols {
+		if _, ok := r.keysOf[e.table]; ok {
+			keyColumns = append(keyColumns, printable(e.table)+"."+printable(e.column))
+		}
+	}
+	if len(keyColumns) == 0 {
+		return lineStrict, true
+	}
+	return lineStrict + " " + lineKeyColumns + strings.Join(keyColumns, ", ") + ".", true
+}
+
+// The JSON report of D-13, with the keys of M-003 D-14 and of M-004
+// AC-07.
 type jsonReport struct {
 	Format            int                    `json:"format"`
 	Version           string                 `json:"version"`
@@ -627,7 +679,32 @@ type jsonReport struct {
 	KeyTables         []jsonKeyTable         `json:"key_tables"`
 	UnreadableValues  []jsonUnreadable       `json:"unreadable_values"`
 	TablesWithoutRule []jsonTableWithoutRule `json:"tables_without_rule"`
+	SweptTables       []jsonSweptTable       `json:"swept_tables"`
+	SweptColumns      []jsonSweptColumn      `json:"swept_columns"`
 	NotChecked        []string               `json:"not_checked"`
+}
+
+// jsonCounts are the values that the sweep changed, per detector.
+type jsonCounts struct {
+	Email     int `json:"email"`
+	Phone     int `json:"phone"`
+	IP        int `json:"ip"`
+	Token     int `json:"token"`
+	KnownUser int `json:"known_user"`
+	NameHint  int `json:"name_hint"`
+}
+
+type jsonSweptTable struct {
+	Name          string     `json:"name"`
+	Rows          int        `json:"rows"`
+	ValuesChanged jsonCounts `json:"values_changed"`
+}
+
+type jsonSweptColumn struct {
+	Table         string     `json:"table"`
+	Column        string     `json:"column"`
+	Rows          int        `json:"rows"`
+	ValuesChanged jsonCounts `json:"values_changed"`
 }
 
 type jsonKeyTable struct {
@@ -639,31 +716,35 @@ type jsonKeyTable struct {
 	RowsRemovedWithoutRule int              `json:"rows_removed_without_rule"`
 	KeysWithoutRule        []jsonKeyCount   `json:"keys_without_rule"`
 	OtherKeysWithoutRule   jsonOtherKeyRows `json:"other_keys_without_rule"`
+	ValuesChanged          jsonCounts       `json:"values_changed"`
 }
 
 type jsonKeyCount struct {
-	Name string `json:"name"`
-	Rows int    `json:"rows"`
+	Name          string     `json:"name"`
+	Rows          int        `json:"rows"`
+	ValuesChanged jsonCounts `json:"values_changed"`
 }
 
 type jsonOtherKeyRows struct {
-	Keys int `json:"keys"`
-	Rows int `json:"rows"`
+	Keys          int        `json:"keys"`
+	Rows          int        `json:"rows"`
+	ValuesChanged jsonCounts `json:"values_changed"`
 }
 
 type jsonUnreadable struct {
 	Table  string `json:"table"`
 	Key    string `json:"key"`
+	Column string `json:"column"`
 	Values int    `json:"values"`
 }
 
 type jsonUsersTable struct {
-	Name       string   `json:"name"`
-	Rows       int      `json:"rows"`
-	Replaced   []string `json:"replaced"`
-	Emptied    []string `json:"emptied"`
-	Kept       []string `json:"kept"`
-	NotChecked []string `json:"not_checked"`
+	Name     string   `json:"name"`
+	Rows     int      `json:"rows"`
+	Replaced []string `json:"replaced"`
+	Emptied  []string `json:"emptied"`
+	Kept     []string `json:"kept"`
+	Swept    []string `json:"swept"`
 }
 
 type jsonTableWithoutRule struct {
@@ -682,6 +763,8 @@ func (r *Report) WriteJSON(w io.Writer) error {
 		KeyTables:         []jsonKeyTable{},
 		UnreadableValues:  []jsonUnreadable{},
 		TablesWithoutRule: []jsonTableWithoutRule{},
+		SweptTables:       []jsonSweptTable{},
+		SweptColumns:      []jsonSweptColumn{},
 		NotChecked:        r.notChecked(),
 	}
 	for _, u := range r.users {
@@ -699,14 +782,24 @@ func (r *Report) WriteJSON(w io.Writer) error {
 			RowsRemovedByRule:      k.removed,
 			RowsRemovedWithoutRule: k.withoutRule,
 			KeysWithoutRule:        k.namedKeys(),
-			OtherKeysWithoutRule:   jsonOtherKeyRows{Keys: len(k.other), Rows: k.otherRows},
+			OtherKeysWithoutRule: jsonOtherKeyRows{Keys: len(k.other), Rows: k.otherRows,
+				ValuesChanged: k.otherChanged.json()},
+			ValuesChanged: k.changed.json(),
 		})
 	}
 	for _, u := range r.unread {
-		j.UnreadableValues = append(j.UnreadableValues, jsonUnreadable{Table: u.table, Key: u.key, Values: u.values})
+		j.UnreadableValues = append(j.UnreadableValues,
+			jsonUnreadable{Table: u.table, Key: u.key, Column: u.column, Values: u.values})
 	}
 	for _, t := range r.without {
 		j.TablesWithoutRule = append(j.TablesWithoutRule, jsonTableWithoutRule{Name: t.name, RowsRemoved: t.removed})
+		if !r.strict {
+			j.SweptTables = append(j.SweptTables, jsonSweptTable{Name: t.name, Rows: t.swept, ValuesChanged: t.changed.json()})
+		}
+	}
+	for _, s := range r.sweptCols {
+		j.SweptColumns = append(j.SweptColumns,
+			jsonSweptColumn{Table: s.table, Column: s.column, Rows: s.rows, ValuesChanged: s.changed.json()})
 	}
 	b, err := json.MarshalIndent(j, "", "  ")
 	if err != nil {
@@ -718,12 +811,12 @@ func (r *Report) WriteJSON(w io.Writer) error {
 
 func (u *usersTable) json() jsonUsersTable {
 	return jsonUsersTable{
-		Name:       u.name,
-		Rows:       u.rows,
-		Replaced:   list(u.columns[Replaced]),
-		Emptied:    list(u.columns[Emptied]),
-		Kept:       list(u.columns[Kept]),
-		NotChecked: list(u.columns[NotChecked]),
+		Name:     u.name,
+		Rows:     u.rows,
+		Replaced: list(u.columns[Replaced]),
+		Emptied:  list(u.columns[Emptied]),
+		Kept:     list(u.columns[Kept]),
+		Swept:    list(u.columns[Swept]),
 	}
 }
 
@@ -738,15 +831,17 @@ func list(names []string) []string {
 
 // classLabels are the labels of the column classes in the text report.
 var classLabels = [classes]string{
-	Replaced:   "replaced",
-	Emptied:    "emptied",
-	Kept:       "kept",
-	NotChecked: "not checked",
+	Replaced: "replaced",
+	Emptied:  "emptied",
+	Kept:     "kept",
+	Swept:    "swept",
 }
 
 // WriteText writes the report as text: a line per table with its rows,
 // a line per column class of each users table and ruled table, the
-// counts and the keys without a rule of each table of keys, the
+// counts and the keys without a rule of each table of keys, a line per
+// swept and per emptied column under its table, the tables without a
+// rule with their rows removed and, but with --strict, swept, the
 // unreadable values, and the lines on what the run did not check.
 func (r *Report) WriteText(w io.Writer) error {
 	var b strings.Builder
@@ -756,19 +851,29 @@ func (r *Report) WriteText(w io.Writer) error {
 	}
 	for _, u := range r.users {
 		u.writeText(&b, "users table ")
+		r.writeColumns(&b, u.name)
 	}
 	for _, u := range r.ruled {
 		u.writeText(&b, "ruled table ")
+		r.writeColumns(&b, u.name)
 	}
 	for _, k := range r.keys {
-		k.writeText(&b)
+		r.writeKeyTable(&b, k)
 	}
 	for _, t := range r.without {
 		b.WriteString("table without a rule " + printable(t.name) + ": " +
 			count(t.removed, "row removed", "rows removed") + "\n")
+		if !r.strict {
+			b.WriteString("swept table " + printable(t.name) + ": " + count(t.swept, "row", "rows") + "; " +
+				t.changed.text() + "\n")
+		}
 	}
 	for _, u := range r.unread {
-		b.WriteString("unreadable values emptied in " + printable(u.table) + ", key " + u.key + ": " +
+		where := ", key " + u.key
+		if u.column != "" {
+			where = ", column " + printable(u.column)
+		}
+		b.WriteString("unreadable values emptied in " + printable(u.table) + where + ": " +
 			count(u.values, "value", "values") + "\n")
 	}
 	b.WriteString("not checked by this run:\n")
@@ -796,16 +901,45 @@ func (u *usersTable) writeText(b *strings.Builder, label string) {
 	}
 }
 
-// writeText writes a table of keys: its counts, the keys without a rule
-// with the most rows (D-12), how many more there are, and the other
-// keys without a rule.
-func (k *keyTable) writeText(b *strings.Builder) {
+// writeColumns writes a line per swept column of a table, with its rows
+// and what the sweep changed in them, and a line per column of it whose
+// strings --strict emptied, with how many.
+func (r *Report) writeColumns(b *strings.Builder, table string) {
+	for _, s := range r.sweptCols {
+		if s.table == table {
+			b.WriteString("  swept column " + printable(s.column) + ": " + count(s.rows, "row", "rows") + "; " +
+				s.changed.text() + "\n")
+		}
+	}
+	for _, e := range r.emptiedCols {
+		if e.table == table {
+			b.WriteString("  emptied column " + printable(e.column) + " (--strict): " +
+				count(e.values, "value", "values") + "\n")
+		}
+	}
+}
+
+// writeKeyTable writes a table of keys: its counts, its columns that no
+// rule names, what the sweep changed in it, the keys without a rule with
+// the most rows (D-12) and what the sweep changed in each, how many more
+// there are, and the other keys without a rule.
+func (r *Report) writeKeyTable(b *strings.Builder, k *keyTable) {
 	b.WriteString("table of keys " + printable(k.name) + ": " + count(k.rows, "row", "rows") + ": " +
 		strconv.Itoa(k.kept) + " kept, " + strconv.Itoa(k.rewritten) + " rewritten, " +
-		strconv.Itoa(k.removed) + " removed by a rule, " + strconv.Itoa(k.withoutRule) + " removed without a rule\n")
-	if len(k.notChecked) > 0 {
-		b.WriteString("  not checked:")
-		for i, col := range k.notChecked {
+		strconv.Itoa(k.removed) + " removed by a rule, " + strconv.Itoa(k.swept) + " swept without a rule, " +
+		strconv.Itoa(k.withoutRule) + " removed without a rule\n")
+	unnamed, label := k.unnamed, "swept"
+	if r.strict {
+		unnamed, label = nil, "emptied"
+		for _, e := range r.emptiedCols {
+			if e.table == k.name {
+				unnamed = append(unnamed, e.column)
+			}
+		}
+	}
+	if len(unnamed) > 0 {
+		b.WriteString("  " + label + ":")
+		for i, col := range unnamed {
 			if i > 0 {
 				b.WriteString(",")
 			}
@@ -813,23 +947,33 @@ func (k *keyTable) writeText(b *strings.Builder) {
 		}
 		b.WriteString("\n")
 	}
+	r.writeColumns(b, k.name)
+	b.WriteString("  whole table: " + k.changed.text() + "\n")
 	named := k.namedKeys()
 	if len(named) > 0 {
-		b.WriteString("  keys without a rule:")
-		for i, n := range named[:min(len(named), textKeyNames)] {
-			if i > 0 {
-				b.WriteString(",")
-			}
-			b.WriteString(" " + n.Name + " (" + count(n.Rows, "row", "rows") + ")")
+		if r.strict {
+			b.WriteString("  keys without a rule, rows removed:\n")
+		} else {
+			b.WriteString("  keys without a rule, rows kept and swept:\n")
 		}
-		b.WriteString("\n")
+	}
+	for _, n := range named[:min(len(named), textKeyNames)] {
+		if r.strict {
+			b.WriteString("    " + n.Name + ": " + count(n.Rows, "row removed", "rows removed") + "\n")
+			continue
+		}
+		b.WriteString("    " + n.Name + ": " + count(n.Rows, "row", "rows") + "; " + k.namedChanged[n.Name].text() + "\n")
 	}
 	if more := len(named) - textKeyNames; more > 0 {
 		b.WriteString("  and " + count(more, "more key", "more keys") + " without a rule, in the JSON report\n")
 	}
 	if k.otherRows > 0 {
 		b.WriteString("  other keys without a rule, not named: " + count(len(k.other), "key", "keys") + ", " +
-			count(k.otherRows, "row", "rows") + "\n")
+			count(k.otherRows, "row", "rows"))
+		if !r.strict {
+			b.WriteString("; " + k.otherChanged.text())
+		}
+		b.WriteString("\n")
 	}
 }
 

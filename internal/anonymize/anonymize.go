@@ -236,7 +236,11 @@ func Run(opts Options, stdin io.Reader, stdout, stderr io.Writer, random io.Read
 	if regularFile(opts.Input) {
 		users, firstErr = firstPass(opts, gen, sw, pack)
 	}
-	r := newRun(opts, in, out, gen, sw, pack, report.New(opts.Version, styleName(opts.Style)))
+	rep := report.New(opts.Version, styleName(opts.Style))
+	if opts.Strict {
+		rep.Strict()
+	}
+	r := newRun(opts, in, out, gen, sw, pack, rep)
 	r.users = users
 	if err := r.stream(); err != nil {
 		return o.fail(err)
@@ -1003,8 +1007,8 @@ func (r *run) createTable(st *dump.Statement) {
 }
 
 // keyColumn lists a column of a table of keys that no rule names: as
-// not checked, since the sweep checks it (M-004 D-01), or with --strict
-// as emptied (D-02). The value column takes the rules of the keys.
+// swept (M-004 D-01), or with --strict as emptied (D-02). The value
+// column takes the rules of the keys.
 func keyColumn(rep *report.Report, name string, table *packs.Table, column string, strict bool) {
 	if _, ok := table.Rule(column); ok || strings.ToLower(column) == table.Keys().Value() {
 		return
@@ -1013,17 +1017,17 @@ func keyColumn(rep *report.Report, name string, table *packs.Table, column strin
 		rep.EmptiedColumn(name, column, 0)
 		return
 	}
-	rep.KeyColumnNotChecked(name, column)
+	rep.KeyColumnSwept(name, column)
 }
 
 // columnClass returns the class of a column of a pack table by every
 // rule that can apply to it, its when blocks' included: replaced when a
-// rule replaces it, else emptied when a rule empties it, else kept; not
-// checked when no rule names it, or with --strict emptied (M-004 D-02).
+// rule replaces it, else emptied when a rule empties it, else kept;
+// swept when no rule names it, or with --strict emptied (M-004 D-02).
 func columnClass(table *packs.Table, column string, strict bool) report.Class {
 	rule, _ := table.Rule(column)
 	c := classOf(rule)
-	if c == report.NotChecked && strict {
+	if c == report.Swept && strict {
 		c = report.Emptied
 	}
 	for _, w := range table.WhenRules(column) {
@@ -1042,7 +1046,7 @@ func columnClass(table *packs.Table, column string, strict bool) report.Class {
 func classOf(rule packs.Rule) report.Class {
 	switch rule {
 	case "":
-		return report.NotChecked
+		return report.Swept
 	case packs.Keep:
 		return report.Kept
 	case packs.Empty, packs.EmptyList:
