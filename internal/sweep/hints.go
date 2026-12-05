@@ -1,0 +1,161 @@
+package sweep
+
+import "strings"
+
+// hintKind is what a name hint says that a field holds (D-04). A name
+// that holds the hints of several kinds gets the kind that comes first
+// here: a secret before an email, an email before an address part.
+type hintKind uint8
+
+const (
+	hintSecret    hintKind = iota // a password, secret, token, or API key: emptied
+	hintEmail                     // the email rule's replacement
+	hintPhone                     // a number of D-06
+	hintIP                        // an address of the documentation ranges (M-003 D-07)
+	hintFullName                  // a first and last name of the style
+	hintFirstName                 // a first name of the style
+	hintLastName                  // a last name of the style
+	hintAddress                   // a part of a postal address or a birth date: emptied
+)
+
+// nameHints is the name-hint list of D-04, the one that the README
+// prints. A hint matches a name that holds its words, in a row, as
+// whole words of the name (see words); the bare word key is no hint
+// (D-16).
+var nameHints = [...]struct {
+	name string
+	kind hintKind
+}{
+	{"password", hintSecret},
+	{"passwd", hintSecret},
+	{"pwd", hintSecret},
+	{"secret", hintSecret},
+	{"token", hintSecret},
+	{"api_key", hintSecret},
+	{"apikey", hintSecret},
+	{"access_key", hintSecret},
+	{"private_key", hintSecret},
+	{"email", hintEmail},
+	{"e_mail", hintEmail},
+	{"phone", hintPhone},
+	{"telephone", hintPhone},
+	{"tel", hintPhone},
+	{"ip", hintIP},
+	{"ipaddress", hintIP},
+	{"remote_addr", hintIP},
+	{"full_name", hintFullName},
+	{"fullname", hintFullName},
+	{"your_name", hintFullName},
+	{"first_name", hintFirstName},
+	{"firstname", hintFirstName},
+	{"given_name", hintFirstName},
+	{"last_name", hintLastName},
+	{"lastname", hintLastName},
+	{"surname", hintLastName},
+	{"family_name", hintLastName},
+	{"street", hintAddress},
+	{"address", hintAddress},
+	{"city", hintAddress},
+	{"postcode", hintAddress},
+	{"postal_code", hintAddress},
+	{"zipcode", hintAddress},
+	{"zip_code", hintAddress},
+	{"birth_date", hintAddress},
+	{"birthdate", hintAddress},
+	{"birthday", hintAddress},
+	{"date_of_birth", hintAddress},
+}
+
+// hintWords holds the words of each name hint, in the order of
+// nameHints.
+var hintWords = func() [len(nameHints)][]string {
+	var w [len(nameHints)][]string
+	for i, h := range nameHints {
+		w[i] = strings.Split(h.name, "_")
+	}
+	return w
+}()
+
+// NameHints returns the name-hint list of D-04: the names that, as
+// whole words of a column, key, or field name, give the field their
+// kind's replacement whatever its value. The README prints the same
+// list.
+func NameHints() []string {
+	out := make([]string, len(nameHints))
+	for i, h := range nameHints {
+		out[i] = h.name
+	}
+	return out
+}
+
+// hintOf returns the kind of the name hints that name holds, and false
+// when it holds none.
+func hintOf(name string) (hintKind, bool) {
+	if name == "" {
+		return 0, false
+	}
+	w := words(name)
+	best, found := hintKind(0), false
+	for i, h := range nameHints {
+		if (!found || h.kind < best) && holdsRun(w, hintWords[i]) {
+			best, found = h.kind, true
+		}
+	}
+	return best, found
+}
+
+// holdsRun reports whether run is a run of consecutive words of w.
+func holdsRun(w, run []string) bool {
+	for i := 0; i+len(run) <= len(w); i++ {
+		match := true
+		for j, r := range run {
+			if w[i+j] != r {
+				match = false
+				break
+			}
+		}
+		if match {
+			return true
+		}
+	}
+	return false
+}
+
+// words splits a name into its words in lower case: at every ASCII byte
+// that is no letter or digit (such as _, -, ., and a space), and at
+// each change to a capital letter, after a small letter or a digit
+// (billingPhone), or before a small letter after a run of capitals
+// (IPAddress). A byte outside ASCII is part of a word.
+func words(name string) []string {
+	var out []string
+	start := -1
+	for i := 0; i < len(name); i++ {
+		c := name[i]
+		if c < 0x80 && !isLetter(c) && !isDigit(c) {
+			if start >= 0 {
+				out = append(out, strings.ToLower(name[start:i]))
+				start = -1
+			}
+			continue
+		}
+		if start >= 0 && isUpper(c) {
+			p := name[i-1]
+			if isLower(p) || isDigit(p) || isUpper(p) && i+1 < len(name) && isLower(name[i+1]) {
+				out = append(out, strings.ToLower(name[start:i]))
+				start = i
+			}
+		}
+		if start < 0 {
+			start = i
+		}
+	}
+	if start >= 0 {
+		out = append(out, strings.ToLower(name[start:]))
+	}
+	return out
+}
+
+func isUpper(c byte) bool  { return 'A' <= c && c <= 'Z' }
+func isLower(c byte) bool  { return 'a' <= c && c <= 'z' }
+func isLetter(c byte) bool { return isUpper(c) || isLower(c) }
+func isDigit(c byte) bool  { return '0' <= c && c <= '9' }

@@ -688,6 +688,33 @@ A key added to the JSON report does not change its `format`.
 Neither report holds a value from the dump: only table names, column
 names, the key names above, and counts.
 
+### Name hints
+
+The sweep reads the name of each column, key, or field inside a
+serialized or JSON value that no rule names. A name that holds one of
+the hints below, as whole words (split at underscores, hyphens, dots,
+spaces, and case changes, so that billing_phone and billingPhone hold
+phone, and telephone_id holds no ip), gets that kind's replacement
+whatever its value. Where a name holds hints of several kinds, the first kind below
+wins.
+
+- Passwords, secrets, tokens, and API keys, emptied: `password`,
+  `passwd`, `pwd`, `secret`, `token`, `api_key`, `apikey`,
+  `access_key`, `private_key`.
+- Emails, the new address that the same address gets everywhere in the
+  run: `email`, `e_mail`.
+- Phone numbers, a number of the same shape with other digits: `phone`,
+  `telephone`, `tel`.
+- IP addresses, an address of the documentation ranges: `ip`,
+  `ipaddress`, `remote_addr`.
+- Full names, a name of the style: `full_name`, `fullname`,
+  `your_name`.
+- First names: `first_name`, `firstname`, `given_name`.
+- Last names: `last_name`, `lastname`, `surname`, `family_name`.
+- Address parts and birth dates, emptied: `street`, `address`, `city`,
+  `postcode`, `postal_code`, `zipcode`, `zip_code`, `birth_date`,
+  `birthdate`, `birthday`, `date_of_birth`.
+
 ### What it does not cover yet
 
 - Personal data in the text that the run keeps: post content, titles,
