@@ -2,9 +2,12 @@ package sweep
 
 import (
 	"math"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/nyaruka/phonenumbers/v2"
 )
@@ -42,6 +45,12 @@ const minPhoneDigits = 7
 //
 // Where the matches of several regions overlap, the longest wins, then
 // the first, then the one of the earlier region.
+//
+// The matcher reads only the windows of phoneWindows, which give it the
+// matches that it finds in the whole part, so a long text costs it
+// little more than its digits. Once a region keeps a match as long as
+// any match of its window can be, the later regions cannot change the
+// result, and do not run.
 func phoneSpans(part string, base int, value string) []span {
 	if n := digitCount(part); n < minPhoneDigits || n == len(part) {
 		// Too few digits, or digits only: phoneKept keeps no number
@@ -53,14 +62,27 @@ func phoneSpans(part string, base int, value string) []span {
 		region int
 	}
 	var all []found
-	for r, region := range phoneRegions {
-		for m := range phonenumbers.FindNumbersWithLeniency(part, region, phonenumbers.VALID, math.MaxInt) {
-			s, e := base+m.Start(), base+m.End()
-			if !phoneKept(m.RawString(), region, value, s, e) {
-				continue
+	for _, w := range phoneWindows(part) {
+		text := part[w.start:w.end]
+		for r, region := range phoneRegions {
+			whole := false
+			for m := range phonenumbers.FindNumbersWithLeniency(text, region, phonenumbers.VALID, math.MaxInt) {
+				if w.start+m.Start() >= w.last {
+					break // a number of the next cluster, which its own window finds
+				}
+				s, e := w.start+m.Start(), w.start+m.End()
+				if !phoneKept(m.RawString(), region, value, base+s, base+e) {
+					continue
+				}
+				cc := int(m.Number().GetCountryCode())
+				all = append(all, found{span{start: base + s, end: base + e, kind: kindPhone, country: cc}, r})
+				whole = whole || s == w.from && e == w.to
 			}
-			cc := int(m.Number().GetCountryCode())
-			all = append(all, found{span{start: s, end: e, kind: kindPhone, country: cc}, r})
+			if whole {
+				// Every match of the cluster lies in [from, to): none of a
+				// later region is longer, or as long and earlier.
+				break
+			}
 		}
 	}
 	slices.SortFunc(all, func(a, b found) int {
@@ -80,6 +102,214 @@ func phoneSpans(part string, base int, value string) []span {
 	}
 	slices.SortFunc(out, func(a, b span) int { return a.start - b.start })
 	return out
+}
+
+const (
+	// phoneLead is the most runes that a match holds before its first
+	// digit: two of ( [ + each with up to 4 runes of punctuation.
+	phoneLead = 10
+	// phoneTrail is the most runes that the matcher reads after the last
+	// digit of a match: a # that ends an extension, then the 3 runes of
+	// the :mm after a time that it skips (2026-11-30 10:00).
+	phoneTrail = 4
+)
+
+// phoneWindow is the part [start, end) of a text that the matcher reads
+// for one cluster of digits, whose last digit ends at last; every match
+// of the cluster lies in [from, to).
+type phoneWindow struct {
+	start, end, from, last, to int
+}
+
+// phoneWindows returns the windows of text in which the matcher finds
+// the numbers of each cluster of digits that holds minPhoneDigits ASCII
+// digits or more, as it finds them in the whole text.
+//
+// Two digits are in one cluster when the text between them could sit
+// between two digits of one match of the matcher (phoneGap), so every
+// match holds the digits of one cluster only. A match starts at a digit,
+// or at a ( [ or + up to phoneLead runes of those and punctuation before
+// its first digit, so not before from; it ends at a digit or at a # after
+// one, so not after to; and the matcher reads the rune before it and up
+// to phoneTrail runes after its last digit. The regular expression of
+// its candidates cannot cross a gap, and holds no anchor. So the
+// matcher, run on a window from the rune before from (not before the
+// last digit of the cluster before) to phoneTrail runes after the last
+// digit, finds the same candidates of the cluster with the same runes
+// around them, and then those of the next cluster, cut short, which
+// phoneSpans drops. A cluster with fewer ASCII digits holds no number
+// that phoneKept keeps, and neither does a plainCluster.
+func phoneWindows(text string) []phoneWindow {
+	var (
+		out   []phoneWindow
+		back  [phoneLead + 2]int // the starts of the last runes
+		runes int
+		w     = phoneWindow{start: -1} // the cluster's window, start -1 before the first digit
+		first int                      // the start of the cluster's first digit
+		ascii int                      // the ASCII digits of the cluster
+	)
+	flush := func() {
+		if w.start < 0 || ascii < minPhoneDigits {
+			return
+		}
+		w.to = w.last
+		if w.last < len(text) && text[w.last] == '#' {
+			w.to++
+		}
+		if w.from == first && w.to == w.last && plainCluster(text[first:w.last], text[w.last:]) {
+			return
+		}
+		w.end = runesAfter(text, w.last, phoneTrail)
+		out = append(out, w)
+	}
+	for i := 0; i < len(text); {
+		r, n := utf8.DecodeRuneInString(text[i:])
+		if unicode.IsDigit(r) {
+			if w.start < 0 || !phoneGap(text[w.last:i]) {
+				flush()
+				// Walk back over the runes that can start a match, to the
+				// first one that can, from; the window starts at the rune
+				// before it, which the matcher checks.
+				prev := w.last // the end of the digit before, or 0
+				w.from, first, ascii = i, i, 0
+				lead := 0 // the runes from from to i
+				for j := 1; j <= min(runes, phoneLead); j++ {
+					p := back[(runes-j)%len(back)]
+					c, _ := utf8.DecodeRuneInString(text[p:])
+					if p < prev || !phonePunct(c) && !phoneLeadRune(c) {
+						break
+					}
+					if phoneLeadRune(c) {
+						w.from, lead = p, j
+					}
+				}
+				w.start = prev
+				if runes > lead {
+					w.start = max(prev, back[(runes-lead-1)%len(back)])
+				}
+			}
+			if r < utf8.RuneSelf {
+				ascii++
+			}
+			w.last = i + n
+		}
+		back[runes%len(back)] = i
+		runes++
+		i += n
+	}
+	flush()
+	return out
+}
+
+// phoneLeadRune reports whether r can start a match before its first
+// digit: ( [ + or, to be safe, any rune beyond ASCII (as （ ［ ＋).
+func phoneLeadRune(r rune) bool {
+	return r >= utf8.RuneSelf || r == '(' || r == '[' || r == '+'
+}
+
+// phonePunct reports whether r is punctuation of the matcher: - x ( ) [ ]
+// . / ~ space, or, to be safe, any rune beyond ASCII.
+func phonePunct(r rune) bool {
+	return r >= utf8.RuneSelf || strings.ContainsRune("-xX ()[]./~", r)
+}
+
+// plainCluster reports whether c, a cluster of digits that no match can
+// start before or end after, with after the text after it, holds no
+// number that phoneKept keeps: c is ASCII digits only, so every match in
+// it is a bare digit run; or c is groups of up to 20 ASCII digits joined
+// by up to 4 of - . / and space, so the matcher's first candidate in it
+// is c as a whole, and the matcher drops that candidate, before it tries
+// any part of it, as a date with slashes (30/11/2026) or as a time stamp
+// followed by :mm (2026-11-30 10:00), with its own patterns.
+func plainCluster(c, after string) bool {
+	if digitCount(c) == len(c) {
+		return true
+	}
+	if !rePlainCluster.MatchString(c) {
+		return false
+	}
+	return reSlashDate.MatchString(c) || reTimeStamp.MatchString(c) && reTimeStampEnd.MatchString(after)
+}
+
+var (
+	// rePlainCluster is a cluster whose groups the matcher's pattern takes
+	// whole: up to 21 groups of up to 20 digits, each joined by up to 4
+	// runes of its punctuation.
+	rePlainCluster = regexp.MustCompile(`^[0-9]{1,20}(?:[-./ ]{1,4}[0-9]{1,20}){0,20}$`)
+	// reSlashDate, reTimeStamp, and reTimeStampEnd are the matcher's
+	// slashSeparatedDates, timeStamps, and timeStampsSuffix (anchored, as
+	// the matcher reads it right after its candidate), from
+	// phonenumbermatcher.go of github.com/nyaruka/phonenumbers/v2 v2.1.0
+	// (MIT).
+	reSlashDate    = regexp.MustCompile(`(?:(?:[0-3]?\d/[01]?\d)|(?:[01]?\d/[0-3]?\d))/(?:[12]\d)?\d{2}`)
+	reTimeStamp    = regexp.MustCompile(`[12]\d{3}[-/]?[01]\d[-/]?[0-3]\d +[0-2]\d$`)
+	reTimeStampEnd = regexp.MustCompile(`^:[0-5]\d`)
+)
+
+// runesAfter returns the offset of text n runes after i, or its end.
+func runesAfter(text string, i, n int) int {
+	for ; n > 0 && i < len(text); n-- {
+		_, size := utf8.DecodeRuneInString(text[i:])
+		i += size
+	}
+	return i
+}
+
+// phoneGap reports whether g, the text between two digits, can sit
+// between two digits of one match of libphonenumber's matcher: up to 4
+// runes of its punctuation, ;ext=, a run of - and space, or the label of
+// an extension with the separators that its pattern allows around it.
+// Every rune beyond ASCII counts as punctuation and as a letter of a
+// label, so g may pass where the matcher does not join, never the other
+// way.
+func phoneGap(g string) bool {
+	if g == "" || strings.EqualFold(g, ";ext=") {
+		return true
+	}
+	if utf8.RuneCountInString(g) <= 4 && !strings.ContainsFunc(g, func(r rune) bool {
+		return r < utf8.RuneSelf && !strings.ContainsRune("-xX ()[]./~", r)
+	}) {
+		return true
+	}
+	if strings.Trim(g, "- ") == "" {
+		return true
+	}
+	label := strings.TrimLeft(g, " \u00a0\t,")
+	label = strings.TrimRight(label, " \u00a0\t,-")
+	for _, sep := range []string{":", ".", "\uff0e"} {
+		if s, ok := strings.CutSuffix(label, sep); ok {
+			label = s
+			break
+		}
+	}
+	return extLabel(label)
+}
+
+// extLabels are the extension labels of the matcher's pattern in ASCII,
+// matched without case.
+var extLabels = [...]string{
+	"xt", "ext", "xtn", "extn", "xtensio", "extensio", "xtension", "extension",
+	"anexo", "x", "#", "~", "int",
+}
+
+// extLabel reports whether s can be an extension label of the matcher:
+// one of extLabels, or up to 12 runes beyond ASCII and of the letters of
+// extLabels (as extensión, ｅｘｔ, or доб).
+func extLabel(s string) bool {
+	if s == "" {
+		return false
+	}
+	if strings.ContainsFunc(s, func(r rune) bool { return r >= utf8.RuneSelf }) {
+		return utf8.RuneCountInString(s) <= 12 && !strings.ContainsFunc(s, func(r rune) bool {
+			return r < utf8.RuneSelf && !strings.ContainsRune("aeinostxAEINOSTX#~", r)
+		})
+	}
+	for _, l := range extLabels {
+		if strings.EqualFold(s, l) {
+			return true
+		}
+	}
+	return false
 }
 
 // phoneKept reports whether raw, a match of the matcher for region at
