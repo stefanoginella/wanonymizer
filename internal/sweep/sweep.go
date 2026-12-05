@@ -23,11 +23,33 @@ type Counts struct {
 // use, as its generator is not.
 type Sweeper struct {
 	gen *pseudo.Generator
+	// known maps each value of a known user (D-03), in lower case, to
+	// the replacement that the user's row got for it. It grows with the
+	// users of the dump only.
+	known map[string]string
 }
 
 // New returns a sweeper whose replacements come from gen.
 func New(gen *pseudo.Generator) *Sweeper {
 	return &Sweeper{gen: gen}
+}
+
+// Know adds a value of a known user (D-03): the login, email, display
+// name, or URL that a users row held, and the replacement that the row
+// got for it. A swept value equal to orig as a whole, compared without
+// case, then gets repl. An empty orig is no value; the first repl of
+// one orig stays.
+func (s *Sweeper) Know(orig, repl string) {
+	if orig == "" {
+		return
+	}
+	if s.known == nil {
+		s.known = map[string]string{}
+	}
+	key := strings.ToLower(orig)
+	if _, ok := s.known[key]; !ok {
+		s.known[key] = repl
+	}
 }
 
 // spanKind is the detector that found a span.
@@ -51,33 +73,85 @@ type span struct {
 // field name, empty for none (as for a value that a rule keeps, D-15);
 // limit is its column's declared length in characters, 0 for none.
 //
-// A name that holds a name hint gives the whole value its kind's
+// A name that holds a hint of a secret or an address part empties the
+// value (D-04). Else a value equal as a whole, without case, to a value
+// of a known user gets that user's replacement, cut to limit (D-03).
+// Else a name that holds a name hint gives the whole value its kind's
 // replacement (D-04). Else the detectors run in their order, each on
 // the parts that no earlier one found: tokens (cut out, D-08), emails
 // (D-10), public IP addresses (D-07), and phone numbers (D-05, D-06).
 // It returns the new value, every byte that no detector changed as it
 // is, and how many values each detector changed: 0 or 1 each. A
 // replacement that does not fit in what limit leaves of the value is
-// emptied.
+// emptied. A value that a name hint changed counts under the value
+// detectors that find something in it, and as a name hint only when
+// none does.
 func (s *Sweeper) Value(value, name string, limit int) (string, Counts) {
 	if value == "" {
 		return value, Counts{}
 	}
-	if kind, ok := hintOf(name); ok {
-		return s.hinted(value, kind, limit)
+	kind, hinted := hintOf(name)
+	if hinted && (kind == hintSecret || kind == hintAddress) {
+		return s.hintedCounts(value, name, kind, limit)
 	}
+	if repl, ok := s.knownValue(value); ok {
+		if limit > 0 && len(repl) > limit {
+			repl = repl[:limit] // a replacement is ASCII: a byte is a character
+		}
+		if repl == value {
+			return value, Counts{}
+		}
+		return repl, Counts{KnownUser: 1}
+	}
+	if hinted {
+		return s.hintedCounts(value, name, kind, limit)
+	}
+	spans := detect(value, name)
+	if len(spans) == 0 {
+		return value, Counts{}
+	}
+	return s.replace(value, spans, limit)
+}
+
+// detect returns the spans of value that the detectors find, in their
+// order, each on the parts that no earlier one found.
+func detect(value, name string) []span {
 	spans := tokens().spans(value)
 	spans = claim(spans, value, emailSpans)
 	spans = claim(spans, value, func(v string, base int) []span {
 		return ipSpans(v, base, value, name)
 	})
-	spans = claim(spans, value, func(v string, base int) []span {
+	return claim(spans, value, func(v string, base int) []span {
 		return phoneSpans(v, base, value)
 	})
-	if len(spans) == 0 {
-		return value, Counts{}
+}
+
+// hintedCounts returns the replacement of a value whose name holds a
+// hint of kind, as hinted does, counted under the kinds of the spans
+// that the detectors find in the value, or as a name hint when they
+// find none.
+func (s *Sweeper) hintedCounts(value, name string, kind hintKind, limit int) (string, Counts) {
+	v, c := s.hinted(value, kind, limit)
+	if c == (Counts{}) {
+		return v, c
 	}
-	return s.replace(value, spans, limit)
+	var found Counts
+	for _, sp := range detect(value, name) {
+		switch sp.kind {
+		case kindToken:
+			found.Token = 1
+		case kindEmail:
+			found.Email = 1
+		case kindIP:
+			found.IP = 1
+		case kindPhone:
+			found.Phone = 1
+		}
+	}
+	if found != (Counts{}) {
+		return v, found
+	}
+	return v, c
 }
 
 // claim merges the spans of an earlier detector into a sorted list
@@ -179,9 +253,17 @@ func (s *Sweeper) replace(value string, spans []span, limit int) (string, Counts
 
 // email returns the email rule's replacement of orig, the one that the
 // same address gets everywhere in the run, cut to limit characters (0
-// for none); empty when no form of it fits.
+// for none); empty when no form of it fits. An address seen for the
+// first time whose replacement does not fit limit gets its replacement
+// with no limit first, so that the generator cuts that one to fit,
+// keeping its tag, as for a shorter users column (M-002 D-31).
 func (s *Sweeper) email(orig string, limit int) string {
 	u, err := s.gen.User(pseudo.Original{Email: orig}, pseudo.Lengths{Email: limit})
+	if err != nil && limit > 0 {
+		if _, err = s.gen.User(pseudo.Original{Email: orig}, pseudo.Lengths{}); err == nil {
+			u, err = s.gen.User(pseudo.Original{Email: orig}, pseudo.Lengths{Email: limit})
+		}
+	}
 	if err != nil {
 		return ""
 	}
@@ -230,4 +312,14 @@ func (s *Sweeper) hinted(value string, kind hintKind, limit int) (string, Counts
 		return value, Counts{}
 	}
 	return v, Counts{NameHint: 1}
+}
+
+// knownValue returns the replacement of a value of a known user equal to
+// value without case, and false when there is none.
+func (s *Sweeper) knownValue(value string) (string, bool) {
+	if len(s.known) == 0 {
+		return "", false
+	}
+	repl, ok := s.known[strings.ToLower(value)]
+	return repl, ok
 }
