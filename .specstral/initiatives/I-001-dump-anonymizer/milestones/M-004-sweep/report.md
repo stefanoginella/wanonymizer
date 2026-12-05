@@ -4,9 +4,9 @@ id: M-004
 
 ## Checklist
 
-- [ ] T-01: `internal/pseudo` replacement kinds for the sweep: same-shape phone (D-06) and the name-hint kinds
-- [ ] T-02: `internal/sweep` email, IP, and token detectors (Betterleaks v1.10.1 generator, patterns, MIT notice) and the name-hint list
-- [ ] T-03: phone detector on `nyaruka/phonenumbers/v2` (D-05) with its region list; `make check` with the D-08 deny check
+- [x] T-01: `internal/pseudo` replacement kinds for the sweep: same-shape phone (D-06) and the name-hint kinds (0d281f5: `Generator.Phone(orig, country)`; name kinds reuse FirstName, LastName, Name; pseudo tests pass under -race, vet and lint clean; later-task AC tests still red)
+- [x] T-02: `internal/sweep` email, IP, and token detectors (Betterleaks v1.10.1 generator, patterns, MIT notice) and the name-hint list (809865b: 229 Betterleaks rules kept, 0 dropped for RE2; sweep tests pass but the phone test (T-03); vet, lint, deps, tidy, build clean outside internal/rewrite (T-04))
+- [x] T-03: phone detector on `nyaruka/phonenumbers/v2` (D-05) with its region list; `make check` with the D-08 deny check (d9b8fb5: phonenumbers v2.1.0 and protobuf v1.36.11; every AC-02 and AC-04 sweep test passes; gofmt, tidy, build, the D-08 deny check on 6 targets and the host pass; vet and lint clean outside internal/rewrite (T-04); stripped binary +3.3 MB)
 - [ ] T-04: `internal/rewrite` string-leaf walk for serialized and JSON values, with a fuzz target
 - [ ] T-05: wire the sweep into `internal/anonymize` (kept rows, unnamed columns, kept values, known users, unreadable values, length cut)
 - [ ] T-06: `--strict` (D-02) in the CLI and the engine
@@ -26,3 +26,7 @@ id: M-004
 |---|---|---|---|
 | D-15 | Name hints (D-04) apply only to names that no rule names: unnamed columns, keys without a rule, and fields inside swept values; a value that a rule keeps is swept by the value detectors only | Kept core settings such as `require_name_email`, `admin_email_lifespan`, and `welcome_email` hold no personal data under their hint word, and a hint replacement breaks them (AC-08, M-003 kept values) | Hints on every swept name: WordPress settings break |
 | D-16 | The bare word `key` is not a hint; `api_key` and the other key compounds of D-04 are | `meta_key`, `cache_key`, and `option_name` style columns hold names, not secrets | `key` as a hint: every meta and cache key emptied |
+| D-17 | "Fixed-prefix" (D-11) leaves out Betterleaks' semi-generic rules (a provider word, then `=`, then a value: 185 rules), the `skipReport` rules (43), the generic rules (4), and the rules of one file type (4); 229 rules are kept | The name hints of D-04 cover a value found by its name, and an assignment shape matches config text in post content | Keep the semi-generic rules: more hits on plain text |
+| D-18 | An IP-hinted field gets a D-07 address whatever its value, a kept address (`127.0.0.1`) included | AC-04: a hint replaces "whatever its value"; IP-named plugin fields mostly hold visitor addresses | Keep D-07 addresses under an IP hint too: a visitor's address logged as a private one would stay |
+| D-19 | The hint list adds `your_name` (Contact Form 7's default field) and `tel`, and `license_key` as a secret | Within the D-04 kinds: a full name, a phone, and a key; AC-08 asks for keys emptied | Only the words of D-04: CF7 names and license keys stay |
+| D-20 | The phone matcher stays at VALID (D-05) with a post-filter: 7 or more digits; not inside a longer letter or digit run; a number without `+` is no bare digit run and is grouped as its region writes it (EXACT_GROUPING, or STRICT_GROUPING with the region's first group on its own); overlapping matches: the longest wins | At VALID alone, India's metadata matches 2024–2026 Unix timestamps and Spain's matches ZIP+4 `90210-1234`, which AC-02 keeps | Leniency STRICT_GROUPING: a departure from D-05, and it still matches `90210-1234` |
