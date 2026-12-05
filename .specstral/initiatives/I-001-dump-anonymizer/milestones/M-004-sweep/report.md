@@ -14,7 +14,7 @@ id: M-004
 - [x] T-06: `--strict` (D-02) in the CLI and the engine (6874ea4: strict golden tests and `--help` pass in all 8 runs; fmt, vet, lint, tidy, build, deps clean; strict report assertions wait on T-07)
 - [x] T-07: `internal/report` swept and strict sections, the `swept` class, the new not-checked lines (07c030c: `go test -race ./...` passes but the 64 MB memory test (T-08); make check steps clean on 6 targets and the host)
 - [x] T-08: golden dumps and templates, plugin canaries, memory tests at 128 MB (D-14), swept-table memory test, throughput (D-13) (templates and canaries in 54f97f9, memory tests in a58355d; 7ec69db: `TestAnonymizeSweepsALargePluginTableInBoundedMemory`, 144 MB swept table, peak heap 15 MB, 5.4 s, skipped under -short and -race (112 s under race); make check passes; throughput in `## Learnings`)
-- [ ] T-12: skip the phone matcher for ISO dates and datetimes inside text
+- [x] T-12: skip the phone matcher for ISO dates and datetimes inside text (bd0e8aa: 0 differences against ab6af8b on 5,633,805 inputs; 1 GB mix 5.4 to 13.9 MiB/s; make check passes)
 - [ ] T-09: README, `architecture.md`, `testing.md`, `glossary.md`
 - [ ] review
 - [ ] verify
@@ -42,4 +42,4 @@ id: M-004
 
 ## Learnings
 
-- D-13 throughput on a generated ~1 GB dump (FILE, `-o`, 3 runs, median, this machine): before the sweep (aaf00f9) 218 MB/s, 47.8 MB RSS; before T-11 3.99 MB/s, 301.6 MB RSS; at 7ec69db 3.92 MiB/s and 424.7 MB RSS with ISO dates in post text, 16.2 MiB/s with word dates (23.1 MiB/s without the 210 MB plugin table of 402,634 distinct emails and phones). Each phone-like span, and each ISO date inside text, costs about 140 µs in the phone matcher; plain text sweeps at about 280 MB/s. T-12 re-measures.
+- D-13 throughput on a generated ~1 GB dump (FILE, `-o`, 3 runs, median, this machine): before the sweep (aaf00f9) 218 MB/s, 47.8 MB RSS; before T-11 3.99 MB/s, 301.6 MB RSS; at 7ec69db 3.92 MiB/s and 424.7 MB RSS with ISO dates in post text, 16.2 MiB/s with word dates (23.1 MiB/s without the 210 MB plugin table of 402,634 distinct emails and phones). Each phone-like span, and each ISO date inside text, costs about 140 µs in the phone matcher; plain text sweeps at about 280 MB/s. At bd0e8aa (T-12), on a 1,032,062,089-byte dump of the same mix with ISO dates in every post paragraph: 13.87 MiB/s and 559.6 MB peak RSS (ab6af8b on the same dump: 5.42 MiB/s); without the plugin table's rows 18.34 MiB/s and 183.3 MB. Date ranges, dotted dates, 6-digit time fractions, and a date after `(`, `[`, or `+` still go through the matcher.
