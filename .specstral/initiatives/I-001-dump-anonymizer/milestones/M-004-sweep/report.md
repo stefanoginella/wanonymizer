@@ -16,6 +16,7 @@ id: M-004
 - [x] T-08: golden dumps and templates, plugin canaries, memory tests at 128 MB (D-14), swept-table memory test, throughput (D-13) (templates and canaries in 54f97f9, memory tests in a58355d; 7ec69db: `TestAnonymizeSweepsALargePluginTableInBoundedMemory`, 144 MB swept table, peak heap 15 MB, 5.4 s, skipped under -short and -race (112 s under race); make check passes; throughput in `## Learnings`)
 - [x] T-12: skip the phone matcher for ISO dates and datetimes inside text (bd0e8aa: 0 differences against ab6af8b on 5,633,805 inputs; 1 GB mix 5.4 to 13.9 MiB/s; make check passes)
 - [x] T-09: README, `architecture.md`, `testing.md`, `glossary.md` (c17202c: README sweep, name hints, --strict, limits, speed and memory, report; root help; Betterleaks notice in the 6 archives (goreleaser check and make snapshot pass); architecture.md, testing.md, glossary.md by the session; make check passes)
+- [x] T-13: `packs/core.yaml` comments; third-party license notices in the archives and the .deb and .rpm packages (9649370, 6797237: comments only in the pack; THIRD_PARTY_NOTICES in the 6 archives and the 2 .deb and 2 .rpm packages, byte-equal in a snapshot; CI archive-file check updated; make check, goreleaser check, make snapshot pass)
 - [ ] review
 - [ ] verify
 

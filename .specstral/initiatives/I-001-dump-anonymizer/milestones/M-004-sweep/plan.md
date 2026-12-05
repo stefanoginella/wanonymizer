@@ -25,6 +25,7 @@ The sweep is one new package, `internal/sweep` (a sensitive path), called by `in
 - T-10: Update the M-003 regression test of a key table's unnamed column to the swept result (D-01); the AC-02 and AC-04 conflict of the email and IP hints is settled by D-24 (gate 3, a template fix).
 - T-11: Speed up the phone detector: run the matcher only on windows around runs of digits that can hold a number, with every phone AC test and the D-20 filter unchanged (the 1 GB benchmark gave 0.9 MB/s on phone-dense text).
 - T-12: Skip the phone matcher for ISO dates and datetimes inside text (`2025-06-05`, `2025-06-05 10:30:00`, `2025-06-05T10:30:00Z`) when no phone can hold them, with the same results (each costs about 140 µs today: 3.9 MB/s on posts with dates); re-measure the D-13 throughput.
+- T-13: Make the `packs/core.yaml` comments match the sweep (rows and columns without a rule kept and swept, removed or emptied with `--strict`), and ship the license notices of the code compiled into the binary (Betterleaks patterns, `nyaruka/phonenumbers`, `google.golang.org/protobuf`, `go.yaml.in/yaml/v4`) in every archive and in the .deb and .rpm packages.
 
 ## Test design
 
