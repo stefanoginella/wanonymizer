@@ -850,7 +850,10 @@ first_name gets a first name and city is emptied, while a field with
 no hint of its own gets a phone number. A secret hint covers every
 string under it, wherever it sits: each string of a serialized or JSON
 value under it is emptied, and the value keeps its structure, lists
-and nested arrays included. A hint empties a secret or an address
+and nested arrays included. The keys of its serialized arrays and the
+property names of its JSON and serialized objects keep their names, as
+field names such as live, smtp, and user_tokens do; only the value
+detectors run on them, as on every key. A hint empties a secret or an address
 part first. Then a value of a known user gets that user's
 replacement, and then the other hints apply. An email or IP hint replaces its value also when it is an
 address at example.com or 127.0.0.1, which the sweep keeps everywhere
@@ -915,6 +918,11 @@ hex and bit literals, and the last one:
   rules know, such as the secrets of PayPal or reCAPTCHA, unless a name
   hint covers their field: no rule looks for random-looking strings,
   and hashes and nonces stay too;
+- the keys of a serialized array and the property names of a JSON or
+  serialized object under a secret hint, such as `live` or
+  `user_tokens`: they keep their names, and only the detectors of
+  emails, IP addresses, phone numbers, and tokens run on them, while
+  every string value under the hint is emptied;
 - phone numbers written as digits only, grouped in another way than
   their region writes them, or national numbers of a region outside
   the list above, unless a name hint covers their field;
