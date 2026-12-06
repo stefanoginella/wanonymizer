@@ -31,17 +31,21 @@ type place struct {
 // whose rule keeps it, after the sweep (M-004 D-01) at p: a string as
 // the sweep leaves it, every other literal and NULL as it is. A string
 // that starts like a serialized value and cannot be read whole is
-// written empty, and unreadable is called (D-09). It returns what the
-// sweep changed in the value: 0 or 1 per detector.
+// written empty, and unreadable is called (D-09), as it is for each
+// such string inside a JSON value, which is emptied alone. It returns
+// what the sweep changed in the value: 0 or 1 per detector.
 func (r *run) sweepToken(tok dump.Token, p place, unreadable func()) (report.Counts, error) {
 	if tok.Type != dump.TokString || tok.Empty() {
 		return report.Counts{}, r.out.WriteToken(tok)
 	}
 	orig := tok.Decode()
-	v, c, ok := sweepValue(r.sw, orig, p)
+	v, did, ok := sweepValue(r.sw, orig, p)
 	if !ok {
 		unreadable()
 		return report.Counts{}, r.out.WriteValue(nil)
+	}
+	for range did.unreadable {
+		unreadable()
 	}
 	if bytes.Equal(v, orig) {
 		// Nothing changed: the value keeps its bytes as written.
@@ -49,7 +53,7 @@ func (r *run) sweepToken(tok dump.Token, p place, unreadable func()) (report.Cou
 	}
 	// The kept bytes stay in the token's form, so that they keep its
 	// character set.
-	return countsOf(c), r.out.WriteValueLike(tok, v)
+	return countsOf(did.counts), r.out.WriteValueLike(tok, v)
 }
 
 // sweepValue sweeps a decoded string value at p. A value that
@@ -64,23 +68,33 @@ func (r *run) sweepToken(tok dump.Token, p place, unreadable func()) (report.Cou
 // before (M-002 D-31).
 //
 // It returns the new value, every byte that no detector changed as it
-// is, and what each detector changed in it, 0 or 1 each; ok is false for
-// a value that looks serialized and cannot be read whole.
-func sweepValue(sw *sweep.Sweeper, v []byte, p place) (out []byte, c sweep.Counts, ok bool) {
+// is, and what the sweep did in it: per detector, 0 or 1, and the
+// strings inside it that look serialized and cannot be read whole, each
+// emptied alone (D-09); ok is false for a value that looks serialized
+// and cannot be read whole, which is emptied whole.
+func sweepValue(sw *sweep.Sweeper, v []byte, p place) (out []byte, did swept, ok bool) {
 	path := []string{p.name}
 	s := valueSweep{sw: sw, kept: p.kept}
 	out, nested := s.value(v, path, p.limit, 0)
 	if s.unreadable {
-		return nil, sweep.Counts{}, false
+		return nil, swept{}, false
 	}
 	if nested && p.limit > 0 && utf8.RuneCount(out) > p.limit {
 		s = valueSweep{sw: sw, kept: p.kept, fit: true}
 		out, _ = s.value(v, path, p.limit, 0)
 		if s.unreadable {
-			return nil, sweep.Counts{}, false
+			return nil, swept{}, false
 		}
 	}
-	return out, s.counts, true
+	return out, swept{counts: s.counts, unreadable: s.leaves}, true
+}
+
+// swept is what the sweep did in one value.
+type swept struct {
+	counts sweep.Counts
+	// unreadable is how many strings inside the value it emptied, as
+	// they look serialized and cannot be read whole (D-09).
+	unreadable int
 }
 
 // valueSweep is the sweep of one value and of the strings inside it.
@@ -90,9 +104,12 @@ type valueSweep struct {
 	// length as its limit.
 	fit bool
 	// kept: the value is one that a rule keeps (D-27).
-	kept       bool
-	counts     sweep.Counts
+	kept   bool
+	counts sweep.Counts
+	// unreadable: the value looks serialized and cannot be read whole;
+	// leaves: the strings inside it that do, each emptied alone.
 	unreadable bool
+	leaves     int
 }
 
 // value sweeps v, a value or a string inside one at the depth whose
@@ -122,11 +139,17 @@ func (s *valueSweep) value(v []byte, path []string, limit, depth int) ([]byte, b
 		visitor := rewrite.Visitor{Leaf: leaf, Key: key}
 		if rewrite.LooksSerialized(v) {
 			out, err := rewrite.WalkWith(v, visitor)
-			if err != nil {
+			switch {
+			case err == nil:
+				return out, true
+			case depth == 0:
 				s.unreadable = true
 				return v, true
 			}
-			return out, true
+			// A string inside a JSON value: only it is emptied, and
+			// the value keeps its structure (F-11).
+			s.leaves++
+			return []byte{}, false
 		}
 		if looksJSON(v) {
 			// Text that is not JSON is swept as text below.

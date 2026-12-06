@@ -839,8 +839,9 @@ object, or that PHP would read as an integer key, takes a suffix `~2`,
 `~3`, and so on, so that the value keeps its elements.
 
 A swept value that starts like a serialized value and cannot be read
-whole is emptied, so that nothing inside it leaks, and the report
-counts it by table and key or column, as for a value that a rule
+whole is emptied, so that nothing inside it leaks; a string inside a
+JSON value that does so is emptied alone, and the JSON value keeps its
+structure. The report counts each by table and key or column, as for a value that a rule
 rewrites (see [Values inside PHP-serialized data](#values-inside-php-serialized-data)).
 WordPress reads an empty value as a missing one.
 
