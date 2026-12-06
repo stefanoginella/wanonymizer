@@ -7,9 +7,10 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/sweep"
 )
 
-// F-82: a Fluent Forms validation message under an email field names a
-// setting (message, D-32) and keeps its text (AC-08).
-func TestReproNestedSettingNameUnderEmailHintKeepsValue(t *testing.T) {
+// F-82, accepted (F-85, D-36): a Fluent Forms validation message under
+// an email field takes the email hint, as every name with no hint of its
+// own does, until the pack of the form plugins names those fields.
+func TestReproNestedSettingNameUnderEmailHintTakesIt(t *testing.T) {
 	s, _ := newSweeper(t, pseudo.Realistic, "repro nested setting")
 	const msg = "This field must contain a valid email"
 	alone, _ := s.Sweep(msg, sweep.Field{Path: []string{"validation_rules", "required", "message"}})
@@ -17,8 +18,8 @@ func TestReproNestedSettingNameUnderEmailHintKeepsValue(t *testing.T) {
 		t.Fatalf("control: message under required changed to %q", alone)
 	}
 	got, cnt := s.Sweep(msg, sweep.Field{Path: []string{"validation_rules", "email", "message"}})
-	if got != msg {
-		t.Errorf("validation_rules.email.message: got %q (counts %+v), want %q kept", got, cnt, msg)
+	if got == msg || cnt.NameHint != 1 {
+		t.Errorf("validation_rules.email.message: got %q (counts %+v), want the email hint's replacement", got, cnt)
 	}
 }
 

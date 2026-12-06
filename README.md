@@ -864,9 +864,9 @@ A hint on a column, key, or field covers every string under it,
 unless a nearer name holds a hint of its own: under acme_phone_book,
 first_name gets a first name and city is emptied, while a field with
 no hint of its own takes the phone hint: its digits get a phone
-number, and a value with no digit stays as it is. A nearer name that names a
-setting stops an outer hint too, so that the error text in
-validation_rules/email/message keeps its value. A secret hint covers every
+number, and a value with no digit stays as it is. A nearer name with
+no hint of its own, one that names a setting included, keeps the outer
+hint: name under billing_address is emptied. A secret hint covers every
 string under it, wherever it sits: each string of a serialized or JSON
 value under it is emptied, and the value keeps its structure, lists
 and nested arrays included. The keys of its serialized arrays and the
@@ -1139,7 +1139,10 @@ names, the key names above, and counts.
   emptied or replaced: in a WPForms form, `sender_address`
   `{admin_email}` is emptied as an address part, and a recipient under
   an email name gets an email, until the pack of the form plugins
-  names those fields.
+  names those fields. A setting text nested under a hinted field name
+  takes that hint too: in a Fluent Forms form, the error text in
+  `validation_rules` → `email` → `message` gets an email, until the
+  same pack names those fields.
 - The dates, such as `user_registered`, `post_date`, and
   `comment_date`: they are kept as they are.
 - Replacing the site domain: the run keeps it on purpose (see

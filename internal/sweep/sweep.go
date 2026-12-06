@@ -123,8 +123,9 @@ func (s *Sweeper) Value(value, name string, limit int) (string, Counts) {
 // emails (D-10), public IP addresses (D-07), and phone numbers (D-05,
 // D-06). Where the path holds hints of several kinds, a secret hint
 // wins wherever it sits, and else the innermost name with a hint gives
-// the kind, unless a name inside it names a setting (D-36, F-82); a
-// name with hints of several kinds gets the first kind of the list.
+// the kind (D-36); a name with no hint of its own, one that names a
+// setting included, keeps the outer kind. A name with hints of several
+// kinds gets the first kind of the list.
 //
 // It returns the new value, every byte that no detector changed as it
 // is, and how many values each detector changed: 0 or 1 each. A

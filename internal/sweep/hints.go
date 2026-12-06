@@ -146,11 +146,11 @@ func NameHints() []string {
 	return out
 }
 
-// nameKind returns the kind of the name hints that name holds, false
-// when it holds none, and whether name names a setting (D-32).
-func nameKind(name string) (kind hintKind, hinted, isSetting bool) {
+// nameKind returns the kind of the name hints that name holds, and false
+// when it holds none or names a setting (D-32).
+func nameKind(name string) (kind hintKind, hinted bool) {
 	if name == "" {
-		return 0, false, false
+		return 0, false
 	}
 	w := words(name)
 	// A number at the end is an index, not a word: address_1 is an
@@ -158,38 +158,33 @@ func nameKind(name string) (kind hintKind, hinted, isSetting bool) {
 	for len(w) > 0 && digitCount(w[len(w)-1]) == len(w[len(w)-1]) {
 		w = w[:len(w)-1]
 	}
-	if len(w) == 0 {
-		return 0, false, false
-	}
-	if setting(w) {
-		return 0, false, true
+	if len(w) == 0 || setting(w) {
+		return 0, false
 	}
 	for i, h := range nameHints {
 		if (!hinted || h.kind < kind) && holdsRun(w, hintWords[i]) {
 			kind, hinted = h.kind, true
 		}
 	}
-	return kind, hinted, false
+	return kind, hinted
 }
 
 // hintOfPath returns the kind of the name hints that the names of path,
 // the outermost first, hold, and false when they hold none. A secret
 // hint covers every string under it, wherever it sits (D-31); else the
 // innermost name that holds a hint gives the kind, so that first_name
-// under acme_phone_book gets a first name (F-76), and a name inside it
-// that names a setting stops it, so that validation_rules/email/message
-// keeps its text (F-82, D-36).
+// under acme_phone_book gets a first name (F-76). A name with no hint
+// of its own, one that names a setting included, keeps the outer kind
+// (D-36): name under billing_address is an address part.
 func hintOfPath(path []string) (hintKind, bool) {
 	kind, found := hintKind(0), false
 	for _, name := range path {
-		k, ok, isSetting := nameKind(name)
+		k, ok := nameKind(name)
 		switch {
 		case ok && k == hintSecret:
 			return hintSecret, true
 		case ok:
 			kind, found = k, true
-		case isSetting:
-			found = false
 		}
 	}
 	return kind, found
