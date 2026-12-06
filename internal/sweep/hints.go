@@ -150,17 +150,23 @@ func hintOf(name string) (hintKind, bool) {
 	return best, found
 }
 
-// hintOfPath returns the kind of the name hints that the names of path
-// hold, the first kind of the list among them, and false when they hold
-// none.
+// hintOfPath returns the kind of the name hints that the names of path,
+// the outermost first, hold, and false when they hold none. A secret
+// hint covers every string under it, wherever it sits (D-31); else the
+// innermost name that holds a hint gives the kind, so that first_name
+// under acme_phone_book gets a first name (F-76).
 func hintOfPath(path []string) (hintKind, bool) {
-	best, found := hintKind(0), false
+	kind, found := hintKind(0), false
 	for _, name := range path {
-		if k, ok := hintOf(name); ok && (!found || k < best) {
-			best, found = k, true
+		k, ok := hintOf(name)
+		switch {
+		case ok && k == hintSecret:
+			return hintSecret, true
+		case ok:
+			kind, found = k, true
 		}
 	}
-	return best, found
+	return kind, found
 }
 
 // setting reports whether w, the words of a name, name a setting

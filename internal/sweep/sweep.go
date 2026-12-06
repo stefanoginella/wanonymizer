@@ -112,8 +112,8 @@ func (s *Sweeper) Value(value, name string, limit int) (string, Counts) {
 
 // Sweep sweeps one string value at f.
 //
-// A name of f's path that holds a hint of a secret or an address
-// part empties the value (D-04, D-31, D-32): a hint covers every string
+// A hint of a secret or an address part, as the path's kind (below),
+// empties the value (D-04, D-31, D-32): a hint covers every string
 // under its column, key, or field. Else a value equal as a whole,
 // without case, to a value of a known user gets that user's
 // replacement, cut to the limit (D-03), unless f is kept (D-27). Else a
@@ -121,8 +121,10 @@ func (s *Sweeper) Value(value, name string, limit int) (string, Counts) {
 // kind's replacement (D-04). Else the detectors run in their order, each
 // on the parts that no earlier one found: tokens (cut out, D-08),
 // emails (D-10), public IP addresses (D-07), and phone numbers (D-05,
-// D-06). Where the path holds hints of several kinds, the first kind of
-// the list wins.
+// D-06). Where the path holds hints of several kinds, a secret hint
+// wins wherever it sits, and else the innermost name with a hint gives
+// the kind; a name with hints of several kinds gets the first kind of
+// the list.
 //
 // It returns the new value, every byte that no detector changed as it
 // is, and how many values each detector changed: 0 or 1 each. A

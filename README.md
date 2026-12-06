@@ -819,10 +819,9 @@ name also ends a setting only when the words before it end with no
 hint, so that first_name, your_name, and street_name keep their hints
 and woocommerce_email_from_name its value. A number at the end of a
 name is an index, so address_1 ends with address and email_template_2
-with template. Where a name
-holds hints of several kinds, the first kind below wins, so
-woocommerce_email_from_address gets an email and ip_address an IP
-address.
+with template. Where a name holds hints of several kinds, the first
+kind below wins, so woocommerce_email_from_address gets an email and
+ip_address an IP address.
 
 - Passwords, secrets, tokens, and API, license, and encryption keys,
   emptied: `password`, `passwords`, `passwd`, `pwd`, `pass`, `secret`,
@@ -845,12 +844,15 @@ address.
   `postcode`, `postal_code`, `zipcode`, `zip_code`, `birth_date`,
   `birthdate`, `birthday`, `date_of_birth`.
 
-A hint on a column, key, or field covers every string under it: each
-string of a serialized or JSON value under a secret hint is emptied,
-and the value keeps its structure, lists and nested arrays included.
-A hint empties a secret or an address part first. Then a value of a
-known user gets that user's replacement, and then the other hints
-apply. An email or IP hint replaces its value also when it is an
+A hint on a column, key, or field covers every string under it,
+unless a nearer name holds a hint of its own: under acme_phone_book,
+first_name gets a first name and city is emptied, while a field with
+no hint of its own gets a phone number. A secret hint covers every
+string under it, wherever it sits: each string of a serialized or JSON
+value under it is emptied, and the value keeps its structure, lists
+and nested arrays included. A hint empties a secret or an address
+part first. Then a value of a known user gets that user's
+replacement, and then the other hints apply. An email or IP hint replaces its value also when it is an
 address at example.com or 127.0.0.1, which the sweep keeps everywhere
 else. A replacement that does not fit its column is emptied.
 
