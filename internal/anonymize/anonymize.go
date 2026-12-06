@@ -44,6 +44,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -1118,13 +1119,19 @@ func (r *run) token(tok dump.Token) error {
 
 // sweepRowValue writes a value of a row of a table without a rule after
 // the sweep, with its column's name and declared length when they are
-// known (M-004 D-01, D-15).
+// known (M-004 D-01, D-15). An unreadable value of a column that the
+// dump does not name is counted under its position in the row, as
+// "(value N)", so that the report names a column for it (D-09).
 func (r *run) sweepRowValue(tok dump.Token) error {
 	var c column
 	if tok.Column < len(r.cols) {
 		c = r.cols[tok.Column]
 	}
-	counts, err := r.sweepToken(tok, place{name: c.name, limit: c.length}, func() { r.rep.UnreadableColumn(r.stmt.Table, c.name) })
+	where := c.name
+	if where == "" {
+		where = "(value " + strconv.Itoa(tok.Column+1) + ")"
+	}
+	counts, err := r.sweepToken(tok, place{name: c.name, limit: c.length}, func() { r.rep.UnreadableColumn(r.stmt.Table, where) })
 	r.sweptRows.Add(counts)
 	return err
 }

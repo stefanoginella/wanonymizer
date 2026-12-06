@@ -999,6 +999,9 @@ keys:
   whole table;
 - `unreadable_values`, each with `table`, `key`, `column`, and
   `values`, where `key` is empty for a column and `column` for a key;
+  a column that the dump does not name, as in an `INSERT` without a
+  column list and no `CREATE TABLE` before it, is named by its place
+  in the row, such as `(value 2)`;
 - `tables_without_rule`, each with `name` and `rows_removed`;
 - `swept_tables`, each with `name`, `rows`, and `values_changed`
   (empty with `--strict`);
