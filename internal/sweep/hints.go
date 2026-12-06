@@ -115,18 +115,19 @@ var settingWords = map[string]bool{
 }
 
 // flagEnds are the last words of a name that make it name a setting only
-// when it holds no secret or address hint (D-35, F-80): from_email_force
-// and prevent_sender_email_override hold a flag, while api_key_override
-// and secret_key_only hold a secret. The README prints the same list.
+// when its kind is no secret or address part (D-35, D-37, F-80):
+// from_email_force and prevent_sender_email_override hold a flag, while
+// api_key_override and secret_key_only hold a secret. The README prints
+// the same list.
 var flagEnds = map[string]bool{"override": true, "force": true, "only": true}
 
 // leadWords are the words that, before the first name hint of a name
-// that holds no secret or address hint, make it name a setting, not data
-// (D-35, F-79): force_from_email and validation-email hold a flag or a
-// message, while default_password and hide_my_site_password hold a
-// secret. Words that come before a field of data (send in send_to_email,
-// notify in admin_notify_email) are not on it. The README prints the
-// same list.
+// whose kind is no secret or address part, make it name a setting, not
+// data (D-35, D-37, F-79): force_from_email and validation-email hold a
+// flag or a message, while default_password and hide_my_site_password
+// hold a secret. Words that come before a field of data (send in
+// send_to_email, notify in admin_notify_email) are not on it. The README
+// prints the same list.
 var leadWords = map[string]bool{
 	"allow": true, "default": true, "disable": true, "enable": true,
 	"force": true, "generate": true, "hide": true, "invalid": true,
@@ -158,13 +159,16 @@ func nameKind(name string) (kind hintKind, hinted bool) {
 	for len(w) > 0 && digitCount(w[len(w)-1]) == len(w[len(w)-1]) {
 		w = w[:len(w)-1]
 	}
-	if len(w) == 0 || setting(w) {
+	if len(w) == 0 {
 		return 0, false
 	}
 	for i, h := range nameHints {
 		if (!hinted || h.kind < kind) && holdsRun(w, hintWords[i]) {
 			kind, hinted = h.kind, true
 		}
+	}
+	if setting(w, !hinted || kind != hintSecret && kind != hintAddress) {
+		return 0, false
 	}
 	return kind, hinted
 }
@@ -192,13 +196,15 @@ func hintOfPath(path []string) (hintKind, bool) {
 
 // setting reports whether w, the words of a name, name a setting
 // (D-32, D-35): its last word is a setting word and no name hint ends
-// it, or, when it holds no secret or address hint, a lead word comes
-// before its first name hint or its last word is a flag end. A setting
-// word that also ends a name hint (name) names a setting only when no
-// name hint ends the words before it either, so that street_name keeps
-// the hint of street and email_from_name its value.
-func setting(w []string) bool {
-	flags := !holdsKind(w, hintSecret) && !holdsKind(w, hintAddress)
+// it, or, when flags is true, a lead word comes before its first name
+// hint or its last word is a flag end. flags is true when the kind
+// that the name's hints give it is no secret or address part (D-37),
+// so that the word address in hide_email_address, whose kind is an
+// email, keeps the lead word (F-86). A setting word that also ends a
+// name hint (name) names a setting only when no name hint ends the
+// words before it either, so that street_name keeps the hint of street
+// and email_from_name its value.
+func setting(w []string, flags bool) bool {
 	if flags && slices.ContainsFunc(w[:firstHint(w)], func(s string) bool { return leadWords[s] }) {
 		return true
 	}
@@ -208,17 +214,6 @@ func setting(w []string) bool {
 		return false
 	}
 	return !hintEnds[last] || !endsWithHint(w[:len(w)-1])
-}
-
-// holdsKind reports whether w, the words of a name, hold the words of a
-// name hint of kind.
-func holdsKind(w []string, kind hintKind) bool {
-	for i, h := range nameHints {
-		if h.kind == kind && holdsRun(w, hintWords[i]) {
-			return true
-		}
-	}
-	return false
 }
 
 // hintEnds holds the last word of each name hint.
