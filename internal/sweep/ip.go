@@ -129,13 +129,20 @@ func digitAt(v string, i int) bool {
 	return i >= 0 && i < len(v) && isDigit(v[i])
 }
 
-// versionName returns the first name of path that holds the word
-// version (db_version, dbVersion, acme_version_info), or "".
+// versionName returns the value's own name, the last name of path past
+// the integer keys of the lists that hold it, when it holds the word
+// version (db_version, dbVersion), or "". A name around it does not
+// count, so that a client address under acme_version_info stays one.
 func versionName(path []string) string {
-	for _, name := range path {
+	for i := len(path) - 1; i >= 0; i-- {
+		name := path[i]
+		if name != "" && digitCount(name) == len(name) {
+			continue // a list's integer key
+		}
 		if isVersionName(name) {
 			return name
 		}
+		break
 	}
 	return ""
 }

@@ -747,9 +747,11 @@ what an earlier one found:
   right after a letter or a digit (`v1.2.3.4`), right after a product
   name and a slash as a browser's user agent writes its version
   (`Chrome/131.0.0.0`; not after a host or a path of a URL, as in
-  `https://ipinfo.io/81.2.69.143`), next to more dotted numbers, or under a name
-  that holds the word `version` (`db_version`, not `conversion_log`)
-  is a version number, not an address.
+  `https://ipinfo.io/81.2.69.143`), next to more dotted numbers, or in
+  a value whose own name holds the word `version` (`db_version`, not
+  `conversion_log`; in a list, the list's name) is a version number,
+  not an address. A name around the value does not count: an address
+  under `client` inside `acme_version_info` is replaced.
 - Phone numbers, by the text matcher of libphonenumber (its Go port
   `github.com/nyaruka/phonenumbers/v2` v2.1.0, at the leniency VALID),
   in a string with 7 digits or more: a number written with `+` and its
