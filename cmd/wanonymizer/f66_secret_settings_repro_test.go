@@ -13,16 +13,16 @@ func f66ser(s string) string { return fmt.Sprintf("s:%d:\"%s\";", len(s), s) }
 // passwords empty). client_secret is the control: it ends with secret.
 func TestReproF66SecretSettingsKeepTheirValue(t *testing.T) {
 	const (
-		wpformsSecret = "6LdRcnryProbeWpformsSecret00000000000001"
-		ninjaSecret   = "6LdRcnryProbeNinjaSecret0000000000000002"
-		sesSecret     = "RcnryProbeFluentSesSecret000000000000003"
-		controlSecret = "RcnryProbeControlClientSecret0000000004"
+		wpformsCanary = "6LdRcnryProbeWpformsSecret00000000000001"
+		ninjaCanary   = "6LdRcnryProbeNinjaSecret0000000000000002"
+		sesCanary     = "RcnryProbeFluentSesSecret000000000000003"
+		controlCanary = "RcnryProbeControlClientSecret0000000004"
 	)
 	q := "\x27"
-	wpforms := "a:2:{" + f66ser("recaptcha-site-key") + f66ser("6LdRcnryProbeSiteKey") + f66ser("recaptcha-secret-key") + f66ser(wpformsSecret) + "}"
-	ninja := "a:1:{" + f66ser("recaptcha_secret_key") + f66ser(ninjaSecret) + "}"
-	fluent := "a:1:{" + f66ser("connections") + "a:1:{" + f66ser("rcnryconn") + "a:1:{" + f66ser("provider_settings") + "a:3:{" + f66ser("provider") + f66ser("ses") + f66ser("access_key") + f66ser("RcnryProbeAccessKey0") + f66ser("secret_key") + f66ser(sesSecret) + "}}}}"
-	control := "a:1:{" + f66ser("client_secret") + f66ser(controlSecret) + "}"
+	wpforms := "a:2:{" + f66ser("recaptcha-site-key") + f66ser("6LdRcnryProbeSiteKey") + f66ser("recaptcha-secret-key") + f66ser(wpformsCanary) + "}"
+	ninja := "a:1:{" + f66ser("recaptcha_secret_key") + f66ser(ninjaCanary) + "}"
+	fluent := "a:1:{" + f66ser("connections") + "a:1:{" + f66ser("rcnryconn") + "a:1:{" + f66ser("provider_settings") + "a:3:{" + f66ser("provider") + f66ser("ses") + f66ser("access_key") + f66ser("RcnryProbeAccessKey0") + f66ser("secret_key") + f66ser(sesCanary) + "}}}}"
+	control := "a:1:{" + f66ser("client_secret") + f66ser(controlCanary) + "}"
 	opts := []struct{ name, value string }{
 		{"wpforms_settings", wpforms},
 		{"ninja_forms_settings", ninja},
@@ -44,10 +44,10 @@ func TestReproF66SecretSettingsKeepTheirValue(t *testing.T) {
 		t.Logf("%s: in %s out %s", opts[i].name, opts[i].value, row[2])
 	}
 	for _, c := range []struct{ what, secret string }{
-		{"WPForms recaptcha-secret-key", wpformsSecret},
-		{"Ninja Forms recaptcha_secret_key", ninjaSecret},
-		{"FluentSMTP SES secret_key", sesSecret},
-		{"control client_secret", controlSecret},
+		{"WPForms recaptcha-secret-key", wpformsCanary},
+		{"Ninja Forms recaptcha_secret_key", ninjaCanary},
+		{"FluentSMTP SES secret_key", sesCanary},
+		{"control client_secret", controlCanary},
 	} {
 		if strings.Contains(string(r.stdout), c.secret) {
 			t.Errorf("%s keeps its value %q in the output", c.what, c.secret)
