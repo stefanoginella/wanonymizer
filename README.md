@@ -861,7 +861,9 @@ ip_address an IP address.
 A hint on a column, key, or field covers every string under it,
 unless a nearer name holds a hint of its own: under acme_phone_book,
 first_name gets a first name and city is emptied, while a field with
-no hint of its own gets a phone number. A secret hint covers every
+no hint of its own gets a phone number. A nearer name that names a
+setting stops an outer hint too, so that the error text in
+validation_rules/email/message keeps its value. A secret hint covers every
 string under it, wherever it sits: each string of a serialized or JSON
 value under it is emptied, and the value keeps its structure, lists
 and nested arrays included. The keys of its serialized arrays and the

@@ -146,11 +146,11 @@ func NameHints() []string {
 	return out
 }
 
-// hintOf returns the kind of the name hints that name holds, and false
-// when it holds none.
-func hintOf(name string) (hintKind, bool) {
+// nameKind returns the kind of the name hints that name holds, false
+// when it holds none, and whether name names a setting (D-32).
+func nameKind(name string) (kind hintKind, hinted, isSetting bool) {
 	if name == "" {
-		return 0, false
+		return 0, false, false
 	}
 	w := words(name)
 	// A number at the end is an index, not a word: address_1 is an
@@ -158,32 +158,38 @@ func hintOf(name string) (hintKind, bool) {
 	for len(w) > 0 && digitCount(w[len(w)-1]) == len(w[len(w)-1]) {
 		w = w[:len(w)-1]
 	}
-	if len(w) == 0 || setting(w) {
-		return 0, false
+	if len(w) == 0 {
+		return 0, false, false
 	}
-	best, found := hintKind(0), false
+	if setting(w) {
+		return 0, false, true
+	}
 	for i, h := range nameHints {
-		if (!found || h.kind < best) && holdsRun(w, hintWords[i]) {
-			best, found = h.kind, true
+		if (!hinted || h.kind < kind) && holdsRun(w, hintWords[i]) {
+			kind, hinted = h.kind, true
 		}
 	}
-	return best, found
+	return kind, hinted, false
 }
 
 // hintOfPath returns the kind of the name hints that the names of path,
 // the outermost first, hold, and false when they hold none. A secret
 // hint covers every string under it, wherever it sits (D-31); else the
 // innermost name that holds a hint gives the kind, so that first_name
-// under acme_phone_book gets a first name (F-76).
+// under acme_phone_book gets a first name (F-76), and a name inside it
+// that names a setting stops it, so that validation_rules/email/message
+// keeps its text (F-82, D-36).
 func hintOfPath(path []string) (hintKind, bool) {
 	kind, found := hintKind(0), false
 	for _, name := range path {
-		k, ok := hintOf(name)
+		k, ok, isSetting := nameKind(name)
 		switch {
 		case ok && k == hintSecret:
 			return hintSecret, true
 		case ok:
 			kind, found = k, true
+		case isSetting:
+			found = false
 		}
 	}
 	return kind, found
