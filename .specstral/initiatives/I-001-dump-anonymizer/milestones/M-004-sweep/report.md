@@ -25,6 +25,7 @@ id: M-004
 - 54f97f9: go test -short ./... → 28 failing in cmd/wanonymizer (rows without a rule still removed, `-strict` not defined, report class still `not_checked`, `rows_removed_without_rule` > 0); internal/sweep has no non-test files; internal/rewrite: undefined `rewrite.Walk`, `rewrite.WalkJSON`
 - 939602c: go test -race -run TestAnonymizePrefixGivesRulesOnlyToTheCoreTablesOfThatPrefix ./cmd/wanonymizer/ → green: the code already gives the hinted serialized `email` field of `wp_sitemeta` row 49 the email replacement (D-24, gate 3)
 - a58355d: go test -race -run 'TestAnonymizeStreamsALargeDumpInBoundedMemory|TestAnonymizeFirstPassKeepsMemoryBounded' ./cmd/wanonymizer/ → green: T-01 to T-07 already keep and sweep rows without a rule under 128 MB (peak heap 63 MB and 27 MB; D-25, gate 3)
+- fa387ef: go test -short -count=1 ./... → 11 failing, each a review decision not built yet (D-27 kept values vs known users, D-29 unique columns, D-30 whsec_, D-31 secret hints and nested strings, D-32 hint words at the end of a name, D-33 strict hex and bit literals); the review-gap tests (F-32, F-33, F-37, F-38, F-41 to F-51) green: the code already does what they check (D-28)
 
 ## Decisions
 
