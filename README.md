@@ -691,9 +691,11 @@ and only the values that a rule keeps are swept.
 
 A column that a `PRIMARY KEY` or a `UNIQUE` key of its `CREATE TABLE`
 holds, also as a part of a key of several columns, must keep its
-values distinct, or the import fails. There a secret or an address
-part under a name hint gets a distinct filler (16 lowercase letters
-and digits from the run key) instead of an empty value, and a phone
+values distinct, or the import fails. There a value that the sweep
+would empty, a secret or an address part under a name hint, a value
+that is all token, or one whose replacement does not fit, gets a
+distinct filler (16 lowercase letters and digits from the run key,
+cut to the column's length) instead of an empty value, and a phone
 number or an IP address whose replacement another value of such a
 column already got is drawn again; once the 768 IPv4 addresses of the
 documentation ranges are taken, an IPv4 address comes from

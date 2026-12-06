@@ -95,10 +95,11 @@ type Field struct {
 	Kept bool
 	// Unique: the value's column is in a UNIQUE or PRIMARY KEY of its
 	// CREATE TABLE (D-29), so that two originals never get one
-	// replacement there: a secret or an address hint gives a distinct
-	// filler instead of an empty value, and a phone number or an IP
-	// address that another original holds is drawn again, IPv4 from
-	// 198.18.0.0/15 once the documentation ranges are taken.
+	// replacement there: a value that would come out empty (under a
+	// secret or an address hint, all token, or with a replacement that
+	// does not fit) gets a distinct filler instead, and a phone number or
+	// an IP address that another original holds is drawn again, IPv4
+	// from 198.18.0.0/15 once the documentation ranges are taken.
 	Unique bool
 }
 
@@ -128,8 +129,21 @@ func (s *Sweeper) Value(value, name string, limit int) (string, Counts) {
 // replacement that does not fit in what the limit leaves of the value is
 // emptied. A value that a name hint changed counts under the value
 // detectors that find something in it, and as a name hint only when
-// none does.
+// none does. In a UNIQUE column, a value that would come out empty gets
+// a distinct filler (D-29).
 func (s *Sweeper) Sweep(value string, f Field) (string, Counts) {
+	v, c := s.sweep(value, f)
+	if v == "" && value != "" && f.Unique {
+		// Empty values would clash in a UNIQUE column (D-29).
+		v = s.unique("filler", value, func(n int) (string, bool) {
+			return s.gen.Distinct(value, f.Limit, n), true
+		})
+	}
+	return v, c
+}
+
+// sweep sweeps one string value at f, as Sweep does, with no filler.
+func (s *Sweeper) sweep(value string, f Field) (string, Counts) {
 	if value == "" {
 		return value, Counts{}
 	}
@@ -460,20 +474,13 @@ func (s *Sweeper) unique(kind, orig string, draw func(n int) (string, bool)) str
 
 // hinted returns the replacement of a value whose name holds a hint of
 // kind (D-04), whatever the value: a secret or an address part
-// emptied (in a UNIQUE column, a distinct filler, D-29), an email by the email rule, an IP address of the
+// emptied, an email by the email rule, an IP address of the
 // documentation ranges, a name of the style. A replacement that cannot
 // fit limit is empty. A value under a phone hint goes to phoneHinted.
 func (s *Sweeper) hinted(value string, kind hintKind, limit int, unique bool) (string, Counts) {
 	var v string
 	var err error
 	switch kind {
-	case hintSecret, hintAddress:
-		if unique {
-			// Empty values would clash in a UNIQUE column (D-29).
-			v = s.unique("filler", value, func(n int) (string, bool) {
-				return s.gen.Distinct(value, limit, n), true
-			})
-		}
 	case hintEmail:
 		v = s.email(value, limit)
 	case hintIP:
