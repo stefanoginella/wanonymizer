@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"unicode/utf16"
 	"unicode/utf8"
@@ -41,13 +42,14 @@ func WalkJSON(value []byte, visit visitFunc) ([]byte, error) {
 
 // WalkJSONWith walks value as WalkJSON does, and calls v.Leaf with each
 // string value and its path: the property of each object level, the
-// outermost first.
+// outermost first; and v.Key, when it is not nil, with each property
+// name, which it writes again as a changed string is written.
 func WalkJSONWith(value []byte, v Visitor) ([]byte, error) {
 	s := &jsonScan{src: value}
 	if err := s.top(); err != nil {
 		return nil, err
 	}
-	s = &jsonScan{src: value, visit: v.Leaf}
+	s = &jsonScan{src: value, visit: v.Leaf, key: v.Key}
 	if err := s.top(); err != nil {
 		return nil, err // not reached: the first pass read the same text
 	}
@@ -74,6 +76,7 @@ type jsonScan struct {
 	pos   int
 	depth int
 	visit func(path []string, old []byte) []byte
+	key   func(old []byte) []byte
 	edits []jsonEdit
 }
 
@@ -82,6 +85,7 @@ type jsonScan struct {
 type jsonEdit struct {
 	start, end int
 	text       []byte
+	style      jsonString // a key's old string, whose escapes its new one follows
 }
 
 // jsonString is a string token: its span, quotes included, and what its
@@ -176,6 +180,8 @@ func (s *jsonScan) object(path []string) error {
 		s.depth--
 		return nil
 	}
+	var keys []levelKey
+	var edits []int // per key of keys, its edit, or -1
 	for {
 		s.space()
 		if s.pos >= len(s.src) || s.src[s.pos] != '"' {
@@ -187,7 +193,17 @@ func (s *jsonScan) object(path []string) error {
 		}
 		var name string
 		if s.visit != nil {
-			name = string(s.decode(key))
+			old := s.decode(key)
+			name = string(old)
+			if s.key != nil {
+				k, edit := levelKey{old: old}, -1
+				if nk := s.key(old); !bytes.Equal(nk, old) {
+					// Its text comes once the object's keys are settled.
+					k.repl, k.changed, edit = nk, true, len(s.edits)
+					s.edits = append(s.edits, jsonEdit{start: key.start, end: key.end, style: key})
+				}
+				keys, edits = append(keys, k), append(edits, edit)
+			}
 		}
 		s.space()
 		if s.pos >= len(s.src) || s.src[s.pos] != ':' {
@@ -197,8 +213,28 @@ func (s *jsonScan) object(path []string) error {
 		if err := s.value(append(path[:len(path):len(path)], name)); err != nil {
 			return err
 		}
-		if done, err := s.next('}'); done || err != nil {
+		done, err := s.next('}')
+		if err != nil {
 			return err
+		}
+		if done {
+			s.settle(keys, edits)
+			return nil
+		}
+	}
+}
+
+// settle writes the changed keys of one object, settled by settleKeys,
+// into their edits.
+func (s *jsonScan) settle(keys []levelKey, edits []int) {
+	if !slices.ContainsFunc(keys, func(k levelKey) bool { return k.changed }) {
+		return
+	}
+	settleKeys(keys)
+	for i, k := range keys {
+		if k.changed {
+			e := &s.edits[edits[i]]
+			e.text = encodeJSONString(k.repl, e.style.slash, e.style.uni)
 		}
 	}
 }

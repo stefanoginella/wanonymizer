@@ -52,14 +52,16 @@ func (r *run) sweepToken(tok dump.Token, p place, unreadable func()) (report.Cou
 	return countsOf(c), r.out.WriteValueLike(tok, v)
 }
 
-// sweepValue sweeps a decoded string value at p. A value that WordPress reads as serialized is
-// read whole and each of its strings swept with the value's name and
-// the array keys or properties that hold it, so that a hint on any of
-// them covers the string (D-31); one that reads as a JSON object or
-// array, the same with each of its strings; any other value is swept as
-// text. When the value has a limit and its
-// sweep does not fit it, it is swept again with each string of it cut to
-// its own length, so that it is no longer than before (M-002 D-31).
+// sweepValue sweeps a decoded string value at p. A value that
+// WordPress reads as serialized is read whole and each of its strings
+// swept with the value's name and the array keys or properties that hold
+// it, so that a hint on any of them covers the string (D-31), and each
+// string key of its arrays swept by the value detectors; one that reads
+// as a JSON object or array, the same with each of its strings and
+// property names; any other value is swept as text. When the value has
+// a limit and its sweep does not fit it, it is swept again with each
+// string of it cut to its own length, so that it is no longer than
+// before (M-002 D-31).
 //
 // It returns the new value, every byte that no detector changed as it
 // is, and what each detector changed in it, 0 or 1 each; ok is false for
@@ -106,7 +108,18 @@ func (s *valueSweep) value(v []byte, path []string, limit, depth int) ([]byte, b
 			nv, _ := s.value(old, append(path[:len(path):len(path)], fields...), l, depth+1)
 			return nv
 		}
-		visitor := rewrite.Visitor{Leaf: leaf}
+		key := func(old []byte) []byte {
+			// A key is a name and data alike: the value detectors run
+			// on it, with no name hint and no known user (F-05).
+			l := 0
+			if s.fit {
+				l = utf8.RuneCount(old)
+			}
+			nk, c := s.sw.Sweep(string(old), sweep.Field{Limit: l, Kept: true})
+			s.counts = either(s.counts, c)
+			return []byte(nk)
+		}
+		visitor := rewrite.Visitor{Leaf: leaf, Key: key}
 		if rewrite.LooksSerialized(v) {
 			out, err := rewrite.WalkWith(v, visitor)
 			if err != nil {

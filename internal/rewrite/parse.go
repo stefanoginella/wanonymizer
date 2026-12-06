@@ -62,10 +62,12 @@ type node struct {
 
 // item is an element of an array or an object.
 type item struct {
-	name     []byte // the key that a path names: an int in decimal, a property without its class
-	keyStart int    // the offset of the key token; the value follows it
-	intKey   bool   // the key is an i: integer, as in a list
-	val      *node
+	name       []byte // the key that a path names: an int in decimal, a property without its class
+	keyStart   int    // the offset of the key token; the value follows it
+	intKey     bool   // the key is an i: integer, as in a list
+	val        *node
+	newKey     []byte // the new bytes of a string key of an array that a walk changed, when keyChanged
+	keyChanged bool
 }
 
 // parser reads one serialized value as PHP's unserialize() does.

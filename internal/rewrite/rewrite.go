@@ -281,7 +281,7 @@ func size(d *doc, n *node) int {
 	default: // kindArray, kindObject
 		total := n.open - n.start + 1
 		for _, it := range n.items {
-			total += it.val.start - it.keyStart + size(d, it.val)
+			total += keySize(it) + size(d, it.val)
 		}
 		return total
 	}
@@ -313,9 +313,30 @@ func write(buf []byte, d *doc, n *node) []byte {
 	default: // kindArray, kindObject
 		buf = append(buf, d.src[n.start:n.open]...)
 		for _, it := range n.items {
-			buf = append(buf, d.src[it.keyStart:it.val.start]...)
+			buf = writeKey(buf, d, it)
 			buf = write(buf, d, it.val)
 		}
 		return append(buf, d.src[n.end-1:n.end]...)
 	}
+}
+
+// keySize returns the bytes that writeKey appends for the key of it.
+func keySize(it item) int {
+	if !it.keyChanged {
+		return it.val.start - it.keyStart
+	}
+	return len(`s:`) + len(strconv.Itoa(len(it.newKey))) + len(`:"`) + len(it.newKey) + len(`";`)
+}
+
+// writeKey appends the key of it to buf: as read, or a changed key as
+// s: with its length in bytes.
+func writeKey(buf []byte, d *doc, it item) []byte {
+	if !it.keyChanged {
+		return append(buf, d.src[it.keyStart:it.val.start]...)
+	}
+	buf = append(buf, "s:"...)
+	buf = strconv.AppendInt(buf, int64(len(it.newKey)), 10)
+	buf = append(buf, ":\""...)
+	buf = append(buf, it.newKey...)
+	return append(buf, "\";"...)
 }

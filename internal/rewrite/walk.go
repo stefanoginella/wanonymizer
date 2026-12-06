@@ -1,6 +1,9 @@
 package rewrite
 
-import "bytes"
+import (
+	"bytes"
+	"strconv"
+)
 
 // visitFunc returns the new bytes of a string leaf from its name and its
 // decoded old bytes, or old (or equal bytes) for no change. It must not
@@ -18,6 +21,16 @@ type Visitor struct {
 	// object level, as an array adds no name. A leaf that is the value
 	// itself has an empty path.
 	Leaf func(path []string, old []byte) []byte
+	// Key, when it is not nil, returns the new bytes of a string key of
+	// a serialized array, or of a property name of a JSON object, from
+	// its decoded old bytes, or old for no change; it must not change
+	// old. Integer keys and the properties of serialized objects are no
+	// keys. A key that changes keeps the value's structure: a new key
+	// that equals another key of its level, or that PHP would read as an
+	// integer key, takes a suffix ~2, ~3, and so on, until it does
+	// neither (settleKeys). The leaves under a key keep its old name in
+	// their path.
+	Key func(old []byte) []byte
 }
 
 // lastName adapts a visitFunc to a Leaf: the name of a leaf is the last
@@ -62,7 +75,7 @@ func WalkWith(value []byte, v Visitor) ([]byte, error) {
 	if err := expand(d.root); err != nil {
 		return nil, err
 	}
-	if !walkLeaves(d.root, nil, v.Leaf) {
+	if !walkLeaves(d.root, nil, v) {
 		return bytes.Clone(value), nil
 	}
 	return writeDoc(make([]byte, 0, sizeDoc(d)), d), nil
@@ -104,26 +117,111 @@ func expand(n *node) error {
 	return nil
 }
 
-// walkLeaves calls leaf with each string leaf under n, whose path is
-// path, sets changed on each node that holds a changed string, and
-// reports whether n does.
-func walkLeaves(n *node, path []string, leaf func([]string, []byte) []byte) bool {
+// walkLeaves calls v.Leaf with each string leaf under n, whose path is
+// path, and v.Key with each string key of an array under n, sets
+// changed on each node that holds a changed string or key, and reports
+// whether n does.
+func walkLeaves(n *node, path []string, v Visitor) bool {
 	switch n.kind {
 	case kindString:
 		if n.inner != nil {
-			n.changed = walkLeaves(n.inner.root, path, leaf)
+			n.changed = walkLeaves(n.inner.root, path, v)
 			return n.changed
 		}
-		nb := leaf(path, n.str)
+		nb := v.Leaf(path, n.str)
 		if !bytes.Equal(nb, n.str) {
 			n.newStr, n.replaced, n.changed = nb, true, true
 		}
 	case kindArray, kindObject:
+		if n.kind == kindArray && v.Key != nil && walkKeys(n, v.Key) {
+			n.changed = true
+		}
 		for _, it := range n.items {
-			if walkLeaves(it.val, append(path[:len(path):len(path)], string(it.name)), leaf) {
+			if walkLeaves(it.val, append(path[:len(path):len(path)], string(it.name)), v) {
 				n.changed = true
 			}
 		}
 	}
 	return n.changed
+}
+
+// walkKeys calls key with each string key of the array n, keeps each
+// changed one, settled by settleKeys, and reports whether one changed.
+func walkKeys(n *node, key func([]byte) []byte) bool {
+	keys := make([]levelKey, len(n.items))
+	changed := false
+	for i, it := range n.items {
+		keys[i].old = it.name
+		if it.intKey {
+			continue
+		}
+		if nk := key(it.name); !bytes.Equal(nk, it.name) {
+			keys[i].repl, keys[i].changed, changed = nk, true, true
+		}
+	}
+	if !changed {
+		return false
+	}
+	settleKeys(keys)
+	for i := range n.items {
+		if keys[i].changed {
+			n.items[i].newKey, n.items[i].keyChanged = keys[i].repl, true
+		}
+	}
+	return true
+}
+
+// levelKey is a key of one array or object level: its old bytes, and
+// its new ones when changed.
+type levelKey struct {
+	old, repl []byte
+	changed   bool
+}
+
+// settleKeys gives each changed key of one level that equals another
+// key of the level, an unchanged one or an earlier changed one as it
+// ends, or that PHP reads as an integer key (0, 7, -12; never 07 or
+// +7), a suffix ~2, ~3, and so on, the first that makes it neither, so
+// that the level keeps its elements and the type of its keys. Unchanged
+// keys stay as they are.
+func settleKeys(keys []levelKey) {
+	taken := make(map[string]bool, len(keys))
+	for _, k := range keys {
+		if !k.changed {
+			taken[string(k.old)] = true
+		}
+	}
+	for i := range keys {
+		k := &keys[i]
+		if !k.changed {
+			continue
+		}
+		v := k.repl
+		for n := 2; taken[string(v)] || intKey(v); n++ {
+			v = append(bytes.Clone(k.repl), "~"+strconv.Itoa(n)...)
+		}
+		k.repl = v
+		taken[string(v)] = true
+	}
+}
+
+// intKey reports whether PHP reads k as an integer array key: 0, or an
+// optional - and a digit from 1 to 9 and more digits.
+func intKey(k []byte) bool {
+	s := k
+	if len(s) > 1 && s[0] == '-' {
+		s = s[1:]
+		if s[0] == '0' {
+			return false // -0 stays a string
+		}
+	}
+	if len(s) == 0 || len(s) > 1 && s[0] == '0' {
+		return false
+	}
+	for _, c := range s {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
 }
