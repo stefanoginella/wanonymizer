@@ -61,7 +61,7 @@ const (
 		"the tables of plugins and themes included, is a table without a rule."
 	// M-004 D-02: with --strict, what no rule names leaves unread.
 	lineStrict = "With --strict, the rows of the tables and keys without a rule were removed, " +
-		"and the strings of the columns that no rule names were emptied, without a sweep; " +
+		"and the strings, hex, and bit values of the columns that no rule names were emptied, without a sweep; " +
 		"the other statements of those tables were kept as they are."
 	lineKeyColumns = "The emptied columns of the tables of keys: "
 	// M-004 AC-07: what the sweep does not find.

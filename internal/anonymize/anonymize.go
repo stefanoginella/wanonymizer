@@ -1500,12 +1500,18 @@ func (r *run) value(tok dump.Token, c int) error {
 }
 
 // emptyColumn writes, with --strict, the value of column c of a decided
-// row that no rule names: a string empty, every other literal and NULL
-// as it is (M-004 D-02).
+// row that no rule names: a string, a hex literal, or a bit literal
+// empty, as a blob written as hex holds text (M-004 D-02, D-33); a
+// number and NULL as they are.
 func (r *run) emptyColumn(tok dump.Token, c int) error {
 	s := &r.sweptCols[c]
 	s.emptied = true
-	if tok.Type != dump.TokString || tok.Empty() {
+	switch tok.Type {
+	case dump.TokString, dump.TokHex, dump.TokBit:
+	default:
+		return r.out.WriteToken(tok)
+	}
+	if tok.Empty() {
 		return r.out.WriteToken(tok)
 	}
 	s.empties++

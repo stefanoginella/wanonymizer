@@ -9,8 +9,8 @@
 # the dump that is no pack table has no rule: its rows are kept and
 # swept, or, with --strict, removed. A column that a table does not
 # name, such as a plugin's, is kept and swept with its name, and the
-# report names it as swept; with --strict, its string values are
-# emptied. A value that a rule keeps is still swept (M-004 D-01, D-02,
+# report names it as swept; with --strict, its string, hex, and bit
+# values are emptied. A value that a rule keeps is still swept (M-004 D-01, D-02,
 # D-12).
 #
 # A table of keys (usermeta, options, the meta tables) rules its value

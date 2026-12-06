@@ -39,8 +39,9 @@ Flags:
       --prefix PREFIX  apply the rules only to the tables of PREFIX
       --report FILE    also write the run report to FILE as JSON
       --strict         remove what no rule names: the rows of the
-                       tables and keys without a rule, and the strings
-                       of the columns that no rule names
+                       tables and keys without a rule, and the strings,
+                       hex, and bit values of the columns that no rule
+                       names
   -h, --help           print this help
 
 Flags go before or after FILE.

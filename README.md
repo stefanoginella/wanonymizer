@@ -124,8 +124,9 @@ Flags:
 - `--strict`: remove what no rule names, instead of sweeping it. A
   table without a rule keeps its `CREATE TABLE` and its other
   statements but loses its rows, the rows of each key without a rule
-  are removed, and each string value of a column that no rule names is
-  emptied (numbers and NULL stay). The values with a rule are still
+  are removed, and each string, hex, or bit value of a column that no
+  rule names is emptied, as a blob written as hex holds text (numbers
+  and NULL stay). The values with a rule are still
   swept: a value that a rule keeps, such as post content, as without
   the flag. The report counts the rows removed and the values emptied.
 - `-h`, `--help`: print the usage of `anonymize` to stdout.
@@ -154,7 +155,7 @@ Flags:
 | `user_pass` | one fixed value that matches no password |
 | `user_activation_key` | emptied |
 | `ID`, `user_registered`, `user_status`, `spam`, `deleted` | kept as they are |
-| a column that no rule names, such as a plugin's | swept with its column's name (see [The sweep](#the-sweep)); its strings emptied with `--strict` |
+| a column that no rule names, such as a plugin's | swept with its column's name (see [The sweep](#the-sweep)); its strings, hex, and bit values emptied with `--strict` |
 
 An empty or NULL value stays as it is. Each replacement fits the length
 that its column declares. Within one run, the same login gets the same
@@ -244,8 +245,9 @@ comment that says why. Under every rule but `remove`, an empty or NULL
 value stays as it is; `remove` drops the row whatever its value. A
 column that a table below does not name, such as a plugin's column, is
 swept with its column's name, and the report names it as swept; with
-`--strict`, its strings are emptied. A value that a rule keeps, "kept"
-below, keeps its rule but is still swept, with no name hint from its
+`--strict`, its strings, hex, and bit values are emptied. A value
+that a rule keeps, "kept" below, keeps its rule but is still swept,
+with no name hint from its
 column or key (see [The sweep](#the-sweep)): an email, a phone number,
 a public IP address, or a key that the sweep finds in it is replaced
 or cut out, and every other byte stays.
@@ -903,7 +905,7 @@ failed run prints only its error. The report lists:
   swept column, the columns that no rule names and those whose rule
   keeps their values, with the rows swept and the values that each
   detector changed; with
-  `--strict`, a line per column whose strings it emptied, with the
+  `--strict`, a line per column whose values it emptied, with the
   values emptied;
 - each table of keys, such as usermeta or options, with its rows: kept,
   rewritten (the key's rule replaced or emptied the value, also when it
@@ -1012,7 +1014,7 @@ keys:
 
 Each `values_changed` holds the values changed per detector: `email`,
 `phone`, `ip`, `token`, `known_user`, and `name_hint`. With
-`--strict`, a column whose strings it emptied is listed under
+`--strict`, a column whose values it emptied is listed under
 `emptied`. A key added to the JSON report does not change its
 `format`.
 
