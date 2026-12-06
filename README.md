@@ -929,7 +929,9 @@ failed run prints only its error. The report lists:
   does not find; with `--strict`, what it removed and emptied without a
   sweep; that the domain was kept, with the `wp search-replace`
   command; on stdin, that the profile and comment names do not match
-  the users; and, last, how to set a password with `wp user update`.
+  the users, and that the sweep knew only the users whose rows came
+  before a value; and, last, how to set a password with
+  `wp user update`.
 
 The detectors are email, phone, IP, token, known user, and name hint.
 A value counts once per detector that changed it, however many times

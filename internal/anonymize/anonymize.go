@@ -241,6 +241,9 @@ func Run(opts Options, stdin io.Reader, stdout, stderr io.Writer, random io.Read
 	if opts.Strict {
 		rep.Strict()
 	}
+	if users == nil {
+		rep.OnePass()
+	}
 	r := newRun(opts, in, out, gen, sw, pack, rep)
 	r.users = users
 	if err := r.stream(); err != nil {

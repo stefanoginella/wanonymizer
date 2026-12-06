@@ -67,7 +67,8 @@ const (
 	// M-004 AC-07: what the sweep does not find.
 	lineSweepNames = "The sweep does not find names, street addresses, and other personal data without a pattern " +
 		"inside text: it replaces them only in a field whose name is on the name-hint list, " +
-		"or as a whole value equal to a known user's login, email, display name, or URL."
+		"or, in a value that no rule names, as a whole value equal to the login, email, display name, or URL " +
+		"of a user whom the sweep knew from a users table."
 	lineSweepWords = "The sweep does not find the login, display name, or URL of a known user inside longer text: " +
 		"it replaces only a whole value equal to one."
 	lineSweepForms = "The sweep does not read values in base64, compressed, or URL-encoded form, " +
@@ -89,6 +90,11 @@ const (
 	lineOwnNames = "The dump was read once, from stdin, a pipe, a path under /dev, or another input that is not a regular file, " +
 		"so first and last names, nicknames, and comment authors were drawn on their own: " +
 		"they do not match the new names of their users. Give the dump as a FILE to match them."
+	// M-004 D-03 on stdin: the sweep knows only the users rows before a
+	// value. With lineOwnNames, the two make one line.
+	lineOnePassKnown = "The sweep knew only the users whose rows came before a value, as the dump was read once: " +
+		"a value before its users table that equals a user's login, display name, or URL was kept as it is " +
+		"(an email in it is still replaced as an email)."
 	// M-003 D-04: the last line.
 	lineLogin = "No password of the dump works: after the import, set one with " +
 		"wp user update <ID> --user_pass=<new> to log in."
@@ -138,6 +144,7 @@ type Report struct {
 	unreadOf map[[3]string]*unreadable
 	withOf   map[string]*tableWithoutRule
 	ownNames bool // names of users were drawn on their own (M-003 D-09)
+	onePass  bool // the dump was read once, with no first pass (M-003 D-09)
 	strict   bool // the run has --strict (M-004 D-02)
 
 	// What the sweep checked (M-004): the swept columns of the users
@@ -319,6 +326,13 @@ func (r *Report) RuledRows(table string, n int) {
 // first pass over its users tables (M-003 D-09).
 func (r *Report) OwnNames() {
 	r.ownNames = true
+}
+
+// OnePass records that the run read the dump once, with no first pass
+// over its users tables (M-003 D-09), so that the sweep knew only the
+// users whose rows came before each value (M-004 D-03).
+func (r *Report) OnePass() {
+	r.onePass = true
 }
 
 // KeyTable lists a table of keys, once per name.
@@ -645,8 +659,16 @@ func (r *Report) notChecked() []string {
 		lines = append(lines, lineSweepLiterals)
 	}
 	lines = append(lines, lineStatements)
-	if r.ownNames {
+	// On stdin, with no --strict, which removes or empties what no rule
+	// names, the users read later were not matched.
+	known := r.onePass && !r.strict && len(r.users) > 0
+	switch {
+	case r.ownNames && known:
+		lines = append(lines, lineOwnNames+" "+lineOnePassKnown)
+	case r.ownNames:
 		lines = append(lines, lineOwnNames)
+	case known:
+		lines = append(lines, lineOnePassKnown)
 	}
 	if site && len(r.users) > 0 {
 		lines = append(lines, lineLogin)
