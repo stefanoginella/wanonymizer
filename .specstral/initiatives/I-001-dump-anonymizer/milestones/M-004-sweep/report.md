@@ -2,6 +2,12 @@
 id: M-004
 ---
 
+## Summary
+
+M-004 (feature, strict, uat: yes) builds the sweep: `internal/sweep` (emails, phones on nyaruka/phonenumbers, public IPs, Betterleaks fixed-prefix tokens plus a `whsec_` rule, known users, name hints), the string-leaf and key walk of serialized and JSON values in `internal/rewrite`, the wiring in `internal/anonymize` (rows and keys without a rule kept and swept, unnamed columns and kept values swept, UNIQUE columns kept distinct), `--strict`, and the report sections. Tasks T-01 to T-13 are done (0d281f5..823f96d). AC-test commits: 54f97f9, 939602c (D-24), a58355d (D-25), fa387ef (D-28). Spec amendments D-24, D-25, D-27, D-28 were approved at gate 3; build decisions D-15 to D-33 are below.
+
+The review found 76 findings, with each row's full text and evidence in [report-findings.md](report-findings.md). Two fix rounds (9d45ad8..b9f4ee9, f7bcef7..c17d246) closed the rest. Open blockers for `uat`: F-73 (a gate-3 question on keys under a secret hint, which an AC test keeps), F-75 and F-76 (the revised D-32 hint rule: settings whose last word is not a setting word take a hint, and an outer phone hint keeps nested names). AC-08 is the manual import check: `cmd/wanonymizer/testdata/uat/M-004.AC-08-import-check.md`.
+
 ## Checklist
 
 - [x] T-01: `internal/pseudo` replacement kinds for the sweep: same-shape phone (D-06) and the name-hint kinds (0d281f5: `Generator.Phone(orig, country)`; name kinds reuse FirstName, LastName, Name; pseudo tests pass under -race, vet and lint clean; later-task AC tests still red)
@@ -37,82 +43,82 @@ id: M-004
 
 | ID | Severity | Confidence | Pre-existing | Lens | Location | Text | Result |
 |---|---|---|---|---|---|---|---|
-| F-01 | High | high | no | correctness | internal/anonymize/anonymize.go:1409 | wrong-result: a user_url equal to the site URL makes the kept `siteurl` and `home` a known-user URL at example.com on a FILE input; the site breaks | fixed in 44b238e (D-27; red: AC test of fa387ef) |
-| F-02 | High | high | no | spec/intent | internal/anonymize/sweep.go:88 | ac-not-met: a hint on a column or key is lost when its value is serialized or JSON (leaves take their own names; list items "0"), so secrets and digit-only phones stay (AC-04) | fixed in 2810a36 (D-31; red: AC test of fa387ef) |
-| F-03 | High | high | no | security | internal/sweep/hints.go:113 | sensitive-data-exposure: `pass`, plurals, one-word compounds, and `mail_key` are no hints; WP Mail SMTP's password and its encryption key stay (AC-08) | fixed in 2810a36 (D-31; red: AC test of fa387ef) |
-| F-04 | High | high | no | data/API contract | internal/anonymize/anonymize.go:897 | contract-undocumented: a kept column's swept rows count only the INSERTs where the sweep changed something; an unchanged kept column is never listed (AC-07) | fixed in 23a97a5, cda4827 (red: f04 repro, 1 row want 3) |
-| F-05 | High | high | no | security | internal/rewrite/walk.go:92 | sensitive-data-exposure: emails and public IPs used as serialized array keys or JSON object keys are never swept (AC-02) | fixed in 98f99a8 (red: f05 repro, keys kept) |
-| F-06 | Medium | high | no | spec/intent | internal/sweep/phone.go:352 | ac-not-met: a `00` number written as one digit run is never found (D-05) | fixed in d7c4acb (red: 00 run unchanged) |
-| F-07 | Medium | high | no | spec/intent | internal/sweep/ip.go:45 | ac-not-met: the version exception matches `version` as a substring, so IPv4 under `conversion_log` stays | fixed in d33ebb9 (red: IP kept under conversion_log) |
-| F-08 | Medium | medium | no | spec/intent | internal/anonymize/anonymize.go:1567 | ac-not-met: fields no rule names inside field-rewritten values are not swept (D-21 narrowed D-01) | fixed in 62eef91 (red: 3 fields kept) |
-| F-09 | Medium | medium | no | spec/intent | report.md:42 | ac-not-met: D-26 replaces D-14 outside the spec amendments | rejected: no AC needs flat memory; build-rules: a departure from a spec D-## is a record row that names it (D-26 does); M-002 plan.md:19 accepted email-table growth |
-| F-10 | Medium | high | no | data/API contract | internal/anonymize/anonymize.go:1126 | contract-undocumented: an unreadable value with unknown columns is counted with key "" and column "" ("key :") | fixed in d12811e (red: key "" and column "") |
-| F-11 | Medium | high | no | spec/intent | internal/anonymize/sweep.go:101 | edge-path: one unreadable serialized-looking leaf empties a whole JSON value (AC-05) | fixed in 5238fa5 (red: whole JSON emptied) |
-| F-12 | Medium | high | no | correctness | internal/sweep/sweep.go:104 | edge-path: a known user's email in a short column is cut by bytes into no email | fixed in 57df4a9 (red: cut to no email) |
-| F-13 | Medium | medium | no | correctness | internal/sweep/hints.go:101 | wrong-result: hint words inside setting names replace flags and choices (`email_type`, `geo_ip_enabled`) | fixed in 17fb0a5 (D-32; red: AC test of fa387ef) |
-| F-14 | Medium | medium | no | correctness | internal/sweep/ip.go:54 | wrong-result: `Chrome/131.0.0.0` in a user agent is replaced as an IP (AC-02 keeps versions in text) | fixed in d33ebb9 (red: Chrome/131.0.0.0 replaced) |
-| F-15 | Medium | high | no | security | internal/sweep/ip.go:40 | sensitive-data-exposure: a public IPv6 right after `IP:` or `IPv6:` stays | fixed in d33ebb9 (red: no span after IP:) |
-| F-16 | Medium | high | no | security | internal/sweep/sweep.go:334 | sensitive-data-exposure: an email in a phone-hinted field stays | fixed in c0bbe71 (red: email kept) |
-| F-17 | Medium | high | no | security | internal/sweep/token.go:68 | sensitive-data-exposure: teams-webhook and jwt-base64 rules cut only a fragment of the token | fixed in 5c79910 (red: fragment cut) |
-| F-18 | Medium | high | no | security | internal/anonymize/anonymize.go:1499 | sensitive-data-exposure: --strict keeps hex literals of unnamed columns and reports 0 values emptied | fixed in 1e635c4 (D-33; red: AC test of fa387ef) |
-| F-19 | Medium | high | no | security | internal/anonymize/anonymize.go:656 | insecure-default: under `--prefix`, another prefix's users table keeps logins and hashes while `--help` says no password works | fixed in f77c6ea, 2810a36 |
-| F-20 | Medium | high | no | performance | internal/sweep/phone.go:99 | quadratic: the phone overlap check is O(N²) in one value | fixed in f0c6f75 (timing 2.16 s to 1.31 s at 80k) |
-| F-21 | Medium | high | no | performance | internal/sweep/ip.go:51 | quadratic: IPv4 against IPv6 spans O(N4×N6) | fixed in d33ebb9 (timing 1.18 s to 0.47 s at 160k) |
-| F-22 | Medium | high | no | performance | internal/report/report.go:908 | quadratic: the text report scans every swept and emptied column per table | fixed in 9dfd707 (timing 10.7 s to 33 ms at 40k tables) |
-| F-23 | Medium | high | no | data/API contract | internal/sweep/hints.go:11 | breaking-change: a UNIQUE column under a secret hint gets '' in every row; the import fails | fixed in 1b48586 (D-29; red: AC test of fa387ef) |
-| F-24 | Medium | high | no | data/API contract | internal/sweep/sweep.go:312 | breaking-change: IPv4 replacements collide in a UNIQUE column (768 addresses) | fixed in 1b48586 (D-29; red: AC test of fa387ef) |
-| F-25 | Medium | high | no | data/API contract | internal/pseudo/phone.go:37 | breaking-change: phone replacements collide (no clash check) | fixed in 1b48586 (D-29; red: AC test of fa387ef) |
-| F-26 | Medium | high | no | documentation quality | README.md:738 | doc-wrong: `(+44) …` loses its country code and equal numbers differ (pseudo/phone.go:60) | fixed in 4bb8fa0 (red: (+44) became (+55)) |
-| F-27 | Medium | high | no | documentation quality | README.md:956 | doc-wrong: the JSON lacks the --strict emptied counts, the key tables' swept rows, and a strict mark, against "the same facts" | fixed in 98ad963 (README) |
-| F-28 | Medium | high | no | documentation quality | THIRD_PARTY_NOTICES:37 | doc-wrong: phonenumbers' Apache-2.0 libphonenumber files and the Go standard library notice are missing | fixed in 17fb838 (libyaml MIT text not in the module cache) |
-| F-29 | Medium | high | no | documentation quality | scripts/gen-token-patterns.py:61 | ac-not-met: name-anchored rules (bitly, amplitude, …) are kept and cut hex digests in text (AC-02) | fixed in 870c96a (red: digests cut) |
-| F-30 | Medium | medium | no | documentation quality | cmd/wanonymizer/testdata/uat/M-004.AC-08-import-check.md:31 | doc-wrong: with WPForms, step 5 fails by design (data under `value`) | fixed in fa387ef (D-28) |
-| F-31 | Medium | high | no | spec/intent | internal/sweep/tokens_gen.go:223 | ac-not-met: Stripe `whsec_` secrets are never found (D-08) | fixed in 6b19bb0 (D-30; red: AC test of fa387ef) |
-| F-32 | Medium | high | no | spec/intent | cmd/wanonymizer/core_test.go:99 | plan-drift: the AC-04 grid (each hint kind as column, key, serialized key, JSON property) is partly covered | fixed in fa387ef (D-28) |
-| F-33 | Medium | high | no | spec/intent | cmd/wanonymizer/testdata/wp-single-7.1.sql:400 | plan-drift: AC-01 places hold one detected kind each, and no known-user value | fixed in fa387ef (D-28) |
-| F-34 | Medium | high | no | correctness | internal/sweep/tokens_gen.go:199 | edge-path: the sentry-org-token cut also removes the byte after the token | fixed in 5c79910 (red: byte after token cut) |
-| F-35 | Medium | high | no | security | internal/report/report.go:637 | sensitive-data-exposure: on stdin, known-user values before the users table stay and the report says they are replaced | fixed in 00b6800 (red: no stdin line) |
-| F-36 | Medium | high | no | security | internal/report/report.go:71 | sensitive-data-exposure: no not-checked line for keys without a provider prefix | rejected: AC-07 (spec.md:48) names the three required lines and report.go:71-76 hold them; spec.md:33 puts entropy keys out of scope; README.md:826 lists the limit |
-| F-37 | Medium | high | no | test quality | cmd/wanonymizer/testdata/mysqldump-8.4.prefix-wp2.want.sql:129 | tautological-assertion: `{{any}}` cells accept any value | fixed in fa387ef (D-28) |
-| F-38 | Medium | high | no | test quality | cmd/wanonymizer/core_report_test.go:136 | missing-ac-test: unreadable values in plugin keys and kept values (AC-05) | fixed in fa387ef (D-28) |
-| F-39 | Medium | high | no | test quality | cmd/wanonymizer/swept_memory_test.go:43 | skip-marker: the swept-table memory test never runs in CI | fixed in abce1ee (make test runs it without -race) |
-| F-40 | Medium | high | no | test quality | cmd/wanonymizer/edge_cases_test.go:214 | missing-ac-test: the extra not-checked line check was deleted | rejected: edge_cases_test.go:215 runs checkSweepLimits, which failed on both old lines put back |
-| F-41 | Medium | high | no | test quality | cmd/wanonymizer/helpers_test.go:500 | missing-ac-test: no non-zero known-user count in the text report | fixed in fa387ef (D-28) |
-| F-42 | Medium | high | no | test quality | internal/sweep/sweep_test.go:293 | shape-only-assertion: a cut email is checked by shape only | fixed in fa387ef (D-28) |
-| F-43 | Medium | high | no | test quality | internal/sweep/sweep.go:257 | missing-ac-test: the limit inside longer text and its emptying | fixed in fa387ef (D-28) |
-| F-44 | Medium | high | no | test quality | internal/sweep/sweep_test.go:263 | missing-ac-test: a version under a version name inside text | fixed in fa387ef (D-28) |
-| F-45 | Medium | high | no | test quality | internal/anonymize/sweep.go:63 | missing-ac-test: the refit of a serialized/JSON value | fixed in fa387ef (D-28) |
-| F-46 | Medium | high | no | test quality | internal/rewrite/json.go:388 | missing-ac-test: a changed JSON string with json_encode escapes | fixed in fa387ef (D-28) |
-| F-47 | Medium | high | no | test quality | internal/anonymize/anonymize.go:1017 | missing-ac-test: --strict on a key table's unnamed column | fixed in fa387ef (D-28) |
-| F-48 | Medium | high | no | test quality | internal/sweep/ip.go:55 | missing-ac-test: IPv4 at a sentence end vs a five-part number | fixed in fa387ef (D-28) |
-| F-49 | Medium | high | no | test quality | internal/sweep/sweep.go:178 | missing-ac-test: D-23 counts of secret-hinted values | fixed in fa387ef (D-28) |
-| F-50 | Medium | high | no | test quality | internal/sweep/sweep.go:304 | missing-ac-test: hinted email/IP column too short | fixed in fa387ef (D-28) |
-| F-51 | Medium | high | no | test quality | cmd/wanonymizer/testdata/mysqldump-replace-latin1.want.sql:74 | missing-ac-test: a latin1 value swept in part | fixed in fa387ef (D-28) |
-| F-52 | Low | high | no | documentation quality | README.md:672 | doc-wrong: a whole date under a secret or address hint is emptied, against the flat date rule | fixed in 46a6a5e |
-| F-53 | Low | high | no | documentation quality | README.md:825 | doc-wrong: `\u` escapes inside a JSON value are decoded and swept; only JSON inside text is not read (also report.go:77) | fixed in 46a6a5e |
-| F-54 | Low | high | no | documentation quality | README.md:833 | doc-missing: an email with a non-ASCII local part is only partly replaced | fixed in 46a6a5e |
-| F-55 | Low | high | no | documentation quality | README.md:1038 | doc-wrong: the archive file list leaves out THIRD_PARTY_NOTICES | fixed in 46a6a5e |
-| F-56 | Low | high | no | documentation quality | README.md:919 | doc-wrong: the report example does not add up | fixed in 46a6a5e |
-| F-57 | Low | high | no | documentation quality | .specstral/architecture.md:31 | doc-unclear: "and" dropped in the format line | fixed in c4deee1 |
-| F-58 | Low | high | no | simplicity | internal/anonymize/anonymize.go:417 | naming: the modeDrop comment leaves out --strict | fixed in 46a6a5e |
-| F-59 | Low | medium | no | security | internal/anonymize/sweep.go:27 | sensitive-data-exposure: hex and bit literals pass unswept with no not-checked line | fixed in 73ecdd3 (proven by a manual run in the security re-review) |
-| F-60 | Low | medium | no | security | internal/sweep/email.go:14 | sensitive-data-exposure: domains like `10x.vc` are taken for retina image names | fixed in b5cd6c6 (red: 10x.vc kept) |
-| F-61 | Low | high | yes | security | internal/report/report.go:469 | sensitive-data-exposure: a swept key name with an IPv4 of 5 digits or fewer is printed unmasked | listed |
-| F-62 | Low | medium | no | data/API contract | internal/anonymize/anonymize.go:698 | breaking-change: no CREATE TABLE or a TEXT column gives no length limit, so a grown value can pass the column (also anonymize.go:964) | listed |
-| F-63 | Low | high | no | simplicity | cmd/wanonymizer/swept_memory_test.go:157 | duplicate-logic: the generator copies memory_test.go's Read | listed |
-| F-64 | Low | medium | no | simplicity | internal/anonymize/sweep.go:106 | duplicate-logic: looksJSON repeats WalkJSON's first check | listed |
-| F-65 | Low | low | no | simplicity | internal/sweep/token.go:79 | unneeded-code: a hand-written keyword automaton | listed (+34 more Low: duplicated count structs, test-helper duplication and comments in AC-test files (S6 to S14, O15 to O22, C10, C11, Q9 to Q13, Q22 to Q27), X13 JSON escapes of `<`, X16 Italian canaries, verifier leads F-08 `.jpg` domain and F-12 login cut, F-40 subtests) |
-| F-66 | High | high | no | security | internal/sweep/hints.go:123 | sensitive-data-exposure: D-32's end-of-name rule drops `secret_key`, `recaptcha-secret-key`, `address_line_1`, `street_name`, `phone_mobile`, `password_confirm`; reCAPTCHA and SES secrets stay (AC-08) | fixed in 71974d1 (D-32 revised; red: f66 repros, secrets kept) |
-| F-67 | Medium | high | no | security | internal/sweep/ip.go:76 | sensitive-data-exposure: an IPv4 after a word and a slash (a URL path) is kept as a version | fixed in 7bfc608 (red: no span for 3 URLs); lead: a relative link `whois/<IP>` is still kept (ip.go:119), listed: verifier lead, not reviewed |
-| F-68 | Medium | high | no | security | internal/sweep/sweep.go:197 | sensitive-data-exposure: a `version` ancestor name turns off IPv4 detection for every nested string | fixed in a67eee7 (red: IP kept under acme_version_info/client); lead: all-digit map keys under a version name, listed: verifier lead, not reviewed |
-| F-69 | Medium | medium | no | security | scripts/gen-token-patterns.py:104 | sensitive-data-exposure: the F-29 filter also drops azure, aiven, and curl rules | rejected: D-11 keeps fixed-prefix rules only (spec.md:67), D-08 leaves prefixless secrets to name hints (spec.md:64), README.md:725 lists them |
-| F-70 | Medium | high | yes | security | internal/rewrite/walk.go:163 | sensitive-data-exposure: property names of serialized objects (stdClass) are never swept, and no limit line says so | fixed in 30432c2 (red: walk_keys object cases) |
-| F-71 | Medium | high | no | correctness | internal/sweep/hints.go:75 | regression: `woocommerce_email_from_address` ends with `address` and is emptied, not given an email | fixed in 71974d1 (red: from_address emptied) |
-| F-72 | Medium | high | no | correctness | internal/sweep/token.go:97 | edge-path: the new token bounds cut a Sidekiq URL's scheme and host and a GitLab address's local part | fixed in 4c57859 (red: scheme and host cut) |
-| F-73 | Medium | medium | no | security | internal/anonymize/sweep.go:173 | sensitive-data-exposure: under a secret hint, serialized array keys and JSON property names are not emptied (D-31) | blocker: the AC test TestAnonymizeEmptiesEveryStringUnderASecretHint (fa387ef) keeps keys under a secret hint; gate 3 |
-| F-74 | Medium | medium | no | correctness | internal/sweep/sweep.go:328 | edge-path: in a UNIQUE column, an all-token value or a replacement that does not fit becomes '' in every row (D-29) | fixed in 121f95d (red: two originals got '') |
-| F-75 | Medium | high | no | correctness | internal/sweep/hints.go:136 | regression: under the revised D-32, a setting whose last word is not on the setting-word list takes the hint: WooCommerce's lost-password and edit-address endpoints are emptied, `woocommerce_email_from_name` gets an email, a `REMOTE_ADDR` setting gets an IP | blocker (confirmed, red repro; found after fix round 2) |
-| F-76 | Medium | high | no | security | internal/sweep/hints.go:141 | sensitive-data-exposure: a name holding `phone` or `tel` anywhere gives the phone hint, which outranks the name and address hints of nested fields; a phone replacement keeps letters, so names and cities under `acme_phone_book` stay (AC-04) | blocker (confirmed, red repro; found after fix round 2) |
+| F-01 | High | high | no | correctness | internal/anonymize/anonymize.go:1409 | wrong-result | fixed in 44b238e |
+| F-02 | High | high | no | spec/intent | internal/anonymize/sweep.go:88 | ac-not-met | fixed in 2810a36 |
+| F-03 | High | high | no | security | internal/sweep/hints.go:113 | sensitive-data-exposure | fixed in 2810a36 |
+| F-04 | High | high | no | data/API contract | internal/anonymize/anonymize.go:897 | contract-undocumented | fixed in 23a97a5, cda4827 |
+| F-05 | High | high | no | security | internal/rewrite/walk.go:92 | sensitive-data-exposure | fixed in 98f99a8 |
+| F-06 | Medium | high | no | spec/intent | internal/sweep/phone.go:352 | ac-not-met | fixed in d7c4acb |
+| F-07 | Medium | high | no | spec/intent | internal/sweep/ip.go:45 | ac-not-met | fixed in d33ebb9 |
+| F-08 | Medium | medium | no | spec/intent | internal/anonymize/anonymize.go:1567 | ac-not-met | fixed in 62eef91 |
+| F-09 | Medium | medium | no | spec/intent | report.md:42 | ac-not-met | rejected |
+| F-10 | Medium | high | no | data/API contract | internal/anonymize/anonymize.go:1126 | contract-undocumented | fixed in d12811e |
+| F-11 | Medium | high | no | spec/intent | internal/anonymize/sweep.go:101 | edge-path | fixed in 5238fa5 |
+| F-12 | Medium | high | no | correctness | internal/sweep/sweep.go:104 | edge-path | fixed in 57df4a9 |
+| F-13 | Medium | medium | no | correctness | internal/sweep/hints.go:101 | wrong-result | fixed in 17fb0a5 |
+| F-14 | Medium | medium | no | correctness | internal/sweep/ip.go:54 | wrong-result | fixed in d33ebb9 |
+| F-15 | Medium | high | no | security | internal/sweep/ip.go:40 | sensitive-data-exposure | fixed in d33ebb9 |
+| F-16 | Medium | high | no | security | internal/sweep/sweep.go:334 | sensitive-data-exposure | fixed in c0bbe71 |
+| F-17 | Medium | high | no | security | internal/sweep/token.go:68 | sensitive-data-exposure | fixed in 5c79910 |
+| F-18 | Medium | high | no | security | internal/anonymize/anonymize.go:1499 | sensitive-data-exposure | fixed in 1e635c4 |
+| F-19 | Medium | high | no | security | internal/anonymize/anonymize.go:656 | insecure-default | fixed in f77c6ea, 2810a36 |
+| F-20 | Medium | high | no | performance | internal/sweep/phone.go:99 | quadratic | fixed in f0c6f75 |
+| F-21 | Medium | high | no | performance | internal/sweep/ip.go:51 | quadratic | fixed in d33ebb9 |
+| F-22 | Medium | high | no | performance | internal/report/report.go:908 | quadratic | fixed in 9dfd707 |
+| F-23 | Medium | high | no | data/API contract | internal/sweep/hints.go:11 | breaking-change | fixed in 1b48586 |
+| F-24 | Medium | high | no | data/API contract | internal/sweep/sweep.go:312 | breaking-change | fixed in 1b48586 |
+| F-25 | Medium | high | no | data/API contract | internal/pseudo/phone.go:37 | breaking-change | fixed in 1b48586 |
+| F-26 | Medium | high | no | documentation quality | README.md:738 | doc-wrong | fixed in 4bb8fa0 |
+| F-27 | Medium | high | no | documentation quality | README.md:956 | doc-wrong | fixed in 98ad963 |
+| F-28 | Medium | high | no | documentation quality | THIRD_PARTY_NOTICES:37 | doc-wrong | fixed in 17fb838 |
+| F-29 | Medium | high | no | documentation quality | scripts/gen-token-patterns.py:61 | ac-not-met | fixed in 870c96a |
+| F-30 | Medium | medium | no | documentation quality | cmd/wanonymizer/testdata/uat/M-004.AC-08-import-check.md:31 | doc-wrong | fixed in fa387ef |
+| F-31 | Medium | high | no | spec/intent | internal/sweep/tokens_gen.go:223 | ac-not-met | fixed in 6b19bb0 |
+| F-32 | Medium | high | no | spec/intent | cmd/wanonymizer/core_test.go:99 | plan-drift | fixed in fa387ef |
+| F-33 | Medium | high | no | spec/intent | cmd/wanonymizer/testdata/wp-single-7.1.sql:400 | plan-drift | fixed in fa387ef |
+| F-34 | Medium | high | no | correctness | internal/sweep/tokens_gen.go:199 | edge-path | fixed in 5c79910 |
+| F-35 | Medium | high | no | security | internal/report/report.go:637 | sensitive-data-exposure | fixed in 00b6800 |
+| F-36 | Medium | high | no | security | internal/report/report.go:71 | sensitive-data-exposure | rejected |
+| F-37 | Medium | high | no | test quality | cmd/wanonymizer/testdata/mysqldump-8.4.prefix-wp2.want.sql:129 | tautological-assertion | fixed in fa387ef |
+| F-38 | Medium | high | no | test quality | cmd/wanonymizer/core_report_test.go:136 | missing-ac-test | fixed in fa387ef |
+| F-39 | Medium | high | no | test quality | cmd/wanonymizer/swept_memory_test.go:43 | skip-marker | fixed in abce1ee |
+| F-40 | Medium | high | no | test quality | cmd/wanonymizer/edge_cases_test.go:214 | missing-ac-test | rejected |
+| F-41 | Medium | high | no | test quality | cmd/wanonymizer/helpers_test.go:500 | missing-ac-test | fixed in fa387ef |
+| F-42 | Medium | high | no | test quality | internal/sweep/sweep_test.go:293 | shape-only-assertion | fixed in fa387ef |
+| F-43 | Medium | high | no | test quality | internal/sweep/sweep.go:257 | missing-ac-test | fixed in fa387ef |
+| F-44 | Medium | high | no | test quality | internal/sweep/sweep_test.go:263 | missing-ac-test | fixed in fa387ef |
+| F-45 | Medium | high | no | test quality | internal/anonymize/sweep.go:63 | missing-ac-test | fixed in fa387ef |
+| F-46 | Medium | high | no | test quality | internal/rewrite/json.go:388 | missing-ac-test | fixed in fa387ef |
+| F-47 | Medium | high | no | test quality | internal/anonymize/anonymize.go:1017 | missing-ac-test | fixed in fa387ef |
+| F-48 | Medium | high | no | test quality | internal/sweep/ip.go:55 | missing-ac-test | fixed in fa387ef |
+| F-49 | Medium | high | no | test quality | internal/sweep/sweep.go:178 | missing-ac-test | fixed in fa387ef |
+| F-50 | Medium | high | no | test quality | internal/sweep/sweep.go:304 | missing-ac-test | fixed in fa387ef |
+| F-51 | Medium | high | no | test quality | cmd/wanonymizer/testdata/mysqldump-replace-latin1.want.sql:74 | missing-ac-test | fixed in fa387ef |
+| F-52 | Low | high | no | documentation quality | README.md:672 | doc-wrong | fixed in 46a6a5e |
+| F-53 | Low | high | no | documentation quality | README.md:825 | doc-wrong | fixed in 46a6a5e |
+| F-54 | Low | high | no | documentation quality | README.md:833 | doc-missing | fixed in 46a6a5e |
+| F-55 | Low | high | no | documentation quality | README.md:1038 | doc-wrong | fixed in 46a6a5e |
+| F-56 | Low | high | no | documentation quality | README.md:919 | doc-wrong | fixed in 46a6a5e |
+| F-57 | Low | high | no | documentation quality | .specstral/architecture.md:31 | doc-unclear | fixed in c4deee1 |
+| F-58 | Low | high | no | simplicity | internal/anonymize/anonymize.go:417 | naming | fixed in 46a6a5e |
+| F-59 | Low | medium | no | security | internal/anonymize/sweep.go:27 | sensitive-data-exposure | fixed in 73ecdd3 |
+| F-60 | Low | medium | no | security | internal/sweep/email.go:14 | sensitive-data-exposure | fixed in b5cd6c6 |
+| F-61 | Low | high | yes | security | internal/report/report.go:469 | sensitive-data-exposure | listed |
+| F-62 | Low | medium | no | data/API contract | internal/anonymize/anonymize.go:698 | breaking-change | listed |
+| F-63 | Low | high | no | simplicity | cmd/wanonymizer/swept_memory_test.go:157 | duplicate-logic | listed |
+| F-64 | Low | medium | no | simplicity | internal/anonymize/sweep.go:106 | duplicate-logic | listed |
+| F-65 | Low | low | no | simplicity | internal/sweep/token.go:79 | unneeded-code | listed |
+| F-66 | High | high | no | security | internal/sweep/hints.go:123 | sensitive-data-exposure | fixed in 71974d1 |
+| F-67 | Medium | high | no | security | internal/sweep/ip.go:76 | sensitive-data-exposure | fixed in 7bfc608 |
+| F-68 | Medium | high | no | security | internal/sweep/sweep.go:197 | sensitive-data-exposure | fixed in a67eee7 |
+| F-69 | Medium | medium | no | security | scripts/gen-token-patterns.py:104 | sensitive-data-exposure | rejected |
+| F-70 | Medium | high | yes | security | internal/rewrite/walk.go:163 | sensitive-data-exposure | fixed in 30432c2 |
+| F-71 | Medium | high | no | correctness | internal/sweep/hints.go:75 | regression | fixed in 71974d1 |
+| F-72 | Medium | high | no | correctness | internal/sweep/token.go:97 | edge-path | fixed in 4c57859 |
+| F-73 | Medium | medium | no | security | internal/anonymize/sweep.go:173 | sensitive-data-exposure | blocker: the AC test TestAnonymizeEmptiesEveryStringUnderASecretHint |
+| F-74 | Medium | medium | no | correctness | internal/sweep/sweep.go:328 | edge-path | fixed in 121f95d |
+| F-75 | Medium | high | no | correctness | internal/sweep/hints.go:136 | regression | blocker |
+| F-76 | Medium | high | no | security | internal/sweep/hints.go:141 | sensitive-data-exposure | blocker |
 
 ## Decisions
 
