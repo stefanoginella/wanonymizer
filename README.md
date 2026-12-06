@@ -867,14 +867,17 @@ valid JSON; a value that only looks like JSON is swept as text. Every
 byte that the sweep does not change stays as it is.
 
 A plugin can key an array by an email or an IP address, as a log of
-failed logins does. So the string keys of a serialized array and the
-property names of a JSON object go through the detectors of emails, IP
-addresses, phone numbers, and tokens too, with no name hint and no
-known user, and a changed key's `s:` length is written again. Integer
-keys stay integers, and the properties of a serialized object stay as
-they are. A new key that would equal another key of its array or
-object, or that PHP would read as an integer key, takes a suffix `~2`,
-`~3`, and so on, so that the value keeps its elements.
+failed logins does, or an object that `json_decode()` made and
+WordPress serialized. So the string keys of a serialized array and the
+property names of a serialized or JSON object go through the detectors
+of emails, IP addresses, phone numbers, and tokens too, with no name
+hint and no known user, and a changed key's `s:` length is written
+again. Integer keys stay integers, and a private or protected
+property keeps the class part of its name (`\0Class\0`, `\0*\0`). A
+new key that would equal another key of its array or object, or that
+PHP would read as an integer key, or a property name of a serialized
+object that would be empty, takes a suffix `~2`, `~3`, and so on, so
+that the value keeps its elements.
 
 A swept value that starts like a serialized value and cannot be read
 whole is emptied, so that nothing inside it leaks; a string inside a

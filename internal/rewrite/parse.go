@@ -63,6 +63,7 @@ type node struct {
 // item is an element of an array or an object.
 type item struct {
 	name       []byte // the key that a path names: an int in decimal, a property without its class
+	prefix     []byte // the \0Class\0 or \0*\0 before a private or protected property's name
 	keyStart   int    // the offset of the key token; the value follows it
 	intKey     bool   // the key is an i: integer, as in a list
 	val        *node
@@ -423,7 +424,7 @@ func (p *parser) elements(n *node, count int) error {
 	n.items = make([]item, 0, min(count, (len(p.src)-p.pos)/4))
 	for range count {
 		ks := p.pos
-		name, err := p.key(n.kind == kindObject)
+		name, prefix, err := p.key(n.kind == kindObject)
 		if err != nil {
 			return err
 		}
@@ -431,7 +432,7 @@ func (p *parser) elements(n *node, count int) error {
 		if err != nil {
 			return err
 		}
-		n.items = append(n.items, item{name: name, keyStart: ks, intKey: p.src[ks] == 'i', val: v})
+		n.items = append(n.items, item{name: name, prefix: prefix, keyStart: ks, intKey: p.src[ks] == 'i', val: v})
 	}
 	if err := p.expect('}'); err != nil {
 		return err
@@ -443,41 +444,42 @@ func (p *parser) elements(n *node, count int) error {
 // key reads an array key or an object property name: i:, s:, or S:,
 // which take no slot. It returns the name that a path part matches: an
 // integer in decimal, and a property without the class that PHP puts
-// before a private or protected name (\0Class\0name, \0*\0name).
-func (p *parser) key(property bool) ([]byte, error) {
+// before a private or protected name (\0Class\0name, \0*\0name),
+// and that class part, the prefix.
+func (p *parser) key(property bool) (name, prefix []byte, err error) {
 	s := p.pos
 	if len(p.src)-s < 2 || p.src[s+1] != ':' {
-		return nil, unreadable("a malformed key", s)
+		return nil, nil, unreadable("a malformed key", s)
 	}
 	p.pos += 2
 	var k node
 	switch p.src[s] {
 	case 'i':
-		name, err := p.integer()
+		name, err = p.integer()
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		return name, p.expect(';')
+		return name, nil, p.expect(';')
 	case 's':
 		if err := p.plainString(&k); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	case 'S':
 		if err := p.escapedString(&k); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	default:
-		return nil, unreadable("a malformed key", s)
+		return nil, nil, unreadable("a malformed key", s)
 	}
-	name := k.str
+	name = k.str
 	if property && len(name) > 0 && name[0] == 0 {
 		for i := 1; i < len(name); i++ {
 			if name[i] == 0 {
-				return name[i+1:], nil
+				return name[i+1:], name[:i+1], nil
 			}
 		}
 	}
-	return name, nil
+	return name, nil, nil
 }
 
 // enum reads the rest of E:len:"Class:Case";.

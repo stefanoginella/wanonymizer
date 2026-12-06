@@ -62,7 +62,8 @@ func (r *run) sweepToken(tok dump.Token, p place, unreadable func()) (report.Cou
 // WordPress reads as serialized is read whole and each of its strings
 // swept with the value's name and the array keys or properties that hold
 // it, so that a hint on any of them covers the string (D-31), and each
-// string key of its arrays swept by the value detectors; one that reads
+// string key of its arrays and property name of its objects swept by
+// the value detectors; one that reads
 // as a JSON object or array, the same with each of its strings and
 // property names; any other value is swept as text. When the value has
 // a limit and its sweep does not fit it, it is swept again with each

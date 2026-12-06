@@ -230,7 +230,7 @@ func (s *jsonScan) settle(keys []levelKey, edits []int) {
 	if !slices.ContainsFunc(keys, func(k levelKey) bool { return k.changed }) {
 		return
 	}
-	settleKeys(keys)
+	settleKeys(keys, false)
 	for i, k := range keys {
 		if k.changed {
 			e := &s.edits[edits[i]]

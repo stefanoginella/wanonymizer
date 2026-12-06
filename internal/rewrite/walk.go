@@ -22,14 +22,16 @@ type Visitor struct {
 	// itself has an empty path.
 	Leaf func(path []string, old []byte) []byte
 	// Key, when it is not nil, returns the new bytes of a string key of
-	// a serialized array, or of a property name of a JSON object, from
-	// its decoded old bytes, or old for no change; it must not change
-	// old. Integer keys and the properties of serialized objects are no
-	// keys. A key that changes keeps the value's structure: a new key
-	// that equals another key of its level, or that PHP would read as an
-	// integer key, takes a suffix ~2, ~3, and so on, until it does
-	// neither (settleKeys). The leaves under a key keep its old name in
-	// their path.
+	// a serialized array, of a property name of a serialized object
+	// (without the \0Class\0 or \0*\0 of a private or protected one,
+	// which stays), or of a property name of a JSON object, from its
+	// decoded old bytes, or old for no change; it must not change old.
+	// Integer keys are no keys. A key that changes keeps the value's
+	// structure: a new key that equals another key of its level, or that
+	// PHP would read as an integer key, or a serialized object's property
+	// name that would be empty, takes a suffix ~2, ~3, and so on, until
+	// it does none of these (settleKeys). The leaves under a key keep its
+	// old name in their path.
 	Key func(old []byte) []byte
 }
 
@@ -142,9 +144,9 @@ func expandLoose(n *node) {
 }
 
 // walkLeaves calls v.Leaf with each string leaf under n, whose path is
-// path, and v.Key with each string key of an array under n, sets
-// changed on each node that holds a changed string or key, and reports
-// whether n does.
+// path, and v.Key with each string key of an array and each property
+// name of an object under n, sets changed on each node that holds a
+// changed string or key, and reports whether n does.
 func walkLeaves(n *node, path []string, v Visitor) bool {
 	switch n.kind {
 	case kindString:
@@ -160,7 +162,7 @@ func walkLeaves(n *node, path []string, v Visitor) bool {
 			n.newStr, n.replaced, n.changed = nb, true, true
 		}
 	case kindArray, kindObject:
-		if n.kind == kindArray && v.Key != nil && walkKeys(n, v.Key) {
+		if v.Key != nil && walkKeys(n, v.Key) {
 			n.changed = true
 		}
 		for _, it := range n.items {
@@ -172,8 +174,10 @@ func walkLeaves(n *node, path []string, v Visitor) bool {
 	return n.changed
 }
 
-// walkKeys calls key with each string key of the array n, keeps each
-// changed one, settled by settleKeys, and reports whether one changed.
+// walkKeys calls key with each string key of the array n, or each
+// property name of the object n, keeps each changed one,
+// settled by settleKeys, and reports whether one changed. A property
+// keeps the class part of its name.
 func walkKeys(n *node, key func([]byte) []byte) bool {
 	keys := make([]levelKey, len(n.items))
 	changed := false
@@ -189,10 +193,11 @@ func walkKeys(n *node, key func([]byte) []byte) bool {
 	if !changed {
 		return false
 	}
-	settleKeys(keys)
+	settleKeys(keys, n.kind == kindObject)
 	for i := range n.items {
 		if keys[i].changed {
-			n.items[i].newKey, n.items[i].keyChanged = keys[i].repl, true
+			it := &n.items[i]
+			it.newKey, it.keyChanged = append(bytes.Clone(it.prefix), keys[i].repl...), true
 		}
 	}
 	return true
@@ -208,10 +213,12 @@ type levelKey struct {
 // settleKeys gives each changed key of one level that equals another
 // key of the level, an unchanged one or an earlier changed one as it
 // ends, or that PHP reads as an integer key (0, 7, -12; never 07 or
-// +7), a suffix ~2, ~3, and so on, the first that makes it neither, so
-// that the level keeps its elements and the type of its keys. Unchanged
-// keys stay as they are.
-func settleKeys(keys []levelKey) {
+// +7), or, for a property of a serialized object (property), that is
+// empty, which PHP does not read for a private one, a suffix ~2, ~3,
+// and so on, the first that makes it none of these, so that the level
+// keeps its elements and the type of its keys. Unchanged keys stay as
+// they are. Keys compare without the class part of a property's name.
+func settleKeys(keys []levelKey, property bool) {
 	taken := make(map[string]bool, len(keys))
 	for _, k := range keys {
 		if !k.changed {
@@ -224,7 +231,7 @@ func settleKeys(keys []levelKey) {
 			continue
 		}
 		v := k.repl
-		for n := 2; taken[string(v)] || intKey(v); n++ {
+		for n := 2; taken[string(v)] || intKey(v) || property && len(v) == 0; n++ {
 			v = append(bytes.Clone(k.repl), "~"+strconv.Itoa(n)...)
 		}
 		k.repl = v
