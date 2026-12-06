@@ -208,7 +208,8 @@ func setting(w []string) bool {
 		return true
 	}
 	last := w[len(w)-1]
-	if !settingWords[last] && !(flags && flagEnds[last]) || endsWithHint(w) {
+	ends := settingWords[last] || flags && flagEnds[last]
+	if !ends || endsWithHint(w) {
 		return false
 	}
 	return !hintEnds[last] || !endsWithHint(w[:len(w)-1])
