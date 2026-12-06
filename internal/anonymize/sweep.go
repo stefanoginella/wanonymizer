@@ -25,6 +25,8 @@ type place struct {
 	// kept: a rule keeps the value, so no known user's value is matched
 	// in it (D-27).
 	kept bool
+	// unique: a UNIQUE or PRIMARY KEY holds its column (D-29).
+	unique bool
 }
 
 // sweepToken writes a row value that leaves the run without a rule, or
@@ -74,13 +76,13 @@ func (r *run) sweepToken(tok dump.Token, p place, unreadable func()) (report.Cou
 // and cannot be read whole, which is emptied whole.
 func sweepValue(sw *sweep.Sweeper, v []byte, p place) (out []byte, did swept, ok bool) {
 	path := []string{p.name}
-	s := valueSweep{sw: sw, kept: p.kept}
+	s := valueSweep{sw: sw, kept: p.kept, unique: p.unique}
 	out, nested := s.value(v, path, p.limit, 0)
 	if s.unreadable {
 		return nil, swept{}, false
 	}
 	if nested && p.limit > 0 && utf8.RuneCount(out) > p.limit {
-		s = valueSweep{sw: sw, kept: p.kept, fit: true}
+		s = valueSweep{sw: sw, kept: p.kept, unique: p.unique, fit: true}
 		out, _ = s.value(v, path, p.limit, 0)
 		if s.unreadable {
 			return nil, swept{}, false
@@ -103,8 +105,10 @@ type valueSweep struct {
 	// fit: each string inside a serialized or JSON value gets its own
 	// length as its limit.
 	fit bool
-	// kept: the value is one that a rule keeps (D-27).
+	// kept: the value is one that a rule keeps (D-27); unique: its
+	// column is in a UNIQUE or PRIMARY KEY (D-29).
 	kept   bool
+	unique bool
 	counts sweep.Counts
 	// unreadable: the value looks serialized and cannot be read whole;
 	// leaves: the strings inside it that do, each emptied alone.
@@ -139,7 +143,7 @@ func (s *valueSweep) value(v []byte, path []string, limit, depth int) ([]byte, b
 			}
 		}
 	}
-	nv, c := s.sw.Sweep(string(v), sweep.Field{Path: path, Limit: limit, Kept: s.kept})
+	nv, c := s.sw.Sweep(string(v), sweep.Field{Path: path, Limit: limit, Kept: s.kept, Unique: s.unique})
 	s.counts = either(s.counts, c)
 	if nv == string(v) {
 		return v, false

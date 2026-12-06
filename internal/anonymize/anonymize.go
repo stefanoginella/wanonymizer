@@ -405,11 +405,13 @@ func styleName(s pseudo.Style) string {
 	return "realistic"
 }
 
-// column is a column of a table: its name and declared length, and in
-// an INSERT of a pack table the rule of its values.
+// column is a column of a table: its name and declared length, whether
+// a UNIQUE or PRIMARY KEY of its CREATE TABLE holds it (M-004 D-29),
+// and in an INSERT of a pack table the rule of its values.
 type column struct {
 	name   string
 	length int
+	unique bool
 	rule   packs.Rule // "" for a column that no rule names (D-09)
 }
 
@@ -690,9 +692,9 @@ func (r *run) start(st *dump.Statement) error {
 func (r *run) sweepInsert(st *dump.Statement, defs []column) {
 	r.mode = modeSweep
 	r.sweptRows = report.Counts{}
-	lengths := make(map[string]int, len(defs))
+	byName := make(map[string]column, len(defs))
 	for _, d := range defs {
-		lengths[strings.ToLower(d.name)] = d.length
+		byName[strings.ToLower(d.name)] = d
 	}
 	names := st.Columns
 	if names == nil {
@@ -700,7 +702,8 @@ func (r *run) sweepInsert(st *dump.Statement, defs []column) {
 	}
 	r.cols = r.cols[:0]
 	for _, name := range names {
-		r.cols = append(r.cols, column{name: name, length: lengths[strings.ToLower(name)]})
+		d := byName[strings.ToLower(name)]
+		r.cols = append(r.cols, column{name: name, length: d.length, unique: d.unique})
 	}
 }
 
@@ -711,9 +714,9 @@ func (r *run) sweepInsert(st *dump.Statement, defs []column) {
 // matched the table, those of the CREATE TABLE when it is known, so a
 // column list that leaves out a column does not change it.
 func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column, k kind) {
-	lengths := make(map[string]int, len(defs))
+	byName := make(map[string]column, len(defs))
 	for _, d := range defs {
-		lengths[strings.ToLower(d.name)] = d.length
+		byName[strings.ToLower(d.name)] = d
 	}
 	names := st.Columns
 	if names == nil {
@@ -740,7 +743,7 @@ func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column, k ki
 	for i, name := range names {
 		rule, _ := table.Rule(name)
 		lower := strings.ToLower(name)
-		c := column{name: name, length: lengths[lower], rule: rule}
+		c := column{name: name, length: byName[lower].length, unique: byName[lower].unique, rule: rule}
 		r.cols = append(r.cols, c)
 		switch r.kind {
 		case kindUsers:
@@ -966,7 +969,8 @@ func (r *run) createTable(st *dump.Statement) {
 	case len(st.Defs) > 0:
 		defs, known = make([]column, len(st.Defs)), true
 		for i, d := range st.Defs {
-			defs[i] = column{name: d.Name, length: d.Length}
+			defs[i] = column{name: d.Name, length: d.Length,
+				unique: slices.ContainsFunc(st.Unique, func(u string) bool { return strings.EqualFold(u, d.Name) })}
 		}
 	}
 	if st.IfNotExists && !r.absent[key] || !st.IfNotExists && r.present[key] {
@@ -1134,7 +1138,8 @@ func (r *run) sweepRowValue(tok dump.Token) error {
 	if where == "" {
 		where = "(value " + strconv.Itoa(tok.Column+1) + ")"
 	}
-	counts, err := r.sweepToken(tok, place{name: c.name, limit: c.length}, func() { r.rep.UnreadableColumn(r.stmt.Table, where) })
+	counts, err := r.sweepToken(tok, place{name: c.name, limit: c.length, unique: c.unique},
+		func() { r.rep.UnreadableColumn(r.stmt.Table, where) })
 	r.sweptRows.Add(counts)
 	return err
 }
@@ -1527,7 +1532,7 @@ func (r *run) emptyColumn(tok dump.Token, c int) error {
 // D-27).
 func (r *run) sweepColumn(tok dump.Token, c int, rule packs.Rule) error {
 	col := r.cols[c]
-	p := place{limit: col.length, kept: rule == packs.Keep}
+	p := place{limit: col.length, kept: rule == packs.Keep, unique: col.unique}
 	if rule == "" {
 		p.name = col.name
 	}
@@ -1547,7 +1552,7 @@ func (r *run) sweepColumn(tok dump.Token, c int, rule packs.Rule) error {
 func (r *run) keyValue(tok dump.Token) error {
 	kr := r.row.key
 	if r.row.noRule || kr.Rule == packs.Keep {
-		p := place{limit: r.cols[r.valueCol].length, kept: !r.row.noRule}
+		p := place{limit: r.cols[r.valueCol].length, kept: !r.row.noRule, unique: r.cols[r.valueCol].unique}
 		if r.row.noRule {
 			p.name = string(r.row.keyName)
 		}

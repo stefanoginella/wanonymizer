@@ -196,10 +196,21 @@ const ip4Longest = len("198.51.100.255")
 // shorter than the shortest of them (192.0.2.N, 9 characters) fails for
 // every original. Zero is no limit.
 func (g *Generator) IP(orig string, limit int) (string, error) {
+	return g.IPAgain(orig, limit, 0)
+}
+
+// IPAgain returns the n-th other draw of IP's replacement of orig (M-004
+// D-29), for an address whose first draw another original holds in a
+// UNIQUE column: the same ranges and fit, from the HMAC of the kind with
+// againSuffix, and orig, 0x00, and n. n 0 is IP's draw.
+func (g *Generator) IPAgain(orig string, limit, n int) (string, error) {
 	if orig == "" {
 		return "", nil
 	}
 	s := g.sum(kindIP, orig)
+	if n > 0 {
+		s = g.sum(kindIP+againSuffix, orig+"\x00"+strconv.Itoa(n))
+	}
 	if strings.Contains(orig, ":") && (limit == 0 || limit >= ip6Longest) {
 		var a [16]byte
 		copy(a[:4], ip6Net[:])

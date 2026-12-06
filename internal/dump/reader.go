@@ -58,6 +58,12 @@ type Statement struct {
 	// Defs is the columns of a CREATE TABLE. It is complete when the
 	// statement's TokDelimiter token is returned.
 	Defs []Column
+	// Unique names the columns of a CREATE TABLE that a PRIMARY KEY or a
+	// UNIQUE key holds, on the column or as an item of the column list,
+	// also as one part of a key of several columns, as the dump writes
+	// them. It is complete when the statement's TokDelimiter token is
+	// returned.
+	Unique []string
 	// IfNotExists is set for a CREATE TABLE IF NOT EXISTS.
 	IfNotExists bool
 	// Like is set for a CREATE TABLE ... LIKE, whose columns are those of
@@ -1345,7 +1351,21 @@ type createState struct {
 	item   uint8
 	not    bool // NOT came before
 	def    defaultCapture
+	// The PRIMARY KEY and UNIQUE items of the column list: key is where
+	// the current item is in one, part that the next token at depth 2
+	// starts a key part, and keyCols the columns that they name.
+	key     uint8
+	part    bool
+	keyCols []string
 }
+
+const (
+	keyNone       uint8 = iota // no key of unique values
+	keyConstraint              // after CONSTRAINT: its kind comes later
+	keyWait                    // after PRIMARY or UNIQUE: at its key parts
+	keyParts                   // in its key parts
+	keyDone                    // after its key parts
+)
 
 // likeTok follows a token of the source of CREATE TABLE ... LIKE: its
 // name, and a "." that makes it a table of another database, whose
@@ -1453,7 +1473,7 @@ func (r *Reader) column() *Column {
 func (r *Reader) defItem(t TokenType, raw []byte) error {
 	c := &r.ct
 	if c.depth == 1 && isPunct(t, raw, ',') {
-		c.item, c.not = itemStart, false
+		c.item, c.not, c.key = itemStart, false, keyNone
 		return nil
 	}
 	col := r.column()
@@ -1463,6 +1483,14 @@ func (r *Reader) defItem(t TokenType, raw []byte) error {
 		return nil
 	case itemStart:
 		c.item = itemSkip
+		if c.depth == 1 && t == TokWord {
+			switch upper(raw) {
+			case "PRIMARY", "UNIQUE":
+				c.key = keyWait
+			case "CONSTRAINT":
+				c.key = keyConstraint
+			}
+		}
 		if c.depth == 1 && len(r.st.Defs) == 0 && t == TokWord && isKeyword(raw, "LIKE") {
 			r.st.Like, c.item, c.phase2 = true, itemLike, ctLike
 			return nil
@@ -1500,8 +1528,44 @@ func (r *Reader) defItem(t TokenType, raw []byte) error {
 		c.item = itemLengthEnd
 	case itemAttrs:
 		c.attr(t, raw, col)
+	case itemSkip:
+		c.keyTok(t, raw)
 	}
 	return nil
+}
+
+// keyTok follows a token of an item of the column list that is no
+// column, after its first word, and keeps the columns of a PRIMARY KEY
+// or a UNIQUE key: the name that starts each of its key parts, at depth
+// 2 (a prefix length or an expression is deeper).
+func (c *createState) keyTok(t TokenType, raw []byte) {
+	switch c.key {
+	case keyConstraint:
+		if c.depth == 1 && t == TokWord {
+			switch upper(raw) {
+			case "PRIMARY", "UNIQUE":
+				c.key = keyWait
+			case "FOREIGN", "CHECK":
+				c.key = keyNone
+			}
+		}
+	case keyWait:
+		if c.depth == 2 && isPunct(t, raw, '(') {
+			c.key, c.part = keyParts, true
+		}
+	case keyParts:
+		switch {
+		case c.depth == 1:
+			c.key = keyDone
+		case c.depth == 2 && isPunct(t, raw, ','):
+			c.part = true
+		case c.depth == 2 && c.part:
+			c.part = false
+			if t == TokName || t == TokWord {
+				c.keyCols = append(c.keyCols, nameOf(t, raw))
+			}
+		}
+	}
 }
 
 // attr follows a token of a column's attributes: NULL, NOT NULL, and
@@ -1519,6 +1583,9 @@ func (c *createState) attr(t TokenType, raw []byte, col *Column) {
 		col.Nullable = !not
 	case "DEFAULT":
 		c.def.start()
+	case "PRIMARY", "UNIQUE", "KEY":
+		// UNIQUE [KEY], [PRIMARY] KEY: the column's values are unique.
+		c.keyCols = append(c.keyCols, col.Name)
 	}
 }
 
@@ -1543,6 +1610,7 @@ func (r *Reader) createEnd() error {
 	if r.ct.phase == ctDefs {
 		return stop(reasonDefs)
 	}
+	r.st.Unique = r.ct.keyCols
 	return nil
 }
 

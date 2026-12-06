@@ -31,6 +31,11 @@ type Sweeper struct {
 	// length of their values. knownRunes is the most characters of one.
 	known      map[[sha256.Size]byte]string
 	knownRunes int
+	// issued maps each replacement given in a UNIQUE column (D-29), by
+	// kind, to the digest of its original, so that no two originals get
+	// the same one there; it grows with the distinct values of those
+	// columns.
+	issued map[string][sha256.Size]byte
 }
 
 // New returns a sweeper whose replacements come from gen.
@@ -88,6 +93,13 @@ type Field struct {
 	// Kept: a rule keeps the value, or the value sits inside one, so no
 	// known user's value is matched (D-27).
 	Kept bool
+	// Unique: the value's column is in a UNIQUE or PRIMARY KEY of its
+	// CREATE TABLE (D-29), so that two originals never get one
+	// replacement there: a secret or an address hint gives a distinct
+	// filler instead of an empty value, and a phone number or an IP
+	// address that another original holds is drawn again, IPv4 from
+	// 198.18.0.0/15 once the documentation ranges are taken.
+	Unique bool
 }
 
 // Value sweeps one string value whose column, key, or field is name
@@ -121,10 +133,10 @@ func (s *Sweeper) Sweep(value string, f Field) (string, Counts) {
 	if value == "" {
 		return value, Counts{}
 	}
-	limit := f.Limit
+	limit, u := f.Limit, f.Unique
 	kind, hinted := hintOfPath(f.Path)
 	if hinted && (kind == hintSecret || kind == hintAddress) {
-		return s.hintedCounts(value, f.Path, kind, limit)
+		return s.hintedCounts(value, f.Path, kind, limit, u)
 	}
 	if !f.Kept {
 		if repl, ok := s.knownValue(value); ok {
@@ -136,10 +148,10 @@ func (s *Sweeper) Sweep(value string, f Field) (string, Counts) {
 		}
 	}
 	if hinted && kind == hintPhone {
-		return s.phoneHinted(value, f.Path, limit)
+		return s.phoneHinted(value, f.Path, limit, u)
 	}
 	if hinted {
-		return s.hintedCounts(value, f.Path, kind, limit)
+		return s.hintedCounts(value, f.Path, kind, limit, u)
 	}
 	if dateTime(value) {
 		// A date or a time holds nothing that a detector replaces
@@ -150,7 +162,7 @@ func (s *Sweeper) Sweep(value string, f Field) (string, Counts) {
 	if len(spans) == 0 {
 		return value, Counts{}
 	}
-	return s.replace(value, spans, limit)
+	return s.replace(value, spans, limit, u)
 }
 
 // dateTime reports whether v is a MySQL date, datetime, or time as a
@@ -197,8 +209,8 @@ func detect(value string, path []string) []span {
 // hold a hint of kind, as hinted does, counted under the kinds of the spans
 // that the detectors find in the value, or as a name hint when they
 // find none.
-func (s *Sweeper) hintedCounts(value string, path []string, kind hintKind, limit int) (string, Counts) {
-	v, c := s.hinted(value, kind, limit)
+func (s *Sweeper) hintedCounts(value string, path []string, kind hintKind, limit int, unique bool) (string, Counts) {
+	v, c := s.hinted(value, kind, limit, unique)
 	if c == (Counts{}) {
 		return v, c
 	}
@@ -228,10 +240,10 @@ func (s *Sweeper) hintedCounts(value string, path []string, kind hintKind, limit
 // digit gets a number of D-06, so that a phone written as digits only is
 // replaced too. It counts under the detectors that found something, and
 // as a name hint only when none did (D-23).
-func (s *Sweeper) phoneHinted(value string, path []string, limit int) (string, Counts) {
+func (s *Sweeper) phoneHinted(value string, path []string, limit int, unique bool) (string, Counts) {
 	spans := detect(value, path)
 	if len(spans) == 0 {
-		v := s.gen.Phone(value, phoneCountry(value))
+		v := s.phone(value, phoneCountry(value), unique)
 		if v == value {
 			return value, Counts{}
 		}
@@ -244,7 +256,7 @@ func (s *Sweeper) phoneHinted(value string, path []string, limit int) (string, C
 	at := 0
 	gap := func(end int) {
 		if g := value[at:end]; digitCount(g) > 0 {
-			b.WriteString(s.gen.Phone(g, phoneCountry(g)))
+			b.WriteString(s.phone(g, phoneCountry(g), unique))
 		} else {
 			b.WriteString(g)
 		}
@@ -255,7 +267,7 @@ func (s *Sweeper) phoneHinted(value string, path []string, limit int) (string, C
 		at = sp.end
 	}
 	gap(len(value))
-	return s.replace(b.String(), spans, limit)
+	return s.replace(b.String(), spans, limit, unique)
 }
 
 // claim merges the spans of an earlier detector into a sorted list
@@ -302,7 +314,7 @@ func merge(spans []span) []span {
 // one of D-06 with its calling code kept. Each replacement gets, in
 // characters, what limit leaves after the rest of the value, the tokens
 // cut out first.
-func (s *Sweeper) replace(value string, spans []span, limit int) (string, Counts) {
+func (s *Sweeper) replace(value string, spans []span, limit int, unique bool) (string, Counts) {
 	var c Counts
 	repl := make([]string, len(spans))
 	total := utf8.RuneCountInString(value)
@@ -332,13 +344,13 @@ func (s *Sweeper) replace(value string, spans []span, limit int) (string, Counts
 		case kindIP:
 			c.IP = 1
 			if fits {
-				repl[i] = s.ip(orig, room)
+				repl[i] = s.ip(orig, room, unique)
 			}
 		case kindPhone:
 			// A number of D-06 has the length of orig.
 			c.Phone = 1
 			if limit == 0 || utf8.RuneCountInString(orig) <= room {
-				repl[i] = s.gen.Phone(orig, sp.country)
+				repl[i] = s.phone(orig, sp.country, unique)
 			}
 		}
 		total = rest + utf8.RuneCountInString(repl[i])
@@ -375,29 +387,97 @@ func (s *Sweeper) email(orig string, limit int) string {
 }
 
 // ip returns the IP rule's replacement of orig (M-003 D-07) in limit
-// characters (0 for none); empty when none fits.
-func (s *Sweeper) ip(orig string, limit int) string {
-	v, err := s.gen.IP(orig, limit)
-	if err != nil {
-		return ""
+// characters (0 for none); empty when none fits. In a UNIQUE column
+// (D-29), an address that another original holds is drawn again, up to
+// ipDocDraws times in the documentation ranges and then in
+// 198.18.0.0/15.
+func (s *Sweeper) ip(orig string, limit int, unique bool) string {
+	if !unique {
+		v, err := s.gen.IP(orig, limit)
+		if err != nil {
+			return ""
+		}
+		return v
 	}
-	return v
+	return s.unique("ip", orig, func(n int) (string, bool) {
+		var v string
+		var err error
+		if n < ipDocDraws {
+			v, err = s.gen.IPAgain(orig, limit, n)
+		} else {
+			v, err = s.gen.BenchIP(orig, limit, n-ipDocDraws)
+		}
+		return v, err == nil
+	})
+}
+
+// phone returns the number of D-06 that replaces orig, read with the
+// calling code country; in a UNIQUE column (D-29), one that another
+// original holds is drawn again.
+func (s *Sweeper) phone(orig string, country int, unique bool) string {
+	if !unique {
+		return s.gen.Phone(orig, country)
+	}
+	return s.unique("phone", orig, func(n int) (string, bool) {
+		return s.gen.PhoneAgain(orig, country, n), true
+	})
+}
+
+const (
+	// ipDocDraws is how many draws an IPv4 address of a UNIQUE column
+	// takes in the 768 addresses of the documentation ranges before it
+	// takes one of 198.18.0.0/15 (D-29).
+	ipDocDraws = 8
+	// maxUniqueDraws bounds the draws of one value of a UNIQUE column;
+	// the last one is kept.
+	maxUniqueDraws = 64
+)
+
+// unique returns the first of draw(0), draw(1), and so on, that no
+// other original holds as a replacement of kind in a UNIQUE column, and
+// records orig as its holder (D-29); a draw that is not ok is skipped.
+// After maxUniqueDraws draws it keeps the last ok one, which may clash.
+func (s *Sweeper) unique(kind, orig string, draw func(n int) (string, bool)) string {
+	if s.issued == nil {
+		s.issued = map[string][sha256.Size]byte{}
+	}
+	owner := sha256.Sum256([]byte(kind + "\x00" + orig))
+	last := ""
+	for n := range maxUniqueDraws {
+		v, ok := draw(n)
+		if !ok {
+			continue
+		}
+		last = v
+		key := kind + "\x00" + v
+		if o, taken := s.issued[key]; !taken || o == owner {
+			s.issued[key] = owner
+			return v
+		}
+	}
+	return last
 }
 
 // hinted returns the replacement of a value whose name holds a hint of
 // kind (D-04), whatever the value: a secret or an address part
-// emptied, an email by the email rule, an IP address of the
+// emptied (in a UNIQUE column, a distinct filler, D-29), an email by the email rule, an IP address of the
 // documentation ranges, a name of the style. A replacement that cannot
 // fit limit is empty. A value under a phone hint goes to phoneHinted.
-func (s *Sweeper) hinted(value string, kind hintKind, limit int) (string, Counts) {
+func (s *Sweeper) hinted(value string, kind hintKind, limit int, unique bool) (string, Counts) {
 	var v string
 	var err error
 	switch kind {
 	case hintSecret, hintAddress:
+		if unique {
+			// Empty values would clash in a UNIQUE column (D-29).
+			v = s.unique("filler", value, func(n int) (string, bool) {
+				return s.gen.Distinct(value, limit, n), true
+			})
+		}
 	case hintEmail:
 		v = s.email(value, limit)
 	case hintIP:
-		v = s.ip(value, limit)
+		v = s.ip(value, limit, unique)
 	case hintFullName:
 		v, err = s.gen.Name(value, nil, limit)
 	case hintFirstName:

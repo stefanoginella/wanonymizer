@@ -681,6 +681,19 @@ before it, is swept with no name and no length. With `--strict`, the
 rows and columns that no rule names are removed or emptied instead,
 and only the values that a rule keeps are swept.
 
+A column that a `PRIMARY KEY` or a `UNIQUE` key of its `CREATE TABLE`
+holds, also as a part of a key of several columns, must keep its
+values distinct, or the import fails. There a secret or an address
+part under a name hint gets a distinct filler (16 lowercase letters
+and digits from the run key) instead of an empty value, and a phone
+number or an IP address whose replacement another value of such a
+column already got is drawn again; once the 768 IPv4 addresses of the
+documentation ranges are taken, an IPv4 address comes from
+`198.18.0.0/15`, a range for network benchmarks that is not routed on
+the internet. The sweep reads these keys from the `CREATE TABLE`
+only, not from an `ALTER TABLE ... ADD UNIQUE` after the rows, as
+phpMyAdmin writes them.
+
 #### What the sweep finds
 
 A whole value of a known user, and a field that a

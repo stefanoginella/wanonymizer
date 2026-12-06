@@ -23,6 +23,14 @@ const kindPhone = "phone"
 // separators. The value differs from orig whenever orig has a digit to
 // replace; an orig with none comes back as it is.
 func (g *Generator) Phone(orig string, country int) string {
+	return g.PhoneAgain(orig, country, 0)
+}
+
+// PhoneAgain returns the n-th other draw of Phone's replacement of orig
+// (M-004 D-29), for a number whose first draw another original holds in
+// a UNIQUE column: of the same shape, with digits from the HMAC of the
+// kind with againSuffix, and n after the digits. n 0 is Phone's draw.
+func (g *Generator) PhoneAgain(orig string, country, n int) string {
 	keep, cc := phonePrefix(orig, country)
 	b := []byte(orig)
 	var digits strings.Builder
@@ -34,7 +42,11 @@ func (g *Generator) Phone(orig string, country int) string {
 	if digits.Len() == 0 {
 		return orig
 	}
-	w := wordStream{seed: g.sum(kindPhone, cc+"\x00"+digits.String())}
+	seed := cc + "\x00" + digits.String()
+	w := wordStream{seed: g.sum(kindPhone, seed)}
+	if n > 0 {
+		w = wordStream{seed: g.sum(kindPhone+againSuffix, seed+"\x00"+strconv.Itoa(n))}
+	}
 	for {
 		for i := keep; i < len(b); i++ {
 			if isDigit(b[i]) {
