@@ -63,9 +63,12 @@ func phoneSpans(part string, base int, value string) []span {
 		span
 		region int
 	}
+	var out []span
 	var all []found
+	var claimed []bool
 	for _, w := range phoneWindows(part) {
 		text := part[w.start:w.end]
+		all = all[:0]
 		for r, region := range phoneRegions {
 			whole := false
 			for m := range phonenumbers.FindNumbersWithLeniency(text, region, phonenumbers.VALID, math.MaxInt) {
@@ -86,20 +89,29 @@ func phoneSpans(part string, base int, value string) []span {
 				break
 			}
 		}
-	}
-	slices.SortFunc(all, func(a, b found) int {
-		if d := (b.end - b.start) - (a.end - a.start); d != 0 {
-			return d
-		}
-		if a.start != b.start {
-			return a.start - b.start
-		}
-		return a.region - b.region
-	})
-	var out []span
-	for _, f := range all {
-		if !slices.ContainsFunc(out, func(sp span) bool { return f.start < sp.end && sp.start < f.end }) {
-			out = append(out, f.span)
+		// The matches of a window lie in its text, and the windows do
+		// not share a match: each window's overlaps are settled on its
+		// own, with a mark per byte of its text, so the cost grows with
+		// the matches' lengths only.
+		slices.SortFunc(all, func(a, b found) int {
+			if d := (b.end - b.start) - (a.end - a.start); d != 0 {
+				return d
+			}
+			if a.start != b.start {
+				return a.start - b.start
+			}
+			return a.region - b.region
+		})
+		claimed = slices.Grow(claimed[:0], len(text))[:len(text)]
+		clear(claimed)
+		at := base + w.start
+		for _, f := range all {
+			if !slices.Contains(claimed[f.start-at:f.end-at], true) {
+				out = append(out, f.span)
+				for i := f.start - at; i < f.end-at; i++ {
+					claimed[i] = true
+				}
+			}
 		}
 	}
 	slices.SortFunc(out, func(a, b span) int { return a.start - b.start })
