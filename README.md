@@ -756,21 +756,25 @@ what an earlier one found:
 The sweep also reads the name of each column, key, or field that no
 rule names: a column that the pack does not name, a key without a
 rule, and an array key or property inside a swept serialized or JSON
-value. A name that holds one of the hints below, as whole words (split
-at underscores, hyphens, dots, spaces, and case changes, so that
-billing_phone and billingPhone hold phone, and telephone_id holds no
-ip), gets that kind's replacement whatever its value. Where a name
-holds hints of several kinds, the first kind below wins.
+value. A name that ends with one of the hints below, as whole words
+(split at underscores, hyphens, dots, spaces, and case changes, so that
+billing_phone and billingPhone end with phone, and telephone_id holds
+no ip), gets that kind's replacement whatever its value. A number at
+the end of a name is an index, so address_1 ends with address. A hint
+word before other words gives no hint, so that a setting such as
+email_type, geo_ip_enabled, or phone_format keeps its value. Where a
+name ends with hints of several kinds, the first kind below wins.
 
 - Passwords, secrets, tokens, and API and license keys, emptied:
   `password`, `passwd`, `pwd`, `secret`, `token`, `api_key`, `apikey`,
   `access_key`, `private_key`, `license_key`.
 - Emails, the new address that the same address gets everywhere in the
-  run: `email`, `e_mail`.
+  run: `email`, `e_mail`, `email_address`.
 - Phone numbers, a number of the same shape with other digits, also
-  for a phone written as digits only: `phone`, `telephone`, `tel`.
+  for a phone written as digits only: `phone`, `telephone`, `tel`,
+  `phone_number`.
 - IP addresses, an address of the documentation ranges: `ip`,
-  `ipaddress`, `remote_addr`.
+  `ipaddress`, `remote_addr`, `ip_address`.
 - Full names, a name of the style: `full_name`, `fullname`,
   `your_name`.
 - First names: `first_name`, `firstname`, `given_name`.

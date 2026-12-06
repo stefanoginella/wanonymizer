@@ -1,6 +1,9 @@
 package sweep
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // hintKind is what a name hint says that a field holds (D-04). A name
 // that holds the hints of several kinds gets the kind that comes first
@@ -19,9 +22,9 @@ const (
 )
 
 // nameHints is the name-hint list of D-04, the one that the README
-// prints. A hint matches a name that holds its words, in a row, as
-// whole words of the name (see words); the bare word key is no hint
-// (D-16).
+// prints. A hint matches a name whose words (see words) end with its
+// words (D-32), so that a setting such as email_type keeps its value;
+// the bare word key is no hint (D-16).
 var nameHints = [...]struct {
 	name string
 	kind hintKind
@@ -38,11 +41,14 @@ var nameHints = [...]struct {
 	{"license_key", hintSecret},
 	{"email", hintEmail},
 	{"e_mail", hintEmail},
+	{"email_address", hintEmail},
 	{"phone", hintPhone},
 	{"telephone", hintPhone},
 	{"tel", hintPhone},
+	{"phone_number", hintPhone},
 	{"ip", hintIP},
 	{"ipaddress", hintIP},
+	{"ip_address", hintIP},
 	{"remote_addr", hintIP},
 	{"full_name", hintFullName},
 	{"fullname", hintFullName},
@@ -77,9 +83,9 @@ var hintWords = func() [len(nameHints)][]string {
 	return w
 }()
 
-// NameHints returns the name-hint list of D-04: the names that, as
-// whole words of a column, key, or field name, give the field their
-// kind's replacement whatever its value. The README prints the same
+// NameHints returns the name-hint list of D-04: the names that, as the
+// last words of a column, key, or field name (D-32), give the field
+// their kind's replacement whatever its value. The README prints the same
 // list.
 func NameHints() []string {
 	out := make([]string, len(nameHints))
@@ -96,30 +102,23 @@ func hintOf(name string) (hintKind, bool) {
 		return 0, false
 	}
 	w := words(name)
+	// A number at the end is an index, not a word: address_1 is an
+	// address part, as address is.
+	for len(w) > 0 && digitCount(w[len(w)-1]) == len(w[len(w)-1]) {
+		w = w[:len(w)-1]
+	}
 	best, found := hintKind(0), false
 	for i, h := range nameHints {
-		if (!found || h.kind < best) && holdsRun(w, hintWords[i]) {
+		if (!found || h.kind < best) && endsWith(w, hintWords[i]) {
 			best, found = h.kind, true
 		}
 	}
 	return best, found
 }
 
-// holdsRun reports whether run is a run of consecutive words of w.
-func holdsRun(w, run []string) bool {
-	for i := 0; i+len(run) <= len(w); i++ {
-		match := true
-		for j, r := range run {
-			if w[i+j] != r {
-				match = false
-				break
-			}
-		}
-		if match {
-			return true
-		}
-	}
-	return false
+// endsWith reports whether the last words of w are those of end.
+func endsWith(w, end []string) bool {
+	return len(end) <= len(w) && slices.Equal(w[len(w)-len(end):], end)
 }
 
 // words splits a name into its words in lower case: at every ASCII byte
