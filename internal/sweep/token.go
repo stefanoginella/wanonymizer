@@ -2,6 +2,7 @@ package sweep
 
 import (
 	"regexp"
+	"regexp/syntax"
 	"sync"
 )
 
@@ -11,14 +12,14 @@ import (
 type tokenRule struct {
 	id       string
 	keywords []string // in lower case: the rule runs only on a value that holds one, in any case
-	group    int      // the capture group that holds the token; 0 for the first non-empty one, else the whole match
+	group    int      // the capture group that holds the token; 0 for the whole match but its context (secretPattern)
 	pattern  string   // RE2
 }
 
 // tokenMatcher runs the token rules: a keyword automaton picks the rules
 // whose keywords a value holds, and only their patterns run.
 type tokenMatcher struct {
-	rules    []tokenRule
+	groups   []int // per rule, the capture group of its token
 	res      []*regexp.Regexp
 	keywords keywordAutomaton
 }
@@ -27,11 +28,15 @@ type tokenMatcher struct {
 // first use.
 var tokens = sync.OnceValue(func() *tokenMatcher {
 	all := append(tokenRules[:len(tokenRules):len(tokenRules)], ownTokenRules[:]...)
-	m := &tokenMatcher{rules: all, res: make([]*regexp.Regexp, len(all))}
+	m := &tokenMatcher{groups: make([]int, len(all)), res: make([]*regexp.Regexp, len(all))}
 	var words []string
 	var rules []int
 	for i, r := range all {
-		m.res[i] = regexp.MustCompile(r.pattern)
+		pattern, group := r.pattern, r.group
+		if group == 0 {
+			pattern, group = secretPattern(pattern)
+		}
+		m.res[i], m.groups[i] = regexp.MustCompile(pattern), group
 		for _, k := range r.keywords {
 			words = append(words, k)
 			rules = append(rules, i)
@@ -50,31 +55,91 @@ func (m *tokenMatcher) spans(v string) []span {
 		if hit[i/64]&(1<<(i%64)) == 0 {
 			continue
 		}
+		g := m.groups[i]
 		for _, loc := range re.FindAllStringSubmatchIndex(v, -1) {
-			if s, e, ok := secretOf(loc, m.rules[i].group); ok {
-				out = append(out, span{start: s, end: e, kind: kindToken})
+			if 2*g+1 < len(loc) && loc[2*g] >= 0 && loc[2*g] < loc[2*g+1] {
+				out = append(out, span{start: loc[2*g], end: loc[2*g+1], kind: kindToken})
 			}
 		}
 	}
 	return out
 }
 
-// secretOf returns the bounds of the token in one match, as Betterleaks
-// reads them: the rule's group, else the first capture group that is
-// not empty, else the whole match.
-func secretOf(loc []int, group int) (int, int, bool) {
-	if group > 0 {
-		if 2*group+1 >= len(loc) || loc[2*group] < 0 || loc[2*group] == loc[2*group+1] {
-			return 0, 0, false
-		}
-		return loc[2*group], loc[2*group+1], true
+// secretPattern returns a rule's pattern with its token in a capture
+// group, and the group's number: the whole match but the context that a
+// Betterleaks rule matches around the token, a group at its start that
+// may match the start of the text (as (?:^|[^A-Za-z0-9_-])) and a group
+// at its end that may match the end (as (?:['"\s;]|$)). Betterleaks
+// reads a rule's first capture group as its secret, which for some rules
+// is only a part of the token (the first part of a Teams webhook, or of
+// a JWT), and a rule with no group as its whole match, context included
+// (D-08: a token is cut out, every other byte stays). A pattern that
+// does not parse comes back as it is, with group 0, the whole match.
+func secretPattern(pattern string) (string, int) {
+	re, err := syntax.Parse(pattern, syntax.Perl)
+	if err != nil {
+		return pattern, 0
 	}
-	for g := 1; 2*g+1 < len(loc); g++ {
-		if loc[2*g] >= 0 && loc[2*g] < loc[2*g+1] {
-			return loc[2*g], loc[2*g+1], true
+	subs := []*syntax.Regexp{re}
+	if re.Op == syntax.OpConcat {
+		subs = re.Sub
+	}
+	lo, hi := 0, len(subs)
+	for lo < hi && context(subs[lo], syntax.OpBeginLine, syntax.OpBeginText) {
+		lo++
+	}
+	for hi > lo && context(subs[hi-1], syntax.OpEndLine, syntax.OpEndText) {
+		hi--
+	}
+	if lo == hi {
+		return pattern, 0
+	}
+	whole := &syntax.Regexp{Op: syntax.OpCapture, Cap: 1, Sub: []*syntax.Regexp{{Op: syntax.OpConcat, Sub: subs[lo:hi]}}}
+	out := ""
+	for _, sub := range subs[:lo] {
+		out += sub.String()
+	}
+	out += whole.String()
+	for _, sub := range subs[hi:] {
+		out += sub.String()
+	}
+	return out, 1
+}
+
+// context reports whether sub is context around a token: an empty-width
+// assertion, or a group with no capture that may match one of the
+// anchors ops.
+func context(sub *syntax.Regexp, ops ...syntax.Op) bool {
+	switch sub.Op {
+	case syntax.OpWordBoundary, syntax.OpNoWordBoundary, syntax.OpBeginLine, syntax.OpBeginText,
+		syntax.OpEndLine, syntax.OpEndText, syntax.OpEmptyMatch:
+		return true
+	case syntax.OpAlternate:
+		hasAnchor := false
+		for _, alt := range sub.Sub {
+			if hasCapture(alt) {
+				return false
+			}
+			for _, op := range ops {
+				hasAnchor = hasAnchor || alt.Op == op
+			}
+		}
+		return hasAnchor
+	}
+	return false
+}
+
+// hasCapture reports whether re holds a capture group.
+func hasCapture(re *syntax.Regexp) bool {
+	if re.Op == syntax.OpCapture {
+		return true
+	}
+	for _, sub := range re.Sub {
+		if hasCapture(sub) {
+			return true
 		}
 	}
-	return loc[0], loc[1], loc[0] < loc[1]
+	return false
 }
 
 // keywordAutomaton finds, in one pass over a value, every keyword that
