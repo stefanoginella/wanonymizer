@@ -850,8 +850,8 @@ WordPress reads an empty value as a missing one.
 #### What the sweep does not find
 
 The sweep finds only what has a pattern or a known name. These stay as
-they are, and the report's not-checked lines name the first three and
-the last one:
+they are, and the report's not-checked lines name the first three, the
+hex and bit literals, and the last one:
 
 - names, street addresses, and other personal data without a pattern
   inside text, such as a post, a comment in plugin data, or a form
@@ -869,6 +869,9 @@ the last one:
   the list above, unless a name hint covers their field;
 - email addresses with a domain in letters outside ASCII
   (`jo@müller.de`);
+- hex and bit literals (`0x...`, `b'...'`), such as a blob that
+  `mysqldump --hex-blob` or phpMyAdmin writes as hex: kept as they are,
+  and emptied with `--strict` in a column that no rule names;
 - statements without rows, such as table definitions, triggers, and
   views.
 

@@ -72,6 +72,9 @@ const (
 		"it replaces only a whole value equal to one."
 	lineSweepForms = "The sweep does not read values in base64, compressed, or URL-encoded form, " +
 		`or characters written as \u escapes in JSON.`
+	// M-004 review F-59: the sweep reads strings only.
+	lineSweepLiterals = "The sweep does not read hex or bit literals, such as a blob that the dump writes as 0x...: " +
+		"they were kept as they are. With --strict, those of the columns that no rule names are emptied."
 	lineStatements = "Statements without rows, such as table definitions, triggers, " +
 		"and views, were kept as they are, not checked."
 	lineLinked = "The ID and user_registered of each users row were kept: they can link the row " +
@@ -637,7 +640,11 @@ func (r *Report) notChecked() []string {
 	if site {
 		lines = append(lines, lineDomain)
 	}
-	lines = append(lines, lineSweepNames, lineSweepWords, lineSweepForms, lineStatements)
+	lines = append(lines, lineSweepNames, lineSweepWords, lineSweepForms)
+	if !r.strict {
+		lines = append(lines, lineSweepLiterals)
+	}
+	lines = append(lines, lineStatements)
 	if r.ownNames {
 		lines = append(lines, lineOwnNames)
 	}
