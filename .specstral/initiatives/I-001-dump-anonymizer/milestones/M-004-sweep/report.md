@@ -1,5 +1,12 @@
 ---
 id: M-004
+changelog:
+  - "Changed: the rows of tables and keys that no rule names, the columns that a pack does not name, and the values that a rule keeps (post content, kept options and meta) are now kept and swept, instead of removed or kept unchecked: emails, phone numbers, public IP addresses, provider keys and tokens, whole values of known users, and fields whose name holds a hint word are replaced or emptied, and every other byte stays."
+  - "Added: the sweep reads inside PHP-serialized and JSON values, their keys included, and keeps their lengths and escapes valid; a value that cannot be read is emptied and counted."
+  - "Added: `--strict` removes what no rule names: the rows of tables and keys without a rule, and the strings, hex, and bit values of columns that no pack names."
+  - "Added: UNIQUE and PRIMARY KEY columns keep distinct values after the sweep, so the output still imports."
+  - "Added: the report lists each swept table, key, and column with the values that each detector changed, the `--strict` counts, and what the sweep does not find."
+  - "Added: release archives and packages ship THIRD_PARTY_NOTICES with the licenses of the code built into the binary."
 ---
 
 ## Summary
@@ -24,7 +31,7 @@ The review found 76 findings, with each row's full text and evidence in [report-
 - [x] T-09: README, `architecture.md`, `testing.md`, `glossary.md` (c17202c: README sweep, name hints, --strict, limits, speed and memory, report; root help; Betterleaks notice in the 6 archives (goreleaser check and make snapshot pass); architecture.md, testing.md, glossary.md by the session; make check passes)
 - [x] T-13: `packs/core.yaml` comments; third-party license notices in the archives and the .deb and .rpm packages (9649370, 6797237: comments only in the pack; THIRD_PARTY_NOTICES in the 6 archives and the 2 .deb and 2 .rpm packages, byte-equal in a snapshot; CI archive-file check updated; make check, goreleaser check, make snapshot pass)
 - [x] review (lenses: spec/intent, correctness, security, simplicity, test quality, performance, data/API contract, documentation quality, each with a follow-up reviewer on its unread files; skipped: UI/a11y: no UI, agent instructions: no prompt or agent file changed; 2 fix rounds with re-reviews; open: F-73, F-75, F-76 in `## Blockers`)
-- [ ] verify
+- [x] verify (checker at 6fa0f59: make check exit 0; go test -race -count=1 ./... and go test -count=1 ./... with memory tests pass (peak heap 67, 30, 17 MB under 128 MB); DoD: goldens with canaries, README name-hint list equals NameHints(), --strict and report docs, THIRD_PARTY_NOTICES, pack comments; fuzz 60 s on 3 rewrite and 4 dump targets, no failure; specstral check 0 errors; AC-test commits 54f97f9 and fa387ef red as recorded, 939602c and a58355d green by design; visual check skipped: no UI; note: packs/packs.go:122-124 still says an unnamed column is not checked, a Low left for the user)
 
 ## AC tests
 
@@ -143,3 +150,4 @@ The review found 76 findings, with each row's full text and evidence in [report-
 ## Learnings
 
 - D-13 throughput on a generated ~1 GB dump (FILE, `-o`, 3 runs, median, this machine): before the sweep (aaf00f9) 218 MB/s, 47.8 MB RSS; before T-11 3.99 MB/s, 301.6 MB RSS; at 7ec69db 3.92 MiB/s and 424.7 MB RSS with ISO dates in post text, 16.2 MiB/s with word dates (23.1 MiB/s without the 210 MB plugin table of 402,634 distinct emails and phones). Each phone-like span, and each ISO date inside text, costs about 140 µs in the phone matcher; plain text sweeps at about 280 MB/s. At bd0e8aa (T-12), on a 1,032,062,089-byte dump of the same mix with ISO dates in every post paragraph: 13.87 MiB/s and 559.6 MB peak RSS (ab6af8b on the same dump: 5.42 MiB/s); without the plugin table's rows 18.34 MiB/s and 183.3 MB. Date ranges, dotted dates, 6-digit time fractions, and a date after `(`, `[`, or `+` still go through the matcher.
+- Name-hint rules for plugin settings regressed twice in the fix rounds (F-66, F-71, F-75, F-76): a list of real plugin option names (WooCommerce, WPForms, Ninja Forms, FluentSMTP, WP Mail SMTP) as test cases would have caught each one before review.
