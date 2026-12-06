@@ -117,6 +117,30 @@ func expand(n *node) error {
 	return nil
 }
 
+// expandLoose reads each string under n that looks serialized, that
+// no rule replaced, and that is not read yet, as expand does, at any
+// depth; one that cannot be read whole stays a string, a leaf.
+func expandLoose(n *node) {
+	switch n.kind {
+	case kindString:
+		if n.replaced {
+			return
+		}
+		if n.inner == nil && looksSerialized(n.str) {
+			if d, err := parse(n.str, n.depth+1); err == nil && expand(d.root) == nil {
+				n.inner = d
+			}
+		}
+		if n.inner != nil {
+			expandLoose(n.inner.root)
+		}
+	case kindArray, kindObject:
+		for _, it := range n.items {
+			expandLoose(it.val)
+		}
+	}
+}
+
 // walkLeaves calls v.Leaf with each string leaf under n, whose path is
 // path, and v.Key with each string key of an array under n, sets
 // changed on each node that holds a changed string or key, and reports
@@ -124,6 +148,9 @@ func expand(n *node) error {
 func walkLeaves(n *node, path []string, v Visitor) bool {
 	switch n.kind {
 	case kindString:
+		if n.replaced {
+			return true // a rule's string: no leaf
+		}
 		if n.inner != nil {
 			n.changed = walkLeaves(n.inner.root, path, v)
 			return n.changed

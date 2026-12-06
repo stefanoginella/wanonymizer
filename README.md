@@ -364,10 +364,10 @@ holds a serialized value of its own, as WordPress writes some values
 twice, is read again where the field is inside it, and both lengths are
 written again. As WordPress does, a value is read inside the spaces and
 line ends around it, which stay as they are. The fields of these two
-values that no rule names are kept as they are, without a sweep, so
-that the sweep never replaces a replacement again; the report says so
-in its not-checked lines. Every other serialized or JSON value is
-swept, field by field (see
+values that no rule names are swept after the rules, with the key's
+name and with no known user, as the fields of a kept value are; a
+field that a rule replaced is not swept again. Every other serialized
+or JSON value is swept, field by field (see
 [Serialized and JSON values](#serialized-and-json-values)).
 
 A value that the run cannot read whole (a wrong `s:` length, an
@@ -849,7 +849,7 @@ WordPress reads an empty value as a missing one.
 
 The sweep finds only what has a pattern or a known name. These stay as
 they are, and the report's not-checked lines name the first three and
-the last two:
+the last one:
 
 - names, street addresses, and other personal data without a pattern
   inside text, such as a post, a comment in plugin data, or a form
@@ -867,9 +867,6 @@ the last two:
   the list above, unless a name hint covers their field;
 - email addresses with a domain in letters outside ASCII
   (`jo@müller.de`);
-- inside a serialized value that rules rewrite field by field
-  (`_wp_attachment_metadata` and `site_admins`), the fields that no
-  rule names;
 - statements without rows, such as table definitions, triggers, and
   views.
 

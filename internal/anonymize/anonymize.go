@@ -581,9 +581,12 @@ type rowState struct {
 	keyName   []byte // the decoded key, for the report's unreadable count
 	// noRule: the row's key has no rule, so its value is swept with the
 	// key's name (M-004 D-01, D-15). swept is what the sweep changed in
-	// the value of a row of a key without a rule or whose rule keeps it.
-	noRule bool
-	swept  report.Counts
+	// the value of a row of a key without a rule or whose rule keeps it,
+	// or in the fields that no rule touched inside a value that rules
+	// rewrite field by field (sweptInside).
+	noRule      bool
+	swept       report.Counts
+	sweptInside bool
 }
 
 // sweptColumn is what the sweep did in a column of the current INSERT
@@ -1173,7 +1176,7 @@ func (r *run) rowToken(tok dump.Token) error {
 	switch {
 	case tok.Type == dump.TokRowOpen:
 		row.decided, row.drop, row.values = false, false, 0
-		row.key, row.keyName, row.noRule, row.swept = packs.KeyRule{}, nil, false, report.Counts{}
+		row.key, row.keyName, row.noRule, row.swept, row.sweptInside = packs.KeyRule{}, nil, false, report.Counts{}, false
 		for i := range row.at {
 			row.at[i] = -1
 		}
@@ -1233,14 +1236,15 @@ func (r *run) rowToken(tok dump.Token) error {
 
 // endKeyRow counts in the report what the sweep changed in a kept row of
 // a table of keys: one of a key without a rule, with its key, or one
-// whose key's rule keeps its value (M-004 D-01).
+// whose key's rule keeps its value or rewrites it field by field (M-004
+// D-01).
 func (r *run) endKeyRow() {
 	row := &r.row
 	switch {
 	case r.kind != kindKeys || r.keyCol < 0 || r.first:
 	case row.noRule:
 		r.rep.KeySwept(r.stmt.Table, row.keyName, row.swept)
-	case row.key.Rule == packs.Keep:
+	case row.key.Rule == packs.Keep || row.sweptInside:
 		r.rep.KeyKeptSwept(r.stmt.Table, row.swept)
 	}
 }
@@ -1565,7 +1569,11 @@ func (r *run) keyValue(tok dump.Token) error {
 			return v
 		}}
 	}
-	v, err := rewrite.Rewrite(orig, rules)
+	// The fields that no rule touches are swept after the rewrite, with
+	// the key's name and no known user, as inside a kept value (M-004
+	// D-01, D-21 withdrawn, D-27).
+	sw := valueSweep{sw: r.sw, kept: true}
+	v, err := rewrite.RewriteWith(orig, rules, sw.visitor([]string{string(r.row.keyName)}, 0))
 	if err != nil {
 		// Rewrite's one error is ErrUnreadable; any other would be read
 		// the same way, so that nothing unread is copied (D-05).
@@ -1575,6 +1583,11 @@ func (r *run) keyValue(tok dump.Token) error {
 	if ferr != nil {
 		return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", r.cols[r.valueCol].name, ferr))
 	}
+	for range sw.leaves {
+		r.rep.Unreadable(r.stmt.Table, r.row.keyName)
+	}
+	r.row.swept.Add(countsOf(sw.counts))
+	r.row.sweptInside = true
 	if bytes.Equal(v, orig) {
 		// Nothing changed: the value keeps its bytes as written.
 		return r.out.WriteToken(tok)

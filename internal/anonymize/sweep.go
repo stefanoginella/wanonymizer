@@ -117,26 +117,7 @@ type valueSweep struct {
 // serialized or JSON value.
 func (s *valueSweep) value(v []byte, path []string, limit, depth int) ([]byte, bool) {
 	if depth < maxNest {
-		leaf := func(fields []string, old []byte) []byte {
-			l := 0
-			if s.fit {
-				l = utf8.RuneCount(old)
-			}
-			nv, _ := s.value(old, append(path[:len(path):len(path)], fields...), l, depth+1)
-			return nv
-		}
-		key := func(old []byte) []byte {
-			// A key is a name and data alike: the value detectors run
-			// on it, with no name hint and no known user (F-05).
-			l := 0
-			if s.fit {
-				l = utf8.RuneCount(old)
-			}
-			nk, c := s.sw.Sweep(string(old), sweep.Field{Limit: l, Kept: true})
-			s.counts = either(s.counts, c)
-			return []byte(nk)
-		}
-		visitor := rewrite.Visitor{Leaf: leaf, Key: key}
+		visitor := s.visitor(path, depth)
 		if rewrite.LooksSerialized(v) {
 			out, err := rewrite.WalkWith(v, visitor)
 			switch {
@@ -164,6 +145,32 @@ func (s *valueSweep) value(v []byte, path []string, limit, depth int) ([]byte, b
 		return v, false
 	}
 	return []byte(nv), false
+}
+
+// visitor returns the visitor of a walk of a value at path and depth:
+// each leaf swept as a value of its own one level deeper, with the
+// path and the names that hold it, and each key by the value detectors.
+func (s *valueSweep) visitor(path []string, depth int) rewrite.Visitor {
+	leaf := func(fields []string, old []byte) []byte {
+		l := 0
+		if s.fit {
+			l = utf8.RuneCount(old)
+		}
+		nv, _ := s.value(old, append(path[:len(path):len(path)], fields...), l, depth+1)
+		return nv
+	}
+	key := func(old []byte) []byte {
+		// A key is a name and data alike: the value detectors run on
+		// it, with no name hint and no known user (F-05).
+		l := 0
+		if s.fit {
+			l = utf8.RuneCount(old)
+		}
+		nk, c := s.sw.Sweep(string(old), sweep.Field{Limit: l, Kept: true})
+		s.counts = either(s.counts, c)
+		return []byte(nk)
+	}
+	return rewrite.Visitor{Leaf: leaf, Key: key}
 }
 
 // looksJSON reports whether v starts as a JSON object or array: its

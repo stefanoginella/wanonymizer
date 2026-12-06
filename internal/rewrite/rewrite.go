@@ -67,10 +67,39 @@ type Rule struct {
 // returns a copy of value. A string that two rules name takes the first
 // rule. An error is ErrUnreadable.
 func Rewrite(value []byte, rules []Rule) ([]byte, error) {
+	return RewriteWith(value, rules, Visitor{})
+}
+
+// RewriteWith rewrites value as Rewrite does, then walks it as
+// WalkWith does, with v, over the strings and keys that no rule
+// touched, so that the sweep reads the fields that no rule names
+// (M-004 D-01): a string that a rule replaced is no leaf, and a string
+// that looks serialized is read again unless a rule replaced it, or as
+// a leaf when it cannot be read whole. With no v.Leaf and no v.Key, it
+// is Rewrite. An error is ErrUnreadable, from the rules' paths only.
+func RewriteWith(value []byte, rules []Rule, v Visitor) ([]byte, error) {
 	d, err := parse(value, 0)
 	if err != nil {
 		return nil, err
 	}
+	if err := applyRules(d, rules); err != nil {
+		return nil, err
+	}
+	if v.Leaf != nil || v.Key != nil {
+		if v.Leaf == nil {
+			v.Leaf = func(_ []string, old []byte) []byte { return old }
+		}
+		expandLoose(d.root)
+		walkLeaves(d.root, nil, v)
+	}
+	if !mark(d.root) {
+		return bytes.Clone(value), nil
+	}
+	return writeDoc(make([]byte, 0, sizeDoc(d)), d), nil
+}
+
+// applyRules replaces the strings of d that the rules name.
+func applyRules(d *doc, rules []Rule) error {
 	w := walker{}
 	var states []state
 	for _, r := range rules {
@@ -82,18 +111,12 @@ func Rewrite(value []byte, rules []Rule) ([]byte, error) {
 		w.parts = append(w.parts, strings.Split(r.Path, "."))
 	}
 	if len(states) == 0 {
-		return bytes.Clone(value), nil
+		return nil
 	}
 	if d.refs {
 		w.seen = map[seen]struct{}{}
 	}
-	if err := w.visit(d.root, states); err != nil {
-		return nil, err
-	}
-	if !mark(d.root) {
-		return bytes.Clone(value), nil
-	}
-	return writeDoc(make([]byte, 0, sizeDoc(d)), d), nil
+	return w.visit(d.root, states)
 }
 
 // state is a rule part way along its path: parts[rule][part] is the
@@ -241,7 +264,7 @@ func mark(n *node) bool {
 		n.changed = n.replaced || n.inner != nil && mark(n.inner.root)
 	case kindArray, kindObject:
 		for _, it := range n.items {
-			if mark(it.val) {
+			if mark(it.val) || it.keyChanged {
 				n.changed = true
 			}
 		}

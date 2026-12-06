@@ -64,9 +64,6 @@ const (
 		"and the strings of the columns that no rule names were emptied, without a sweep; " +
 		"the other statements of those tables were kept as they are."
 	lineKeyColumns = "The emptied columns of the tables of keys: "
-	// M-004 report D-21.
-	lineRuledFields = "Inside a PHP-serialized value that a rule rewrites field by field, " +
-		"such as _wp_attachment_metadata, the fields that no rule names were kept as they are, without a sweep."
 	// M-004 AC-07: what the sweep does not find.
 	lineSweepNames = "The sweep does not find names, street addresses, and other personal data without a pattern " +
 		"inside text: it replaces them only in a field whose name is on the name-hint list, " +
@@ -395,8 +392,9 @@ func (r *Report) keyWithoutRule(table string, key []byte, c Counts) {
 }
 
 // KeyKeptSwept adds what the sweep changed in the value of a row of a
-// table of keys whose key's rule keeps it (M-004 D-01); KeyRow counts
-// the row.
+// table of keys whose key's rule keeps it, or in the fields that no rule
+// touched inside a value that its key's rules rewrite field by field
+// (M-004 D-01); KeyRow counts the row.
 func (r *Report) KeyKeptSwept(table string, c Counts) {
 	r.keyTable(table).changed.Add(c)
 }
@@ -631,7 +629,7 @@ func (r *Report) notChecked() []string {
 	// domain, and is not a site to log in to.
 	site := len(r.ruled) > 0 || len(r.keys) > 0
 	if site {
-		lines = append(lines, lineDomain, lineRuledFields)
+		lines = append(lines, lineDomain)
 	}
 	lines = append(lines, lineSweepNames, lineSweepWords, lineSweepForms, lineStatements)
 	if r.ownNames {
