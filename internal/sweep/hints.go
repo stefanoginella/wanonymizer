@@ -93,9 +93,11 @@ var hintWords = func() [len(nameHints)][]string {
 }()
 
 // settingWords are the last words of a name that make it name a
-// setting, not data (D-32): email_type, geo_ip_enabled, and
-// first_name_label hold hint words and keep their values. The README
-// prints the same list.
+// setting, not data (D-32): email_type, geo_ip_enabled,
+// first_name_label, and woocommerce_email_from_name hold hint words and
+// keep their values. A setting word that also ends a name hint (name)
+// names a setting only when no name hint ends the name, so first_name
+// and your_name keep their hints. The README prints the same list.
 var settingWords = map[string]bool{
 	"type": true, "types": true, "enable": true, "enabled": true,
 	"disable": true, "disabled": true, "required": true, "visibility": true,
@@ -103,10 +105,13 @@ var settingWords = map[string]bool{
 	"description": true, "text": true, "template": true, "subject": true,
 	"heading": true, "format": true, "mode": true, "method": true,
 	"provider": true, "service": true, "style": true, "layout": true,
-	"position": true, "align": true, "size": true, "width": true,
-	"height": true, "length": true, "font": true, "icon": true,
-	"image": true, "meter": true, "settings": true, "options": true,
-	"config": true,
+	"position": true, "align": true, "alignment": true, "size": true,
+	"width": true, "height": true, "length": true, "font": true,
+	"family": true, "icon": true, "image": true, "meter": true,
+	"settings": true, "options": true, "config": true, "endpoint": true,
+	"page": true, "name": true, "id": true, "notifications": true,
+	"origins": true, "interval": true, "expiry": true, "timeout": true,
+	"field": true, "message": true, "after": true,
 }
 
 // NameHints returns the name-hint list of D-04: the names that, as
@@ -133,7 +138,7 @@ func hintOf(name string) (hintKind, bool) {
 	for len(w) > 0 && digitCount(w[len(w)-1]) == len(w[len(w)-1]) {
 		w = w[:len(w)-1]
 	}
-	if len(w) == 0 || settingWords[w[len(w)-1]] {
+	if len(w) == 0 || setting(w) {
 		return 0, false
 	}
 	best, found := hintKind(0), false
@@ -156,6 +161,39 @@ func hintOfPath(path []string) (hintKind, bool) {
 		}
 	}
 	return best, found
+}
+
+// setting reports whether w, the words of a name, name a setting
+// (D-32): its last word is a setting word and no name hint ends it. A
+// setting word that also ends a name hint (name) names a setting only
+// when no name hint ends the words before it either, so that
+// street_name keeps the hint of street and email_from_name its value.
+func setting(w []string) bool {
+	last := w[len(w)-1]
+	if !settingWords[last] || endsWithHint(w) {
+		return false
+	}
+	return !hintEnds[last] || !endsWithHint(w[:len(w)-1])
+}
+
+// hintEnds holds the last word of each name hint.
+var hintEnds = func() map[string]bool {
+	m := map[string]bool{}
+	for _, w := range hintWords {
+		m[w[len(w)-1]] = true
+	}
+	return m
+}()
+
+// endsWithHint reports whether the last words of w are the words of a
+// name hint, as in billing_first_name.
+func endsWithHint(w []string) bool {
+	for _, run := range hintWords {
+		if len(run) <= len(w) && slices.Equal(w[len(w)-len(run):], run) {
+			return true
+		}
+	}
+	return false
 }
 
 // holdsRun reports whether run is a run of consecutive words of w.

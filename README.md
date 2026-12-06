@@ -805,14 +805,21 @@ changes, so that billing_phone, billingPhone, secret_key, and
 address_line_1 hold a hint, and telephone_id holds no ip), gets that
 kind's replacement whatever its value. A name whose last word names a
 setting holds no hint, so that email_type, geo_ip_enabled,
-email_base_color, first_name_label, and phone_format keep their
-values. These last words name a setting: type, types, enable, enabled,
-disable, disabled, required, visibility, color, colour, label,
-placeholder, description, text, template, subject, heading, format,
-mode, method, provider, service, style, layout, position, align, size,
-width, height, length, font, icon, image, meter, settings, options,
-and config. A number at the end of a name is an index, so address_1
-ends with address and email_template_2 with template. Where a name
+email_base_color, first_name_label, phone_format,
+woocommerce_myaccount_edit_address_endpoint, and
+limit_login_trusted_ip_origins keep their values. These last words name
+a setting: type, types, enable, enabled, disable, disabled, required,
+visibility, color, colour, label, placeholder, description, text,
+template, subject, heading, format, mode, method, provider, service,
+style, layout, position, align, alignment, size, width, height, length,
+font, family, icon, image, meter, settings, options, config, endpoint,
+page, name, id, notifications, origins, interval, expiry, timeout,
+field, message, and after. A name that ends with a hint keeps it, and
+name also ends a setting only when the words before it end with no
+hint, so that first_name, your_name, and street_name keep their hints
+and woocommerce_email_from_name its value. A number at the end of a
+name is an index, so address_1 ends with address and email_template_2
+with template. Where a name
 holds hints of several kinds, the first kind below wins, so
 woocommerce_email_from_address gets an email and ip_address an IP
 address.
