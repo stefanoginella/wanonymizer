@@ -109,10 +109,14 @@ Flags:
   form. With it, a core table of another prefix is a table without a
   rule: its rows are kept and swept like the rows of a plugin's table,
   or removed with `--strict`. The sweep has no rule of a users table
-  for them: `--prefix wp_2_` keeps the logins, password hashes, display
-  names, and URLs of `wp_users` as they are, and replaces only what the
-  sweep finds, such as each `user_email`, which a name hint covers. Add
-  `--strict` to remove those rows. The comment authors of
+  for them: `--prefix wp_2_` keeps the logins, display names, and URLs
+  of `wp_users` as they are, and replaces only what the sweep finds,
+  such as each `user_email`, which a name hint covers, and each
+  `user_pass`, which the password hint `pass` empties. In the options
+  of another prefix, the secrets whose names end with a hint, such as
+  `auth_key` and `mailserver_pass`, are emptied, while the other keys
+  and salts of WordPress, such as `nonce_key` and `auth_salt`, stay.
+  Add `--strict` to remove those rows. The comment authors of
   `wp_2_comments` get names of their own (see
   [FILE, stdin, and the names](#file-stdin-and-the-names)), and only
   the users tables of PREFIX give known users to the sweep.
@@ -407,8 +411,10 @@ On a network, add `--network`.
 
 ### Logging in after an import
 
-No password of the dump works in the output: every `user_pass` holds
-one fixed value that matches no password. After the import, find a
+No password of the dump works in the output: every `user_pass` of a
+users table that the rules cover holds one fixed value that matches no
+password, and with `--prefix`, the sweep empties the `user_pass` of a
+users table of another prefix, which matches no password either. After the import, find a
 user's ID and its new login, then set a password for it with WP-CLI:
 
 ```sh
