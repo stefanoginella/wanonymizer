@@ -142,11 +142,13 @@ type Report struct {
 	// their first rows.
 	sweptCols  []*sweptColumn
 	sweptColOf map[[2]string]*sweptColumn
+	sweptByTab map[string][]*sweptColumn // the same, by table
 
 	// What --strict emptied (M-004 D-02): the columns that no rule names,
 	// of every table of the pack, in the order the run met them.
 	emptiedCols  []*emptiedColumn
 	emptiedColOf map[[2]string]*emptiedColumn
+	emptiedByTab map[string][]*emptiedColumn // the same, by table
 }
 
 // emptiedColumn is a column of a table of the pack that no rule names,
@@ -223,8 +225,10 @@ func New(version, style string) *Report {
 		unreadOf:   map[[3]string]*unreadable{},
 		withOf:     map[string]*tableWithoutRule{},
 		sweptColOf: map[[2]string]*sweptColumn{},
+		sweptByTab: map[string][]*sweptColumn{},
 
 		emptiedColOf: map[[2]string]*emptiedColumn{},
+		emptiedByTab: map[string][]*emptiedColumn{},
 	}
 }
 
@@ -593,6 +597,7 @@ func (r *Report) sweptColumn(table, column string) *sweptColumn {
 		s = &sweptColumn{table: table, column: column}
 		r.sweptColOf[id] = s
 		r.sweptCols = append(r.sweptCols, s)
+		r.sweptByTab[table] = append(r.sweptByTab[table], s)
 	}
 	return s
 }
@@ -608,6 +613,7 @@ func (r *Report) EmptiedColumn(table, column string, n int) {
 		e = &emptiedColumn{table: table, column: column}
 		r.emptiedColOf[id] = e
 		r.emptiedCols = append(r.emptiedCols, e)
+		r.emptiedByTab[table] = append(r.emptiedByTab[table], e)
 	}
 	e.values += n
 }
@@ -901,19 +907,16 @@ func (u *usersTable) writeText(b *strings.Builder, label string) {
 
 // writeColumns writes a line per swept column of a table, with its rows
 // and what the sweep changed in them, and a line per column of it whose
-// strings --strict emptied, with how many.
+// strings --strict emptied, with how many. It reads the columns of the
+// table only, so the report takes linear time in its tables.
 func (r *Report) writeColumns(b *strings.Builder, table string) {
-	for _, s := range r.sweptCols {
-		if s.table == table {
-			b.WriteString("  swept column " + printable(s.column) + ": " + count(s.rows, "row", "rows") + "; " +
-				s.changed.text() + "\n")
-		}
+	for _, s := range r.sweptByTab[table] {
+		b.WriteString("  swept column " + printable(s.column) + ": " + count(s.rows, "row", "rows") + "; " +
+			s.changed.text() + "\n")
 	}
-	for _, e := range r.emptiedCols {
-		if e.table == table {
-			b.WriteString("  emptied column " + printable(e.column) + " (--strict): " +
-				count(e.values, "value", "values") + "\n")
-		}
+	for _, e := range r.emptiedByTab[table] {
+		b.WriteString("  emptied column " + printable(e.column) + " (--strict): " +
+			count(e.values, "value", "values") + "\n")
 	}
 }
 
@@ -929,10 +932,8 @@ func (r *Report) writeKeyTable(b *strings.Builder, k *keyTable) {
 	unnamed, label := k.unnamed, "swept"
 	if r.strict {
 		unnamed, label = nil, "emptied"
-		for _, e := range r.emptiedCols {
-			if e.table == k.name {
-				unnamed = append(unnamed, e.column)
-			}
+		for _, e := range r.emptiedByTab[k.name] {
+			unnamed = append(unnamed, e.column)
 		}
 	}
 	if len(unnamed) > 0 {
