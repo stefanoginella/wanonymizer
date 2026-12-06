@@ -10,8 +10,9 @@ var (
 	// labels ending in a top-level domain of letters.
 	reEmail = regexp.MustCompile(`[A-Za-z0-9._%+\-]+@(?:[A-Za-z0-9](?:[A-Za-z0-9\-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}`)
 	// reRetina is the domain that the name of a high-density image
-	// gives after its @, such as photo@2x.png: no address.
-	reRetina = regexp.MustCompile(`^[0-9]+(?:\.[0-9]+)?x\.[a-z0-9]+$`)
+	// gives after its @, such as photo@2x.png: no address. Only an image
+	// type counts, so that an address at 10x.vc stays an address.
+	reRetina = regexp.MustCompile(`^[0-9]+(?:\.[0-9]+)?x\.(?:png|jpe?g|gif|webp|avif|svg|bmp|ico|tiff?|heic)$`)
 )
 
 // reservedDomains are the domains of RFC 2606 whose addresses the sweep

@@ -713,7 +713,8 @@ what an earlier one found:
   of RFC 2606, which the tool's own replacements use: `example.com`,
   `example.net`, `example.org`, and every domain that ends in `.test`,
   `.example`, `.invalid`, or `.localhost`, with their subdomains. The
-  name of a high-density image, such as `logo@2x.png`, is no address.
+  name of a high-density image, such as `logo@2x.png`, is no address;
+  an address at a domain such as `10x.vc` is one.
 - Public IP addresses, IPv4 and IPv6: an address of the documentation
   ranges, the same for the same original, as in the comments (see
   [comments and commentmeta](#comments-and-commentmeta)). Kept as they
