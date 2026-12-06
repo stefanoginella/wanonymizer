@@ -1012,8 +1012,14 @@ are; the JSON report names them all. An unreadable value under a key
 that the report does not name is counted under
 `(a key that the report does not name)`.
 
-With `--report FILE`, the JSON report holds the same facts, under the
-keys:
+With `--report FILE`, the JSON report holds the facts of the text
+report but three, under the keys below. It has no key for whether the
+run had `--strict` (the run's `not_checked` lines and its rows removed
+show it), none for how many values `--strict` emptied in each column
+(a column that it emptied is listed under `emptied`, and those of a
+table of keys in a `not_checked` line), and none for the rows of a
+table of keys swept without a rule in all (`keys_without_rule` and
+`other_keys_without_rule` give them per key). The keys:
 
 - `format` (1), `version`, `style`;
 - `users_tables` and `ruled_tables`, each with `name`, `rows`,
