@@ -111,17 +111,22 @@ var settingWords = map[string]bool{
 	"settings": true, "options": true, "config": true, "endpoint": true,
 	"page": true, "name": true, "id": true, "notifications": true,
 	"origins": true, "interval": true, "expiry": true, "timeout": true,
-	"field": true, "message": true, "after": true, "override": true,
-	"force": true, "only": true,
+	"field": true, "message": true, "after": true,
 }
 
-// leadWords are the words that, before the first name hint of a name,
-// make it name a setting, not data (D-32): force_from_email,
-// woocommerce_registration_generate_password,
-// woocommerce_default_customer_address, and validation-email hold a
-// flag, a choice, or a message. Words that come before a field of data
-// (send in send_to_email, notify in admin_notify_email) are not on it.
-// The README prints the same list.
+// flagEnds are the last words of a name that make it name a setting only
+// when it holds no secret or address hint (D-35, F-80): from_email_force
+// and prevent_sender_email_override hold a flag, while api_key_override
+// and secret_key_only hold a secret. The README prints the same list.
+var flagEnds = map[string]bool{"override": true, "force": true, "only": true}
+
+// leadWords are the words that, before the first name hint of a name
+// that holds no secret or address hint, make it name a setting, not data
+// (D-35, F-79): force_from_email and validation-email hold a flag or a
+// message, while default_password and hide_my_site_password hold a
+// secret. Words that come before a field of data (send in send_to_email,
+// notify in admin_notify_email) are not on it. The README prints the
+// same list.
 var leadWords = map[string]bool{
 	"allow": true, "default": true, "disable": true, "enable": true,
 	"force": true, "generate": true, "hide": true, "invalid": true,
@@ -185,20 +190,33 @@ func hintOfPath(path []string) (hintKind, bool) {
 }
 
 // setting reports whether w, the words of a name, name a setting
-// (D-32): a lead word comes before its first name hint, or its last
-// word is a setting word and no name hint ends it. A setting word that
-// also ends a name hint (name) names a setting only when no name hint
-// ends the words before it either, so that street_name keeps the hint
-// of street and email_from_name its value.
+// (D-32, D-35): its last word is a setting word and no name hint ends
+// it, or, when it holds no secret or address hint, a lead word comes
+// before its first name hint or its last word is a flag end. A setting
+// word that also ends a name hint (name) names a setting only when no
+// name hint ends the words before it either, so that street_name keeps
+// the hint of street and email_from_name its value.
 func setting(w []string) bool {
-	if slices.ContainsFunc(w[:firstHint(w)], func(s string) bool { return leadWords[s] }) {
+	flags := !holdsKind(w, hintSecret) && !holdsKind(w, hintAddress)
+	if flags && slices.ContainsFunc(w[:firstHint(w)], func(s string) bool { return leadWords[s] }) {
 		return true
 	}
 	last := w[len(w)-1]
-	if !settingWords[last] || endsWithHint(w) {
+	if !settingWords[last] && !(flags && flagEnds[last]) || endsWithHint(w) {
 		return false
 	}
 	return !hintEnds[last] || !endsWithHint(w[:len(w)-1])
+}
+
+// holdsKind reports whether w, the words of a name, hold the words of a
+// name hint of kind.
+func holdsKind(w []string, kind hintKind) bool {
+	for i, h := range nameHints {
+		if h.kind == kind && holdsRun(w, hintWords[i]) {
+			return true
+		}
+	}
+	return false
 }
 
 // hintEnds holds the last word of each name hint.

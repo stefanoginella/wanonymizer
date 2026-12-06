@@ -86,15 +86,18 @@ func TestSweepGivesRealPluginNamesTheirHintOutcome(t *testing.T) {
 		{"Limit Login Attempts", "limit_login_admin_notify_email", "Acme Admin", email},
 		{"Limit Login Attempts", "limit_login_notify_email_after", "3", kept},
 		// F-77: a lead word before the hint, or a setting word at the end.
+		// F-79, F-80: a secret or an address hint outranks a lead word and
+		// the ends override, force, and only, until the packs of M-005
+		// name these settings (default_password_nag: core.yaml keeps it).
 		{"FluentSMTP", "force_from_email", "yes", kept},
 		{"FluentSMTP", "sender_email", "Acme Orders", email},
 		{"Post SMTP", "prevent_sender_email_override", "on", kept},
 		{"WP Mail SMTP", "from_email_force", "1", kept},
 		{"WP Mail SMTP", "send_to_email", "Acme Alerts", email},
-		{"WooCommerce", "woocommerce_registration_generate_password", "yes", kept},
-		{"WooCommerce", "woocommerce_default_customer_address", "geolocation", kept},
-		{"WooCommerce", "woocommerce_ship_to_billing_address_only", "no", kept},
-		{"WooCommerce", "address_override", "no", kept},
+		{"WooCommerce", "woocommerce_registration_generate_password", "yes", emptied},
+		{"WooCommerce", "woocommerce_default_customer_address", "geolocation", emptied},
+		{"WooCommerce", "woocommerce_ship_to_billing_address_only", "no", emptied},
+		{"WooCommerce", "address_override", "no", emptied},
 		{"WooCommerce", "receiver_email", "Acme Payments", email},
 		{"WooCommerce", "identity_token", "Kcnry-token-1", emptied},
 		{"WooCommerce", "test_secret_key", "Kcnry-secret-6", emptied},
@@ -105,7 +108,7 @@ func TestSweepGivesRealPluginNamesTheirHintOutcome(t *testing.T) {
 		{"Contact Form 7", "invalid_tel", "Please enter a telephone number.", kept},
 		{"WordPress", "require_name_email", "1", kept},
 		{"WordPress", "default_email_category", "1", kept},
-		{"WordPress", "default_password_nag", "1", kept},
+		{"WordPress", "default_password_nag", "1", emptied},
 		{"WordPress", "new_admin_email", "Acme Admin", email},
 		{"WordPress", "mailserver_pass", "Kcnry-pass-5", emptied},
 	}
