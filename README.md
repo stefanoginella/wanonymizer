@@ -785,8 +785,9 @@ name ends with hints of several kinds, the first kind below wins.
 - Emails, the new address that the same address gets everywhere in the
   run: `email`, `e_mail`, `email_address`.
 - Phone numbers, a number of the same shape with other digits, also
-  for a phone written as digits only: `phone`, `telephone`, `tel`,
-  `phone_number`.
+  for a phone written as digits only; an email, a token, or an IP
+  address in such a field gets the replacement that its detector
+  gives: `phone`, `telephone`, `tel`, `phone_number`.
 - IP addresses, an address of the documentation ranges: `ip`,
   `ipaddress`, `remote_addr`, `ip_address`.
 - Full names, a name of the style: `full_name`, `fullname`,

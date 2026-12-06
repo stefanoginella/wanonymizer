@@ -137,6 +137,9 @@ func (s *Sweeper) Sweep(value string, f Field) (string, Counts) {
 			return repl, Counts{KnownUser: 1}
 		}
 	}
+	if hinted && kind == hintPhone {
+		return s.phoneHinted(value, f.Path, limit)
+	}
 	if hinted {
 		return s.hintedCounts(value, f.Path, kind, limit)
 	}
@@ -218,6 +221,43 @@ func (s *Sweeper) hintedCounts(value string, path []string, kind hintKind, limit
 		return v, found
 	}
 	return v, c
+}
+
+// phoneHinted returns the replacement of a value at path under a phone
+// hint. A phone number of D-06 keeps the value's other bytes, so the
+// detectors replace what they find in it first (an email, a token, an
+// IP address, a phone number), and each other part of it that holds a
+// digit gets a number of D-06, so that a phone written as digits only is
+// replaced too. It counts under the detectors that found something, and
+// as a name hint only when none did (D-23).
+func (s *Sweeper) phoneHinted(value string, path []string, limit int) (string, Counts) {
+	spans := detect(value, path)
+	if len(spans) == 0 {
+		v := s.gen.Phone(value, phoneCountry(value))
+		if v == value {
+			return value, Counts{}
+		}
+		return v, Counts{NameHint: 1}
+	}
+	// A number of D-06 has the length of its original, so the spans
+	// keep their offsets.
+	var b strings.Builder
+	b.Grow(len(value))
+	at := 0
+	gap := func(end int) {
+		if g := value[at:end]; digitCount(g) > 0 {
+			b.WriteString(s.gen.Phone(g, phoneCountry(g)))
+		} else {
+			b.WriteString(g)
+		}
+	}
+	for _, sp := range spans {
+		gap(sp.start)
+		b.WriteString(value[sp.start:sp.end])
+		at = sp.end
+	}
+	gap(len(value))
+	return s.replace(b.String(), spans, limit)
 }
 
 // claim merges the spans of an earlier detector into a sorted list
@@ -348,11 +388,9 @@ func (s *Sweeper) ip(orig string, limit int) string {
 
 // hinted returns the replacement of a value whose name holds a hint of
 // kind (D-04), whatever the value: a secret or an address part
-// emptied, an email by the email rule, a phone number of D-06 with the
-// calling code of a value that parses as a number of D-05 kept (a value
-// with no digit stays: it holds no number), an IP address of the
+// emptied, an email by the email rule, an IP address of the
 // documentation ranges, a name of the style. A replacement that cannot
-// fit limit is empty.
+// fit limit is empty. A value under a phone hint goes to phoneHinted.
 func (s *Sweeper) hinted(value string, kind hintKind, limit int) (string, Counts) {
 	var v string
 	var err error
@@ -360,8 +398,6 @@ func (s *Sweeper) hinted(value string, kind hintKind, limit int) (string, Counts
 	case hintSecret, hintAddress:
 	case hintEmail:
 		v = s.email(value, limit)
-	case hintPhone:
-		v = s.gen.Phone(value, phoneCountry(value))
 	case hintIP:
 		v = s.ip(value, limit)
 	case hintFullName:
