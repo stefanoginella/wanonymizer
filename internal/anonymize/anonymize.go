@@ -591,14 +591,12 @@ type rowState struct {
 
 // sweptColumn is what the sweep did in a column of the current INSERT
 // of a table of the pack: the rows whose value it checked, and what it
-// changed in them. unnamed: no rule names the column in one of them.
-// With --strict, emptied: the rows of the column that no rule names in
-// them, and empties counts the strings among them that it emptied
-// (M-004 D-02).
+// changed in them. With --strict, emptied: the rows of the column that
+// no rule names in them, and empties counts the strings among them that
+// it emptied (M-004 D-02).
 type sweptColumn struct {
 	rows    int
 	changed report.Counts
-	unnamed bool
 	emptied bool
 	empties int
 }
@@ -890,14 +888,14 @@ func (r *run) end(st *dump.Statement) {
 	r.stmt, r.mode, r.rows = nil, modeCopy, 0
 }
 
-// reportSweptColumns lists in the report the swept columns of the
-// INSERT into the table name that ends: each column that no rule names
-// in one of its rows, and each column whose rule keeps its value in which
-// the sweep changed one (M-004 D-01), with its rows and what the sweep
-// changed in them.
+// reportSweptColumns adds to the report the swept columns of the INSERT
+// into the table name that ends: each column that no rule names, and
+// each column whose rule keeps its value, in the rows where the sweep
+// checked it (M-004 D-01), with those rows and what the sweep changed in
+// them, so that a column's rows add up over every INSERT of its table.
 func (r *run) reportSweptColumns(name string) {
 	for i, s := range r.sweptCols {
-		if s.rows > 0 && (s.unnamed || s.changed != (report.Counts{})) {
+		if s.rows > 0 {
 			r.rep.SweptColumn(name, r.cols[i].name, s.rows, s.changed)
 		}
 		if s.emptied {
@@ -1520,7 +1518,6 @@ func (r *run) sweepColumn(tok dump.Token, c int, rule packs.Rule) error {
 	counts, err := r.sweepToken(tok, p, func() { r.rep.UnreadableColumn(r.stmt.Table, col.name) })
 	s := &r.sweptCols[c]
 	s.rows++
-	s.unnamed = s.unnamed || rule == ""
 	s.changed.Add(counts)
 	return err
 }
