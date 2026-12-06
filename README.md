@@ -926,8 +926,9 @@ failed run prints only its error. The report lists:
   requests replace and empty, are listed as replaced and emptied;
 - under a users table, a ruled table, or a table of keys, a line per
   swept column, the columns that no rule names and those whose rule
-  keeps their values, with the rows swept and the values that each
-  detector changed; with
+  keeps their values, with the rows swept (those whose value is a
+  string that is not empty, as the sweep reads strings only) and the
+  values that each detector changed; with
   `--strict`, a line per column whose values it emptied, with the
   values emptied;
 - each table of keys, such as usermeta or options, with its rows: kept,

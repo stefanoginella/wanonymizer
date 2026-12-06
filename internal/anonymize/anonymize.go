@@ -898,8 +898,9 @@ func (r *run) end(st *dump.Statement) {
 // reportSweptColumns adds to the report the swept columns of the INSERT
 // into the table name that ends: each column that no rule names, and
 // each column whose rule keeps its value, in the rows where the sweep
-// checked it (M-004 D-01), with those rows and what the sweep changed in
-// them, so that a column's rows add up over every INSERT of its table.
+// read it, a string that is not empty (M-004 D-01), with those rows and
+// what the sweep changed in them, so that a column's rows add up over
+// every INSERT of its table.
 func (r *run) reportSweptColumns(name string) {
 	for i, s := range r.sweptCols {
 		if s.rows > 0 {
@@ -1538,7 +1539,9 @@ func (r *run) sweepColumn(tok dump.Token, c int, rule packs.Rule) error {
 	}
 	counts, err := r.sweepToken(tok, p, func() { r.rep.UnreadableColumn(r.stmt.Table, col.name) })
 	s := &r.sweptCols[c]
-	s.rows++
+	if tok.Type == dump.TokString && !tok.Empty() {
+		s.rows++ // the sweep reads strings only
+	}
 	s.changed.Add(counts)
 	return err
 }
