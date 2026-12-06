@@ -678,7 +678,9 @@ sweep:
 Sweeping replaces what a detector recognises and keeps every other
 byte: nothing is removed because the sweep does not recognise it. Only
 string values are swept: numbers, hex and bit literals, NULL, and a
-whole date, datetime, or time value pass as they are. Each replacement
+whole date, datetime, or time value pass as they are, but for a name
+hint, which comes first: a date under a secret or an address hint,
+such as a birth date under `birth_date`, is emptied. Each replacement
 fits the length that its column declares in the dump's `CREATE TABLE`:
 it is cut to fit, as in the users tables, or emptied where no form of
 it fits. A value of a column that the dump does not name, such as a row
@@ -879,7 +881,10 @@ hex and bit literals, and the last one:
   name hint covers its field;
 - the login, display name, or URL of a known user inside longer text;
 - values in base64, compressed, or URL-encoded form (`jane%40mail.com`),
-  and characters written as `\u` escapes in JSON (`jane\u0040mail.com`);
+  and characters written as `\u` escapes in JSON that the sweep does
+  not read as JSON, such as JSON inside a longer text or deeper than 16
+  levels (`note: {"to":"jane\u0040mail.com"}`); in a value that reads
+  whole as JSON, the escapes are decoded and swept;
 - keys and passwords without a provider prefix that the Betterleaks
   rules know, such as the secrets of PayPal or reCAPTCHA, unless a name
   hint covers their field: no rule looks for random-looking strings,
@@ -887,6 +892,9 @@ hex and bit literals, and the last one:
 - phone numbers written as digits only, grouped in another way than
   their region writes them, or national numbers of a region outside
   the list above, unless a name hint covers their field;
+- the letters outside ASCII at the start of an email's name: in
+  `jörg@mail.de`, the address from `rg` on is replaced, and `jö`
+  stays;
 - email addresses with a domain in letters outside ASCII
   (`jo@müller.de`);
 - hex and bit literals (`0x...`, `b'...'`), such as a blob that
@@ -975,11 +983,14 @@ ruled table wp_posts: 21 rows
   emptied: post_content
   kept: ID, post_author, post_date, ...
   swept: none
-  swept column post_content: 19 rows; values changed: 1 email, 1 phone, 1 IP, 0 token, 0 known user, 0 name hint
+  swept column post_date: 21 rows; values changed: 0 email, 0 phone, 0 IP, 0 token, 0 known user, 0 name hint
+  swept column post_content: 18 rows; values changed: 1 email, 1 phone, 1 IP, 0 token, 0 known user, 0 name hint
+  swept column post_title: 19 rows; values changed: 1 email, 0 phone, 0 IP, 0 token, 0 known user, 0 name hint
+  ...
 table of keys wp_options: 165 rows: 132 kept, 5 rewritten, 23 removed by a rule, 5 swept without a rule, 0 removed without a rule
   whole table: values changed: 2 email, 1 phone, 0 IP, 0 token, 0 known user, 3 name hint
   keys without a rule, rows kept and swept:
-    acme_form_entries: 1 row; values changed: 0 email, 1 phone, 0 IP, 0 token, 0 known user, 1 name hint
+    acme_form_entries: 4 rows; values changed: 1 email, 1 phone, 0 IP, 0 token, 0 known user, 2 name hint
     acme_smtp_settings: 1 row; values changed: 1 email, 0 phone, 0 IP, 0 token, 0 known user, 1 name hint
 table without a rule wp_acme_leads: 0 rows removed
 swept table wp_acme_leads: 2 rows; values changed: 4 email, 3 phone, 2 IP, 0 token, 0 known user, 8 name hint
@@ -1104,8 +1115,9 @@ These are the channels of the first release, which is not out yet.
 
 - Archives: a `.tar.gz` for macOS and Linux and a `.zip` for Windows,
   each for amd64 and arm64, on the releases page. An archive has no top
-  folder: it unpacks `LICENSE`, `LICENSE-betterleaks`, `README.md`, and
-  the binary into the folder you unpack it in, where `tar` replaces
+  folder: it unpacks `LICENSE`, `LICENSE-betterleaks`, `README.md`,
+  `THIRD_PARTY_NOTICES`, and the binary into the folder you unpack it
+  in, where `tar` replaces
   files of the same name.
   So unpack it into an empty folder:
 

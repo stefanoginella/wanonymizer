@@ -420,7 +420,7 @@ type mode uint8
 
 const (
 	modeCopy  mode = iota // every token as it is
-	modeDrop              // no token: an INSERT that the first pass does not read
+	modeDrop              // no token: an INSERT that the first pass does not read, or with --strict one of a table without a rule (M-004 D-02)
 	modeSweep             // the INSERT of a table without a rule: its rows swept (M-004 D-01)
 	modeRules             // the INSERT of a table of the pack: its rows by their rules
 )

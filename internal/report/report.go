@@ -72,7 +72,7 @@ const (
 	lineSweepWords = "The sweep does not find the login, display name, or URL of a known user inside longer text: " +
 		"it replaces only a whole value equal to one."
 	lineSweepForms = "The sweep does not read values in base64, compressed, or URL-encoded form, " +
-		`or characters written as \u escapes in JSON.`
+		`or characters written as \u escapes in JSON that it does not read as JSON, such as JSON inside a longer text.`
 	// M-004 review F-59: the sweep reads strings only.
 	lineSweepLiterals = "The sweep does not read hex or bit literals, such as a blob that the dump writes as 0x...: " +
 		"they were kept as they are. With --strict, those of the columns that no rule names are emptied."
