@@ -47,9 +47,10 @@ var benchNet = netip.MustParsePrefix("198.18.0.0/15")
 // not fit limit characters (zero is no limit).
 func (g *Generator) BenchIP(orig string, limit, n int) (string, error) {
 	s := g.sum(kindBenchIP, orig+"\x00"+strconv.Itoa(n))
-	i := binary.BigEndian.Uint32(s[8:12]) % (1 << (32 - benchNet.Bits()))
 	base := benchNet.Addr().As4()
-	v := netip.AddrFrom4([4]byte{base[0], base[1] | byte(i>>16), byte(i >> 8), byte(i)}).String()
+	var a [4]byte
+	binary.BigEndian.PutUint32(a[:], binary.BigEndian.Uint32(base[:])|binary.BigEndian.Uint32(s[8:12])%(1<<(32-benchNet.Bits())))
+	v := netip.AddrFrom4(a).String()
 	if limit > 0 && len(v) > limit {
 		return "", tooShort("an ip column", limit)
 	}
