@@ -689,8 +689,9 @@ what an earlier one found:
 
 - Keys and tokens, by the 229 fixed-prefix rules of
   [Betterleaks](https://github.com/betterleaks/betterleaks) v1.10.1
-  (regular expressions only, MIT License), such as the keys of Stripe
-  (`sk_live_`, `rk_live_`), AWS (`AKIA`), Google Cloud (`AIza`),
+  (regular expressions only, MIT License), and one rule of this
+  project for Stripe's webhook signing secrets (`whsec_`), such as the
+  keys of Stripe (`sk_live_`, `rk_live_`), AWS (`AKIA`), Google Cloud (`AIza`),
   GitHub (`ghp_`), Slack (`xoxb-`), SendGrid (`SG.`), Brevo
   (`xkeysib-`), OpenAI, and Anthropic (`sk-ant-api03-`), JSON Web
   Tokens, and PEM private keys. A token is cut out of its value, and a

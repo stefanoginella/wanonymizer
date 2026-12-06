@@ -10,6 +10,8 @@
 //   - not RE2: 0
 //   - not reported on its own: 43
 //   - one file type: 4
+//
+// The project's own rules, not from Betterleaks, are in tokens_own.go.
 
 package sweep
 

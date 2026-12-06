@@ -123,6 +123,8 @@ def main():
     w.append("// %d of its %d rules, regex and keywords only. Left out:\n" % (len(kept), len(rules)))
     for k in sorted(reasons):
         w.append("//   - %s: %d\n" % (k, reasons[k]))
+    w.append("//\n")
+    w.append("// The project's own rules, not from Betterleaks, are in tokens_own.go.\n")
     w.append("\n")
     w.append("package sweep\n\n")
     w.append("// tokenRules are the fixed-prefix rules of Betterleaks %s, in the\n" % TAG)

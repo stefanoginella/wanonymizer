@@ -6,7 +6,8 @@ import (
 )
 
 // A tokenRule is one fixed-prefix rule of Betterleaks (D-08, D-11), as
-// scripts/gen-token-patterns.py writes it into tokens_gen.go.
+// scripts/gen-token-patterns.py writes it into tokens_gen.go, or one of
+// this project's own (tokens_own.go, D-30).
 type tokenRule struct {
 	id       string
 	keywords []string // in lower case: the rule runs only on a value that holds one, in any case
@@ -17,23 +18,26 @@ type tokenRule struct {
 // tokenMatcher runs the token rules: a keyword automaton picks the rules
 // whose keywords a value holds, and only their patterns run.
 type tokenMatcher struct {
+	rules    []tokenRule
 	res      []*regexp.Regexp
 	keywords keywordAutomaton
 }
 
-// tokens is the matcher of tokenRules, compiled at its first use.
+// tokens is the matcher of tokenRules and ownTokenRules, compiled at its
+// first use.
 var tokens = sync.OnceValue(func() *tokenMatcher {
-	m := &tokenMatcher{res: make([]*regexp.Regexp, len(tokenRules))}
+	all := append(tokenRules[:len(tokenRules):len(tokenRules)], ownTokenRules[:]...)
+	m := &tokenMatcher{rules: all, res: make([]*regexp.Regexp, len(all))}
 	var words []string
 	var rules []int
-	for i, r := range tokenRules {
+	for i, r := range all {
 		m.res[i] = regexp.MustCompile(r.pattern)
 		for _, k := range r.keywords {
 			words = append(words, k)
 			rules = append(rules, i)
 		}
 	}
-	m.keywords = newKeywordAutomaton(words, rules, len(tokenRules))
+	m.keywords = newKeywordAutomaton(words, rules, len(all))
 	return m
 })
 
@@ -47,7 +51,7 @@ func (m *tokenMatcher) spans(v string) []span {
 			continue
 		}
 		for _, loc := range re.FindAllStringSubmatchIndex(v, -1) {
-			if s, e, ok := secretOf(loc, tokenRules[i].group); ok {
+			if s, e, ok := secretOf(loc, m.rules[i].group); ok {
 				out = append(out, span{start: s, end: e, kind: kindToken})
 			}
 		}
