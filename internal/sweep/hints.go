@@ -23,8 +23,8 @@ const (
 
 // nameHints is the name-hint list of D-04, the one that the README
 // prints. A hint matches a name that holds its words (see words) as a
-// run of whole words, unless the name's last word names a setting
-// (settingWords, D-32), so that a setting such as email_type keeps its
+// run of whole words, unless the name names a setting (setting, D-32),
+// so that a setting such as email_type or force_from_email keeps its
 // value; the bare word key is no hint (D-16).
 var nameHints = [...]struct {
 	name string
@@ -111,13 +111,28 @@ var settingWords = map[string]bool{
 	"settings": true, "options": true, "config": true, "endpoint": true,
 	"page": true, "name": true, "id": true, "notifications": true,
 	"origins": true, "interval": true, "expiry": true, "timeout": true,
-	"field": true, "message": true, "after": true,
+	"field": true, "message": true, "after": true, "override": true,
+	"force": true, "only": true,
+}
+
+// leadWords are the words that, before the first name hint of a name,
+// make it name a setting, not data (D-32): force_from_email,
+// woocommerce_registration_generate_password,
+// woocommerce_default_customer_address, and validation-email hold a
+// flag, a choice, or a message. Words that come before a field of data
+// (send in send_to_email, notify in admin_notify_email) are not on it.
+// The README prints the same list.
+var leadWords = map[string]bool{
+	"allow": true, "default": true, "disable": true, "enable": true,
+	"force": true, "generate": true, "hide": true, "invalid": true,
+	"prevent": true, "require": true, "show": true, "use": true,
+	"validation": true,
 }
 
 // NameHints returns the name-hint list of D-04: the names that, as
-// whole words of a column, key, or field name that ends with no setting
-// word (D-32), give the field their kind's replacement whatever its
-// value. The README prints the same list.
+// whole words of a column, key, or field name that names no setting
+// (D-32), give the field their kind's replacement whatever its value.
+// The README prints the same list.
 func NameHints() []string {
 	out := make([]string, len(nameHints))
 	for i, h := range nameHints {
@@ -170,11 +185,15 @@ func hintOfPath(path []string) (hintKind, bool) {
 }
 
 // setting reports whether w, the words of a name, name a setting
-// (D-32): its last word is a setting word and no name hint ends it. A
-// setting word that also ends a name hint (name) names a setting only
-// when no name hint ends the words before it either, so that
-// street_name keeps the hint of street and email_from_name its value.
+// (D-32): a lead word comes before its first name hint, or its last
+// word is a setting word and no name hint ends it. A setting word that
+// also ends a name hint (name) names a setting only when no name hint
+// ends the words before it either, so that street_name keeps the hint
+// of street and email_from_name its value.
 func setting(w []string) bool {
+	if slices.ContainsFunc(w[:firstHint(w)], func(s string) bool { return leadWords[s] }) {
+		return true
+	}
 	last := w[len(w)-1]
 	if !settingWords[last] || endsWithHint(w) {
 		return false
@@ -200,6 +219,20 @@ func endsWithHint(w []string) bool {
 		}
 	}
 	return false
+}
+
+// firstHint returns the index of the first word of w where the words of
+// a name hint start, and len(w) when w holds none.
+func firstHint(w []string) int {
+	first := len(w)
+	for _, run := range hintWords {
+		for i := 0; i+len(run) <= len(w) && i < first; i++ {
+			if slices.Equal(w[i:i+len(run)], run) {
+				first = i
+			}
+		}
+	}
+	return first
 }
 
 // holdsRun reports whether run is a run of consecutive words of w.

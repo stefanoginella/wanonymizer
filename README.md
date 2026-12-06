@@ -803,21 +803,30 @@ value. A name that holds one of the hints below, as whole words
 anywhere in it (split at underscores, hyphens, dots, spaces, and case
 changes, so that billing_phone, billingPhone, secret_key, and
 address_line_1 hold a hint, and telephone_id holds no ip), gets that
-kind's replacement whatever its value. A name whose last word names a
-setting holds no hint, so that email_type, geo_ip_enabled,
-email_base_color, first_name_label, phone_format,
-woocommerce_myaccount_edit_address_endpoint, and
-limit_login_trusted_ip_origins keep their values. These last words name
-a setting: type, types, enable, enabled, disable, disabled, required,
-visibility, color, colour, label, placeholder, description, text,
-template, subject, heading, format, mode, method, provider, service,
-style, layout, position, align, alignment, size, width, height, length,
-font, family, icon, image, meter, settings, options, config, endpoint,
-page, name, id, notifications, origins, interval, expiry, timeout,
-field, message, and after. A name that ends with a hint keeps it, and
-name also ends a setting only when the words before it end with no
-hint, so that first_name, your_name, and street_name keep their hints
-and woocommerce_email_from_name its value. A number at the end of a
+kind's replacement whatever its value. A name that names a setting
+holds no hint. A name names a setting when its last word names one, so
+that email_type, geo_ip_enabled, email_base_color, first_name_label,
+phone_format, woocommerce_myaccount_edit_address_endpoint,
+limit_login_trusted_ip_origins, and prevent_sender_email_override keep
+their values. These last words name a setting: type, types, enable,
+enabled, disable, disabled, required, visibility, color, colour, label,
+placeholder, description, text, template, subject, heading, format,
+mode, method, provider, service, style, layout, position, align,
+alignment, size, width, height, length, font, family, icon, image,
+meter, settings, options, config, endpoint, page, name, id,
+notifications, origins, interval, expiry, timeout, field, message,
+after, override, force, and only. A name that ends with a hint keeps
+it, and name also ends a setting only when the words before it end
+with no hint, so that first_name, your_name, and street_name keep
+their hints and woocommerce_email_from_name its value. A name also
+names a setting when one of these words comes before its first hint,
+so that force_from_email, woocommerce_registration_generate_password,
+woocommerce_default_customer_address, validation-email, and
+require_name_email keep their values: allow, default, disable, enable,
+force, generate, hide, invalid, prevent, require, show, use, and
+validation. Words that come before a field of data, such as send in
+send_to_email and notify in limit_login_admin_notify_email, are not on
+this list, so those names keep the email hint. A number at the end of a
 name is an index, so address_1 ends with address and email_template_2
 with template. Where a name holds hints of several kinds, the first
 kind below wins, so woocommerce_email_from_address gets an email and
