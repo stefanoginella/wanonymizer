@@ -128,9 +128,7 @@ func (s *Sweeper) Sweep(value string, f Field) (string, Counts) {
 	}
 	if !f.Kept {
 		if repl, ok := s.knownValue(value); ok {
-			if limit > 0 && len(repl) > limit {
-				repl = repl[:limit] // a replacement is ASCII: a byte is a character
-			}
+			repl = s.fitKnown(value, repl, limit)
 			if repl == value {
 				return value, Counts{}
 			}
@@ -414,6 +412,48 @@ func (s *Sweeper) hinted(value string, kind hintKind, limit int) (string, Counts
 		return value, Counts{}
 	}
 	return v, Counts{NameHint: 1}
+}
+
+// fitKnown returns repl, the replacement of a known user's value, in
+// limit characters (0 for none), cut as the users rules cut that kind
+// of value (M-002 D-31), so that it keeps its form and its tag: an
+// email by the email rule's cut of value, the address it replaces; a URL
+// with its slug cut before its tag; a login with its name cut before its
+// tag; a display name cut at the limit. A replacement is ASCII, so a
+// byte is a character. It is empty when no form fits.
+func (s *Sweeper) fitKnown(value, repl string, limit int) string {
+	if limit == 0 || len(repl) <= limit {
+		return repl
+	}
+	const site = "https://example.com"
+	switch {
+	case strings.HasSuffix(repl, "@example.com"):
+		return s.email(value, limit)
+	case strings.HasPrefix(repl, site+"/"):
+		if v, ok := cutTagged(repl[len(site)+1:], limit-len(site)-1); ok {
+			return site + "/" + v
+		}
+		if limit >= len(site) {
+			return repl[:limit] // as the url rule cuts a URL (M-002)
+		}
+		return ""
+	case !strings.Contains(repl, " "):
+		v, _ := cutTagged(repl, limit)
+		return v
+	}
+	return strings.TrimRight(repl[:limit], " ")
+}
+
+// cutTagged returns v, a login or a slug with a tag after its last . or
+// -, with its name part cut so that the whole fits limit and the tag
+// stays, and false when no such form fits.
+func cutTagged(v string, limit int) (string, bool) {
+	i := strings.LastIndexAny(v, ".-")
+	if i <= 0 || limit-(len(v)-i) < 1 {
+		return "", false
+	}
+	name, tag := v[:i], v[i:]
+	return strings.TrimRight(name[:min(len(name), limit-len(tag))], ".-") + tag, true
 }
 
 // knownValue returns the replacement of a value of a known user equal to

@@ -753,7 +753,9 @@ what an earlier one found:
   and the fields inside them), a whole value equal to the login, email,
   display name, or URL of a user of a users table, compared without
   case (`jane doe` is `Jane Doe`), gets the new value that the user got
-  for it, cut to its column's length. A value that a rule keeps is not
+  for it, cut to its column's length as the users rules cut it: an
+  email, a login, or a URL keeps its tag, and an email stays an address
+  at `example.com`. A value that a rule keeps is not
   matched, so `siteurl` and `home` stay as they are when the first
   administrator's URL is the site's, as the WordPress installer sets
   it. With a FILE, every user of the
