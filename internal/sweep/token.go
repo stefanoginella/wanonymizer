@@ -12,7 +12,7 @@ import (
 type tokenRule struct {
 	id       string
 	keywords []string // in lower case: the rule runs only on a value that holds one, in any case
-	group    int      // the capture group that holds the token; 0 for the whole match but its context (secretPattern)
+	group    int      // the capture group that holds the token; 0 for the one that secretPattern picks
 	pattern  string   // RE2
 }
 
@@ -66,15 +66,19 @@ func (m *tokenMatcher) spans(v string) []span {
 }
 
 // secretPattern returns a rule's pattern with its token in a capture
-// group, and the group's number: the whole match but the context that a
-// Betterleaks rule matches around the token, a group at its start that
-// may match the start of the text (as (?:^|[^A-Za-z0-9_-])) and a group
-// at its end that may match the end (as (?:['"\s;]|$)). Betterleaks
-// reads a rule's first capture group as its secret, which for some rules
-// is only a part of the token (the first part of a Teams webhook, or of
-// a JWT), and a rule with no group as its whole match, context included
-// (D-08: a token is cut out, every other byte stays). A pattern that
-// does not parse comes back as it is, with group 0, the whole match.
+// group, and the group's number. Betterleaks reads a rule's first
+// capture group as its secret. Where that group is a part of the
+// pattern's top level, it is the secret, and the URL or address around
+// it stays (sidekiq-sensitive-url, gitlab-incoming-mail-address-token).
+// Where it sits inside a repeat or an alternation, it is only a part of
+// the token (the first part of a Teams webhook, or of a JWT), and a
+// rule with no group would cut its whole match, context included; for
+// these, the token is the whole match but the context that a
+// Betterleaks rule matches around it, a group at its start that may
+// match the start of the text (as (?:^|[^A-Za-z0-9_-])) and a group at
+// its end that may match the end (as (?:['"\s;]|$)) (D-08: a token is
+// cut out, every other byte stays). A pattern that does not parse comes
+// back as it is, with group 0, the whole match.
 func secretPattern(pattern string) (string, int) {
 	re, err := syntax.Parse(pattern, syntax.Perl)
 	if err != nil {
@@ -83,6 +87,11 @@ func secretPattern(pattern string) (string, int) {
 	subs := []*syntax.Regexp{re}
 	if re.Op == syntax.OpConcat {
 		subs = re.Sub
+	}
+	for _, sub := range subs {
+		if sub.Op == syntax.OpCapture && sub.Cap == 1 {
+			return pattern, 1
+		}
 	}
 	lo, hi := 0, len(subs)
 	for lo < hi && context(subs[lo], syntax.OpBeginLine, syntax.OpBeginText) {
