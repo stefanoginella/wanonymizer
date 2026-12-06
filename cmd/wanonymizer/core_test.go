@@ -309,13 +309,15 @@ func TestAnonymizePostPasswordIsTheFixedValueThatTheReadmeNames(t *testing.T) {
 	}
 }
 
-// M-004.AC-01 (supersedes M-003.AC-05, M-003.AC-08), edge: with
-// --prefix wp_2_, only the tables of site 2 get rules: their rows follow
-// the rules of their single-site form, and the global tables and the
-// tables of wp_ are tables of another prefix with no rule, so their rows
-// are kept and swept by value and by column name: user_email and email
-// hold the email replacement, IP a documentation address; what a name
-// hint gives user_pass, activation_key, and display_name is not pinned.
+// M-004.AC-01 (supersedes M-003.AC-05, M-003.AC-08), M-004.AC-02,
+// M-004.AC-04, edge: with --prefix wp_2_, only the tables of site 2 get
+// rules: their rows follow the rules of their single-site form, and the
+// global tables and the tables of wp_ are tables of another prefix with
+// no rule, so their rows are kept and swept by value and by column name:
+// user_email and email hold the email replacement, IP a documentation
+// address, and user_pass is empty by the secret hint pass (D-31);
+// display_name and activation_key hold no hint and nothing that a
+// detector finds, so they stay as they are.
 func TestAnonymizePrefixGivesRulesOnlyToTheCoreTablesOfThatPrefix(t *testing.T) {
 	fx := coreFixtures[1]
 	want := readTestdata(t, fx.name+".prefix-wp2.want.sql")

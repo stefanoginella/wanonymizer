@@ -412,7 +412,7 @@ CREATE TABLE `wp_signups` (
 
 LOCK TABLES `wp_signups` WRITE;
 /*!40000 ALTER TABLE `wp_signups` DISABLE KEYS */;
-INSERT INTO `wp_signups` VALUES (1,'','','','rcnry_dana',{{email rcnry.dana@mail.test 100}},'2026-02-01 00:00:00','2026-02-01 01:00:00',1,{{any 50}},'a:0:{}'),(2,'kcnry-net.test','/three/','Kcnry Blog Three','rcnry_pending',{{email rcnry.pending@mail.test 100}},'2026-03-01 00:00:00','0000-00-00 00:00:00',0,{{any 50}},'a:3:{s:7:\"lang_id\";i:1;s:6:\"public\";i:1;s:10:\"invited_by\";s:{{~n}}:\"{{~email scnry.inviter@scnry-mail.com}}\";}');
+INSERT INTO `wp_signups` VALUES (1,'','','','rcnry_dana',{{email rcnry.dana@mail.test 100}},'2026-02-01 00:00:00','2026-02-01 01:00:00',1,'rcnry0123456789a','a:0:{}'),(2,'kcnry-net.test','/three/','Kcnry Blog Three','rcnry_pending',{{email rcnry.pending@mail.test 100}},'2026-03-01 00:00:00','0000-00-00 00:00:00',0,'rcnryfedcba98765','a:3:{s:7:\"lang_id\";i:1;s:6:\"public\";i:1;s:10:\"invited_by\";s:{{~n}}:\"{{~email scnry.inviter@scnry-mail.com}}\";}');
 /*!40000 ALTER TABLE `wp_signups` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -511,7 +511,7 @@ CREATE TABLE `wp_users` (
 
 LOCK TABLES `wp_users` WRITE;
 /*!40000 ALTER TABLE `wp_users` DISABLE KEYS */;
-INSERT INTO `wp_users` VALUES (1,'rcnry_net_admin',{{any 255}},'rcnry-net-admin-nice',{{email rcnry.net.admin@mail.test 100}},'https://rcnry-net-admin-nice.test','2020-01-02 03:04:05','',0,{{any 250}},0,0),(2,'rcnry_o\'brien',{{any 255}},'rcnry-obrien-nice',{{email rcnry.obrien@mail.test 100}},'https://rcnry-obrien-nice.test','2020-01-02 03:04:05','',0,{{any 250}},0,0),(3,'rcnry_back\\slash',{{any 255}},'rcnry-backslash-nice',{{email rcnry.backslash@mail.test 100}},'https://rcnry-backslash-nice.test','2020-01-02 03:04:05','',0,{{any 250}},0,0),(4,'rcnry_dana',{{any 255}},'rcnry-dana-nice',{{email rcnry.dana@mail.test 100}},'https://rcnry-dana-nice.test','2020-01-02 03:04:05','',0,{{any 250}},0,0);
+INSERT INTO `wp_users` VALUES (1,'rcnry_net_admin','','rcnry-net-admin-nice',{{email rcnry.net.admin@mail.test 100}},'https://rcnry-net-admin-nice.test','2020-01-02 03:04:05','',0,'Rcnry Net Admin Display',0,0),(2,'rcnry_o\'brien','','rcnry-obrien-nice',{{email rcnry.obrien@mail.test 100}},'https://rcnry-obrien-nice.test','2020-01-02 03:04:05','',0,'Rcnry O\'Brien Display',0,0),(3,'rcnry_back\\slash','','rcnry-backslash-nice',{{email rcnry.backslash@mail.test 100}},'https://rcnry-backslash-nice.test','2020-01-02 03:04:05','',0,'Rcnry Back\\slash Display',0,0),(4,'rcnry_dana','','rcnry-dana-nice',{{email rcnry.dana@mail.test 100}},'https://rcnry-dana-nice.test','2020-01-02 03:04:05','',0,'Rcnry Dana Display',0,0);
 /*!40000 ALTER TABLE `wp_users` ENABLE KEYS */;
 UNLOCK TABLES;
 

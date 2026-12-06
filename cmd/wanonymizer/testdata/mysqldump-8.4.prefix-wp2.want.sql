@@ -126,7 +126,7 @@ CREATE TABLE `wp_users` (
 
 LOCK TABLES `wp_users` WRITE;
 /*!40000 ALTER TABLE `wp_users` DISABLE KEYS */;
-INSERT INTO `wp_users` VALUES (7301,'rcnry_alice',{{any 255}},'rcnry-alice-nice',{{email rcnry.alice@mail.test 100}},'https://rcnry-alice.test','2019-03-04 05:06:07','',0,{{any 250}},_binary 'kcnry\0\n\r\\\'\"\Z end'),(7302,{{login rcnry_shared 60}},{{any 255}},'rcnry-shared-nice',{{email rcnry.shared.one@mail.test 100}},'','2019-03-05 05:06:07',{{any 255}},0,{{any 250}},NULL),(7303,'rcnry_case_a',{{any 255}},'rcnry-case-a-nice',{{email rcnry.case@mail.test 100}},NULL,'2019-03-06 05:06:07','',0,'',_binary 'kcnry-note-7303'),(7304,'rcnry_case_b',{{any 255}},'rcnry-case-b-nice',{{email rcnry.case@mail.test 100}},'https://rcnry-case-b.test','2019-03-07 05:06:07',{{any 255}},0,{{any 250}},NULL);
+INSERT INTO `wp_users` VALUES (7301,'rcnry_alice','','rcnry-alice-nice',{{email rcnry.alice@mail.test 100}},'https://rcnry-alice.test','2019-03-04 05:06:07','',0,'Rcnry Alice Display',_binary 'kcnry\0\n\r\\\'\"\Z end'),(7302,{{login rcnry_shared 60}},'','rcnry-shared-nice',{{email rcnry.shared.one@mail.test 100}},'','2019-03-05 05:06:07','1700000002:$P$Brcnry.shared.key',0,'Rcnry Shared One',NULL),(7303,'rcnry_case_a','','rcnry-case-a-nice',{{email rcnry.case@mail.test 100}},NULL,'2019-03-06 05:06:07','',0,'',_binary 'kcnry-note-7303'),(7304,'rcnry_case_b','','rcnry-case-b-nice',{{email rcnry.case@mail.test 100}},'https://rcnry-case-b.test','2019-03-07 05:06:07','1700000004:$P$Brcnry.case.b.key',0,'Rcnry Case B',NULL);
 /*!40000 ALTER TABLE `wp_users` ENABLE KEYS */;
 UNLOCK TABLES;
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;

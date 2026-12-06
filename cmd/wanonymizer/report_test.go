@@ -30,14 +30,18 @@ func reportCases() []reportCase {
 		})
 	}
 	// With --prefix, the users table of another prefix has no rule (D-13):
-	// its rows are swept, and what its user_pass and display_name get
-	// is not pinned.
+	// its rows are swept. A known user changes 2 values (the login of
+	// rcnry_shared and the email of rcnry_carol, M-004 D-03, D-23); the
+	// name hints change 7: the 4 user_pass by the secret hint pass (D-31)
+	// and the 3 other user_email at a reserved domain, in which no
+	// detector finds an email (D-23, D-24); display_name and
+	// user_activation_key stay.
 	cases = append(cases, reportCase{
 		name: "mysqldump-8.4 --prefix wp2_ --style synthetic", input: "mysqldump-8.4",
 		args: []string{"--prefix", "wp2_", "--style", "synthetic"}, style: testutil.Synthetic,
 		users: []usersTable{{name: "wp2_users", rows: 3}},
 		withoutRule: []tableWithoutRule{
-			{name: "wp_users", rows: 4},
+			{name: "wp_users", rows: 4, changed: &jsonCounts{KnownUser: 2, NameHint: 7}},
 			{name: "wp_acme_visits", rows: 3, changed: &jsonCounts{NameHint: 3}},
 		},
 	})

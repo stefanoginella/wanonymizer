@@ -41,7 +41,7 @@ const (
 	// The kinds of the sweep (M-004): see MatchGoldenInput.
 	KindPhone = "phone" // a phone number of D-06: the original's shape, other digits
 	KindAny   = "any"   // any value: a cell whose result no AC pins
-	KindCut   = "cut"   // a replacement cut to its column's declared length
+	KindCut   = "cut"   // an email replacement cut to its column's declared length
 	KindKnown = "known" // a whole value equal to a known user's (D-03)
 	// KindOrig is the value of a {{known}} placeholder on a run whose
 	// users row came later on stdin: the original, unchanged.
@@ -144,7 +144,8 @@ func MatchGolden(t testing.TB, want, got []byte, style string) Replacements {
 //	                         FileInput run the K (login, email, name, or
 //	                         url) of group G; on a StdinInput run, whose
 //	                         users row comes later, ORIG as it is
-//	{{cut max}}              a replacement cut to fit max
+//	{{cut email G max}}      the email replacement of the original group
+//	                         G cut to fit max (M-002 D-31)
 //	{{any max}}              any value, empty included: a cell whose result
 //	                         depends on a choice that no AC pins
 //
@@ -184,7 +185,12 @@ func MatchGolden(t testing.TB, want, got []byte, style string) Replacements {
 //     ORIG that starts with them, and is not ORIG (D-06); one group gives
 //     one value.
 //   - a url with a group: one group gives one value.
-//   - cut is non-empty printable ASCII that fits max.
+//   - cut is non-empty printable ASCII that fits max, an address at
+//     example.com whose local part is a prefix of a name of the style
+//     (realistic first.last, synthetic user) and a tag of its own
+//     (.tag or -tag); when the template holds a whole email of group G,
+//     the cut keeps that email's tag and a prefix of its name (D-31);
+//     one group gives one value.
 //   - a span of email, ip4, ip6, first, last, or author is checked as its
 //     whole-literal kind (first, last, and author as drawn on their own).
 func MatchGoldenInput(t testing.TB, want, got []byte, style, input string) Replacements {
@@ -247,7 +253,7 @@ func MatchGoldenInput(t testing.TB, want, got []byte, style, input string) Repla
 	}
 	checkValues(t, segs, vals, maxes, style)
 	checkCoreValues(t, segs, vals, maxes, style, input)
-	checkSweepValues(t, segs, vals)
+	checkSweepValues(t, segs, vals, style)
 	return vals
 }
 
@@ -364,11 +370,16 @@ func parseTemplate(t testing.TB, want []byte) []segment {
 			if len(f) == 3 {
 				s.group = f[2]
 			}
-		case KindPass, KindPostPass, KindAny, KindCut:
+		case KindPass, KindPostPass, KindAny:
 			if len(f) != 2 {
 				bad()
 			}
 			maxField = f[1]
+		case KindCut:
+			if len(f) != 4 || f[1] != KindEmail {
+				bad()
+			}
+			s.group, maxField = f[2], f[3]
 		case KindPhone:
 			if len(f) < 4 {
 				bad()

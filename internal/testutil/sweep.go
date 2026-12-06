@@ -75,7 +75,7 @@ var countryCodes = []string{"353", "44", "49", "33", "39", "34", "31", "32", "41
 
 // checkSweepValues checks the placeholders of the sweep (M-004) that
 // checkValues and checkCoreValues leave: phone, cut, and orig.
-func checkSweepValues(t testing.TB, segs []segment, vals []Value) {
+func checkSweepValues(t testing.TB, segs []segment, vals []Value, style string) {
 	t.Helper()
 	var holders []segment
 	for _, s := range segs {
@@ -84,6 +84,7 @@ func checkSweepValues(t testing.TB, segs []segment, vals []Value) {
 		}
 	}
 	phones := map[string]string{}
+	cuts := map[string]string{}
 	for i, v := range vals {
 		s := holders[i]
 		where := fmt.Sprintf("template line %d, {{%s}}", v.Line, s.raw)
@@ -94,10 +95,60 @@ func checkSweepValues(t testing.TB, segs []segment, vals []Value) {
 				t.Errorf("%s: %q differs from %q of the same original", where, v.Value, prev)
 			}
 			phones[s.group] = v.Value
+		case KindCut:
+			checkCut(t, where, v.Value, s.group, vals, style)
+			if prev, ok := cuts[s.group]; ok && prev != v.Value {
+				t.Errorf("%s: %q differs from %q of the same original", where, v.Value, prev)
+			}
+			cuts[s.group] = v.Value
 		case KindOrig:
 			if v.Value != s.orig {
 				t.Errorf("%s: %q, want the original %q as it is (its user comes later on stdin)", where, v.Value, s.orig)
 			}
+		}
+	}
+}
+
+var (
+	reCutTag      = regexp.MustCompile(`^[.-][a-z2-7]{4,}$`)
+	reCutRealName = regexp.MustCompile(`^[a-z]+(?:\.[a-z]+)?$`)
+)
+
+// checkCut checks an email replacement of the original group cut to fit
+// its column (M-002 D-31): an address at example.com whose local part
+// is a prefix of a name of the style and a tag; when vals hold a whole
+// email of the group, the cut keeps its tag and a prefix of its name.
+func checkCut(t testing.TB, where, got, group string, vals []Value, style string) {
+	t.Helper()
+	local, ok := strings.CutSuffix(got, "@example.com")
+	i := strings.LastIndexAny(local, ".-")
+	if !ok || i <= 0 {
+		t.Errorf("%s: %q is not an email replacement: no name, tag, and @example.com", where, got)
+		return
+	}
+	name, tag := local[:i], local[i:]
+	if !reCutTag.MatchString(tag) {
+		t.Errorf("%s: %q has no tag of the email rule", where, got)
+	}
+	switch style {
+	case Synthetic:
+		if !strings.HasPrefix("user", name) || tag[0] != '-' {
+			t.Errorf("%s: %q is not the synthetic form user-<tag> cut to fit", where, got)
+		}
+	default:
+		if !reCutRealName.MatchString(name) || tag[0] != '.' {
+			t.Errorf("%s: %q is not the realistic form first.last.<tag> cut to fit", where, got)
+		}
+	}
+	for _, w := range vals {
+		if w.Kind != KindEmail || w.Group != group {
+			continue
+		}
+		wl := strings.TrimSuffix(w.Value, "@example.com")
+		j := strings.LastIndexAny(wl, ".-")
+		if j <= 0 || !strings.HasPrefix(tag, wl[j:]) || !strings.HasPrefix(wl[:j], name) {
+			t.Errorf("%s: %q does not keep the tag and a prefix of the name of %q, the email of the same original (template line %d)",
+				where, got, w.Value, w.Line)
 		}
 	}
 }

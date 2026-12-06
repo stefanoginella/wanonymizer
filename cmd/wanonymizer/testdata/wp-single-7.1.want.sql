@@ -239,7 +239,7 @@ CREATE TABLE `wp_links` (
 
 LOCK TABLES `wp_links` WRITE;
 /*!40000 ALTER TABLE `wp_links` DISABLE KEYS */;
-INSERT INTO `wp_links` VALUES (1,'https://kcnry-friend-1.test','Kcnry Friend 1','','_blank','kcnry description','Y',1,0,'0000-00-00 00:00:00','friend','','',{{cut 20}}),(2,'https://kcnry-friend-2.test','Kcnry Friend 2','','_blank','kcnry description','Y',1,0,'0000-00-00 00:00:00','friend','','','kcnry-rating-2');
+INSERT INTO `wp_links` VALUES (1,'https://kcnry-friend-1.test','Kcnry Friend 1','','_blank','kcnry description','Y',1,0,'0000-00-00 00:00:00','friend','','',{{cut email a@scnry-mail.it 20}}),(2,'https://kcnry-friend-2.test','Kcnry Friend 2','','_blank','kcnry description','Y',1,0,'0000-00-00 00:00:00','friend','','','kcnry-rating-2');
 /*!40000 ALTER TABLE `wp_links` ENABLE KEYS */;
 UNLOCK TABLES;
 
