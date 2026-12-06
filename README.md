@@ -1212,8 +1212,10 @@ in [`internal/sweep/LICENSE-betterleaks`](internal/sweep/LICENSE-betterleaks),
 and each release archive holds it as `LICENSE-betterleaks`.
 
 [`THIRD_PARTY_NOTICES`](THIRD_PARTY_NOTICES) holds the notices of the
-code compiled into the binary: Betterleaks, and the Go modules
-`github.com/nyaruka/phonenumbers/v2`, `google.golang.org/protobuf`, and
-`go.yaml.in/yaml/v4`, each with its version. Each release archive holds
+code compiled into the binary: Betterleaks; the Go modules
+`github.com/nyaruka/phonenumbers/v2`, with the parts of libphonenumber
+that it holds under the Apache License 2.0, `google.golang.org/protobuf`,
+and `go.yaml.in/yaml/v4`, each with its version; and the Go standard
+library. Each release archive holds
 it, and the .deb and .rpm packages install it in
 `/usr/share/doc/wanonymizer/`.
