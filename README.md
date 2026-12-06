@@ -673,7 +673,8 @@ sweep:
   kept options and meta, and the `meta` of signups: swept with no name
   and with no known user, so only the detectors of emails, IP
   addresses, phone numbers, and tokens apply to it, while the fields
-  inside a kept serialized or JSON value take their own names.
+  inside a kept serialized or JSON value take their own names and the
+  [name hints](#name-hints) that those names hold.
 
 Sweeping replaces what a detector recognises and keeps every other
 byte: nothing is removed because the sweep does not recognise it. Only
@@ -799,7 +800,8 @@ what an earlier one found:
 The sweep also reads the name of each column, key, or field that no
 rule names: a column that the pack does not name, a key without a
 rule, and an array key or property inside a swept serialized or JSON
-value. A name that holds one of the hints below, as whole words
+value, one that a rule keeps included, such as a form's JSON in
+post_content, a kept option, or the meta of signups. A name that holds one of the hints below, as whole words
 anywhere in it (split at underscores, hyphens, dots, spaces, and case
 changes, so that billing_phone, billingPhone, secret_key, and
 address_line_1 hold a hint, and telephone_id holds no ip), gets that
@@ -861,7 +863,8 @@ ip_address an IP address.
 A hint on a column, key, or field covers every string under it,
 unless a nearer name holds a hint of its own: under acme_phone_book,
 first_name gets a first name and city is emptied, while a field with
-no hint of its own gets a phone number. A nearer name that names a
+no hint of its own takes the phone hint: its digits get a phone
+number, and a value with no digit stays as it is. A nearer name that names a
 setting stops an outer hint too, so that the error text in
 validation_rules/email/message keeps its value. A secret hint covers every
 string under it, wherever it sits: each string of a serialized or JSON
@@ -942,6 +945,10 @@ hex and bit literals, and the last one:
 - phone numbers written as digits only, grouped in another way than
   their region writes them, or national numbers of a region outside
   the list above, unless a name hint covers their field;
+- a value with no digit under a phone hint, such as a name in
+  `billing_phone` or `N/A`: a phone hint replaces only the digits of a
+  value, with a number of the same shape, so such a value stays as it
+  is, as a flag such as `on` under a `phone` key does;
 - the letters outside ASCII at the start of an email's name: in
   `jörg@mail.de`, the address from `rg` on is replaced, and `jö`
   stays;
@@ -1125,7 +1132,14 @@ names, the key names above, and counts.
 - Rules for the data of plugins and themes, WooCommerce included:
   their tables, and their keys that no core rule names, get the sweep
   only, or are removed with `--strict`.
-- Rules for fields inside JSON values.
+- Rules for fields inside JSON values. Name hints apply to the JSON
+  and serialized fields inside every swept value, a value that a rule
+  keeps included (post content, kept options, and the `meta` of
+  signups), so a form plugin's merge tag under a hinted field name is
+  emptied or replaced: in a WPForms form, `sender_address`
+  `{admin_email}` is emptied as an address part, and a recipient under
+  an email name gets an email, until the pack of the form plugins
+  names those fields.
 - The dates, such as `user_registered`, `post_date`, and
   `comment_date`: they are kept as they are.
 - Replacing the site domain: the run keeps it on purpose (see
