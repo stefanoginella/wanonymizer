@@ -687,7 +687,7 @@ other string, the detectors of keys and tokens, emails, IP addresses,
 and phone numbers run in this order, and a later one never reads inside
 what an earlier one found:
 
-- Keys and tokens, by the 229 fixed-prefix rules of
+- Keys and tokens, by the 220 fixed-prefix rules of
   [Betterleaks](https://github.com/betterleaks/betterleaks) v1.10.1
   (regular expressions only, MIT License), and one rule of this
   project for Stripe's webhook signing secrets (`whsec_`), such as the
@@ -697,7 +697,9 @@ what an earlier one found:
   Tokens, and PEM private keys. A token is cut out of its value, and a
   value that is all token becomes empty. Left out of Betterleaks: its
   generic rules for random-looking strings, its rules that find a value
-  by the provider's name before it (`stripe_key = ...`), its rules that
+  by the provider's name before it (`stripe_key = ...`) or by a word
+  some characters before it with no prefix of its own (a hex digest
+  after the word bitly, or a header after the word curl), its rules that
   it does not report on their own, its rules for one file type, and its
   online checks of a key. A name hint covers a key found by its name.
 - Emails: an address at any domain becomes the new address that the

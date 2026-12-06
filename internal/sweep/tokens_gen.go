@@ -3,7 +3,8 @@
 // Source: config/betterleaks.toml of Betterleaks v1.10.1
 // (https://github.com/betterleaks/betterleaks), Copyright (c) 2026
 // Zachary Rice, MIT License: see LICENSE-betterleaks in this folder.
-// 229 of its 466 rules, regex and keywords only. Left out:
+// 220 of its 466 rules, regex and keywords only. Left out:
+//   - found by a word some characters before it: 9
 //   - found by the name before it: 185
 //   - generic: 4
 //   - no regex: 1
@@ -25,8 +26,6 @@ var tokenRules = [...]tokenRule{
 	{"aikido-ci-token", []string{"aik_ci_"}, 0, `\b(AIK_CI_[A-Za-z0-9]{20,44})\b`},
 	{"aikido-client-secret", []string{"aik_secret_"}, 0, `\b(AIK_SECRET_[A-Za-z0-9]{64})(?:\\?['"\x60]|[\s;]|\\[nr]|$)`},
 	{"airtable-personnal-access-token", []string{"airtable"}, 0, `\b(pat[[:alnum:]]{14}\.[a-f0-9]{64})\b`},
-	{"aiven-auth-token", []string{"aiven"}, 0, `(?i:aiven)[\s\S]{0,32}?\b([A-Za-z0-9/+=]{372})(?:[^A-Za-z0-9/+=]|$)`},
-	{"amplitude-secret-key", []string{"amplitude"}, 0, `(?i)\bamplitude(?:.|[\n\r]){0,32}?(?:SECRET|PRIVATE|ACCESS|KEY|TOKEN|AUTHORIZATION)(?:.|[\n\r]){0,16}?\b([a-f0-9]{32})\b`},
 	{"anthropic-admin-api-key", []string{"sk-ant-admin01"}, 0, `\b(sk-ant-admin01-[a-zA-Z0-9_\-]{93}AA)(?:\\?['"\x60]|[\s;]|\\[nr]|$)`},
 	{"anthropic-api-key", []string{"sk-ant-api03"}, 0, `\b(sk-ant-api03-[a-zA-Z0-9_\-]{93}AA)(?:\\?['"\x60]|[\s;]|\\[nr]|$)`},
 	{"apify-api-token", []string{"apify_api_"}, 0, `\b(apify_api_[A-Za-z0-9]{34,38})\b`},
@@ -41,9 +40,7 @@ var tokenRules = [...]tokenRule{
 	{"azure-ad-client-secret", []string{"0q~", "1q~", "2q~", "3q~", "4q~", "5q~", "6q~", "7q~", "8q~", "9q~"}, 0, `(?:^|[\\'"\x60\s>=:(,)])([a-zA-Z0-9_~.]{3}\dQ~[a-zA-Z0-9_~.-]{31,34})(?:$|[\\'"\x60\s<),])`},
 	{"azure-app-configuration-connection-string", []string{"azconfig.io", "endpoint=", "secret="}, 3, `(?i)Endpoint=(?P<azure_appconfig_endpoint>https://[a-z0-9-]+\.azconfig\.io);Id=(?P<azure_appconfig_id>[^;\s'"]{4,80});Secret=([A-Za-z0-9+/]{36,100}={0,2})`},
 	{"azure-servicebus-connection-string", []string{"endpoint=sb://", "sharedaccesskey"}, 0, `(?i)(Endpoint=sb://[a-z0-9-]+\.servicebus\.windows\.net/;SharedAccessKeyName=[^;=\s'"]{1,128};SharedAccessKey=[A-Za-z0-9+/]{32,100}={0,2}(?:;EntityPath=[^;\s'"]{1,128})?)`},
-	{"azure-storage-account-key", []string{"accountkey", "storage", "accesskey", "access_key", "access-key"}, 0, `(?i)\b(?:AccountKey|(?:azure[_\s.-]*)?(?:storage[_\s.-]*)?(?:account[_\s.-]*)?(?:access[_\s.-]*)?key)\b(?s:.{0,24}?)([A-Za-z0-9+/]{86}==)`},
 	{"bitbucket-data-center-token", []string{"bbdc"}, 0, `\b(BBDC-[A-Za-z0-9+/=]{32,})(?:\\?['"\x60]|[\s;]|\\[nr]|$)`},
-	{"bitly-access-token", []string{"bitly"}, 0, `(?i)\bbitly(?:.|[\n\r]){0,32}?(?:SECRET|PRIVATE|ACCESS|KEY|TOKEN)(?:.|[\n\r]){0,32}?([a-f0-9]{40})\b`},
 	{"brave-search-api-key", []string{"bsa"}, 0, `\b(BSA[A-Za-z0-9_-]{24,40})\b`},
 	{"buildkite-service-token", []string{"bkaa_", "bkaj_", "bkar_", "bkct_", "bkpt_", "bkpat_", "bkps_"}, 0, `\b(bkaa_[A-Za-z0-9_-]{75}|bkaj_[A-Za-z0-9_-]{333}|bkar_[A-Za-z0-9_-]{73}|bkct_[A-Za-z0-9_-]{73}|bkpt_[A-Za-z0-9_-]{199}|bkpat_[A-Za-z0-9_-]{54}|bkps_[A-Za-z0-9_-]{64})(?:$|[^A-Za-z0-9_-])`},
 	{"buildkite-user-access-token", []string{"bkua_"}, 0, `\b(bkua_(?:[a-z0-9]{40}|[a-z0-9]{53}))\b`},
@@ -56,13 +53,9 @@ var tokenRules = [...]tokenRule{
 	{"clojars-api-token", []string{"clojars_"}, 0, `(?i)CLOJARS_[a-z0-9]{60}`},
 	{"cloudflare-api-key.2", []string{"cfut_", "cfat_"}, 0, `\b(cf[ua]t_[A-Za-z0-9]{40}[a-f0-9]{8})(?:\\?['"\x60]|[\s;]|\\[nr]|$)`},
 	{"cloudflare-origin-ca-key", []string{"cloudflare", "v1.0-"}, 0, `\b(v1\.0-[a-f0-9]{24}-[a-f0-9]{146})(?:\\?['"\x60]|[\s;]|\\[nr]|$)`},
-	{"cloudinary-api-secret", []string{"cloudinary"}, 0, `(?i)\bcloudinary(?:.|[\n\r]){0,32}?(?:SECRET|PRIVATE|API[_\s]?SECRET)(?:.|[\n\r]){0,32}?\b([A-Za-z0-9]{32})\b`},
 	{"cloudsmith-api-key", []string{"csa_"}, 0, `\b(csa_[a-f0-9]{30}[A-Za-z0-9]{6})(?:\\?['"\x60]|[\s;]|\\[nr]|$)`},
 	{"cockroachlabs-cloud-api-key", []string{"ccdb1_"}, 0, `\b(CCDB1_[A-Za-z0-9]{22}_[A-Za-z0-9]{40})\b`},
 	{"configcat-sdk-key-extended", []string{"configcat-sdk-1"}, 0, `\b(configcat-sdk-1/[A-Za-z0-9_-]{22}/[A-Za-z0-9_-]{22})(?:\\?['"\x60]|[\s;]|\\[nr]|$)`},
-	{"couchbase-capella-api-key", []string{"couchbase", "capella"}, 0, `(?i)\b(?:couchbase|capella)(?:.|[\n\r]){0,32}?(?:api(?:.|[\n\r]){0,12}?(?:key|secret)|key(?:.|[\n\r]){0,12}?secret)(?:.|[\n\r]){0,32}?\b([A-Za-z0-9+/]{60,120}={0,2})\b`},
-	{"curl-auth-header", []string{"curl"}, 0, `\bcurl\b(?:.*?|.*?(?:[\r\n]{1,2}.*?){1,5})[ \t\n\r](?:-H|--header)(?:=|[ \t]{0,5})(?:"(?i)(?:Authorization:[ \t]{0,5}(?:Basic[ \t]([a-z0-9+/]{8,}={0,3})|(?:Bearer|(?:Api-)?Token)[ \t]([\w=~@.+/-]{8,})|([\w=~@.+/-]{8,}))|(?:(?:X-(?:[a-z]+-)?)?(?:Api-?)?(?:Key|Token)):[ \t]{0,5}([\w=~@.+/-]{8,}))"|'(?i)(?:Authorization:[ \t]{0,5}(?:Basic[ \t]([a-z0-9+/]{8,}={0,3})|(?:Bearer|(?:Api-)?Token)[ \t]([\w=~@.+/-]{8,})|([\w=~@.+/-]{8,}))|(?:(?:X-(?:[a-z]+-)?)?(?:Api-?)?(?:Key|Token)):[ \t]{0,5}([\w=~@.+/-]{8,}))')(?:\B|\s|\z)`},
-	{"curl-auth-user", []string{"curl"}, 0, `\bcurl\b(?:.*|.*(?:[\r\n]{1,2}.*){1,5})[ \t\n\r](?:-u|--user)(?:=|[ \t]{0,5})("(:[^"]{3,}|[^:"]{3,}:|[^:"]{3,}:[^"]{3,})"|'([^:']{3,}:[^']{3,})'|((?:"[^"]{3,}"|'[^']{3,}'|[\w$@.-]+):(?:"[^"]{3,}"|'[^']{3,}'|[\w${}@.-]+)))(?:\s|\z)`},
 	{"databricks-api-token", []string{"dapi"}, 0, `\b(dapi[a-f0-9]{32}(?:-\d)?)(?:\\?['"\x60]|[\s;]|\\[nr]|$)`},
 	{"datastax-astra-application-token", []string{"astracs:"}, 0, `\b(AstraCS:[A-Za-z0-9]{20,})`},
 	{"deno-account-token", []string{"ddp_"}, 0, `\b(ddp_[A-Za-z0-9]{36})(?:\\?['"\x60]|[\s;]|\\[nr]|$)`},
@@ -129,7 +122,6 @@ var tokenRules = [...]tokenRule{
 	{"heroku-api-key-v2", []string{"hrku-aa"}, 0, `\b((HRKU-AA[0-9a-zA-Z_-]{58}))(?:\\?['"\x60]|[\s;]|\\[nr]|$)`},
 	{"huggingface-access-token", []string{"hf_"}, 0, `\b(hf_(?i:[a-z]{34}))(?:\\?['"\x60]|[\s;]|\\[nr]|$)`},
 	{"huggingface-organization-api-token", []string{"api_org_"}, 0, `\b(api_org_(?i:[a-z]{34}))(?:\\?['"\x60]|[\s;]|\\[nr]|$)`},
-	{"influxdb-api-token", []string{"influx"}, 0, `(?i)(?:\binflux(?:db)?\b(?:.|[\n\r]){0,64}?\b(?:token|api[_-]?key)\b(?:.|[\n\r]){0,32}?)[=:"'\s]{1,8}([A-Za-z0-9+/=_-]{88,})(?:\\?['"\x60]|[\s;]|\\[nr]|$)`},
 	{"infracost-api-token", []string{"ico-"}, 0, `\b(ico-[a-zA-Z0-9]{32})(?:\\?['"\x60]|[\s;]|\\[nr]|$)`},
 	{"intra42-client-secret", []string{"intra", "s-s4t2ud-", "s-s4t2af-"}, 0, `\b(s-s4t2(?:ud|af)-(?i)[abcdef0123456789]{64})(?:\\?['"\x60]|[\s;]|\\[nr]|$)`},
 	{"ionic-personal-access-token", []string{"ionic"}, 0, `\b(ion_[A-Za-z0-9]{42})(?:\\?['"\x60]|[\s;]|\\[nr]|$)`},

@@ -21,6 +21,11 @@ out, and counts on stderr:
 - the rules that find a value by the name before it, such as
   `abuseipdb ... = <hex>` (their regex holds the assignment group of
   Betterleaks' semi-generic rules): a name is the name hints' job;
+- the rules that find a value with no fixed prefix by a provider's or a
+  command's word some characters before it, such as
+  `bitly ... token ... <hex>` or `curl ... -H "Authorization: ..."`
+  (their regex holds a run of any characters before the secret group):
+  they cut hex digests and other text after such a word;
 - the rules of one file type (a path), and the rules that Betterleaks
   does not report on their own (skipReport), such as client IDs;
 - the rules with no regex;
@@ -32,6 +37,7 @@ efficiency one included, are not read: a kept rule is its regex alone.
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tomllib
@@ -48,6 +54,41 @@ RE2CHECK = os.path.join(ROOT, "scripts", "re2check.go")
 ASSIGNMENT = r"(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)"
 
 
+# GAP is a run of any characters: . or [\s\S] or (?:.|[\n\r]) with a
+# repeat, as in "bitly(?:.|[\n\r]){0,32}?".
+GAP = re.compile(r"(?:\.|\[\\s\\S\]|\(\?:\.\|\[\\n\\r\]\)|\(\?s:\.)(?:\*|\+|\{)")
+
+
+def capture_starts(regex):
+    """Returns the offsets of the ( of each capturing group of regex."""
+    out, i, esc, cls = [], 0, False, False
+    while i < len(regex):
+        c = regex[i]
+        if esc:
+            esc = False
+        elif c == "\\":
+            esc = True
+        elif cls:
+            cls = c != "]"
+        elif c == "[":
+            cls = True
+        elif c == "(" and (regex[i + 1 : i + 2] != "?" or regex[i + 1 : i + 3] == "?P"):
+            out.append(i)
+        i += 1
+    return out
+
+
+def found_at_a_distance(rule):
+    """Reports whether a rule's regex holds a run of any characters before
+    its secret group: the group of secretGroup, else the first."""
+    starts = capture_starts(rule["regex"])
+    group = rule.get("secretGroup", 0)
+    at = group - 1 if group > 0 else 0
+    if at >= len(starts):
+        return False
+    return GAP.search(rule["regex"][: starts[at]]) is not None
+
+
 def left_out(rule):
     """Returns why a rule is left out before the RE2 check, or None."""
     if rule["id"].startswith("generic"):
@@ -60,6 +101,8 @@ def left_out(rule):
         return "not reported on its own"
     if ASSIGNMENT in rule["regex"]:
         return "found by the name before it"
+    if found_at_a_distance(rule):
+        return "found by a word some characters before it"
     return None
 
 
