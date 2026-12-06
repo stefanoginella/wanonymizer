@@ -26,11 +26,11 @@ var docPrefixes = [...]netip.Prefix{
 
 // ipSpans returns the public IP addresses of part (D-07), a part of
 // value at offset base. An IPv4 address inside an IPv6 one is part of
-// it. A dotted quad after a letter or a digit (v1.2.3.4), after a word
-// and a slash (Chrome/131.0.0.0, as a user agent writes a version), or
-// with more dotted numbers around it, is no address; nor is any dotted
-// quad under a name that holds the word version, which names a version
-// number.
+// it. A dotted quad after a letter or a digit (v1.2.3.4), after a
+// product name and a slash (Chrome/131.0.0.0, as a user agent writes a
+// version; see product), or with more dotted numbers around it, is no
+// address; nor is any dotted quad under a name that holds the word
+// version, which names a version number.
 //
 // An IPv6 candidate that starts right after a letter or a digit, as in
 // IP:2606:4700::1111 where the candidate takes the label's colon or
@@ -72,8 +72,7 @@ func ipSpans(part string, base int, value, name string) []span {
 		if j < six && out[j].start < e {
 			continue
 		}
-		before := alnumAt(value, s-1) || s > 0 && value[s-1] == '.' ||
-			s > 1 && value[s-1] == '/' && alnumAt(value, s-2)
+		before := alnumAt(value, s-1) || s > 0 && value[s-1] == '.' || product(value, s)
 		after := alnumAt(value, e) || e < len(value) && value[e] == '.' && digitAt(value, e+1)
 		if !before && !after && public(value[s:e], true) {
 			out = append(out, span{start: s, end: e, kind: kindIP})
@@ -101,6 +100,23 @@ func public(v string, four bool) bool {
 		}
 	}
 	return true
+}
+
+// product reports whether a slash at s-1 ends a product token of a
+// user agent, as in Chrome/131.0.0.0: a run of ASCII letters, digits,
+// - and _ with a letter in it, at the start of v or after a byte that
+// is not . / : or @, so that a host or a path of a URL
+// (https://ipinfo.io/81.2.69.143) is no product.
+func product(v string, s int) bool {
+	if s < 2 || v[s-1] != '/' {
+		return false
+	}
+	i, letter := s-1, false
+	for i > 0 && (alnumAt(v, i-1) || v[i-1] == '-' || v[i-1] == '_') {
+		i--
+		letter = letter || isLetter(v[i])
+	}
+	return letter && (i == 0 || !strings.ContainsRune("./:@", rune(v[i-1])))
 }
 
 // alnumAt reports whether v holds an ASCII letter or digit at i.
