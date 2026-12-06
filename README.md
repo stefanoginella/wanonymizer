@@ -737,10 +737,11 @@ what an earlier one found:
   dates, prices, and ZIP codes stay, a number must also hold 7 digits
   or more and not sit inside a longer run of letters or digits, also
   not one joined by a `.`, `-`, or `/` (`2026-0123-4567`); and a number
-  without `+` must hold a separator and be grouped as its region writes
-  it, with the area code or mobile prefix as a group of its own:
-  `(201) 555-0123` and `0412 345 678` are found, `2015550123` and the
-  ZIP+4 code `90210-1234` are not. A number becomes one of the same
+  without `+` must be written as `00`, its country code, and a valid
+  number, also as one digit run (`00393471234567`), or hold a separator
+  and be grouped as its region writes it, with the area code or mobile
+  prefix as a group of its own: `(201) 555-0123` and `0412 345 678`
+  are found, `2015550123` and the ZIP+4 code `90210-1234` are not. A number becomes one of the same
   shape: its `+` or `00`, its country code, its spaces, dashes, dots,
   and brackets, and its length stay, and every other digit comes from
   the run key, so equal numbers get equal replacements in a run, also

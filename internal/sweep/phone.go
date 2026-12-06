@@ -32,9 +32,11 @@ const minPhoneDigits = 7
 //   - the number holds 7 digits or more;
 //   - it does not sit inside a longer run of letters or digits, also
 //     not one joined by a dot, hyphen, or slash (2026-0123-4567);
-//   - a number without + holds a separator: a bare digit run is an ID
-//     as likely as a phone (a phone written as digits only is found by
-//     its name, D-04);
+//   - a number without + holds a separator, or is a digit run of 00,
+//     the calling code that the matcher read, and the national number
+//     (D-05: numbers written with + or 00): a bare digit run is an ID as
+//     likely as a phone (a phone written as digits only is found by its
+//     name, D-04);
 //   - a number without + has its digits grouped as its region writes
 //     them: exactly as one of the region's formats groups them
 //     (libphonenumber's EXACT_GROUPING check, with its alternate
@@ -52,9 +54,9 @@ const minPhoneDigits = 7
 // any match of its window can be, the later regions cannot change the
 // result, and do not run.
 func phoneSpans(part string, base int, value string) []span {
-	if n := digitCount(part); n < minPhoneDigits || n == len(part) {
+	if n := digitCount(part); n < minPhoneDigits || n == len(part) && !strings.HasPrefix(part, "00") {
 		// Too few digits, or digits only: phoneKept keeps no number
-		// without + and a separator.
+		// without +, 00, or a separator.
 		return nil
 	}
 	type found struct {
@@ -218,8 +220,9 @@ func phonePunct(r rune) bool {
 // phoneKept keeps. bare reports that no match can start before c or end
 // after it.
 //
-// A bare c holds none when it is ASCII digits only, so every match in
-// it is a bare digit run, or when it is an ISO date of isoDate
+// A bare c holds none when it is ASCII digits only and does not start
+// with 00, so every match in it is a bare digit run, or when it is an
+// ISO date of isoDate
 // (2026-11-30, also the date of 2026-11-30T10:00:00Z).
 //
 // Any c holds none when it is groups of up to 20 ASCII digits joined by
@@ -230,7 +233,7 @@ func phonePunct(r rune) bool {
 // the same in both), and the matcher drops that candidate, before it
 // tries any part of it, with those patterns.
 func plainCluster(c, after string, bare bool) bool {
-	if bare && (digitCount(c) == len(c) || isoDate(c)) {
+	if bare && (digitCount(c) == len(c) && !strings.HasPrefix(c, "00") || isoDate(c)) {
 		return true
 	}
 	if !rePlainCluster.MatchString(c) {
@@ -349,12 +352,15 @@ func phoneKept(raw, region, value string, s, e int) bool {
 	if strings.HasPrefix(strings.TrimLeft(raw, "("), "+") {
 		return true
 	}
-	if digitCount(raw) == len(raw) {
-		return false
-	}
 	n, err := phonenumbers.ParseAndKeepRawInput(raw, region)
 	if err != nil {
 		return false
+	}
+	if digitCount(raw) == len(raw) {
+		// A digit run is a number only as 00, its calling code, and the
+		// rest: the matcher read the 00 as the region's international
+		// prefix.
+		return strings.HasPrefix(raw, "00"+strconv.Itoa(int(n.GetCountryCode())))
 	}
 	return phonenumbers.EXACT_GROUPING.Verify(n, raw) ||
 		phonenumbers.STRICT_GROUPING.Verify(n, raw) && leadGroupOwn(n, raw)
