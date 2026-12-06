@@ -29,8 +29,6 @@ id: M-004
 
 ## Findings
 
-Review round 1: diff aaf00f9..823f96d, 8 lenses plus 8 follow-up reviewers on the files the first ones did not read; 5 panels of 3 and 46 single verifiers. A result "fix round 1" is open until that round closes it.
-
 | ID | Severity | Confidence | Pre-existing | Lens | Location | Text | Result |
 |---|---|---|---|---|---|---|---|
 | F-01 | High | high | no | correctness | internal/anonymize/anonymize.go:1409 | wrong-result: a user_url equal to the site URL makes the kept `siteurl` and `home` a known-user URL at example.com on a FILE input; the site breaks | gate 3 → D-27 (amendment); fix round 1 (panel 3/3 confirmed, red repro) |
