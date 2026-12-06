@@ -30,15 +30,26 @@ var nameHints = [...]struct {
 	kind hintKind
 }{
 	{"password", hintSecret},
+	{"passwords", hintSecret},
 	{"passwd", hintSecret},
 	{"pwd", hintSecret},
+	{"pass", hintSecret},
 	{"secret", hintSecret},
+	{"secrets", hintSecret},
 	{"token", hintSecret},
+	{"tokens", hintSecret},
 	{"api_key", hintSecret},
+	{"api_keys", hintSecret},
 	{"apikey", hintSecret},
+	{"apitoken", hintSecret},
+	{"accesstoken", hintSecret},
+	{"secretkey", hintSecret},
 	{"access_key", hintSecret},
 	{"private_key", hintSecret},
 	{"license_key", hintSecret},
+	{"mail_key", hintSecret},
+	{"encryption_key", hintSecret},
+	{"auth_key", hintSecret},
 	{"email", hintEmail},
 	{"e_mail", hintEmail},
 	{"email_address", hintEmail},
@@ -111,6 +122,19 @@ func hintOf(name string) (hintKind, bool) {
 	for i, h := range nameHints {
 		if (!found || h.kind < best) && endsWith(w, hintWords[i]) {
 			best, found = h.kind, true
+		}
+	}
+	return best, found
+}
+
+// hintOfPath returns the kind of the name hints that the names of path
+// end with, the first kind of the list among them, and false when they
+// end with none.
+func hintOfPath(path []string) (hintKind, bool) {
+	best, found := hintKind(0), false
+	for _, name := range path {
+		if k, ok := hintOf(name); ok && (!found || k < best) {
+			best, found = k, true
 		}
 	}
 	return best, found

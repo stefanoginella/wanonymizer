@@ -74,49 +74,78 @@ type span struct {
 	country    int // a phone number's calling code
 }
 
-// Value sweeps one string value. name is the value's column, key, or
-// field name, empty for none (as for a value that a rule keeps, D-15);
-// limit is its column's declared length in characters, 0 for none.
+// Field is where a swept value sits.
+type Field struct {
+	// Path holds the names of the column or key and of the fields that
+	// hold the value, the outermost first: a column or key name, then
+	// the array keys and properties of the serialized and JSON values
+	// around it. An empty name is no name, as for a value that a rule
+	// keeps (D-15).
+	Path []string
+	// Limit is the value's column's declared length in characters, 0
+	// for none.
+	Limit int
+	// Kept: a rule keeps the value, or the value sits inside one, so no
+	// known user's value is matched (D-27).
+	Kept bool
+}
+
+// Value sweeps one string value whose column, key, or field is name
+// (empty for none) with no rule, in a column of limit characters (0 for
+// none), as Sweep does.
+func (s *Sweeper) Value(value, name string, limit int) (string, Counts) {
+	return s.Sweep(value, Field{Path: []string{name}, Limit: limit})
+}
+
+// Sweep sweeps one string value at f.
 //
-// A name that holds a hint of a secret or an address part empties the
-// value (D-04). Else a value equal as a whole, without case, to a value
-// of a known user gets that user's replacement, cut to limit (D-03).
-// Else a name that holds a name hint gives the whole value its kind's
-// replacement (D-04). Else the detectors run in their order, each on
-// the parts that no earlier one found: tokens (cut out, D-08), emails
-// (D-10), public IP addresses (D-07), and phone numbers (D-05, D-06).
+// A name of f's path that ends with a hint of a secret or an address
+// part empties the value (D-04, D-31, D-32): a hint covers every string
+// under its column, key, or field. Else a value equal as a whole,
+// without case, to a value of a known user gets that user's
+// replacement, cut to the limit (D-03), unless f is kept (D-27). Else a
+// name of the path that ends with a name hint gives the whole value its
+// kind's replacement (D-04). Else the detectors run in their order, each
+// on the parts that no earlier one found: tokens (cut out, D-08),
+// emails (D-10), public IP addresses (D-07), and phone numbers (D-05,
+// D-06). Where the path holds hints of several kinds, the first kind of
+// the list wins.
+//
 // It returns the new value, every byte that no detector changed as it
 // is, and how many values each detector changed: 0 or 1 each. A
-// replacement that does not fit in what limit leaves of the value is
+// replacement that does not fit in what the limit leaves of the value is
 // emptied. A value that a name hint changed counts under the value
 // detectors that find something in it, and as a name hint only when
 // none does.
-func (s *Sweeper) Value(value, name string, limit int) (string, Counts) {
+func (s *Sweeper) Sweep(value string, f Field) (string, Counts) {
 	if value == "" {
 		return value, Counts{}
 	}
-	kind, hinted := hintOf(name)
+	limit := f.Limit
+	kind, hinted := hintOfPath(f.Path)
 	if hinted && (kind == hintSecret || kind == hintAddress) {
-		return s.hintedCounts(value, name, kind, limit)
+		return s.hintedCounts(value, f.Path, kind, limit)
 	}
-	if repl, ok := s.knownValue(value); ok {
-		if limit > 0 && len(repl) > limit {
-			repl = repl[:limit] // a replacement is ASCII: a byte is a character
+	if !f.Kept {
+		if repl, ok := s.knownValue(value); ok {
+			if limit > 0 && len(repl) > limit {
+				repl = repl[:limit] // a replacement is ASCII: a byte is a character
+			}
+			if repl == value {
+				return value, Counts{}
+			}
+			return repl, Counts{KnownUser: 1}
 		}
-		if repl == value {
-			return value, Counts{}
-		}
-		return repl, Counts{KnownUser: 1}
 	}
 	if hinted {
-		return s.hintedCounts(value, name, kind, limit)
+		return s.hintedCounts(value, f.Path, kind, limit)
 	}
 	if dateTime(value) {
 		// A date or a time holds nothing that a detector replaces
 		// (AC-02), and the phone matcher is slow on its 7 digits or more.
 		return value, Counts{}
 	}
-	spans := detect(value, name)
+	spans := detect(value, f.Path)
 	if len(spans) == 0 {
 		return value, Counts{}
 	}
@@ -149,30 +178,31 @@ func dateTime(v string) bool {
 	return shape(v, "dddd-dd-dd") || shape(v, "dddd-dd-dd dd:dd:dd") || shape(v, "dd:dd:dd")
 }
 
-// detect returns the spans of value that the detectors find, in their
-// order, each on the parts that no earlier one found.
-func detect(value, name string) []span {
+// detect returns the spans of value at path that the detectors find, in
+// their order, each on the parts that no earlier one found.
+func detect(value string, path []string) []span {
+	version := versionPath(path)
 	spans := tokens().spans(value)
 	spans = claim(spans, value, emailSpans)
 	spans = claim(spans, value, func(v string, base int) []span {
-		return ipSpans(v, base, value, name)
+		return ipSpans(v, base, value, version)
 	})
 	return claim(spans, value, func(v string, base int) []span {
 		return phoneSpans(v, base, value)
 	})
 }
 
-// hintedCounts returns the replacement of a value whose name holds a
-// hint of kind, as hinted does, counted under the kinds of the spans
+// hintedCounts returns the replacement of a value at path whose names
+// hold a hint of kind, as hinted does, counted under the kinds of the spans
 // that the detectors find in the value, or as a name hint when they
 // find none.
-func (s *Sweeper) hintedCounts(value, name string, kind hintKind, limit int) (string, Counts) {
+func (s *Sweeper) hintedCounts(value string, path []string, kind hintKind, limit int) (string, Counts) {
 	v, c := s.hinted(value, kind, limit)
 	if c == (Counts{}) {
 		return v, c
 	}
 	var found Counts
-	for _, sp := range detect(value, name) {
+	for _, sp := range detect(value, path) {
 		switch sp.kind {
 		case kindToken:
 			found.Token = 1

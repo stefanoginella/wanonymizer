@@ -27,9 +27,10 @@ var docPrefixes = [...]netip.Prefix{
 // ipSpans returns the public IP addresses of part (D-07), a part of
 // value at offset base. An IPv4 address inside an IPv6 one is part of
 // it. A dotted quad after a letter or a digit (v1.2.3.4), or with more
-// dotted numbers around it, is no address; nor is any dotted quad under
-// a name that holds version, which names a version number.
-func ipSpans(part string, base int, value, name string) []span {
+// dotted numbers around it, is no address; nor is any dotted quad when
+// version is true: under a name that holds version, which names a
+// version number.
+func ipSpans(part string, base int, value string, version bool) []span {
 	var out []span
 	if strings.Count(part, ":") >= 2 {
 		for _, loc := range reIP6.FindAllStringIndex(part, -1) {
@@ -42,7 +43,7 @@ func ipSpans(part string, base int, value, name string) []span {
 			}
 		}
 	}
-	if strings.Count(part, ".") < 3 || strings.Contains(strings.ToLower(name), "version") {
+	if strings.Count(part, ".") < 3 || version {
 		return out
 	}
 	six := len(out)
@@ -89,4 +90,14 @@ func alnumAt(v string, i int) bool {
 // digitAt reports whether v holds an ASCII digit at i.
 func digitAt(v string, i int) bool {
 	return i >= 0 && i < len(v) && isDigit(v[i])
+}
+
+// versionPath reports whether a name of path holds version.
+func versionPath(path []string) bool {
+	for _, name := range path {
+		if strings.Contains(strings.ToLower(name), "version") {
+			return true
+		}
+	}
+	return false
 }

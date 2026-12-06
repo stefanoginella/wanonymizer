@@ -44,10 +44,11 @@ func (r *run) sweepToken(tok dump.Token, name string, limit int, unreadable func
 
 // sweepValue sweeps a decoded string value whose name and limit are as
 // sweepToken takes them. A value that WordPress reads as serialized is
-// read whole and each of its strings swept with its array key or
-// property name; one that reads as a JSON object or array, the same with
-// each of its strings; any other value is swept as text. A string root
-// of either takes the value's name. When the value has a limit and its
+// read whole and each of its strings swept with the value's name and
+// the array keys or properties that hold it, so that a hint on any of
+// them covers the string (D-31); one that reads as a JSON object or
+// array, the same with each of its strings; any other value is swept as
+// text. When the value has a limit and its
 // sweep does not fit it, it is swept again with each string of it cut to
 // its own length, so that it is no longer than before (M-002 D-31).
 //
@@ -55,14 +56,15 @@ func (r *run) sweepToken(tok dump.Token, name string, limit int, unreadable func
 // is, and what each detector changed in it, 0 or 1 each; ok is false for
 // a value that looks serialized and cannot be read whole.
 func sweepValue(sw *sweep.Sweeper, v []byte, name string, limit int) (out []byte, c sweep.Counts, ok bool) {
+	path := []string{name}
 	s := valueSweep{sw: sw}
-	out, nested := s.value(v, name, limit, 0)
+	out, nested := s.value(v, path, limit, 0)
 	if s.unreadable {
 		return nil, sweep.Counts{}, false
 	}
 	if nested && limit > 0 && utf8.RuneCount(out) > limit {
 		s = valueSweep{sw: sw, fit: true}
-		out, _ = s.value(v, name, limit, 0)
+		out, _ = s.value(v, path, limit, 0)
 		if s.unreadable {
 			return nil, sweep.Counts{}, false
 		}
@@ -80,23 +82,22 @@ type valueSweep struct {
 	unreadable bool
 }
 
-// value sweeps v, a value or a string inside one at the depth, and
-// reports whether it read v as a serialized or JSON value.
-func (s *valueSweep) value(v []byte, name string, limit, depth int) ([]byte, bool) {
+// value sweeps v, a value or a string inside one at the depth whose
+// column, key, and fields are path, and reports whether it read v as a
+// serialized or JSON value.
+func (s *valueSweep) value(v []byte, path []string, limit, depth int) ([]byte, bool) {
 	if depth < maxNest {
-		leaf := func(field string, old []byte) []byte {
-			if field == "" {
-				field = name
-			}
+		leaf := func(fields []string, old []byte) []byte {
 			l := 0
 			if s.fit {
 				l = utf8.RuneCount(old)
 			}
-			nv, _ := s.value(old, field, l, depth+1)
+			nv, _ := s.value(old, append(path[:len(path):len(path)], fields...), l, depth+1)
 			return nv
 		}
+		visitor := rewrite.Visitor{Leaf: leaf}
 		if rewrite.LooksSerialized(v) {
-			out, err := rewrite.Walk(v, leaf)
+			out, err := rewrite.WalkWith(v, visitor)
 			if err != nil {
 				s.unreadable = true
 				return v, true
@@ -105,12 +106,12 @@ func (s *valueSweep) value(v []byte, name string, limit, depth int) ([]byte, boo
 		}
 		if looksJSON(v) {
 			// Text that is not JSON is swept as text below.
-			if out, err := rewrite.WalkJSON(v, leaf); err == nil {
+			if out, err := rewrite.WalkJSONWith(v, visitor); err == nil {
 				return out, true
 			}
 		}
 	}
-	nv, c := s.sw.Value(string(v), name, limit)
+	nv, c := s.sw.Sweep(string(v), sweep.Field{Path: path, Limit: limit})
 	s.counts = either(s.counts, c)
 	if nv == string(v) {
 		return v, false

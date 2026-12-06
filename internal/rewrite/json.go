@@ -36,11 +36,18 @@ func notJSON(reason string, at int) error {
 // UTF-8, nested deeper than PHP's 512, or that holds a lone UTF-16
 // surrogate gives an error: the caller treats it as text.
 func WalkJSON(value []byte, visit visitFunc) ([]byte, error) {
+	return WalkJSONWith(value, Visitor{Leaf: lastName(visit)})
+}
+
+// WalkJSONWith walks value as WalkJSON does, and calls v.Leaf with each
+// string value and its path: the property of each object level, the
+// outermost first.
+func WalkJSONWith(value []byte, v Visitor) ([]byte, error) {
 	s := &jsonScan{src: value}
 	if err := s.top(); err != nil {
 		return nil, err
 	}
-	s = &jsonScan{src: value, visit: visit}
+	s = &jsonScan{src: value, visit: v.Leaf}
 	if err := s.top(); err != nil {
 		return nil, err // not reached: the first pass read the same text
 	}
@@ -66,7 +73,7 @@ type jsonScan struct {
 	src   []byte
 	pos   int
 	depth int
-	visit visitFunc
+	visit func(path []string, old []byte) []byte
 	edits []jsonEdit
 }
 
@@ -92,7 +99,7 @@ func (s *jsonScan) top() error {
 	if s.pos >= len(s.src) || s.src[s.pos] != '{' && s.src[s.pos] != '[' {
 		return notJSON("no object or array", s.pos)
 	}
-	if err := s.value(""); err != nil {
+	if err := s.value(nil); err != nil {
 		return err
 	}
 	s.space()
@@ -114,24 +121,25 @@ func (s *jsonScan) space() {
 	}
 }
 
-// value reads one value after any whitespace; name names its strings.
-func (s *jsonScan) value(name string) error {
+// value reads one value after any whitespace; path is the path of its
+// strings.
+func (s *jsonScan) value(path []string) error {
 	s.space()
 	if s.pos >= len(s.src) {
 		return notJSON("a cut value", s.pos)
 	}
 	switch c := s.src[s.pos]; {
 	case c == '{':
-		return s.object()
+		return s.object(path)
 	case c == '[':
-		return s.array(name)
+		return s.array(path)
 	case c == '"':
 		str, err := s.str()
 		if err != nil {
 			return err
 		}
 		if s.visit != nil {
-			s.leaf(name, str)
+			s.leaf(path, str)
 		}
 		return nil
 	case c == 't':
@@ -157,8 +165,9 @@ func (s *jsonScan) enter() error {
 	return nil
 }
 
-// object reads {"name": value, …}.
-func (s *jsonScan) object() error {
+// object reads {"name": value, …}, whose values take the path of the
+// object and their name.
+func (s *jsonScan) object(path []string) error {
 	if err := s.enter(); err != nil {
 		return err
 	}
@@ -185,7 +194,7 @@ func (s *jsonScan) object() error {
 			return notJSON("a missing colon", s.pos)
 		}
 		s.pos++
-		if err := s.value(name); err != nil {
+		if err := s.value(append(path[:len(path):len(path)], name)); err != nil {
 			return err
 		}
 		if done, err := s.next('}'); done || err != nil {
@@ -194,8 +203,8 @@ func (s *jsonScan) object() error {
 	}
 }
 
-// array reads [value, …], whose strings take the name of the array.
-func (s *jsonScan) array(name string) error {
+// array reads [value, …], whose values take the path of the array.
+func (s *jsonScan) array(path []string) error {
 	if err := s.enter(); err != nil {
 		return err
 	}
@@ -205,7 +214,7 @@ func (s *jsonScan) array(name string) error {
 		return nil
 	}
 	for {
-		if err := s.value(name); err != nil {
+		if err := s.value(path); err != nil {
 			return err
 		}
 		if done, err := s.next(']'); done || err != nil {
@@ -415,9 +424,9 @@ func (s *jsonScan) decode(t jsonString) []byte {
 }
 
 // leaf hands string t to visit and keeps an edit when it changes.
-func (s *jsonScan) leaf(name string, t jsonString) {
+func (s *jsonScan) leaf(path []string, t jsonString) {
 	old := s.decode(t)
-	nb := s.visit(name, old)
+	nb := s.visit(path, old)
 	if bytes.Equal(nb, old) {
 		return
 	}

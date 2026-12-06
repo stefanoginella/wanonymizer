@@ -765,9 +765,11 @@ word before other words gives no hint, so that a setting such as
 email_type, geo_ip_enabled, or phone_format keeps its value. Where a
 name ends with hints of several kinds, the first kind below wins.
 
-- Passwords, secrets, tokens, and API and license keys, emptied:
-  `password`, `passwd`, `pwd`, `secret`, `token`, `api_key`, `apikey`,
-  `access_key`, `private_key`, `license_key`.
+- Passwords, secrets, tokens, and API, license, and encryption keys,
+  emptied: `password`, `passwords`, `passwd`, `pwd`, `pass`, `secret`,
+  `secrets`, `token`, `tokens`, `api_key`, `api_keys`, `apikey`,
+  `apitoken`, `accesstoken`, `secretkey`, `access_key`, `private_key`,
+  `license_key`, `mail_key`, `encryption_key`, `auth_key`.
 - Emails, the new address that the same address gets everywhere in the
   run: `email`, `e_mail`, `email_address`.
 - Phone numbers, a number of the same shape with other digits, also
@@ -783,6 +785,9 @@ name ends with hints of several kinds, the first kind below wins.
   `postcode`, `postal_code`, `zipcode`, `zip_code`, `birth_date`,
   `birthdate`, `birthday`, `date_of_birth`.
 
+A hint on a column, key, or field covers every string under it: each
+string of a serialized or JSON value under a secret hint is emptied,
+and the value keeps its structure, lists and nested arrays included.
 A hint empties a secret or an address part first. Then a value of a
 known user gets that user's replacement, and then the other hints
 apply. An email or IP hint replaces its value also when it is an
