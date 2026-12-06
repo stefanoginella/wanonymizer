@@ -22,9 +22,10 @@ const (
 )
 
 // nameHints is the name-hint list of D-04, the one that the README
-// prints. A hint matches a name whose words (see words) end with its
-// words (D-32), so that a setting such as email_type keeps its value;
-// the bare word key is no hint (D-16).
+// prints. A hint matches a name that holds its words (see words) as a
+// run of whole words, unless the name's last word names a setting
+// (settingWords, D-32), so that a setting such as email_type keeps its
+// value; the bare word key is no hint (D-16).
 var nameHints = [...]struct {
 	name string
 	kind hintKind
@@ -52,14 +53,11 @@ var nameHints = [...]struct {
 	{"auth_key", hintSecret},
 	{"email", hintEmail},
 	{"e_mail", hintEmail},
-	{"email_address", hintEmail},
 	{"phone", hintPhone},
 	{"telephone", hintPhone},
 	{"tel", hintPhone},
-	{"phone_number", hintPhone},
 	{"ip", hintIP},
 	{"ipaddress", hintIP},
-	{"ip_address", hintIP},
 	{"remote_addr", hintIP},
 	{"full_name", hintFullName},
 	{"fullname", hintFullName},
@@ -94,10 +92,27 @@ var hintWords = func() [len(nameHints)][]string {
 	return w
 }()
 
-// NameHints returns the name-hint list of D-04: the names that, as the
-// last words of a column, key, or field name (D-32), give the field
-// their kind's replacement whatever its value. The README prints the same
-// list.
+// settingWords are the last words of a name that make it name a
+// setting, not data (D-32): email_type, geo_ip_enabled, and
+// first_name_label hold hint words and keep their values. The README
+// prints the same list.
+var settingWords = map[string]bool{
+	"type": true, "types": true, "enable": true, "enabled": true,
+	"disable": true, "disabled": true, "required": true, "visibility": true,
+	"color": true, "colour": true, "label": true, "placeholder": true,
+	"description": true, "text": true, "template": true, "subject": true,
+	"heading": true, "format": true, "mode": true, "method": true,
+	"provider": true, "service": true, "style": true, "layout": true,
+	"position": true, "align": true, "size": true, "width": true,
+	"height": true, "length": true, "font": true, "icon": true,
+	"image": true, "meter": true, "settings": true, "options": true,
+	"config": true,
+}
+
+// NameHints returns the name-hint list of D-04: the names that, as
+// whole words of a column, key, or field name that ends with no setting
+// word (D-32), give the field their kind's replacement whatever its
+// value. The README prints the same list.
 func NameHints() []string {
 	out := make([]string, len(nameHints))
 	for i, h := range nameHints {
@@ -118,9 +133,12 @@ func hintOf(name string) (hintKind, bool) {
 	for len(w) > 0 && digitCount(w[len(w)-1]) == len(w[len(w)-1]) {
 		w = w[:len(w)-1]
 	}
+	if len(w) == 0 || settingWords[w[len(w)-1]] {
+		return 0, false
+	}
 	best, found := hintKind(0), false
 	for i, h := range nameHints {
-		if (!found || h.kind < best) && endsWith(w, hintWords[i]) {
+		if (!found || h.kind < best) && holdsRun(w, hintWords[i]) {
 			best, found = h.kind, true
 		}
 	}
@@ -128,8 +146,8 @@ func hintOf(name string) (hintKind, bool) {
 }
 
 // hintOfPath returns the kind of the name hints that the names of path
-// end with, the first kind of the list among them, and false when they
-// end with none.
+// hold, the first kind of the list among them, and false when they hold
+// none.
 func hintOfPath(path []string) (hintKind, bool) {
 	best, found := hintKind(0), false
 	for _, name := range path {
@@ -140,9 +158,14 @@ func hintOfPath(path []string) (hintKind, bool) {
 	return best, found
 }
 
-// endsWith reports whether the last words of w are those of end.
-func endsWith(w, end []string) bool {
-	return len(end) <= len(w) && slices.Equal(w[len(w)-len(end):], end)
+// holdsRun reports whether run is a run of consecutive words of w.
+func holdsRun(w, run []string) bool {
+	for i := 0; i+len(run) <= len(w); i++ {
+		if slices.Equal(w[i:i+len(run)], run) {
+			return true
+		}
+	}
+	return false
 }
 
 // words splits a name into its words in lower case: at every ASCII byte

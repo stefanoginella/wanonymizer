@@ -113,7 +113,7 @@ Flags:
   of `wp_users` as they are, and replaces only what the sweep finds,
   such as each `user_email`, which a name hint covers, and each
   `user_pass`, which the password hint `pass` empties. In the options
-  of another prefix, the secrets whose names end with a hint, such as
+  of another prefix, the secrets whose names hold a hint, such as
   `auth_key` and `mailserver_pass`, are emptied, while the other keys
   and salts of WordPress, such as `nonce_key` and `auth_salt`, stay.
   Add `--strict` to remove those rows. The comment authors of
@@ -794,14 +794,23 @@ what an earlier one found:
 The sweep also reads the name of each column, key, or field that no
 rule names: a column that the pack does not name, a key without a
 rule, and an array key or property inside a swept serialized or JSON
-value. A name that ends with one of the hints below, as whole words
-(split at underscores, hyphens, dots, spaces, and case changes, so that
-billing_phone and billingPhone end with phone, and telephone_id holds
-no ip), gets that kind's replacement whatever its value. A number at
-the end of a name is an index, so address_1 ends with address. A hint
-word before other words gives no hint, so that a setting such as
-email_type, geo_ip_enabled, or phone_format keeps its value. Where a
-name ends with hints of several kinds, the first kind below wins.
+value. A name that holds one of the hints below, as whole words
+anywhere in it (split at underscores, hyphens, dots, spaces, and case
+changes, so that billing_phone, billingPhone, secret_key, and
+address_line_1 hold a hint, and telephone_id holds no ip), gets that
+kind's replacement whatever its value. A name whose last word names a
+setting holds no hint, so that email_type, geo_ip_enabled,
+email_base_color, first_name_label, and phone_format keep their
+values. These last words name a setting: type, types, enable, enabled,
+disable, disabled, required, visibility, color, colour, label,
+placeholder, description, text, template, subject, heading, format,
+mode, method, provider, service, style, layout, position, align, size,
+width, height, length, font, icon, image, meter, settings, options,
+and config. A number at the end of a name is an index, so address_1
+ends with address and email_template_2 with template. Where a name
+holds hints of several kinds, the first kind below wins, so
+woocommerce_email_from_address gets an email and ip_address an IP
+address.
 
 - Passwords, secrets, tokens, and API, license, and encryption keys,
   emptied: `password`, `passwords`, `passwd`, `pwd`, `pass`, `secret`,
@@ -809,13 +818,13 @@ name ends with hints of several kinds, the first kind below wins.
   `apitoken`, `accesstoken`, `secretkey`, `access_key`, `private_key`,
   `license_key`, `mail_key`, `encryption_key`, `auth_key`.
 - Emails, the new address that the same address gets everywhere in the
-  run: `email`, `e_mail`, `email_address`.
+  run: `email`, `e_mail`.
 - Phone numbers, a number of the same shape with other digits, also
   for a phone written as digits only; an email, a token, or an IP
   address in such a field gets the replacement that its detector
-  gives: `phone`, `telephone`, `tel`, `phone_number`.
+  gives: `phone`, `telephone`, `tel`.
 - IP addresses, an address of the documentation ranges: `ip`,
-  `ipaddress`, `remote_addr`, `ip_address`.
+  `ipaddress`, `remote_addr`.
 - Full names, a name of the style: `full_name`, `fullname`,
   `your_name`.
 - First names: `first_name`, `firstname`, `given_name`.
