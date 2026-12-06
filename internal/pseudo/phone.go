@@ -11,8 +11,8 @@ const kindPhone = "phone"
 
 // Phone returns the replacement of a phone number that the sweep found
 // (M-004 D-06): orig with its length and every byte that is not an
-// ASCII digit kept, a leading + or 00 kept with the digits of country,
-// the calling code that the number was read with, and every other digit
+// ASCII digit kept, a leading + or 00 (after any brackets and spaces,
+// as in (+44)) kept with the digits of country, the calling code that the number was read with, and every other digit
 // drawn from the run key. country is 0 for a number read with no
 // calling code; a country whose digits do not follow the + or 00 of
 // orig keeps only the + or 00.
@@ -52,14 +52,20 @@ func (g *Generator) Phone(orig string, country int) string {
 // phonePrefix returns the length of the bytes of orig that Phone keeps
 // as they are, a leading + or 00 and the digits of country after it,
 // and the decimal country code that the HMAC input takes ("" for 0).
+// The + or 00 may come after brackets and spaces, as in (+44) 20 7946
+// 0018, which then stay too.
 func phonePrefix(orig string, country int) (int, string) {
 	cc := ""
 	if country > 0 {
 		cc = strconv.Itoa(country)
 	}
-	intl := len(orig) - len(strings.TrimPrefix(orig, "+"))
-	if intl == 0 && strings.HasPrefix(orig, "00") {
-		intl = 2
+	lead := len(orig) - len(strings.TrimLeft(orig, "([ "))
+	intl := 0
+	switch rest := orig[lead:]; {
+	case strings.HasPrefix(rest, "+"):
+		intl = lead + 1
+	case strings.HasPrefix(rest, "00"):
+		intl = lead + 2
 	}
 	if intl == 0 {
 		return 0, cc
