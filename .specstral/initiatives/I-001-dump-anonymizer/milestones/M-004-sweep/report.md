@@ -17,7 +17,7 @@ id: M-004
 - [x] T-12: skip the phone matcher for ISO dates and datetimes inside text (bd0e8aa: 0 differences against ab6af8b on 5,633,805 inputs; 1 GB mix 5.4 to 13.9 MiB/s; make check passes)
 - [x] T-09: README, `architecture.md`, `testing.md`, `glossary.md` (c17202c: README sweep, name hints, --strict, limits, speed and memory, report; root help; Betterleaks notice in the 6 archives (goreleaser check and make snapshot pass); architecture.md, testing.md, glossary.md by the session; make check passes)
 - [x] T-13: `packs/core.yaml` comments; third-party license notices in the archives and the .deb and .rpm packages (9649370, 6797237: comments only in the pack; THIRD_PARTY_NOTICES in the 6 archives and the 2 .deb and 2 .rpm packages, byte-equal in a snapshot; CI archive-file check updated; make check, goreleaser check, make snapshot pass)
-- [ ] review
+- [x] review (lenses: spec/intent, correctness, security, simplicity, test quality, performance, data/API contract, documentation quality, each with a follow-up reviewer on its unread files; skipped: UI/a11y: no UI, agent instructions: no prompt or agent file changed; 2 fix rounds with re-reviews; open: F-73, F-75, F-76 in `## Blockers`)
 - [ ] verify
 
 ## AC tests
@@ -26,6 +26,12 @@ id: M-004
 - 939602c: go test -race -run TestAnonymizePrefixGivesRulesOnlyToTheCoreTablesOfThatPrefix ./cmd/wanonymizer/ → green: the code already gives the hinted serialized `email` field of `wp_sitemeta` row 49 the email replacement (D-24, gate 3)
 - a58355d: go test -race -run 'TestAnonymizeStreamsALargeDumpInBoundedMemory|TestAnonymizeFirstPassKeepsMemoryBounded' ./cmd/wanonymizer/ → green: T-01 to T-07 already keep and sweep rows without a rule under 128 MB (peak heap 63 MB and 27 MB; D-25, gate 3)
 - fa387ef: go test -short -count=1 ./... → 11 failing, each a review decision not built yet (D-27 kept values vs known users, D-29 unique columns, D-30 whsec_, D-31 secret hints and nested strings, D-32 hint words at the end of a name, D-33 strict hex and bit literals); the review-gap tests (F-32, F-33, F-37, F-38, F-41 to F-51) green: the code already does what they check (D-28)
+
+## Blockers
+
+- Gate 3: F-73: under a secret hint (D-31), the string keys of a serialized array and the property names of a JSON object stay; emptying them breaks the AC test `TestAnonymizeEmptiesEveryStringUnderASecretHint` (fa387ef), which expects the keys kept. Change the AC test and empty the keys (A), empty only keys that look like data (B), or keep the keys and name the limit (C)?
+- F-75: the revised D-32 setting-word list is closed, so settings whose last word is not on it take the hint (WooCommerce endpoints emptied, `woocommerce_email_from_name` given an email, `REMOTE_ADDR` given an IP); open after fix round 2.
+- F-76: a phone hint on an outer name outranks the name and address hints of nested fields, and names, cities, and streets there stay; open after fix round 2.
 
 ## Findings
 
@@ -96,15 +102,17 @@ id: M-004
 | F-63 | Low | high | no | simplicity | cmd/wanonymizer/swept_memory_test.go:157 | duplicate-logic: the generator copies memory_test.go's Read | listed |
 | F-64 | Low | medium | no | simplicity | internal/anonymize/sweep.go:106 | duplicate-logic: looksJSON repeats WalkJSON's first check | listed |
 | F-65 | Low | low | no | simplicity | internal/sweep/token.go:79 | unneeded-code: a hand-written keyword automaton | listed (+34 more Low: duplicated count structs, test-helper duplication and comments in AC-test files (S6 to S14, O15 to O22, C10, C11, Q9 to Q13, Q22 to Q27), X13 JSON escapes of `<`, X16 Italian canaries, verifier leads F-08 `.jpg` domain and F-12 login cut, F-40 subtests) |
-| F-66 | High | high | no | security | internal/sweep/hints.go:123 | sensitive-data-exposure: D-32's end-of-name rule drops `secret_key`, `recaptcha-secret-key`, `address_line_1`, `street_name`, `phone_mobile`, `password_confirm`; reCAPTCHA and SES secrets stay (AC-08) | fix round 2, D-32 revised (panel 3/3, red repros) |
-| F-67 | Medium | high | no | security | internal/sweep/ip.go:76 | sensitive-data-exposure: an IPv4 after a word and a slash (a URL path) is kept as a version | fix round 2 (confirmed, red repro) |
-| F-68 | Medium | high | no | security | internal/sweep/sweep.go:197 | sensitive-data-exposure: a `version` ancestor name turns off IPv4 detection for every nested string | fix round 2 (confirmed, red repro) |
+| F-66 | High | high | no | security | internal/sweep/hints.go:123 | sensitive-data-exposure: D-32's end-of-name rule drops `secret_key`, `recaptcha-secret-key`, `address_line_1`, `street_name`, `phone_mobile`, `password_confirm`; reCAPTCHA and SES secrets stay (AC-08) | fixed in 71974d1 (D-32 revised; red: f66 repros, secrets kept) |
+| F-67 | Medium | high | no | security | internal/sweep/ip.go:76 | sensitive-data-exposure: an IPv4 after a word and a slash (a URL path) is kept as a version | fixed in 7bfc608 (red: no span for 3 URLs); lead: a relative link `whois/<IP>` is still kept (ip.go:119), listed: verifier lead, not reviewed |
+| F-68 | Medium | high | no | security | internal/sweep/sweep.go:197 | sensitive-data-exposure: a `version` ancestor name turns off IPv4 detection for every nested string | fixed in a67eee7 (red: IP kept under acme_version_info/client); lead: all-digit map keys under a version name, listed: verifier lead, not reviewed |
 | F-69 | Medium | medium | no | security | scripts/gen-token-patterns.py:104 | sensitive-data-exposure: the F-29 filter also drops azure, aiven, and curl rules | rejected: D-11 keeps fixed-prefix rules only (spec.md:67), D-08 leaves prefixless secrets to name hints (spec.md:64), README.md:725 lists them |
-| F-70 | Medium | high | yes | security | internal/rewrite/walk.go:163 | sensitive-data-exposure: property names of serialized objects (stdClass) are never swept, and no limit line says so | fix round 2 (confirmed) |
-| F-71 | Medium | high | no | correctness | internal/sweep/hints.go:75 | regression: `woocommerce_email_from_address` ends with `address` and is emptied, not given an email | fix round 2, D-32 revised (confirmed, red repro) |
-| F-72 | Medium | high | no | correctness | internal/sweep/token.go:97 | edge-path: the new token bounds cut a Sidekiq URL's scheme and host and a GitLab address's local part | fix round 2 (confirmed, red repro) |
-| F-73 | Medium | medium | no | security | internal/anonymize/sweep.go:173 | sensitive-data-exposure: under a secret hint, serialized array keys and JSON property names are not emptied (D-31) | fix round 2 (confirmed, red repro) |
-| F-74 | Medium | medium | no | correctness | internal/sweep/sweep.go:328 | edge-path: in a UNIQUE column, an all-token value or a replacement that does not fit becomes '' in every row (D-29) | fix round 2 (confirmed, red repro) |
+| F-70 | Medium | high | yes | security | internal/rewrite/walk.go:163 | sensitive-data-exposure: property names of serialized objects (stdClass) are never swept, and no limit line says so | fixed in 30432c2 (red: walk_keys object cases) |
+| F-71 | Medium | high | no | correctness | internal/sweep/hints.go:75 | regression: `woocommerce_email_from_address` ends with `address` and is emptied, not given an email | fixed in 71974d1 (red: from_address emptied) |
+| F-72 | Medium | high | no | correctness | internal/sweep/token.go:97 | edge-path: the new token bounds cut a Sidekiq URL's scheme and host and a GitLab address's local part | fixed in 4c57859 (red: scheme and host cut) |
+| F-73 | Medium | medium | no | security | internal/anonymize/sweep.go:173 | sensitive-data-exposure: under a secret hint, serialized array keys and JSON property names are not emptied (D-31) | blocker: the AC test TestAnonymizeEmptiesEveryStringUnderASecretHint (fa387ef) keeps keys under a secret hint; gate 3 |
+| F-74 | Medium | medium | no | correctness | internal/sweep/sweep.go:328 | edge-path: in a UNIQUE column, an all-token value or a replacement that does not fit becomes '' in every row (D-29) | fixed in 121f95d (red: two originals got '') |
+| F-75 | Medium | high | no | correctness | internal/sweep/hints.go:136 | regression: under the revised D-32, a setting whose last word is not on the setting-word list takes the hint: WooCommerce's lost-password and edit-address endpoints are emptied, `woocommerce_email_from_name` gets an email, a `REMOTE_ADDR` setting gets an IP | blocker (confirmed, red repro; found after fix round 2) |
+| F-76 | Medium | high | no | security | internal/sweep/hints.go:141 | sensitive-data-exposure: a name holding `phone` or `tel` anywhere gives the phone hint, which outranks the name and address hints of nested fields; a phone replacement keeps letters, so names and cities under `acme_phone_book` stay (AC-04) | blocker (confirmed, red repro; found after fix round 2) |
 
 ## Decisions
 
