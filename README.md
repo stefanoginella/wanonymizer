@@ -1186,8 +1186,9 @@ detector needs cgo there. macOS needs none.
 - `make check` runs every check, fast to slow, and stops at the first
   failure: `gofmt -l` on the `.go` files that `./...` walks,
   `go vet ./...`, `golangci-lint run`, `go mod tidy -diff` (fails when
-  `go.mod` or `go.sum` would change), `go test -race ./...`,
-  `go build -o /dev/null ./...`, and a dependency check that fails when
+  `go.mod` or `go.sum` would change), `go test -race ./...` and then,
+  without the race detector, the memory test of a large swept table,
+  which skips itself under it, `go build -o /dev/null ./...`, and a dependency check that fails when
   the binary's package graph holds `net`, `net/http`, `crypto/tls`,
   `os/exec`, or `database/sql`. `go vet`, `golangci-lint`, and the
   dependency check run once per release target (macOS, Linux, and

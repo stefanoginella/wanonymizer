@@ -33,9 +33,10 @@ const (
 // its original email or phone (its email holds the swept canary).
 // Skipped under -short, and under the race detector (raceEnabled, a
 // build-tag constant), where the sweep is about 20 times slower: about
-// 2 minutes against 6 s on an M-series Mac, which would more than double
-// the package's race run and bring a slower CI runner near the 10-minute
-// package timeout.
+// 94 s against 5 s on an M-series Mac, which more than doubles the
+// package's race run (85 s to 179 s) and would bring a slower CI runner
+// near the 10-minute package timeout. make check, which CI runs, runs it
+// on its own without -race.
 func TestAnonymizeSweepsALargePluginTableInBoundedMemory(t *testing.T) {
 	if testing.Short() {
 		t.Skip("streams 144 MB of swept rows; runs without -short")
