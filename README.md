@@ -720,9 +720,11 @@ what an earlier one found:
   `192.168.0.0/16`, `fc00::/7`), link-local (`169.254.0.0/16`,
   `fe80::/10`), multicast, broadcast, and unspecified (`0.0.0.0`, `::`)
   addresses, and the documentation ranges themselves. A dotted quad
-  right after a letter or a digit (`v1.2.3.4`), next to more dotted
-  numbers, or under a name that holds `version` is a version number,
-  not an address.
+  right after a letter or a digit (`v1.2.3.4`), right after a word and
+  a slash as a browser's user agent writes its version
+  (`Chrome/131.0.0.0`), next to more dotted numbers, or under a name
+  that holds the word `version` (`db_version`, not `conversion_log`)
+  is a version number, not an address.
 - Phone numbers, by the text matcher of libphonenumber (its Go port
   `github.com/nyaruka/phonenumbers/v2` v2.1.0, at the leniency VALID),
   in a string with 7 digits or more: a number written with `+` and its

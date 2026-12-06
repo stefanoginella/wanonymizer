@@ -26,33 +26,54 @@ var docPrefixes = [...]netip.Prefix{
 
 // ipSpans returns the public IP addresses of part (D-07), a part of
 // value at offset base. An IPv4 address inside an IPv6 one is part of
-// it. A dotted quad after a letter or a digit (v1.2.3.4), or with more
-// dotted numbers around it, is no address; nor is any dotted quad when
-// version is true: under a name that holds version, which names a
-// version number.
-func ipSpans(part string, base int, value string, version bool) []span {
+// it. A dotted quad after a letter or a digit (v1.2.3.4), after a word
+// and a slash (Chrome/131.0.0.0, as a user agent writes a version), or
+// with more dotted numbers around it, is no address; nor is any dotted
+// quad under a name that holds the word version, which names a version
+// number.
+//
+// An IPv6 candidate that starts right after a letter or a digit, as in
+// IP:2606:4700::1111 where the candidate takes the label's colon or
+// last letters, is tried again from the next byte.
+func ipSpans(part string, base int, value, name string) []span {
 	var out []span
 	if strings.Count(part, ":") >= 2 {
-		for _, loc := range reIP6.FindAllStringIndex(part, -1) {
-			s, e := base+loc[0], base+loc[1]
+		for at := 0; at < len(part); {
+			loc := reIP6.FindStringIndex(part[at:])
+			if loc == nil {
+				break
+			}
+			s, e := base+at+loc[0], base+at+loc[1]
 			if e-s > 2 && value[e-1] == ':' && value[e-2] != ':' {
 				e-- // a colon after the address, as in "from ::1: ..."
 			}
-			if !alnumAt(value, s-1) && !alnumAt(value, e) && public(value[s:e], false) {
+			if !alnumAt(value, e) && public(value[s:e], false) && !alnumAt(value, s-1) {
 				out = append(out, span{start: s, end: e, kind: kindIP})
+				at = e - base
+				continue
 			}
+			if alnumAt(value, s-1) || value[s] == ':' {
+				at = s - base + 1 // a candidate glued to a label: try from the next byte
+				continue
+			}
+			at += max(loc[1], 1)
 		}
 	}
-	if strings.Count(part, ".") < 3 || version {
+	if strings.Count(part, ".") < 3 || isVersionName(name) {
 		return out
 	}
 	six := len(out)
+	j := 0 // the first IPv6 span that may overlap the next dotted quad
 	for _, loc := range reIP4.FindAllStringIndex(part, -1) {
 		s, e := base+loc[0], base+loc[1]
-		if slices.ContainsFunc(out[:six], func(sp span) bool { return s < sp.end && sp.start < e }) {
+		for j < six && out[j].end <= s {
+			j++
+		}
+		if j < six && out[j].start < e {
 			continue
 		}
-		before := alnumAt(value, s-1) || s > 0 && value[s-1] == '.'
+		before := alnumAt(value, s-1) || s > 0 && value[s-1] == '.' ||
+			s > 1 && value[s-1] == '/' && alnumAt(value, s-2)
 		after := alnumAt(value, e) || e < len(value) && value[e] == '.' && digitAt(value, e+1)
 		if !before && !after && public(value[s:e], true) {
 			out = append(out, span{start: s, end: e, kind: kindIP})
@@ -92,12 +113,19 @@ func digitAt(v string, i int) bool {
 	return i >= 0 && i < len(v) && isDigit(v[i])
 }
 
-// versionPath reports whether a name of path holds version.
-func versionPath(path []string) bool {
+// versionName returns the first name of path that holds the word
+// version (db_version, dbVersion, acme_version_info), or "".
+func versionName(path []string) string {
 	for _, name := range path {
-		if strings.Contains(strings.ToLower(name), "version") {
-			return true
+		if isVersionName(name) {
+			return name
 		}
 	}
-	return false
+	return ""
+}
+
+// isVersionName reports whether name holds version or versions as a
+// whole word (see words), so that conversion_log does not.
+func isVersionName(name string) bool {
+	return slices.ContainsFunc(words(name), func(w string) bool { return w == "version" || w == "versions" })
 }

@@ -181,7 +181,7 @@ func dateTime(v string) bool {
 // detect returns the spans of value at path that the detectors find, in
 // their order, each on the parts that no earlier one found.
 func detect(value string, path []string) []span {
-	version := versionPath(path)
+	version := versionName(path)
 	spans := tokens().spans(value)
 	spans = claim(spans, value, emailSpans)
 	spans = claim(spans, value, func(v string, base int) []span {
