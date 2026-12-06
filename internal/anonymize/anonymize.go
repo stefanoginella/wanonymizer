@@ -1123,7 +1123,7 @@ func (r *run) sweepRowValue(tok dump.Token) error {
 	if tok.Column < len(r.cols) {
 		c = r.cols[tok.Column]
 	}
-	counts, err := r.sweepToken(tok, c.name, c.length, func() { r.rep.UnreadableColumn(r.stmt.Table, c.name) })
+	counts, err := r.sweepToken(tok, place{name: c.name, limit: c.length}, func() { r.rep.UnreadableColumn(r.stmt.Table, c.name) })
 	r.sweptRows.Add(counts)
 	return err
 }
@@ -1505,14 +1505,15 @@ func (r *run) emptyColumn(tok dump.Token, c int) error {
 
 // sweepColumn writes the value of column c of a decided row, whose rule
 // in the row is rule: none, so the sweep takes the column's name, or
-// keep, so it takes none (M-004 D-01, D-15).
+// keep, so it takes none and matches no known user (M-004 D-01, D-15,
+// D-27).
 func (r *run) sweepColumn(tok dump.Token, c int, rule packs.Rule) error {
 	col := r.cols[c]
-	name := ""
+	p := place{limit: col.length, kept: rule == packs.Keep}
 	if rule == "" {
-		name = col.name
+		p.name = col.name
 	}
-	counts, err := r.sweepToken(tok, name, col.length, func() { r.rep.UnreadableColumn(r.stmt.Table, col.name) })
+	counts, err := r.sweepToken(tok, p, func() { r.rep.UnreadableColumn(r.stmt.Table, col.name) })
 	s := &r.sweptCols[c]
 	s.rows++
 	s.unnamed = s.unnamed || rule == ""
@@ -1522,18 +1523,18 @@ func (r *run) sweepColumn(tok dump.Token, c int, rule packs.Rule) error {
 
 // keyValue writes the value of a kept row of a table of keys by its
 // key's rule: swept with the key's name for a key without a rule, and
-// with none for keep (M-004 D-01, D-15); as it is for an empty or NULL
+// with none and no known user for keep (M-004 D-01, D-15, D-27); as it is for an empty or NULL
 // value (D-10); with the fields of its serialized value replaced; else
 // replaced whole. A serialized value that cannot be read is emptied and
 // counted (M-003 D-05, M-004 D-09).
 func (r *run) keyValue(tok dump.Token) error {
 	kr := r.row.key
 	if r.row.noRule || kr.Rule == packs.Keep {
-		name := ""
+		p := place{limit: r.cols[r.valueCol].length, kept: !r.row.noRule}
 		if r.row.noRule {
-			name = string(r.row.keyName)
+			p.name = string(r.row.keyName)
 		}
-		counts, err := r.sweepToken(tok, name, r.cols[r.valueCol].length,
+		counts, err := r.sweepToken(tok, p,
 			func() { r.rep.Unreadable(r.stmt.Table, r.row.keyName) })
 		r.row.swept.Add(counts)
 		return err

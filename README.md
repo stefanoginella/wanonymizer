@@ -662,8 +662,9 @@ sweep:
   plugin's column in a users table or in posts: swept with its name;
 - each value that a rule keeps, such as post content, titles, and
   excerpts, widgets, theme settings, the arguments of scheduled events,
-  kept options and meta, and the `meta` of signups: swept with no name,
-  so only the detectors of values below apply to it, while the fields
+  kept options and meta, and the `meta` of signups: swept with no name
+  and with no known user, so only the detectors of emails, IP
+  addresses, phone numbers, and tokens apply to it, while the fields
   inside a kept serialized or JSON value take their own names.
 
 Sweeping replaces what a detector recognises and keeps every other
@@ -741,10 +742,15 @@ what an earlier one found:
   when they are written with other separators. The new number is not
   checked against any list: it can be a working number of someone else,
   though it links to no one in the dump.
-- Values of known users: a whole value equal to the login, email,
+- Values of known users: in a value that no rule names (a row of a
+  table or key without a rule, a column that the pack does not name,
+  and the fields inside them), a whole value equal to the login, email,
   display name, or URL of a user of a users table, compared without
   case (`jane doe` is `Jane Doe`), gets the new value that the user got
-  for it, cut to its column's length. With a FILE, every user of the
+  for it, cut to its column's length. A value that a rule keeps is not
+  matched, so `siteurl` and `home` stay as they are when the first
+  administrator's URL is the site's, as the WordPress installer sets
+  it. With a FILE, every user of the
   dump is known, as the first pass reads every users table; on stdin,
   only the users whose rows came earlier in the dump (see
   [FILE, stdin, and the names](#file-stdin-and-the-names)). With

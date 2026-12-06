@@ -15,20 +15,30 @@ import (
 // as text.
 const maxNest = 16
 
+// place is where a swept value sits.
+type place struct {
+	// name is the value's column or key name: "" for none, and for a
+	// value that a rule keeps (D-15).
+	name string
+	// limit is its column's declared length in characters, 0 for none.
+	limit int
+	// kept: a rule keeps the value, so no known user's value is matched
+	// in it (D-27).
+	kept bool
+}
+
 // sweepToken writes a row value that leaves the run without a rule, or
-// whose rule keeps it, after the sweep (M-004 D-01): a string as the
-// sweep leaves it, every other literal and NULL as it is. name is the
-// value's column or key name, "" for a value that a rule keeps (D-15);
-// limit is its column's declared length in characters, 0 for none. A
-// string that starts like a serialized value and cannot be read whole is
+// whose rule keeps it, after the sweep (M-004 D-01) at p: a string as
+// the sweep leaves it, every other literal and NULL as it is. A string
+// that starts like a serialized value and cannot be read whole is
 // written empty, and unreadable is called (D-09). It returns what the
 // sweep changed in the value: 0 or 1 per detector.
-func (r *run) sweepToken(tok dump.Token, name string, limit int, unreadable func()) (report.Counts, error) {
+func (r *run) sweepToken(tok dump.Token, p place, unreadable func()) (report.Counts, error) {
 	if tok.Type != dump.TokString || tok.Empty() {
 		return report.Counts{}, r.out.WriteToken(tok)
 	}
 	orig := tok.Decode()
-	v, c, ok := sweepValue(r.sw, orig, name, limit)
+	v, c, ok := sweepValue(r.sw, orig, p)
 	if !ok {
 		unreadable()
 		return report.Counts{}, r.out.WriteValue(nil)
@@ -42,8 +52,7 @@ func (r *run) sweepToken(tok dump.Token, name string, limit int, unreadable func
 	return countsOf(c), r.out.WriteValueLike(tok, v)
 }
 
-// sweepValue sweeps a decoded string value whose name and limit are as
-// sweepToken takes them. A value that WordPress reads as serialized is
+// sweepValue sweeps a decoded string value at p. A value that WordPress reads as serialized is
 // read whole and each of its strings swept with the value's name and
 // the array keys or properties that hold it, so that a hint on any of
 // them covers the string (D-31); one that reads as a JSON object or
@@ -55,16 +64,16 @@ func (r *run) sweepToken(tok dump.Token, name string, limit int, unreadable func
 // It returns the new value, every byte that no detector changed as it
 // is, and what each detector changed in it, 0 or 1 each; ok is false for
 // a value that looks serialized and cannot be read whole.
-func sweepValue(sw *sweep.Sweeper, v []byte, name string, limit int) (out []byte, c sweep.Counts, ok bool) {
-	path := []string{name}
-	s := valueSweep{sw: sw}
-	out, nested := s.value(v, path, limit, 0)
+func sweepValue(sw *sweep.Sweeper, v []byte, p place) (out []byte, c sweep.Counts, ok bool) {
+	path := []string{p.name}
+	s := valueSweep{sw: sw, kept: p.kept}
+	out, nested := s.value(v, path, p.limit, 0)
 	if s.unreadable {
 		return nil, sweep.Counts{}, false
 	}
-	if nested && limit > 0 && utf8.RuneCount(out) > limit {
-		s = valueSweep{sw: sw, fit: true}
-		out, _ = s.value(v, path, limit, 0)
+	if nested && p.limit > 0 && utf8.RuneCount(out) > p.limit {
+		s = valueSweep{sw: sw, kept: p.kept, fit: true}
+		out, _ = s.value(v, path, p.limit, 0)
 		if s.unreadable {
 			return nil, sweep.Counts{}, false
 		}
@@ -77,7 +86,9 @@ type valueSweep struct {
 	sw *sweep.Sweeper
 	// fit: each string inside a serialized or JSON value gets its own
 	// length as its limit.
-	fit        bool
+	fit bool
+	// kept: the value is one that a rule keeps (D-27).
+	kept       bool
 	counts     sweep.Counts
 	unreadable bool
 }
@@ -111,7 +122,7 @@ func (s *valueSweep) value(v []byte, path []string, limit, depth int) ([]byte, b
 			}
 		}
 	}
-	nv, c := s.sw.Sweep(string(v), sweep.Field{Path: path, Limit: limit})
+	nv, c := s.sw.Sweep(string(v), sweep.Field{Path: path, Limit: limit, Kept: s.kept})
 	s.counts = either(s.counts, c)
 	if nv == string(v) {
 		return v, false
