@@ -10,7 +10,7 @@
 
 ## Not tested
 
-- A real import into WordPress in CI: the user tests the import by hand on a local WordPress for now (I-001 D-10; a deferred row in `roadmap.md`).
+- A real import into WordPress in CI (I-001 D-10; a deferred row in `roadmap.md`): `uat` runs the import checks of `cmd/wanonymizer/testdata/uat/` instead, on a throwaway DDEV WordPress site (below).
 - The behavior of MySQL, MariaDB, and WordPress themselves: they have their own tests.
 
 ## Commands
@@ -31,7 +31,7 @@
 - `cmd/wanonymizer/testdata/wp-single-7.1.sql` and `wp-multisite-7.1.sql`: synthetic WordPress 7.1 dumps written by hand from [R-004](research/R-004-wp-core-data.md): every core table of a single site in mysqldump order (usermeta and comments before users) plus a second install `hand_` in hand order with a 20-character `comment_content`; and a two-site network with its global tables and a second network in `wp_sitemeta`. A canary in every ruled column and key, keys without a rule, unreadable serialized values, and a table without a rule; since M-004 also plugin tables, plugin keys in each table of keys, and plugin columns with canaries of every detected kind (emails, phones, IPs, tokens, known users, name hints) next to text that no detector should change. Token canaries are `@@token-*@@` markers that `cmd/wanonymizer/helpers_test.go` builds from parts at run time, so that no whole key-shaped string is in the repo. Their `.want.sql` templates (`wp-multisite-7.1.prefix-wp2.want.sql` for `--prefix wp_2_`, `*.strict.want.sql` for `--strict`) use the placeholders of `internal/testutil` (M-003: `first`, `last`, `nick`, `author`, `ip4`, `ip6`, `filler`, `postpass`, `serlogins`, `serlogins2`; M-004: `phone`, `known`, `url`, `cut`, `any`, and the in-value spans `~email`, `~ip4`, `~ip6`, `~phone`, `~first`, `~last`, `~author`, `~n`).
 - `cmd/wanonymizer/testdata/sweep-known-users.sql`: plugin tables before and after a users table, holding users' whole values in other cases, for the known users of M-004.AC-03 on FILE and stdin.
 - `internal/rewrite/testdata/`: seeds made by PHP's own `serialize()`: `cases/<name>.in` and `.want` (a value and the value after the rules of `cases.json`) and `unreadable/<name>.ser` (values that cannot be read whole, M-003 D-05), and `walk/<name>.in`, `.want`, and `.leaves` with `walk.json` (the string leaves a walk visits and the value after it, M-004). `gen-seeds.php` makes them (`php gen-seeds.php` in that folder, PHP 8.x); CI does not run PHP, so the outputs are committed.
-- `cmd/wanonymizer/testdata/uat/`: the manual checks that `uat` runs, such as the import into MySQL or MariaDB (M-002.AC-06, M-003.AC-09).
+- `cmd/wanonymizer/testdata/uat/`: the import checks that `uat` runs (M-002.AC-06, M-003.AC-09, M-004.AC-08). The session runs them itself on DDEV, with no person needed: a throwaway WordPress project in a `mktemp -d` folder (`ddev config --project-type=wordpress`, the database of the WordPress release that the check names, here MariaDB 11.8), WordPress and its plugins set up with `ddev wp` (wp-cli in the web container), synthetic data only, the binary built from the branch, the output imported into a second, empty database of the same project, and wp-admin checked by `ddev wp` and HTTP requests; afterwards `ddev delete -O -y` and the folder removed. A user can run the same checklist by hand on a local site.
 - Tests call `run` with a seeded random reader (`internal/testutil`), so one seed gives one output; the shipped binary always uses `crypto/rand`.
 
 ## Test paths

@@ -42,7 +42,6 @@ The review found 76 findings, with each row's full text and evidence in [report-
 
 ## Blockers
 
-- Gate 3: F-73: under a secret hint (D-31), the string keys of a serialized array and the property names of a JSON object stay; emptying them breaks the AC test `TestAnonymizeEmptiesEveryStringUnderASecretHint` (fa387ef), which expects the keys kept. Change the AC test and empty the keys (A), empty only keys that look like data (B), or keep the keys and name the limit (C)?
 - F-75: the revised D-32 setting-word list is closed, so settings whose last word is not on it take the hint (WooCommerce endpoints emptied, `woocommerce_email_from_name` given an email, `REMOTE_ADDR` given an IP); open after fix round 2.
 - F-76: a phone hint on an outer name outranks the name and address hints of nested fields, and names, cities, and streets there stay; open after fix round 2.
 
@@ -122,7 +121,7 @@ The review found 76 findings, with each row's full text and evidence in [report-
 | F-70 | Medium | high | yes | security | internal/rewrite/walk.go:163 | sensitive-data-exposure | fixed in 30432c2 |
 | F-71 | Medium | high | no | correctness | internal/sweep/hints.go:75 | regression | fixed in 71974d1 |
 | F-72 | Medium | high | no | correctness | internal/sweep/token.go:97 | edge-path | fixed in 4c57859 |
-| F-73 | Medium | medium | no | security | internal/anonymize/sweep.go:173 | sensitive-data-exposure | blocker: the AC test TestAnonymizeEmptiesEveryStringUnderASecretHint |
+| F-73 | Medium | medium | no | security | internal/anonymize/sweep.go:173 | sensitive-data-exposure | accepted: D-34, keys under a secret hint are field names and stay; the value detectors still cut a token, email, or IP key (F-05); the user's choice in uat, 2026-12-06 |
 | F-74 | Medium | medium | no | correctness | internal/sweep/sweep.go:328 | edge-path | fixed in 121f95d |
 | F-75 | Medium | high | no | correctness | internal/sweep/hints.go:136 | regression | blocker |
 | F-76 | Medium | high | no | security | internal/sweep/hints.go:141 | sensitive-data-exposure | blocker |
@@ -146,6 +145,7 @@ The review found 76 findings, with each row's full text and evidence in [report-
 | D-31 | The secret hints add `pass`, plurals (`passwords`, `tokens`, `secrets`, `api_keys`), one-word compounds (`apitoken`, `secretkey`, `accesstoken`), and key compounds (`mail_key`, `encryption_key`, `auth_key`); a hint on a column, key, or field covers every string under it (F-02, F-03) | AC-04 and AC-08 (keys and passwords empty): WP Mail SMTP keeps `smtp.pass` and `wp_mail_smtp_mail_key`; `user_pass` of another prefix's users table is emptied too, which makes the help's "no password works" true (F-19) | The D-04 words only |
 | D-32 | A name hint matches its words anywhere in the name, unless the name's last word names a setting (a fixed list: type, enabled, disabled, color, colour, label, template, subject, heading, format, mode, style, position, size, width, height, font, …), so `email_type`, `geo_ip_enabled`, `email_base_color`, `secret_question_label` keep their values while `secret_key`, `address_line_1`, `phone_mobile`, `woocommerce_email_from_address` keep their hints | F-13: setting names replaced flags and choices; F-66, F-71: the first form (hint words must end the name, fix round 1) dropped secret, address, and email names | Hint words must end the name (fix round 1); whole words anywhere (plan Approach) |
 | D-33 | With `--strict`, hex and bit literals in a column that the pack does not name are emptied too | F-18: D-02 lets through nothing without a rule, and a blob written as hex holds text | Keep them as the sweep does (Scope: only string values are swept) |
+| D-34 | Replaces M-004.D-31 in part: under a secret hint, the keys of a serialized array and the property names of a JSON object or a serialized object keep their names, and only the value detectors run on them (F-05); every string value under the hint is still emptied; the README names the limit | The user's choice in uat (2026-12-06, F-73): such keys are field names (`live`, `smtp`, `user_tokens`), emptying them makes keys clash and changes the structure that AC-05 keeps, and a token, email, or IP used as a key is still cut | Empty every key under a secret hint (a spec and AC-test change); empty only keys that look like data (a guess) |
 
 ## Learnings
 
