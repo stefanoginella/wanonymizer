@@ -34,8 +34,11 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ========================================================================
-github.com/nyaruka/phonenumbers/v2 v2.1.0
-The phone number matcher and its metadata. MIT. File: LICENSE.
+internal/phonenumbers, a copy of github.com/nyaruka/phonenumbers/v2
+v2.1.0 (https://github.com/nyaruka/phonenumbers)
+The phone number matcher and its metadata. MIT. File:
+internal/phonenumbers/LICENSE. internal/phonenumbers/UPSTREAM.md lists
+how the copy differs from upstream.
 ========================================================================
 
 The MIT License (MIT)
@@ -62,7 +65,8 @@ SOFTWARE.
 
 ========================================================================
 libphonenumber (https://github.com/google/libphonenumber), in
-github.com/nyaruka/phonenumbers/v2 v2.1.0
+internal/phonenumbers, the copy of github.com/nyaruka/phonenumbers/v2
+v2.1.0
 The phone number metadata and its protocol buffer types. Apache-2.0.
 ========================================================================
 
@@ -70,7 +74,8 @@ phonenumbers is a port of libphonenumber, and its binary holds parts of
 it: the phone number metadata that the module builds from
 libphonenumber's, and the files phonenumber.pb.go and
 metadata/phonemetadata.pb.go, generated from libphonenumber's
-phonenumber.proto and phonemetadata.proto, whose header reads:
+phonenumber.proto and phonemetadata.proto (in the copy, in their own
+proto package), whose header reads:
 
   Copyright (C) 2009 The Libphonenumber Authors
 

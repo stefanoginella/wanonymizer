@@ -1,0 +1,53 @@
+# internal/phonenumbers: the upstream record
+
+This folder is a copy of `github.com/nyaruka/phonenumbers/v2`, the Go
+port of libphonenumber, made from the module as the Go module proxy
+serves it (`go mod download github.com/nyaruka/phonenumbers/v2@v2.1.0`,
+upstream commit b3219ebc597ed510f94b74fa3f399f499c13b148). The binary
+runs on this copy, and the published module stays in `go.mod` only for
+the differential test (I-001 D-14, D-20). Its license is `LICENSE`, and
+`THIRD_PARTY_NOTICES` at the root holds it with the changes below.
+
+The lines that start with `base:` and `change:` are the record, in the
+format that `scripts/phonenumbers_copy_test.go` (`upstreamRecord`)
+defines and that the upstream-watch workflow reads. Every other line
+is prose.
+
+base: v2.1.0
+
+## Not copied
+
+- `go.mod` and `go.sum`: the copy is a package of this module.
+- `carrier/`, `geocoding/`, `timezone/`, and `cmd/`: the sweep does not
+  use them.
+- `.github/`, `.claude/`, `.gitignore`, and the Markdown files.
+
+## Adaptations
+
+These make the copy build and live next to the published module; they
+change no behavior.
+
+- Import paths: every `github.com/nyaruka/phonenumbers/v2` import of
+  the Go files is `github.com/stefanoginella/wanonymizer/internal/phonenumbers`.
+- Protocol buffers: `phonenumber.proto` and `phonemetadata.proto` are in
+  the proto package `wanonymizer.phonenumbers` (upstream:
+  `phonenumbers`), both set `go_package`, and the files register by
+  their path in this repository, so a binary that links the copy and
+  the published module does not panic at init. `phonenumber.pb.go` and
+  `metadata/phonemetadata.pb.go` are generated again from the repository
+  root with protoc 35.0 and protoc-gen-go v1.36.11 (the versions of
+  upstream's `metadata/phonemetadata.pb.go`):
+
+      protoc -I . --go_out=. \
+        --go_opt=module=github.com/stefanoginella/wanonymizer \
+        internal/phonenumbers/phonenumber.proto \
+        internal/phonenumbers/phonemetadata.proto
+
+  The Go API is upstream's, except the names of the generated file
+  descriptors (`File_internal_phonenumbers_phonenumber_proto` for
+  `File_phonenumber_proto`, and so for `phonemetadata`).
+
+## Carried changes
+
+Each change that the copy carries beyond the base is a `change:` line
+here, made in its own commit.
