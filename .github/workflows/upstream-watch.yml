@@ -25,6 +25,12 @@ concurrency:
   group: ${{ github.workflow }}
   cancel-in-progress: false
 
+# GitHub runs the shell bash as bash -eo pipefail: a failed fetch in a
+# pipe fails the run instead of reading as no new release.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   watch:
     name: compare the phonenumbers copy with upstream
