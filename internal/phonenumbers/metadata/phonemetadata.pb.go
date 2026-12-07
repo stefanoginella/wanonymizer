@@ -22,7 +22,7 @@
 // versions:
 // 	protoc-gen-go v1.36.11
 // 	protoc        v7.35.0
-// source: phonemetadata.proto
+// source: internal/phonenumbers/phonemetadata.proto
 
 package metadata
 
@@ -113,7 +113,7 @@ const (
 
 func (x *NumberFormat) Reset() {
 	*x = NumberFormat{}
-	mi := &file_phonemetadata_proto_msgTypes[0]
+	mi := &file_internal_phonenumbers_phonemetadata_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -125,7 +125,7 @@ func (x *NumberFormat) String() string {
 func (*NumberFormat) ProtoMessage() {}
 
 func (x *NumberFormat) ProtoReflect() protoreflect.Message {
-	mi := &file_phonemetadata_proto_msgTypes[0]
+	mi := &file_internal_phonenumbers_phonemetadata_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -138,7 +138,7 @@ func (x *NumberFormat) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NumberFormat.ProtoReflect.Descriptor instead.
 func (*NumberFormat) Descriptor() ([]byte, []int) {
-	return file_phonemetadata_proto_rawDescGZIP(), []int{0}
+	return file_internal_phonenumbers_phonemetadata_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *NumberFormat) GetPattern() string {
@@ -223,7 +223,7 @@ type PhoneNumberDesc struct {
 
 func (x *PhoneNumberDesc) Reset() {
 	*x = PhoneNumberDesc{}
-	mi := &file_phonemetadata_proto_msgTypes[1]
+	mi := &file_internal_phonenumbers_phonemetadata_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -235,7 +235,7 @@ func (x *PhoneNumberDesc) String() string {
 func (*PhoneNumberDesc) ProtoMessage() {}
 
 func (x *PhoneNumberDesc) ProtoReflect() protoreflect.Message {
-	mi := &file_phonemetadata_proto_msgTypes[1]
+	mi := &file_internal_phonenumbers_phonemetadata_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -248,7 +248,7 @@ func (x *PhoneNumberDesc) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PhoneNumberDesc.ProtoReflect.Descriptor instead.
 func (*PhoneNumberDesc) Descriptor() ([]byte, []int) {
-	return file_phonemetadata_proto_rawDescGZIP(), []int{1}
+	return file_internal_phonenumbers_phonemetadata_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *PhoneNumberDesc) GetNationalNumberPattern() string {
@@ -386,19 +386,18 @@ type PhoneMetadata struct {
 	// defaults to the same value as the <format> tag.
 	//
 	// Examples:
+	//   To set the <intlFormat> to a different value than the <format>:
+	//     <numberFormat pattern=....>
+	//       <format>$1 $2 $3</format>
+	//       <intlFormat>$1-$2-$3</intlFormat>
+	//     </numberFormat>
 	//
-	//	To set the <intlFormat> to a different value than the <format>:
-	//	  <numberFormat pattern=....>
-	//	    <format>$1 $2 $3</format>
-	//	    <intlFormat>$1-$2-$3</intlFormat>
-	//	  </numberFormat>
-	//
-	//	To have a format only used for national formatting, set <intlFormat> to
-	//	"NA":
-	//	  <numberFormat pattern=....>
-	//	    <format>$1 $2 $3</format>
-	//	    <intlFormat>NA</intlFormat>
-	//	  </numberFormat>
+	//   To have a format only used for national formatting, set <intlFormat> to
+	//   "NA":
+	//     <numberFormat pattern=....>
+	//       <format>$1 $2 $3</format>
+	//       <intlFormat>NA</intlFormat>
+	//     </numberFormat>
 	IntlNumberFormat []*NumberFormat `protobuf:"bytes,20,rep,name=intl_number_format,json=intlNumberFormat" json:"intl_number_format,omitempty"`
 	// This field is set when this country is considered to be the main country
 	// for a calling code. It may not be set by more than one country with the
@@ -440,7 +439,7 @@ const (
 
 func (x *PhoneMetadata) Reset() {
 	*x = PhoneMetadata{}
-	mi := &file_phonemetadata_proto_msgTypes[2]
+	mi := &file_internal_phonenumbers_phonemetadata_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -452,7 +451,7 @@ func (x *PhoneMetadata) String() string {
 func (*PhoneMetadata) ProtoMessage() {}
 
 func (x *PhoneMetadata) ProtoReflect() protoreflect.Message {
-	mi := &file_phonemetadata_proto_msgTypes[2]
+	mi := &file_internal_phonenumbers_phonemetadata_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -465,7 +464,7 @@ func (x *PhoneMetadata) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PhoneMetadata.ProtoReflect.Descriptor instead.
 func (*PhoneMetadata) Descriptor() ([]byte, []int) {
-	return file_phonemetadata_proto_rawDescGZIP(), []int{2}
+	return file_internal_phonenumbers_phonemetadata_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *PhoneMetadata) GetGeneralDesc() *PhoneNumberDesc {
@@ -701,7 +700,7 @@ type PhoneMetadataCollection struct {
 
 func (x *PhoneMetadataCollection) Reset() {
 	*x = PhoneMetadataCollection{}
-	mi := &file_phonemetadata_proto_msgTypes[3]
+	mi := &file_internal_phonenumbers_phonemetadata_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -713,7 +712,7 @@ func (x *PhoneMetadataCollection) String() string {
 func (*PhoneMetadataCollection) ProtoMessage() {}
 
 func (x *PhoneMetadataCollection) ProtoReflect() protoreflect.Message {
-	mi := &file_phonemetadata_proto_msgTypes[3]
+	mi := &file_internal_phonenumbers_phonemetadata_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -726,7 +725,7 @@ func (x *PhoneMetadataCollection) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PhoneMetadataCollection.ProtoReflect.Descriptor instead.
 func (*PhoneMetadataCollection) Descriptor() ([]byte, []int) {
-	return file_phonemetadata_proto_rawDescGZIP(), []int{3}
+	return file_internal_phonenumbers_phonemetadata_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *PhoneMetadataCollection) GetMetadata() []*PhoneMetadata {
@@ -736,11 +735,11 @@ func (x *PhoneMetadataCollection) GetMetadata() []*PhoneMetadata {
 	return nil
 }
 
-var File_phonemetadata_proto protoreflect.FileDescriptor
+var File_internal_phonenumbers_phonemetadata_proto protoreflect.FileDescriptor
 
-const file_phonemetadata_proto_rawDesc = "" +
+const file_internal_phonenumbers_phonemetadata_proto_rawDesc = "" +
 	"\n" +
-	"\x13phonemetadata.proto\x12\fphonenumbers\"\xee\x02\n" +
+	")internal/phonenumbers/phonemetadata.proto\x12\x18wanonymizer.phonenumbers\"\xee\x02\n" +
 	"\fNumberFormat\x12\x18\n" +
 	"\apattern\x18\x01 \x02(\tR\apattern\x12\x16\n" +
 	"\x06format\x18\x02 \x02(\tR\x06format\x124\n" +
@@ -753,28 +752,28 @@ const file_phonemetadata_proto_rawDesc = "" +
 	"\x0fpossible_length\x18\t \x03(\x05R\x0epossibleLength\x12;\n" +
 	"\x1apossible_length_local_only\x18\n" +
 	" \x03(\x05R\x17possibleLengthLocalOnly\x12%\n" +
-	"\x0eexample_number\x18\x06 \x01(\tR\rexampleNumber\"\x98\x0f\n" +
-	"\rPhoneMetadata\x12@\n" +
-	"\fgeneral_desc\x18\x01 \x01(\v2\x1d.phonenumbers.PhoneNumberDescR\vgeneralDesc\x12<\n" +
+	"\x0eexample_number\x18\x06 \x01(\tR\rexampleNumber\"\xfc\x10\n" +
+	"\rPhoneMetadata\x12L\n" +
+	"\fgeneral_desc\x18\x01 \x01(\v2).wanonymizer.phonenumbers.PhoneNumberDescR\vgeneralDesc\x12H\n" +
 	"\n" +
-	"fixed_line\x18\x02 \x01(\v2\x1d.phonenumbers.PhoneNumberDescR\tfixedLine\x125\n" +
-	"\x06mobile\x18\x03 \x01(\v2\x1d.phonenumbers.PhoneNumberDescR\x06mobile\x12:\n" +
-	"\ttoll_free\x18\x04 \x01(\v2\x1d.phonenumbers.PhoneNumberDescR\btollFree\x12@\n" +
-	"\fpremium_rate\x18\x05 \x01(\v2\x1d.phonenumbers.PhoneNumberDescR\vpremiumRate\x12>\n" +
-	"\vshared_cost\x18\x06 \x01(\v2\x1d.phonenumbers.PhoneNumberDescR\n" +
-	"sharedCost\x12F\n" +
-	"\x0fpersonal_number\x18\a \x01(\v2\x1d.phonenumbers.PhoneNumberDescR\x0epersonalNumber\x121\n" +
-	"\x04voip\x18\b \x01(\v2\x1d.phonenumbers.PhoneNumberDescR\x04voip\x123\n" +
-	"\x05pager\x18\x15 \x01(\v2\x1d.phonenumbers.PhoneNumberDescR\x05pager\x12/\n" +
-	"\x03uan\x18\x19 \x01(\v2\x1d.phonenumbers.PhoneNumberDescR\x03uan\x12;\n" +
-	"\temergency\x18\x1b \x01(\v2\x1d.phonenumbers.PhoneNumberDescR\temergency\x12;\n" +
-	"\tvoicemail\x18\x1c \x01(\v2\x1d.phonenumbers.PhoneNumberDescR\tvoicemail\x12<\n" +
+	"fixed_line\x18\x02 \x01(\v2).wanonymizer.phonenumbers.PhoneNumberDescR\tfixedLine\x12A\n" +
+	"\x06mobile\x18\x03 \x01(\v2).wanonymizer.phonenumbers.PhoneNumberDescR\x06mobile\x12F\n" +
+	"\ttoll_free\x18\x04 \x01(\v2).wanonymizer.phonenumbers.PhoneNumberDescR\btollFree\x12L\n" +
+	"\fpremium_rate\x18\x05 \x01(\v2).wanonymizer.phonenumbers.PhoneNumberDescR\vpremiumRate\x12J\n" +
+	"\vshared_cost\x18\x06 \x01(\v2).wanonymizer.phonenumbers.PhoneNumberDescR\n" +
+	"sharedCost\x12R\n" +
+	"\x0fpersonal_number\x18\a \x01(\v2).wanonymizer.phonenumbers.PhoneNumberDescR\x0epersonalNumber\x12=\n" +
+	"\x04voip\x18\b \x01(\v2).wanonymizer.phonenumbers.PhoneNumberDescR\x04voip\x12?\n" +
+	"\x05pager\x18\x15 \x01(\v2).wanonymizer.phonenumbers.PhoneNumberDescR\x05pager\x12;\n" +
+	"\x03uan\x18\x19 \x01(\v2).wanonymizer.phonenumbers.PhoneNumberDescR\x03uan\x12G\n" +
+	"\temergency\x18\x1b \x01(\v2).wanonymizer.phonenumbers.PhoneNumberDescR\temergency\x12G\n" +
+	"\tvoicemail\x18\x1c \x01(\v2).wanonymizer.phonenumbers.PhoneNumberDescR\tvoicemail\x12H\n" +
 	"\n" +
-	"short_code\x18\x1d \x01(\v2\x1d.phonenumbers.PhoneNumberDescR\tshortCode\x12B\n" +
-	"\rstandard_rate\x18\x1e \x01(\v2\x1d.phonenumbers.PhoneNumberDescR\fstandardRate\x12H\n" +
-	"\x10carrier_specific\x18\x1f \x01(\v2\x1d.phonenumbers.PhoneNumberDescR\x0fcarrierSpecific\x12@\n" +
-	"\fsms_services\x18! \x01(\v2\x1d.phonenumbers.PhoneNumberDescR\vsmsServices\x12Y\n" +
-	"\x19no_international_dialling\x18\x18 \x01(\v2\x1d.phonenumbers.PhoneNumberDescR\x17noInternationalDialling\x12\x0e\n" +
+	"short_code\x18\x1d \x01(\v2).wanonymizer.phonenumbers.PhoneNumberDescR\tshortCode\x12N\n" +
+	"\rstandard_rate\x18\x1e \x01(\v2).wanonymizer.phonenumbers.PhoneNumberDescR\fstandardRate\x12T\n" +
+	"\x10carrier_specific\x18\x1f \x01(\v2).wanonymizer.phonenumbers.PhoneNumberDescR\x0fcarrierSpecific\x12L\n" +
+	"\fsms_services\x18! \x01(\v2).wanonymizer.phonenumbers.PhoneNumberDescR\vsmsServices\x12e\n" +
+	"\x19no_international_dialling\x18\x18 \x01(\v2).wanonymizer.phonenumbers.PhoneNumberDescR\x17noInternationalDialling\x12\x0e\n" +
 	"\x02id\x18\t \x02(\tR\x02id\x12!\n" +
 	"\fcountry_code\x18\n" +
 	" \x01(\x05R\vcountryCode\x121\n" +
@@ -784,57 +783,57 @@ const file_phonemetadata_proto_rawDesc = "" +
 	"\x15preferred_extn_prefix\x18\r \x01(\tR\x13preferredExtnPrefix\x12=\n" +
 	"\x1bnational_prefix_for_parsing\x18\x0f \x01(\tR\x18nationalPrefixForParsing\x12C\n" +
 	"\x1enational_prefix_transform_rule\x18\x10 \x01(\tR\x1bnationalPrefixTransformRule\x12P\n" +
-	"\"same_mobile_and_fixed_line_pattern\x18\x12 \x01(\b:\x05falseR\x1dsameMobileAndFixedLinePattern\x12?\n" +
-	"\rnumber_format\x18\x13 \x03(\v2\x1a.phonenumbers.NumberFormatR\fnumberFormat\x12H\n" +
-	"\x12intl_number_format\x18\x14 \x03(\v2\x1a.phonenumbers.NumberFormatR\x10intlNumberFormat\x128\n" +
+	"\"same_mobile_and_fixed_line_pattern\x18\x12 \x01(\b:\x05falseR\x1dsameMobileAndFixedLinePattern\x12K\n" +
+	"\rnumber_format\x18\x13 \x03(\v2&.wanonymizer.phonenumbers.NumberFormatR\fnumberFormat\x12T\n" +
+	"\x12intl_number_format\x18\x14 \x03(\v2&.wanonymizer.phonenumbers.NumberFormatR\x10intlNumberFormat\x128\n" +
 	"\x15main_country_for_code\x18\x16 \x01(\b:\x05falseR\x12mainCountryForCode\x12%\n" +
 	"\x0eleading_digits\x18\x17 \x01(\tR\rleadingDigits\x129\n" +
 	"\x15leading_zero_possible\x18\x1a \x01(\b:\x05falseR\x13leadingZeroPossible\x12H\n" +
-	"\x1dmobile_number_portable_region\x18  \x01(\b:\x05falseR\x1amobileNumberPortableRegion\"R\n" +
-	"\x17PhoneMetadataCollection\x127\n" +
-	"\bmetadata\x18\x01 \x03(\v2\x1b.phonenumbers.PhoneMetadataR\bmetadataBV\n" +
-	"\x1ccom.google.i18n.phonenumbersH\x03Z4github.com/nyaruka/phonenumbers/v2/metadata;metadata"
+	"\x1dmobile_number_portable_region\x18  \x01(\b:\x05falseR\x1amobileNumberPortableRegion\"^\n" +
+	"\x17PhoneMetadataCollection\x12C\n" +
+	"\bmetadata\x18\x01 \x03(\v2'.wanonymizer.phonenumbers.PhoneMetadataR\bmetadataBo\n" +
+	"\x1ccom.google.i18n.phonenumbersH\x03ZMgithub.com/stefanoginella/wanonymizer/internal/phonenumbers/metadata;metadata"
 
 var (
-	file_phonemetadata_proto_rawDescOnce sync.Once
-	file_phonemetadata_proto_rawDescData []byte
+	file_internal_phonenumbers_phonemetadata_proto_rawDescOnce sync.Once
+	file_internal_phonenumbers_phonemetadata_proto_rawDescData []byte
 )
 
-func file_phonemetadata_proto_rawDescGZIP() []byte {
-	file_phonemetadata_proto_rawDescOnce.Do(func() {
-		file_phonemetadata_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_phonemetadata_proto_rawDesc), len(file_phonemetadata_proto_rawDesc)))
+func file_internal_phonenumbers_phonemetadata_proto_rawDescGZIP() []byte {
+	file_internal_phonenumbers_phonemetadata_proto_rawDescOnce.Do(func() {
+		file_internal_phonenumbers_phonemetadata_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_internal_phonenumbers_phonemetadata_proto_rawDesc), len(file_internal_phonenumbers_phonemetadata_proto_rawDesc)))
 	})
-	return file_phonemetadata_proto_rawDescData
+	return file_internal_phonenumbers_phonemetadata_proto_rawDescData
 }
 
-var file_phonemetadata_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
-var file_phonemetadata_proto_goTypes = []any{
-	(*NumberFormat)(nil),            // 0: phonenumbers.NumberFormat
-	(*PhoneNumberDesc)(nil),         // 1: phonenumbers.PhoneNumberDesc
-	(*PhoneMetadata)(nil),           // 2: phonenumbers.PhoneMetadata
-	(*PhoneMetadataCollection)(nil), // 3: phonenumbers.PhoneMetadataCollection
+var file_internal_phonenumbers_phonemetadata_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_internal_phonenumbers_phonemetadata_proto_goTypes = []any{
+	(*NumberFormat)(nil),            // 0: wanonymizer.phonenumbers.NumberFormat
+	(*PhoneNumberDesc)(nil),         // 1: wanonymizer.phonenumbers.PhoneNumberDesc
+	(*PhoneMetadata)(nil),           // 2: wanonymizer.phonenumbers.PhoneMetadata
+	(*PhoneMetadataCollection)(nil), // 3: wanonymizer.phonenumbers.PhoneMetadataCollection
 }
-var file_phonemetadata_proto_depIdxs = []int32{
-	1,  // 0: phonenumbers.PhoneMetadata.general_desc:type_name -> phonenumbers.PhoneNumberDesc
-	1,  // 1: phonenumbers.PhoneMetadata.fixed_line:type_name -> phonenumbers.PhoneNumberDesc
-	1,  // 2: phonenumbers.PhoneMetadata.mobile:type_name -> phonenumbers.PhoneNumberDesc
-	1,  // 3: phonenumbers.PhoneMetadata.toll_free:type_name -> phonenumbers.PhoneNumberDesc
-	1,  // 4: phonenumbers.PhoneMetadata.premium_rate:type_name -> phonenumbers.PhoneNumberDesc
-	1,  // 5: phonenumbers.PhoneMetadata.shared_cost:type_name -> phonenumbers.PhoneNumberDesc
-	1,  // 6: phonenumbers.PhoneMetadata.personal_number:type_name -> phonenumbers.PhoneNumberDesc
-	1,  // 7: phonenumbers.PhoneMetadata.voip:type_name -> phonenumbers.PhoneNumberDesc
-	1,  // 8: phonenumbers.PhoneMetadata.pager:type_name -> phonenumbers.PhoneNumberDesc
-	1,  // 9: phonenumbers.PhoneMetadata.uan:type_name -> phonenumbers.PhoneNumberDesc
-	1,  // 10: phonenumbers.PhoneMetadata.emergency:type_name -> phonenumbers.PhoneNumberDesc
-	1,  // 11: phonenumbers.PhoneMetadata.voicemail:type_name -> phonenumbers.PhoneNumberDesc
-	1,  // 12: phonenumbers.PhoneMetadata.short_code:type_name -> phonenumbers.PhoneNumberDesc
-	1,  // 13: phonenumbers.PhoneMetadata.standard_rate:type_name -> phonenumbers.PhoneNumberDesc
-	1,  // 14: phonenumbers.PhoneMetadata.carrier_specific:type_name -> phonenumbers.PhoneNumberDesc
-	1,  // 15: phonenumbers.PhoneMetadata.sms_services:type_name -> phonenumbers.PhoneNumberDesc
-	1,  // 16: phonenumbers.PhoneMetadata.no_international_dialling:type_name -> phonenumbers.PhoneNumberDesc
-	0,  // 17: phonenumbers.PhoneMetadata.number_format:type_name -> phonenumbers.NumberFormat
-	0,  // 18: phonenumbers.PhoneMetadata.intl_number_format:type_name -> phonenumbers.NumberFormat
-	2,  // 19: phonenumbers.PhoneMetadataCollection.metadata:type_name -> phonenumbers.PhoneMetadata
+var file_internal_phonenumbers_phonemetadata_proto_depIdxs = []int32{
+	1,  // 0: wanonymizer.phonenumbers.PhoneMetadata.general_desc:type_name -> wanonymizer.phonenumbers.PhoneNumberDesc
+	1,  // 1: wanonymizer.phonenumbers.PhoneMetadata.fixed_line:type_name -> wanonymizer.phonenumbers.PhoneNumberDesc
+	1,  // 2: wanonymizer.phonenumbers.PhoneMetadata.mobile:type_name -> wanonymizer.phonenumbers.PhoneNumberDesc
+	1,  // 3: wanonymizer.phonenumbers.PhoneMetadata.toll_free:type_name -> wanonymizer.phonenumbers.PhoneNumberDesc
+	1,  // 4: wanonymizer.phonenumbers.PhoneMetadata.premium_rate:type_name -> wanonymizer.phonenumbers.PhoneNumberDesc
+	1,  // 5: wanonymizer.phonenumbers.PhoneMetadata.shared_cost:type_name -> wanonymizer.phonenumbers.PhoneNumberDesc
+	1,  // 6: wanonymizer.phonenumbers.PhoneMetadata.personal_number:type_name -> wanonymizer.phonenumbers.PhoneNumberDesc
+	1,  // 7: wanonymizer.phonenumbers.PhoneMetadata.voip:type_name -> wanonymizer.phonenumbers.PhoneNumberDesc
+	1,  // 8: wanonymizer.phonenumbers.PhoneMetadata.pager:type_name -> wanonymizer.phonenumbers.PhoneNumberDesc
+	1,  // 9: wanonymizer.phonenumbers.PhoneMetadata.uan:type_name -> wanonymizer.phonenumbers.PhoneNumberDesc
+	1,  // 10: wanonymizer.phonenumbers.PhoneMetadata.emergency:type_name -> wanonymizer.phonenumbers.PhoneNumberDesc
+	1,  // 11: wanonymizer.phonenumbers.PhoneMetadata.voicemail:type_name -> wanonymizer.phonenumbers.PhoneNumberDesc
+	1,  // 12: wanonymizer.phonenumbers.PhoneMetadata.short_code:type_name -> wanonymizer.phonenumbers.PhoneNumberDesc
+	1,  // 13: wanonymizer.phonenumbers.PhoneMetadata.standard_rate:type_name -> wanonymizer.phonenumbers.PhoneNumberDesc
+	1,  // 14: wanonymizer.phonenumbers.PhoneMetadata.carrier_specific:type_name -> wanonymizer.phonenumbers.PhoneNumberDesc
+	1,  // 15: wanonymizer.phonenumbers.PhoneMetadata.sms_services:type_name -> wanonymizer.phonenumbers.PhoneNumberDesc
+	1,  // 16: wanonymizer.phonenumbers.PhoneMetadata.no_international_dialling:type_name -> wanonymizer.phonenumbers.PhoneNumberDesc
+	0,  // 17: wanonymizer.phonenumbers.PhoneMetadata.number_format:type_name -> wanonymizer.phonenumbers.NumberFormat
+	0,  // 18: wanonymizer.phonenumbers.PhoneMetadata.intl_number_format:type_name -> wanonymizer.phonenumbers.NumberFormat
+	2,  // 19: wanonymizer.phonenumbers.PhoneMetadataCollection.metadata:type_name -> wanonymizer.phonenumbers.PhoneMetadata
 	20, // [20:20] is the sub-list for method output_type
 	20, // [20:20] is the sub-list for method input_type
 	20, // [20:20] is the sub-list for extension type_name
@@ -842,26 +841,26 @@ var file_phonemetadata_proto_depIdxs = []int32{
 	0,  // [0:20] is the sub-list for field type_name
 }
 
-func init() { file_phonemetadata_proto_init() }
-func file_phonemetadata_proto_init() {
-	if File_phonemetadata_proto != nil {
+func init() { file_internal_phonenumbers_phonemetadata_proto_init() }
+func file_internal_phonenumbers_phonemetadata_proto_init() {
+	if File_internal_phonenumbers_phonemetadata_proto != nil {
 		return
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_phonemetadata_proto_rawDesc), len(file_phonemetadata_proto_rawDesc)),
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_internal_phonenumbers_phonemetadata_proto_rawDesc), len(file_internal_phonenumbers_phonemetadata_proto_rawDesc)),
 			NumEnums:      0,
 			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
-		GoTypes:           file_phonemetadata_proto_goTypes,
-		DependencyIndexes: file_phonemetadata_proto_depIdxs,
-		MessageInfos:      file_phonemetadata_proto_msgTypes,
+		GoTypes:           file_internal_phonenumbers_phonemetadata_proto_goTypes,
+		DependencyIndexes: file_internal_phonenumbers_phonemetadata_proto_depIdxs,
+		MessageInfos:      file_internal_phonenumbers_phonemetadata_proto_msgTypes,
 	}.Build()
-	File_phonemetadata_proto = out.File
-	file_phonemetadata_proto_goTypes = nil
-	file_phonemetadata_proto_depIdxs = nil
+	File_internal_phonenumbers_phonemetadata_proto = out.File
+	file_internal_phonenumbers_phonemetadata_proto_goTypes = nil
+	file_internal_phonenumbers_phonemetadata_proto_depIdxs = nil
 }
