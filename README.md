@@ -976,9 +976,9 @@ name, an email, a phone number, a date, and a message, dates in every
 post, and post revisions that repeat their post; and
 `phone-dense-no-plugin`, the same without the plugin table. On one
 16-core machine, a generated dump of 1 GiB of each mix ran at these
-speeds, each the median of 3 runs with a FILE and `-o`, before and
-after the phone sweep got faster (all cores, a cache of phone matches,
-and a faster copy of the matcher):
+speeds, each the median of 3 runs with a FILE and `-o`, before the
+phone sweep got faster (commit `f9d5840`) and after (all cores, a cache
+of phone matches, and a faster copy of the matcher):
 
 | Mix | Before | After |
 | --- | --- | --- |
@@ -1008,7 +1008,10 @@ time wanonymizer anonymize -o out.sql dump.sql
 There, `sh scripts/speed-floor.sh <base ref>` compares two builds: it
 builds `<base ref>`, a commit, branch, or tag, and the working tree,
 runs each 3 times in turn on a generated dump of 1 GiB, and prints
-both medians in MiB/s and their ratio. It exits 1 when the working
+both medians in MiB/s and their ratio. It takes about 15 minutes on a
+16-core machine, and writes a git worktree of `<base ref>`, the 1 GiB
+dump, and the output, about 2 GiB in all, in a folder under
+`.specstral/.local/tmp/` that it removes when it ends. It exits 1 when the working
 tree is less than 4 times as fast, the floor that these speed-ups had
 to meet on `phone-dense`.
 `WANONYMIZER_SPEED_FLOOR_MIX=phone-dense-no-plugin` picks the other
