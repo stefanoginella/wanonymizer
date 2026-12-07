@@ -1,6 +1,19 @@
 ---
 id: M-009
+changelog:
+  - "Changed: `wanonymizer anonymize` finds the values to sweep on all CPU cores, with the same output on any number of them; the `GOMAXPROCS` environment variable limits the cores."
+  - "Changed: The phone sweep is about 8 times as fast on a dump full of phone numbers (5 to 43 MiB/s on 16 cores), with the peak heap under 256 MB."
 ---
+
+## Summary
+
+Built: `internal/phonenumbers`, a copy of `nyaruka/phonenumbers` v2.1.0 with upstream PRs #286 and #287 and our check before the extension regex (`UPSTREAM.md` records them); a 64 MiB phone-window cache keyed by SHA-256; detection on `GOMAXPROCS` workers ahead of the ordered sweep, in batches of about 256 KiB; `scripts/gendump`, `scripts/speed-floor.sh`, and the weekly `upstream-watch.yml` with `scripts/upstreamwatch`. Memory tests at 256 MB.
+
+Proof: the output is byte-identical to f9d5840 on every fixture and both generator mixes, and at 1, 2, and 16 cores (AC-01, AC-02). AC-03: 5.08 → 42.79 MiB/s on the 1 GiB phone-dense dump, 8.42 times (the no-plugin mix 3.35 times, outside AC-03; B-013). `make check` passes; CI green on 4493a10 (push and pull_request).
+
+Review: 35 findings, 1 High and 11 Medium fixed in two rounds (mostly missing tests, a workflow without pipefail, and detection on columns the run never sweeps); the rest listed or rejected.
+
+Open: the Gate 3 blocker below, whether our extension-regex fix goes upstream as a pull request (F-08); without a yes it becomes a manual action. The upstream-watch workflow has never run: its first `workflow_dispatch` is its live check.
 
 ## Checklist
 
@@ -20,6 +33,10 @@ id: M-009
 
 - 285c2d1: go test -count=1 -timeout 30m ./... and WANONYMIZER_SPEED_FLOOR_BASE=f9d5840 go test -count=1 -run TestSpeedFloor ./scripts/ → AC-03 red: scripts/speed-floor.sh missing; AC-05 red: the graph lacks internal/phonenumbers, no UPSTREAM.md, no notice entry; AC-06 and AC-07 red: undefined `run` in scripts/upstreamwatch and scripts/gendump, no workflow; AC-08 red: README lacks GOMAXPROCS, 256 MB, the mixes; the differential test red: no internal/phonenumbers; AC-01 (40 fixture cases, 5,000 sweep.Value records), AC-02, and AC-04 green: they pin the base tree's output and memory by construction (D-04)
 - cf3ea9a: go test -count=1 -run TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGeneratorMix ./cmd/wanonymizer/ → green: pins the base anonymizer's output of both generator mixes (1 MiB, seed 9, input sha256 checked; 8 subtests), recorded on 91ef89b before any anonymizer change (D-04). A new test file that changes no committed AC test; `specstral set --ac-tests` keeps one AC-test commit per approval, so only 285c2d1 is the recorded AC-test commit, and `specstral check` passes
+
+## Blockers
+
+- Gate 3: live write: open the upstream pull request of our extension-regex check (spec scope, F-08): `gh repo fork nyaruka/phonenumbers --clone=false`; `t=$(mktemp -d) && git clone https://github.com/stefanoginella/phonenumbers "$t/pn" && git -C "$t/pn" switch -c skip-extension-regex origin/main && git diff 951a13d~1 951a13d --relative=internal/phonenumbers | git -C "$t/pn" apply && git -C "$t/pn" commit -am "Skip the extension regex when it cannot match" && git -C "$t/pn" push -u origin skip-extension-regex`; `gh pr create -R nyaruka/phonenumbers --base main --head stefanoginella:skip-extension-regex --title "Skip the extension regex when it cannot match" --body-file "$t/body.md"`
 
 ## Findings
 
@@ -63,3 +80,11 @@ id: M-009
 | D-07 | The copy keeps its upstream tests, so `github.com/stretchr/testify` v1.12.1 joins `go.mod` as a test-only requirement | Upstream's own tests check the copy after each carried change and each sync | Drop the copy's tests: the carried changes lose upstream's checks |
 | D-08 | The watch reads upstream's git tags (`tags.json`) besides its GitHub releases; a tag counts only as `vX.Y.Z` | Upstream publishes v2.0.x and v2.1.0 as tags only (its newest GitHub release is v1.8.1, checked 2026-12-07), so a watch of releases alone would never see a v2.2.0 | Releases only, as the AC-06 test data has them: the watch misses every v2 release |
 | D-09 | A git tag that upstream's releases response marks as a draft or prerelease is no release for the watch; a tag with no release, or with a published one, is | The F-07 rule (only a published release counts) then holds for the tags that the workflow always fetches (F-35) | Every vX.Y.Z tag counts: the module proxy serves it, but a prerelease would open an issue |
+
+## Learnings
+
+- `specstral set --ac-tests` records one AC-test commit per approval: a later commit of AC-test pins (cf3ea9a) stays unrecorded without a new approval (D-04).
+- A GitHub Actions `run:` step with no `shell:` runs as `bash -e` without pipefail, so a failed `gh api … | jq -s .` writes `[]` and passes (F-09).
+- Upstream `nyaruka/phonenumbers` publishes its v2 versions as git tags only; its newest GitHub release is v1.8.1 (D-08).
+- A memo of a window's phone matches must key the 2 bytes on each side that `joined` reads, not only the window (T-05).
+- go test's default 10-minute timeout is shorter than the speed floor; run its AC test with `-timeout 60m` (F-11).

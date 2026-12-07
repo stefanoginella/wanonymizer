@@ -19,6 +19,13 @@
 - B-005: Plugin fields inside a kept core serialized column (for example BuddyPress's hashed password and profile fields in `signups.meta`, M-003 F-14) belong to no milestone: the M-004 sweep covers tables and keys without a rule, and `meta` has a rule (`keep`); decide in M-004 or a plugin pack whether the sweep also reads inside kept serialized columns (added 2026-11-30)
 - B-007: M-008 forms pack: Flamingo keeps a Contact Form 7 submitter's name outside the hinted `_field_your-name`: in the post meta `_from_name`, `_from` ("Name <email>"), and the contact's `_name`, in the search text of the `flamingo_inbound` and `flamingo_contact` posts' post_content (with a digit-only phone), and in their post_name slugs made from the email (`marguerite-v-kcnry-mail-dev`); seen in the M-004 AC-08 run on ddev (added 2026-12-06)
 
+- B-008: A tripwire test that pins `extnPatternsForParsing` in `internal/phonenumbers`, so that an upstream sync that changes the extension labels forces a recheck of the proof of `extnPatternCannotMatch`; the differential test against v2.1.0 would not see a new label (M-009 T-03) (added 2026-12-07)
+- B-009: Script and CI hygiene: the piped `run:` steps of `.github/workflows/ci.yml` have no pipefail, actionlint reports SC2337 on the `grep -q` of its release-dry-run step, and `scripts/speed-floor.sh` is committed without its executable bit (M-009 review) (added 2026-12-07)
+- B-010: The phone-match cache can evict the entry it has just stored when every reference bit of a shard is set; evicting before storing keeps the hit rate (the output does not change) (M-009 fix round 1) (added 2026-12-07)
+- B-011: The ordered stage decodes each value again after a worker has decoded it; passing the decoded value along saves about 0.17 s per 256 MiB (M-009 T-06) (added 2026-12-07)
+- B-012: The macOS and Windows CI jobs run none of the memory tests that skip under -race (swept table, phone cache, users first); one more step costs about 40 s per runner (M-009 T-07) (added 2026-12-07)
+- B-013: The tokenizer, the rules, and the writer still run on one goroutine, which caps the speed-up at about 3.8 times where few values hold digits (the no-plugin mix measured 3.35); M-009 left them out of scope (M-009 T-06) (added 2026-12-07)
+
 ## Deferred
 
 - Decide again on a real import into WordPress with WooCommerce in CI (due M-005)
