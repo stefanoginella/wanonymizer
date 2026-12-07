@@ -23,17 +23,17 @@ import (
 // the matcher. The cache lives in memory only, belongs to one Sweeper,
 // and dies with its run.
 //
-// The cache is bounded at phoneCacheBytes, counted honestly: each shard
-// counts its slot array at its capacity, its index at its length, and
-// each stored list of matches at the size of its allocation (below), and
-// never holds more than its share: on 64 bits, 576 KiB of slots, 128 KiB of
-// index, and 256 KiB of lists, so about 60 MiB for the 64 shards. A
-// shard that grows holds its old slots too until the copy ends, at most
-// two thirds of its new ones. Entries are evicted by CLOCK: a hit sets
-// the entry's reference bit, a new entry starts without it, and the hand
-// clears set bits and evicts the first entry whose bit is clear, so a
-// window hit since the hand last passed survives a pass of windows seen
-// once.
+// The cache is bounded at phoneCacheBytes. Each shard caps its slots at
+// phoneShardSlots, which caps its slot array and its index, and counts
+// each stored list of matches at or above the size of its allocation
+// (phoneHitBytes), evicting until its lists fit in their share. So on 64
+// bits a shard holds at most 576 KiB of slots, 128 KiB of index, and
+// 256 KiB of lists, about 60 MiB for the 64 shards. A shard that grows
+// holds its old slots too until the copy ends, at most two thirds of its
+// new ones. Entries are evicted by CLOCK: a hit sets the entry's
+// reference bit, a new entry starts without it, and the hand clears set
+// bits and evicts the first entry whose bit is clear, so a window hit
+// since the hand last passed survives a pass of windows seen once.
 //
 // The cache is safe for concurrent use: it has phoneShards shards, each
 // with its own lock, chosen by bits of the key, so that workers rarely
@@ -58,9 +58,11 @@ const (
 	phoneShardHitBytes = phoneShardBytes / 4
 	// phoneMaxHits is the most matches of a window that the cache keeps;
 	// a window with more is matched again each time. At 12 bytes each,
-	// a list of up to phoneMaxHits takes at most 192 bytes, and up to 256
-	// bytes the Go allocator rounds a size up to a multiple of 16, so
-	// phoneHitBytes counts each list's allocation exactly or above it.
+	// a list of up to phoneMaxHits takes at most 192 bytes. Up to 256
+	// bytes, every multiple of 16 is a size class of the Go allocator, so
+	// a list's allocation, the smallest class at or above its size, is at
+	// most its size rounded up to a multiple of 16, which phoneHitBytes
+	// counts: at or above the allocation.
 	phoneMaxHits = 16
 )
 
