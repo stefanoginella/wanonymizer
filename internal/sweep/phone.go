@@ -25,7 +25,9 @@ const minPhoneDigits = 7
 // phoneSpans returns the phone numbers of part (D-05), a part of value
 // at offset base, each with the calling code that the matcher read.
 //
-// libphonenumber's matcher runs at VALID once per region of D-05. Its
+// libphonenumber's matcher runs at VALID for each region of D-05, in
+// their order, all on one scan of the candidates (FindNumbersInRegions
+// yields each region's FindNumbersWithLeniency matches in turn). Its
 // matches then pass a filter, because a valid national number of one
 // region is often an ID, a timestamp, or a ZIP+4 code (1716000000 is a
 // valid Indian number, 90210-1234 a valid Spanish one):
@@ -69,23 +71,29 @@ func phoneSpans(part string, base int, value string) []span {
 	for _, w := range phoneWindows(part) {
 		text := part[w.start:w.end]
 		all = all[:0]
-		for r, region := range phoneRegions {
-			whole := false
-			for m := range phonenumbers.FindNumbersWithLeniency(text, region, phonenumbers.VALID, math.MaxInt) {
-				if w.start+m.Start() >= w.last {
-					break // a number of the next cluster, which its own window finds
-				}
-				s, e := w.start+m.Start(), w.start+m.End()
-				if !phoneKept(m.RawString(), region, value, base+s, base+e) {
-					continue
-				}
-				cc := int(m.Number().GetCountryCode())
-				all = append(all, found{span{start: base + s, end: base + e, kind: kindPhone, country: cc}, r})
-				whole = whole || s == w.from && e == w.to
+		r := 0 // the index of region in phoneRegions
+		for region, m := range phonenumbers.FindNumbersInRegions(text, phoneRegions[:], phonenumbers.VALID, math.MaxInt) {
+			for phoneRegions[r] != region {
+				r++
 			}
-			if whole {
+			s, e := w.start+m.Start(), w.start+m.End()
+			if s >= w.last {
+				// A number of the next cluster, which its own window finds.
+				// A region's matches come in order, each from the end of the
+				// one before, so its later ones are of that cluster too; the
+				// text holds at most phoneTrail runes after last.
+				continue
+			}
+			if !phoneKept(m, region, value, base+s, base+e) {
+				continue
+			}
+			cc := int(m.Number().GetCountryCode())
+			all = append(all, found{span{start: base + s, end: base + e, kind: kindPhone, country: cc}, r})
+			if s == w.from && e == w.to {
 				// Every match of the cluster lies in [from, to): none of a
-				// later region is longer, or as long and earlier.
+				// later region is longer, or as long and earlier. The later
+				// matches of this region start at e or after it, past last,
+				// and would be dropped above. So the result is settled.
 				break
 			}
 		}
@@ -355,24 +363,33 @@ func extLabel(s string) bool {
 	return false
 }
 
-// phoneKept reports whether raw, a match of the matcher for region at
+// phoneKept reports whether m, a match of the matcher for region at
 // [s, e) of value, passes the filter of phoneSpans.
-func phoneKept(raw, region, value string, s, e int) bool {
+//
+// The matcher made m from ParseAndKeepRawInputToNumber(m.RawString(),
+// region), which succeeded, and then cleared only the number's country
+// code source, raw input, and preferred carrier code (parseAndVerify in
+// internal/phonenumbers). So ParseAndKeepRawInput(raw, region) here
+// succeeds too, and gives the calling code of m.Number(): a digit run
+// reads it from m with no parse. The grouping checks read the country
+// code source and the raw input, so they parse raw again.
+func phoneKept(m *phonenumbers.PhoneNumberMatch, region, value string, s, e int) bool {
+	raw := m.RawString()
 	if digitCount(raw) < minPhoneDigits || joined(value, s-1, -1) || joined(value, e, 1) {
 		return false
 	}
 	if strings.HasPrefix(strings.TrimLeft(raw, "("), "+") {
 		return true
 	}
-	n, err := phonenumbers.ParseAndKeepRawInput(raw, region)
-	if err != nil {
-		return false
-	}
 	if digitCount(raw) == len(raw) {
 		// A digit run is a number only as 00, its calling code, and the
 		// rest: the matcher read the 00 as the region's international
 		// prefix.
-		return strings.HasPrefix(raw, "00"+strconv.Itoa(int(n.GetCountryCode())))
+		return strings.HasPrefix(raw, "00"+strconv.Itoa(int(m.Number().GetCountryCode())))
+	}
+	n, err := phonenumbers.ParseAndKeepRawInput(raw, region)
+	if err != nil {
+		return false
 	}
 	return phonenumbers.EXACT_GROUPING.Verify(n, raw) ||
 		phonenumbers.STRICT_GROUPING.Verify(n, raw) && leadGroupOwn(n, raw)

@@ -267,7 +267,9 @@ func (s *Sweeper) phoneHinted(value string, path []string, limit int, unique boo
 		return v, Counts{NameHint: 1}
 	}
 	// A number of D-06 has the length of its original, so the spans
-	// keep their offsets.
+	// keep their offsets. A phone span carries the calling code that the
+	// matcher read, which replace reuses; a gap holds no span, so it is
+	// parsed for its own.
 	var b strings.Builder
 	b.Grow(len(value))
 	at := 0
