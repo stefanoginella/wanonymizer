@@ -1011,9 +1011,9 @@ runs each 3 times in turn on a generated dump of 1 GiB, and prints
 both medians in MiB/s and their ratio. It takes about 15 minutes on a
 16-core machine, and writes a git worktree of `<base ref>`, the 1 GiB
 dump, and the output, about 2 GiB in all, in a folder under
-`.specstral/.local/tmp/` that it removes when it ends. It exits 1 when the working
-tree is less than 4 times as fast, the floor that these speed-ups had
-to meet on `phone-dense`.
+`.specstral/.local/tmp/` that it removes when it ends. It exits 1
+when the working tree is less than 4 times as fast, the floor that
+these speed-ups had to meet on `phone-dense`.
 `WANONYMIZER_SPEED_FLOOR_MIX=phone-dense-no-plugin` picks the other
 mix.
 
