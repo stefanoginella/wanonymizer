@@ -64,5 +64,8 @@ change: ours - 951a13de225daab0558c4bda62cdceb636b6c2dd Skip the extension regex
   scans the candidates of a text once for all regions.
 - Ours: `maybeStripExtension` skips `extnPattern` when the number holds
   no rune that a match of it needs (the proof is in the comment of
-  `extnPatternCannotMatch` in `phonenumberutil.go`). It goes upstream
-  as a pull request only on the user's yes.
+  `extnPatternCannotMatch` in `phonenumberutil.go`). It went upstream
+  as https://github.com/nyaruka/phonenumbers/pull/291 (opened
+  2026-12-07). Its record line stays `ours` until the copy's tests
+  accept a pull-request URL for it, so the weekly watch does not
+  follow #291; a merge reaches it with upstream's next release.
