@@ -13,7 +13,7 @@ Proof: the output is byte-identical to f9d5840 on every fixture and both generat
 
 Review: 35 findings, 1 High and 11 Medium fixed in two rounds (mostly missing tests, a workflow without pipefail, and detection on columns the run never sweeps); the rest listed or rejected.
 
-Our extension-regex fix went upstream on the user's yes: nyaruka/phonenumbers#291 (F-08). Open: the Gate 3 blocker below, whether `UPSTREAM.md` names #291 (an AC-05 test change). The upstream-watch workflow has never run: its first `workflow_dispatch` is its live check.
+Our extension-regex fix went upstream on the user's yes: nyaruka/phonenumbers#291 (F-08). `UPSTREAM.md` names #291 in its prose and keeps the `ours` record line (D-10, B-014). No blocker is open. The upstream-watch workflow has never run: its first `workflow_dispatch` is its live check.
 
 ## Checklist
 
@@ -34,9 +34,6 @@ Our extension-regex fix went upstream on the user's yes: nyaruka/phonenumbers#29
 - 285c2d1: go test -count=1 -timeout 30m ./... and WANONYMIZER_SPEED_FLOOR_BASE=f9d5840 go test -count=1 -run TestSpeedFloor ./scripts/ → AC-03 red: scripts/speed-floor.sh missing; AC-05 red: the graph lacks internal/phonenumbers, no UPSTREAM.md, no notice entry; AC-06 and AC-07 red: undefined `run` in scripts/upstreamwatch and scripts/gendump, no workflow; AC-08 red: README lacks GOMAXPROCS, 256 MB, the mixes; the differential test red: no internal/phonenumbers; AC-01 (40 fixture cases, 5,000 sweep.Value records), AC-02, and AC-04 green: they pin the base tree's output and memory by construction (D-04)
 - cf3ea9a: go test -count=1 -run TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGeneratorMix ./cmd/wanonymizer/ → green: pins the base anonymizer's output of both generator mixes (1 MiB, seed 9, input sha256 checked; 8 subtests), recorded on 91ef89b before any anonymizer change (D-04). A new test file that changes no committed AC test; `specstral set --ac-tests` keeps one AC-test commit per approval, so only 285c2d1 is the recorded AC-test commit, and `specstral check` passes
 
-## Blockers
-
-- Gate 3: the upstream pull request of our extension-regex check is https://github.com/nyaruka/phonenumbers/pull/291, but the AC-05 test (`scripts/phonenumbers_copy_test.go:140`) requires the record line `change: ours …`, so `UPSTREAM.md` cannot name #291 for the weekly watch without an AC-test change. Change the AC-05 test and the record line to #291 (re-approval of M-009), or keep `ours` with #291 in the record's prose and leave the switch to a later unit?
 
 ## Findings
 
@@ -80,6 +77,7 @@ Our extension-regex fix went upstream on the user's yes: nyaruka/phonenumbers#29
 | D-07 | The copy keeps its upstream tests, so `github.com/stretchr/testify` v1.12.1 joins `go.mod` as a test-only requirement | Upstream's own tests check the copy after each carried change and each sync | Drop the copy's tests: the carried changes lose upstream's checks |
 | D-08 | The watch reads upstream's git tags (`tags.json`) besides its GitHub releases; a tag counts only as `vX.Y.Z` | Upstream publishes v2.0.x and v2.1.0 as tags only (its newest GitHub release is v1.8.1, checked 2026-12-07), so a watch of releases alone would never see a v2.2.0 | Releases only, as the AC-06 test data has them: the watch misses every v2 release |
 | D-09 | A git tag that upstream's releases response marks as a draft or prerelease is no release for the watch; a tag with no release, or with a published one, is | The F-07 rule (only a published release counts) then holds for the tags that the workflow always fetches (F-35) | Every vX.Y.Z tag counts: the module proxy serves it, but a prerelease would open an issue |
+| D-10 | `UPSTREAM.md` keeps the record line `change: ours …` for our extension-regex check and names upstream PR #291 in its prose; the switch of the line to the PR URL waits for a later unit (B-014) | The user's choice (2026-12-07): the AC-05 test requires an `ours` line, and changing it would reopen M-009; the watch still sees a merge of #291 through upstream's next release | Switch the line now: an AC-05 test change, a new approval, and a new AC-test commit |
 
 ## Learnings
 

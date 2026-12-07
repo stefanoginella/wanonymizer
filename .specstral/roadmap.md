@@ -25,6 +25,7 @@
 - B-011: The ordered stage decodes each value again after a worker has decoded it; passing the decoded value along saves about 0.17 s per 256 MiB (M-009 T-06) (added 2026-12-07)
 - B-012: The macOS and Windows CI jobs run none of the memory tests that skip under -race (swept table, phone cache, users first); one more step costs about 40 s per runner (M-009 T-07) (added 2026-12-07)
 - B-013: The tokenizer, the rules, and the writer still run on one goroutine, which caps the speed-up at about 3.8 times where few values hold digits (the no-plugin mix measured 3.35); M-009 left them out of scope (M-009 T-06) (added 2026-12-07)
+- B-014: Switch the record line of our extension-regex check in `internal/phonenumbers/UPSTREAM.md` from `ours` to https://github.com/nyaruka/phonenumbers/pull/291, with the AC-05 test of `scripts/phonenumbers_copy_test.go` that requires an `ours` line, so the weekly watch follows the PR (M-009 D-10) (added 2026-12-07)
 
 ## Deferred
 
