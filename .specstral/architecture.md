@@ -7,7 +7,7 @@
 ## Stack
 
 - Go 1.27, one static binary per OS and CPU.
-- Two modules outside the standard library: `go.yaml.in/yaml/v4` v4.0.0, which reads the packs (M-002 D-05), and `google.golang.org/protobuf` v1.36.11, which the phone library's metadata needs; about 3.3 MB of a stripped binary.
+- Two modules outside the standard library: `go.yaml.in/yaml/v4` v4.0.0, which reads the packs (M-002 D-05), and `google.golang.org/protobuf` v1.36.11, which the phone library's metadata needs; with the phone library copy below, about 3.3 MB of a stripped binary (M-004).
 - The phone matcher is `internal/phonenumbers`, an in-repo copy of `github.com/nyaruka/phonenumbers/v2` v2.1.0 (libphonenumber's Go port, MIT) with upstream pull requests #286 and #287 and our check before the extension regex (I-001 D-14, D-20; M-009). `internal/phonenumbers/UPSTREAM.md` records the base and each carried change. The published module is only a test requirement, the oracle of the differential test, and `scripts/check-deps.sh` denies it in the shipped graph; `github.com/stretchr/testify` is a test requirement of the copy's own tests (M-009 report D-07).
 - The run uses all CPU cores; the Go runtime's `GOMAXPROCS` limits them (M-009 D-01).
 - The token patterns of the sweep come from the fixed-prefix rules of Betterleaks v1.10.1 (MIT), turned into Go source by `scripts/gen-token-patterns.py`; the notice is `internal/sweep/LICENSE-betterleaks` (M-004 D-11).
