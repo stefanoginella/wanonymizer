@@ -42,14 +42,14 @@ tidy:
 	@echo '==> go mod tidy -diff'
 	@go mod tidy -diff
 
-# The swept-table and the phone-cache memory tests skip themselves under
-# -race, where they are about 20 times slower, so they run on their own
-# without it (M-004 review F-39, M-009 D-02).
+# The swept-table, the phone-cache, and the users-first memory tests skip
+# themselves under -race, where they are about 20 times slower, so they
+# run on their own without it (M-004 review F-39, M-009 D-02).
 test:
 	@echo '==> go test -race ./...'
 	@go test -race ./...
-	@echo '==> go test (the swept-table and phone-cache memory tests, without -race)'
-	@go test -count=1 -run '^(TestAnonymizeSweepsALargePluginTableInBoundedMemory|TestAnonymizeSweepsRepeatedTextsPastTheCacheBoundInBoundedMemory)$$' ./cmd/wanonymizer/
+	@echo '==> go test (the swept-table, phone-cache, and users-first memory tests, without -race)'
+	@go test -count=1 -run '^(TestAnonymizeSweepsALargePluginTableInBoundedMemory|TestAnonymizeSweepsRepeatedTextsPastTheCacheBoundInBoundedMemory|TestAnonymizeSweepsALargeTableAfter50000UsersInBoundedMemory)$$' ./cmd/wanonymizer/
 
 build:
 	@echo '==> go build -o /dev/null ./...'

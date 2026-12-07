@@ -1319,8 +1319,9 @@ detector needs cgo there. macOS needs none.
   failure: `gofmt -l` on the `.go` files that `./...` walks,
   `go vet ./...`, `golangci-lint run`, `go mod tidy -diff` (fails when
   `go.mod` or `go.sum` would change), `go test -race ./...` and then,
-  without the race detector, the memory tests of a large swept table
-  and of the phone-match cache, which skip themselves under it,
+  without the race detector, the memory tests of a large swept table,
+  of the phone-match cache, and of a large table after 50,000 users,
+  which skip themselves under it,
   `go build -o /dev/null ./...`, and a dependency check that fails when
   the binary's package graph holds `net`, `net/http`, `crypto/tls`,
   `os/exec`, `database/sql`, or a package of the published
