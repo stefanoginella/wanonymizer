@@ -13,7 +13,7 @@
 
 ## Definition of Done
 
-- `make check` passes: `gofmt -l .` prints nothing, `go vet ./...`, `golangci-lint run`, `go test -race ./...`, and `go build ./...`.
+- `make check` passes, its steps as the Makefile runs them: `gofmt -l` prints nothing for the `.go` files that `./...` walks; `go vet ./...` and `golangci-lint run` on each release target and on the host; `go mod tidy -diff`; `go test -race ./...` and the swept-table memory test without `-race`; `go build -o /dev/null ./...`; and the dependency check (`scripts/check-deps.sh`) on each release target and on the host.
 - A unit that adds or changes a rule has a golden-dump test with canary values for it.
 - The README and the pack docs match the new behavior.
 
@@ -23,5 +23,6 @@
 - `internal/rewrite/**`: rewriting inside PHP-serialized and JSON values; a defect breaks the dump or leaks.
 - `internal/pseudo/**`: the run key and the replacement values; a weak replacement can be reversed.
 - `internal/sweep/**`: the detectors; a miss leaks.
+- `internal/phonenumbers/**`: the in-repo copy of libphonenumber's Go port that the phone detector runs on (I-001 D-14, D-20); a defect makes the sweep miss phone numbers.
 - `packs/**`: the built-in rule packs; a missed column leaks.
 - `.github/workflows/**` and `.goreleaser.yaml`: CI and release; the released binary runs on raw personal data.
