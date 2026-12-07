@@ -1330,8 +1330,9 @@ Debian and Ubuntu the `time` package.
   which skip themselves under it,
   `go build -o /dev/null ./...`, and a dependency check that fails when
   the binary's package graph holds `net`, `net/http`, `crypto/tls`,
-  `os/exec`, `database/sql`, or a package of the published
-  `github.com/nyaruka/phonenumbers/v2`, which only a test links.
+  `os/exec`, `database/sql`, the tests' `internal/testutil`, or a
+  package of the published `github.com/nyaruka/phonenumbers/v2`, which
+  only a test links.
   `go vet`, `golangci-lint`, and the dependency check run once per
   release target (macOS, Linux, and Windows, each on amd64 and arm64),
   with `CGO_ENABLED=0` as the release builds, then once more on your
