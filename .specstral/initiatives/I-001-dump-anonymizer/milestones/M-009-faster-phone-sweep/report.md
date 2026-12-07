@@ -13,7 +13,7 @@ Proof: the output is byte-identical to f9d5840 on every fixture and both generat
 
 Review: 35 findings, 1 High and 11 Medium fixed in two rounds (mostly missing tests, a workflow without pipefail, and detection on columns the run never sweeps); the rest listed or rejected.
 
-Open: the Gate 3 blocker below, whether our extension-regex fix goes upstream as a pull request (F-08); without a yes it becomes a manual action. The upstream-watch workflow has never run: its first `workflow_dispatch` is its live check.
+Our extension-regex fix went upstream on the user's yes: nyaruka/phonenumbers#291 (F-08). Open: the Gate 3 blocker below, whether `UPSTREAM.md` names #291 (an AC-05 test change). The upstream-watch workflow has never run: its first `workflow_dispatch` is its live check.
 
 ## Checklist
 
@@ -36,7 +36,7 @@ Open: the Gate 3 blocker below, whether our extension-regex fix goes upstream as
 
 ## Blockers
 
-- Gate 3: live write: open the upstream pull request of our extension-regex check (spec scope, F-08): `gh repo fork nyaruka/phonenumbers --clone=false`; `t=$(mktemp -d) && git clone https://github.com/stefanoginella/phonenumbers "$t/pn" && git -C "$t/pn" switch -c skip-extension-regex origin/main && git diff 951a13d~1 951a13d --relative=internal/phonenumbers | git -C "$t/pn" apply && git -C "$t/pn" commit -am "Skip the extension regex when it cannot match" && git -C "$t/pn" push -u origin skip-extension-regex`; `gh pr create -R nyaruka/phonenumbers --base main --head stefanoginella:skip-extension-regex --title "Skip the extension regex when it cannot match" --body-file "$t/body.md"`
+- Gate 3: the upstream pull request of our extension-regex check is https://github.com/nyaruka/phonenumbers/pull/291, but the AC-05 test (`scripts/phonenumbers_copy_test.go:140`) requires the record line `change: ours …`, so `UPSTREAM.md` cannot name #291 for the weekly watch without an AC-test change. Change the AC-05 test and the record line to #291 (re-approval of M-009), or keep `ours` with #291 in the record's prose and leave the switch to a later unit?
 
 ## Findings
 
@@ -49,7 +49,7 @@ Open: the Gate 3 blocker below, whether our extension-regex fix goes upstream as
 | F-05 | Medium | high | no | test quality | internal/sweep/phonecache.go:233 | missing-ac-test: no test compares results with the phone cache past its bound; an eviction bug that returns stale hits passes the whole suite | fixed in f1df5d3 (red: mutants without the hit-bytes loop, without the index back-shift, or with hits relative to `base` each fail) |
 | F-06 | Medium | high | no | test quality | cmd/wanonymizer/m009_readme_test.go:97 | missing-ac-test: the AC-08 test does not check that the README says the run uses all cores | fixed in 9c95b92 (red: with "all cores" removed from the README) |
 | F-07 | Medium | high | no | test quality | scripts/upstreamwatch/main.go:367 | missing-ac-test: no test covers that a draft or prerelease release does not count | fixed in 7f76535 (red: without the draft and prerelease filter, 2 of 2 fail) |
-| F-08 | Medium | high | no | spec/intent | .specstral/initiatives/I-001-dump-anonymizer/milestones/M-009-faster-phone-sweep/spec.md:24 | plan-drift: the user was not asked about the upstream pull request of our extension-regex fix, and no manual-action row records it | fix: the session asks the user at the close |
+| F-08 | Medium | high | no | spec/intent | .specstral/initiatives/I-001-dump-anonymizer/milestones/M-009-faster-phone-sweep/spec.md:24 | plan-drift: the user was not asked about the upstream pull request of our extension-regex fix, and no manual-action row records it | fixed: on the user's yes (2026-12-07), fork `stefanoginella/phonenumbers`, branch `skip-extension-regex` (7de3ef0, upstream `go test ./...` passes), and https://github.com/nyaruka/phonenumbers/pull/291 |
 | F-09 | Medium | high | no | correctness | .github/workflows/upstream-watch.yml:60 | unhandled-error: without pipefail, a failed releases or tags fetch writes `[]` and the weekly watch ends green with no issue (security posted it too) | fixed in 2a7d942, 9ab5453 (red: 3 run steps with no pipefail; `defaults: run: shell: bash`) |
 | F-10 | Medium | high | no | performance | internal/anonymize/ahead.go:108 | target-miss: the workers detect on columns that rules replace, empty, or remove, so a 1-core run of a comment-heavy table is 55% to 65% slower than before this milestone | fixed in a5ca76f: workers detect only in the columns the run sweeps (wp_comments, 1 core: 1.06 → 0.69 s, base 0.63 s; 64 MiB at 16 cores unchanged, 1.57 s) |
 | F-11 | Medium | high | no | documentation quality | .specstral/testing.md:25 | doc-example-broken: the AC-03 test command has no `-timeout`, so go test's 10-minute default kills it | fixed in 619599f: `-timeout 60m`, the run time, the `time` program |
