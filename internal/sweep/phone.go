@@ -55,7 +55,12 @@ const minPhoneDigits = 7
 // little more than its digits. Once a region keeps a match as long as
 // any match of its window can be, the later regions cannot change the
 // result, and do not run.
-func phoneSpans(part string, base int, value string) []span {
+//
+// With a cache, each window's result comes from it when it holds the
+// window's key (phoneWindowKey), and goes into it when it does not: the
+// result is the one that the window gives without the cache, in the
+// same order.
+func phoneSpans(part string, base int, value string, cache *phoneCache) []span {
 	if n := digitCount(part); n < minPhoneDigits || n == len(part) && !strings.HasPrefix(part, "00") {
 		// Too few digits, or digits only: phoneKept keeps no number
 		// without +, 00, or a separator.
@@ -68,7 +73,24 @@ func phoneSpans(part string, base int, value string) []span {
 	var out []span
 	var all []found
 	var claimed []bool
+	var keyBuf [128]byte
+	buf := keyBuf[:0]
 	for _, w := range phoneWindows(part) {
+		var key phoneKey
+		keyed := false // the window has a key: its result is cached
+		if cache != nil {
+			key, buf, keyed = phoneWindowKey(buf, part, base, value, w)
+		}
+		if keyed {
+			if hits, ok := cache.get(key); ok {
+				at := base + w.start
+				for _, h := range hits {
+					out = append(out, span{start: at + int(h.start), end: at + int(h.end), kind: kindPhone, country: int(h.country)})
+				}
+				continue
+			}
+		}
+		n := len(out)
 		text := part[w.start:w.end]
 		all = all[:0]
 		r := 0 // the index of region in phoneRegions
@@ -120,6 +142,9 @@ func phoneSpans(part string, base int, value string) []span {
 					claimed[i] = true
 				}
 			}
+		}
+		if keyed {
+			cache.put(key, out[n:], at)
 		}
 	}
 	slices.SortFunc(out, func(a, b span) int { return a.start - b.start })

@@ -36,11 +36,14 @@ type Sweeper struct {
 	// the same one there; it grows with the distinct values of those
 	// columns.
 	issued map[string][sha256.Size]byte
+	// phones is the run's cache of phone-window matches (M-009 D-02),
+	// bounded at phoneCacheBytes and safe for concurrent use.
+	phones *phoneCache
 }
 
 // New returns a sweeper whose replacements come from gen.
 func New(gen *pseudo.Generator) *Sweeper {
-	return &Sweeper{gen: gen}
+	return &Sweeper{gen: gen, phones: newPhoneCache()}
 }
 
 // Know adds a value of a known user (D-03): the login, email, display
@@ -175,7 +178,7 @@ func (s *Sweeper) sweep(value string, f Field) (string, Counts) {
 		// (AC-02), and the phone matcher is slow on its 7 digits or more.
 		return value, Counts{}
 	}
-	spans := detect(value, f.Path)
+	spans := detect(value, f.Path, s.phones)
 	if len(spans) == 0 {
 		return value, Counts{}
 	}
@@ -209,8 +212,10 @@ func dateTime(v string) bool {
 }
 
 // detect returns the spans of value at path that the detectors find, in
-// their order, each on the parts that no earlier one found.
-func detect(value string, path []string) []span {
+// their order, each on the parts that no earlier one found. The phone
+// detector keeps its windows' matches in phones, when not nil, which
+// changes the time only.
+func detect(value string, path []string, phones *phoneCache) []span {
 	version := versionName(path)
 	spans := tokens().spans(value)
 	spans = claim(spans, value, emailSpans)
@@ -218,7 +223,7 @@ func detect(value string, path []string) []span {
 		return ipSpans(v, base, value, version)
 	})
 	return claim(spans, value, func(v string, base int) []span {
-		return phoneSpans(v, base, value)
+		return phoneSpans(v, base, value, phones)
 	})
 }
 
@@ -232,7 +237,7 @@ func (s *Sweeper) hintedCounts(value string, path []string, kind hintKind, limit
 		return v, c
 	}
 	var found Counts
-	for _, sp := range detect(value, path) {
+	for _, sp := range detect(value, path, s.phones) {
 		switch sp.kind {
 		case kindToken:
 			found.Token = 1
@@ -258,7 +263,7 @@ func (s *Sweeper) hintedCounts(value string, path []string, kind hintKind, limit
 // replaced too. It counts under the detectors that found something, and
 // as a name hint only when none did (D-23).
 func (s *Sweeper) phoneHinted(value string, path []string, limit int, unique bool) (string, Counts) {
-	spans := detect(value, path)
+	spans := detect(value, path, s.phones)
 	if len(spans) == 0 {
 		v := s.phone(value, phoneCountry(value), unique)
 		if v == value {
