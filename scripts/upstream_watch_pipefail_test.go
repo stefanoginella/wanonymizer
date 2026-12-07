@@ -41,7 +41,7 @@ func failsOnAPipe(shell string) bool {
 // a command in a pipe fails, so a failed fetch of the releases or the
 // tags fails the run instead of reporting no new release.
 func TestUpstreamWatchWorkflowFailsOnAFailedCommandInAPipe(t *testing.T) {
-	b, err := os.ReadFile(watchWorkflowPath) //nolint:gosec // G304: a file of the repository
+	b, err := os.ReadFile(watchWorkflowPath)
 	if err != nil {
 		t.Fatalf("the upstream-watch workflow: %v", err)
 	}

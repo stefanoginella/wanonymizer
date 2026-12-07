@@ -18,7 +18,7 @@ import (
 func apiWithReleasesAndTags(t *testing.T, releases, tags string) string {
 	t.Helper()
 	dir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(dir, "pulls"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, "pulls"), 0o750); err != nil {
 		t.Fatal(err)
 	}
 	files := map[string]string{
