@@ -43,6 +43,12 @@ func (a *Ahead) shard(value string) *aheadShard {
 	return &a.shards[maphash.String(a.seed, value)%aheadShards]
 }
 
+// shardOf returns the shard of value, as shard does for its string:
+// maphash hashes the same bytes alike as a slice and as a string.
+func (a *Ahead) shardOf(value []byte) *aheadShard {
+	return &a.shards[maphash.Bytes(a.seed, value)%aheadShards]
+}
+
 // get returns the spans of value, and false when a, or a nil a, does
 // not hold them.
 func (a *Ahead) get(value string) ([]span, bool) {
@@ -66,15 +72,15 @@ func (s *Sweeper) Detect(a *Ahead, value []byte) {
 	if len(value) == 0 {
 		return
 	}
-	v := string(value)
-	if dateTime(v) {
-		return
-	}
-	sh := a.shard(v)
+	sh := a.shardOf(value)
 	sh.mu.Lock()
-	_, ok := sh.spans[v]
+	_, ok := sh.spans[string(value)] // a look-up copies no bytes
 	sh.mu.Unlock()
 	if ok {
+		return
+	}
+	v := string(value) // the key to store, and what detect reads
+	if dateTime(v) {
 		return
 	}
 	sp := detect(v, nil, s.phones)
