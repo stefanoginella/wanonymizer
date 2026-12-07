@@ -21,7 +21,9 @@
 // tag: upstream publishes its v2 versions as tags only, which the Go
 // module proxy serves, with no GitHub release. Only a tag of the form
 // vMAJOR.MINOR.PATCH counts (a prerelease tag such as v2.2.0-rc.1 does
-// not); versions are compared by semantic version.
+// not), and only when it has no GitHub release or a published one: a
+// tag whose release is a draft or a prerelease does not count. Versions
+// are compared by semantic version.
 //
 // On stdout it writes one JSON object, the action of the run:
 //
@@ -223,11 +225,11 @@ func decide(recordPath, apiDir string) (action, error) {
 			changed = append(changed, pullChange{pull: p, now: now})
 		}
 	}
-	newest, err := readNewestRelease(filepath.Join(apiDir, "releases.json"))
+	newest, published, err := readNewestRelease(filepath.Join(apiDir, "releases.json"))
 	if err != nil {
 		return action{}, err
 	}
-	tag, err := readNewestTag(filepath.Join(apiDir, "tags.json"))
+	tag, err := readNewestTag(filepath.Join(apiDir, "tags.json"), published)
 	if err != nil {
 		return action{}, err
 	}
@@ -352,21 +354,28 @@ func readPullState(path string, number int) (string, error) {
 
 // readNewestRelease returns the newest release of the response at path
 // that is neither a draft nor a prerelease and has a tag
-// vMAJOR.MINOR.PATCH, or nil when there is none.
-func readNewestRelease(path string) (*version, error) {
+// vMAJOR.MINOR.PATCH, or nil when there is none, and the tag of each
+// release of the response: true when the tag has a published release,
+// false when its releases are only drafts or prereleases.
+func readNewestRelease(path string) (*version, map[string]bool, error) {
 	var releases []struct {
 		TagName    string `json:"tag_name"`
 		Draft      bool   `json:"draft"`
 		Prerelease bool   `json:"prerelease"`
 	}
 	if err := readJSON(path, &releases); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	published := map[string]bool{}
 	var newest *version
 	for _, r := range releases {
 		if r.Draft || r.Prerelease {
+			if _, ok := published[r.TagName]; !ok {
+				published[r.TagName] = false
+			}
 			continue
 		}
+		published[r.TagName] = true
 		v, ok := parseVersion(r.TagName)
 		if !ok {
 			continue
@@ -375,12 +384,13 @@ func readNewestRelease(path string) (*version, error) {
 			newest = &v
 		}
 	}
-	return newest, nil
+	return newest, published, nil
 }
 
 // readNewestTag returns the newest tag vMAJOR.MINOR.PATCH of the
-// response at path, or nil when there is none or no file at path.
-func readNewestTag(path string) (*version, error) {
+// response at path that has no release in published or a published one
+// (true), or nil when there is none or no file at path.
+func readNewestTag(path string, published map[string]bool) (*version, error) {
 	var tags []struct {
 		Name string `json:"name"`
 	}
@@ -392,6 +402,9 @@ func readNewestTag(path string) (*version, error) {
 	}
 	var newest *version
 	for _, t := range tags {
+		if p, ok := published[t.Name]; ok && !p {
+			continue // a draft or a prerelease
+		}
 		v, ok := parseVersion(t.Name)
 		if ok && (newest == nil || v.newerThan(*newest)) {
 			newest = &v
