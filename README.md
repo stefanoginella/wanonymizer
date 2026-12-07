@@ -1308,7 +1308,10 @@ attribute from every other download in that folder.
 
 You need Go 1.27.4 or later, `make`, and `curl`. On Linux and Windows,
 you also need a C compiler (such as gcc) for `go test -race`: the race
-detector needs cgo there. macOS needs none.
+detector needs cgo there. macOS needs none. The speed-floor check,
+`scripts/speed-floor.sh`, also needs a `time` program on the `PATH`, not
+only the shell's keyword: `/usr/bin/time`, which macOS has, or on
+Debian and Ubuntu the `time` package.
 
 - `make tools` downloads the pinned versions of golangci-lint,
   GoReleaser, actionlint, and zizmor into `./bin/` (gitignored), each

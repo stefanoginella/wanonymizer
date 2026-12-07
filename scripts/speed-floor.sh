@@ -28,6 +28,15 @@ if [ "$#" -ne 1 ] || [ -z "$1" ]; then
 	exit 2
 fi
 base_ref=$1
+
+# measure runs each binary through env, so time must be a program on
+# the PATH, not the shell's keyword: /usr/bin/time on macOS, the time
+# package on Debian and Ubuntu.
+if ! env time -p true >/dev/null 2>&1; then
+	echo "speed-floor: needs a time program on the PATH (/usr/bin/time; on Debian and Ubuntu, the time package)" >&2
+	exit 2
+fi
+
 mix=${WANONYMIZER_SPEED_FLOOR_MIX:-phone-dense}
 size=${WANONYMIZER_SPEED_FLOOR_SIZE:-1GiB}
 seed=${WANONYMIZER_SPEED_FLOOR_SEED:-1}
