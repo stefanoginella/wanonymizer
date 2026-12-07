@@ -7,7 +7,9 @@
 ## Stack
 
 - Go 1.27, one static binary per OS and CPU.
-- Two modules outside the standard library: `go.yaml.in/yaml/v4` v4.0.0, which reads the packs (M-002 D-05), and `github.com/nyaruka/phonenumbers/v2` v2.1.0, libphonenumber's matcher for the sweep's phone numbers, with `google.golang.org/protobuf` v1.36.11 as its dependency (M-004 D-05); about 3.3 MB of a stripped binary.
+- Two modules outside the standard library: `go.yaml.in/yaml/v4` v4.0.0, which reads the packs (M-002 D-05), and `google.golang.org/protobuf` v1.36.11, which the phone library's metadata needs; about 3.3 MB of a stripped binary.
+- The phone matcher is `internal/phonenumbers`, an in-repo copy of `github.com/nyaruka/phonenumbers/v2` v2.1.0 (libphonenumber's Go port, MIT) with upstream pull requests #286 and #287 and our check before the extension regex (I-001 D-14, D-20; M-009). `internal/phonenumbers/UPSTREAM.md` records the base and each carried change. The published module is only a test requirement, the oracle of the differential test, and `scripts/check-deps.sh` denies it in the shipped graph; `github.com/stretchr/testify` is a test requirement of the copy's own tests (M-009 report D-07).
+- The run uses all CPU cores; the Go runtime's `GOMAXPROCS` limits them (M-009 D-01).
 - The token patterns of the sweep come from the fixed-prefix rules of Betterleaks v1.10.1 (MIT), turned into Go source by `scripts/gen-token-patterns.py`; the notice is `internal/sweep/LICENSE-betterleaks` (M-004 D-11).
 - No fake-data library with locales exists for Go ([R-001](research/R-001-prior-art.md)): the tool ships its own word lists.
 
@@ -15,6 +17,8 @@
 
 - `cmd/wanonymizer/`: the CLI entry point: the verb dispatcher and flags on the standard `flag` package, and `run(args, stdin, stdout, stderr, random)`, which tests call with a seeded random reader (M-002 D-08).
 - `internal/anonymize/`: one run: on a regular file, a first pass over the users tables (M-003 D-09); it reads tokens from `internal/dump`, matches tables through `packs`, asks `internal/pseudo` for replacements and `internal/rewrite` for fields inside serialized values, passes every string value that leaves without a rule's replacement to `internal/sweep` (rows of tables and keys without a rule, unnamed columns, kept values: M-004 D-01), keeps a known-user index (M-004 D-03), removes the rows of keys with `remove` (and, with `--strict`, the rows that no rule names: M-004 D-02), counts into `internal/report`, and writes through `internal/dump`.
+- `internal/phonenumbers/`: the copy of the phone library (see Stack); a sensitive path.
+- `scripts/gendump/`: the synthetic dump generator, `go run ./scripts/gendump -size SIZE -mix phone-dense|phone-dense-no-plugin [-seed N] [-o FILE]` (I-001 D-21); `scripts/speed-floor.sh BASE_REF` compares the speed of two trees on its 1 GiB dump (M-009 D-03); `scripts/upstreamwatch/` is the logic of the upstream-watch workflow (I-001 D-19). None of them is in the shipped binary.
 - `internal/dump/`: the SQL dump tokenizer (a statement allowlist; gzip detected by its first bytes) and writer (whole tokens; the failure line; `-o` and `--report` through a temp file renamed on success).
 - `internal/report/`: the run report, text on stderr and JSON with `--report`: ruled, swept, and emptied tables, keys, and columns with per-detector counts; its API takes table names, column names, and counts, never a value.
 - `internal/rewrite/`: rewriting fields inside PHP-serialized values, double serialization included, by field path; an unreadable value returns `ErrUnreadable` for the caller to empty (M-003 D-05). `Walk` and `WalkJSON` (and `WalkWith`, `WalkJSONWith`, `RewriteWith`, which also visit array keys and object properties) visit every string leaf of a serialized or JSON value with its field name and rewrite lengths or escapes on the way out, for the sweep (M-004); rules for fields inside JSON come in M-005 (M-003 D-13).
@@ -53,7 +57,8 @@
 
 ## Background work
 
-- None: each run reads one dump and ends.
+- None: each run reads one dump and ends. Inside a run, `internal/anonymize` reads ahead over the values of an INSERT in batches of about 256 KiB (at most 4 ahead) and hands them to `GOMAXPROCS` workers that compute the sweep's detections (`sweep.Ahead`); everything with state (the replacements, UNIQUE columns, known users, the writer) stays in input order on one goroutine, so the output is the same on any number of cores (M-009). A statement within one batch runs inline.
+- The upstream-watch workflow (`.github/workflows/upstream-watch.yml`) runs weekly and on manual start with `contents: read` and `issues: write`: it compares upstream's pull requests, releases, and tags with `internal/phonenumbers/UPSTREAM.md`, and opens or updates one issue labeled `upstream-watch` (I-001 D-19, M-009 report D-08).
 
 ## Logs and monitoring
 
