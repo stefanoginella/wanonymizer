@@ -756,7 +756,10 @@ what an earlier one found:
   not an address. A name around the value does not count: an address
   under `client` inside `acme_version_info` is replaced.
 - Phone numbers, by the text matcher of libphonenumber (its Go port
-  `github.com/nyaruka/phonenumbers/v2` v2.1.0, at the leniency VALID),
+  `github.com/nyaruka/phonenumbers/v2` v2.1.0, at the leniency VALID,
+  as a copy in `internal/phonenumbers` with three changes for speed
+  that find the same numbers, which
+  `internal/phonenumbers/UPSTREAM.md` lists),
   in a string with 7 digits or more: a number written with `+` and its
   country code, of any country; a number with `00` and a country code,
   of any country; and a national number of one of these 15 regions:
@@ -966,12 +969,50 @@ hex and bit literals, and the last one:
 
 #### Speed and memory
 
-The sweep costs time. On one machine, a generated dump of about 1 GB
-ran at about 220 MB/s before the sweep, and runs now at about 14 MiB/s
-with plugin data full of phone numbers and dates in every post, or
-about 18 MiB/s without that plugin table. Most of the time goes to the
-phone matcher, on text with many digits. Your speed depends on your
-data and your machine.
+The sweep costs time, most of it in the phone matcher, on text with
+many digits. The dump generator of this repository writes two mixes:
+`phone-dense`, with a plugin table of form entries that each hold a
+name, an email, a phone number, a date, and a message, dates in every
+post, and post revisions that repeat their post; and
+`phone-dense-no-plugin`, the same without the plugin table. On one
+16-core machine, a generated dump of 1 GiB of each mix ran at these
+speeds, each the median of 3 runs with a FILE and `-o`, before and
+after the phone sweep got faster (all cores, a cache of phone matches,
+and a faster copy of the matcher):
+
+| Mix | Before | After |
+| --- | --- | --- |
+| `phone-dense` | 5.16 MiB/s | 42.92 MiB/s |
+| `phone-dense-no-plugin` | 12.23 MiB/s | 40.99 MiB/s |
+
+Your speed depends on your data and your machine. The run finds the
+values to sweep on all cores, and its output is the same, byte for
+byte, on any number of them. There is no flag for the number of cores:
+the `GOMAXPROCS` environment variable limits them, as in
+`GOMAXPROCS=4 wanonymizer anonymize -o out.sql dump.sql`, and in a
+Linux container, Go follows the container's CPU limit. Reading the
+dump, the rules, and writing the output still run on one core, in the
+dump's order. So the speed-up is smallest where few values hold
+digits, as in `phone-dense-no-plugin`, where the phone matcher took a
+smaller part of the time to begin with: 3.4 times as fast there,
+against 8.3 times on `phone-dense`.
+
+To measure your machine, generate a dump in a clone of this repository
+and run on it:
+
+```sh
+go run ./scripts/gendump -size 1GiB -mix phone-dense -seed 1 -o dump.sql
+time wanonymizer anonymize -o out.sql dump.sql
+```
+
+There, `sh scripts/speed-floor.sh <base ref>` compares two builds: it
+builds `<base ref>`, a commit, branch, or tag, and the working tree,
+runs each 3 times in turn on a generated dump of 1 GiB, and prints
+both medians in MiB/s and their ratio. It exits 1 when the working
+tree is less than 4 times as fast, the floor that these speed-ups had
+to meet on `phone-dense`.
+`WANONYMIZER_SPEED_FLOOR_MIX=phone-dense-no-plugin` picks the other
+mix.
 
 The run streams the dump, so its memory does not grow with the dump's
 size, but with two things: the users (see
@@ -980,6 +1021,13 @@ distinct email address that the sweep replaces, about 600 B to 800 B
 each, which the run keeps so that equal addresses get equal
 replacements and no two get the same one. So a dump with a million
 distinct emails in plugin data needs about 0.6 GB to 0.8 GB more.
+Beyond these, it holds a few batches of the dump of about 256 KiB
+each, read ahead for the cores, and a cache of the phone matches of the
+texts it has seen, so that a post's revisions or a repeated form
+entry cost a look-up instead of a run of the phone matcher. The cache
+is bounded at 64 MiB. The memory tests run dumps larger than 256 MiB
+on 1 core and on 16 or more, and the heap of each run stays under
+256 MiB at its peak.
 
 ### The report
 
@@ -1271,17 +1319,19 @@ detector needs cgo there. macOS needs none.
   failure: `gofmt -l` on the `.go` files that `./...` walks,
   `go vet ./...`, `golangci-lint run`, `go mod tidy -diff` (fails when
   `go.mod` or `go.sum` would change), `go test -race ./...` and then,
-  without the race detector, the memory test of a large swept table,
-  which skips itself under it, `go build -o /dev/null ./...`, and a dependency check that fails when
+  without the race detector, the memory tests of a large swept table
+  and of the phone-match cache, which skip themselves under it,
+  `go build -o /dev/null ./...`, and a dependency check that fails when
   the binary's package graph holds `net`, `net/http`, `crypto/tls`,
-  `os/exec`, or `database/sql`. `go vet`, `golangci-lint`, and the
-  dependency check run once per release target (macOS, Linux, and
-  Windows, each on amd64 and arm64), with `CGO_ENABLED=0` as the
-  release builds, then once more on your system with cgo as `go env`
-  sets it, as `go install` builds: code built only for another system
-  is checked, and so is code built only with cgo for your system. A
-  file built both only with cgo and only for another system is not
-  checked yet.
+  `os/exec`, `database/sql`, or a package of the published
+  `github.com/nyaruka/phonenumbers/v2`, which only a test links.
+  `go vet`, `golangci-lint`, and the dependency check run once per
+  release target (macOS, Linux, and Windows, each on amd64 and arm64),
+  with `CGO_ENABLED=0` as the release builds, then once more on your
+  system with cgo as `go env` sets it, as `go install` builds: code
+  built only for another system is checked, and so is code built only
+  with cgo for your system. A file built both only with cgo and only
+  for another system is not checked yet.
 - `make snapshot` builds the release into `./dist/` (archives,
   packages, checksums, and the cask) and publishes nothing.
 
@@ -1297,10 +1347,11 @@ in [`internal/sweep/LICENSE-betterleaks`](internal/sweep/LICENSE-betterleaks),
 and each release archive holds it as `LICENSE-betterleaks`.
 
 [`THIRD_PARTY_NOTICES`](THIRD_PARTY_NOTICES) holds the notices of the
-code compiled into the binary: Betterleaks; the Go modules
-`github.com/nyaruka/phonenumbers/v2`, with the parts of libphonenumber
-that it holds under the Apache License 2.0, `google.golang.org/protobuf`,
-and `go.yaml.in/yaml/v4`, each with its version; and the Go standard
-library. Each release archive holds
+code compiled into the binary: Betterleaks; `internal/phonenumbers`, the
+copy of the Go module `github.com/nyaruka/phonenumbers/v2` v2.1.0 with
+the changes that it carries, and the parts of libphonenumber that it
+holds under the Apache License 2.0; the Go modules
+`google.golang.org/protobuf` and `go.yaml.in/yaml/v4`, each with its
+version; and the Go standard library. Each release archive holds
 it, and the .deb and .rpm packages install it in
 `/usr/share/doc/wanonymizer/`.
