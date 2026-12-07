@@ -4,8 +4,10 @@ title: faster phone sweep
 type: feature
 rigor: strict
 uat: no
-status: defined
+status: building
 spec_hash: 614b7af8a9afafe6378f6194a6cee22894197bb5524fd89df21b736076613ef4
+ac_test_commits:
+  - 285c2d17397cb2720a3f0aff60d811e64620c5ec 614b7af8a9af
 ---
 
 ## Goal
