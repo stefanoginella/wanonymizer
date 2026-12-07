@@ -32,8 +32,10 @@
 // INSERT of keys before its first kept row and between two rows, the
 // column names and lengths of each CREATE TABLE, the new display name
 // and login of each user of the first pass, the values of the known
-// users of the sweep and their replacements, and the report's names and
-// counts, never a statement or a whole table.
+// users of the sweep and their replacements, the tokens of an INSERT
+// that it reads ahead for the sweep's workers, bounded in bytes
+// (ahead.go), and the report's names and counts, never a statement or a
+// whole table.
 package anonymize
 
 import (
@@ -457,6 +459,7 @@ type run struct {
 	prefix string
 	strict bool // --strict (M-004 D-02)
 	rd     *dump.Reader
+	ahead  *readAhead // the read-ahead over rd, nil in the first pass
 	out    *dump.Output
 	gen    *pseudo.Generator
 	sw     *sweep.Sweeper
@@ -607,10 +610,17 @@ type sweptColumn struct {
 	empties int
 }
 
-// stream copies the input to the output, token by token.
+// stream copies the input to the output, token by token. The run, not
+// the first pass, reads ahead in the INSERTs whose values it may sweep,
+// so that workers run the sweep's detectors on them first (M-009 D-01,
+// ahead.go); the workers stop when it returns.
 func (r *run) stream() error {
+	if !r.first {
+		r.ahead = newReadAhead(r.rd, r.sw)
+		defer r.ahead.close()
+	}
 	for {
-		tok, err := r.rd.Next()
+		tok, err := r.next()
 		if errors.Is(err, io.EOF) {
 			for _, name := range r.unlisted {
 				if !r.rep.Listed(name) {
@@ -634,6 +644,19 @@ func (r *run) stream() error {
 			r.end(tok.Stmt)
 		}
 	}
+}
+
+// next returns the next token of the input, or the reader's error: read
+// ahead inside an INSERT whose rows the run keeps.
+func (r *run) next() (dump.Token, error) {
+	if r.ahead == nil {
+		return r.rd.Next()
+	}
+	var st *dump.Statement
+	if r.stmt != nil && r.stmt.Class == dump.ClassInsert && (r.mode == modeSweep || r.mode == modeRules) {
+		st = r.stmt
+	}
+	return r.ahead.next(st)
 }
 
 // start begins the statement st, or the tokens between statements when
