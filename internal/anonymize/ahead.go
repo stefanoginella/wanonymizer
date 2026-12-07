@@ -14,7 +14,9 @@ import (
 // tokens of an INSERT whose values it may sweep, in batches bounded in
 // bytes, and hands each batch to GOMAXPROCS workers, which run the
 // sweep's detectors on every string that the sweep of its values may
-// read (sweep.Sweeper.Detect). The run then takes the batch's tokens in
+// read (sweep.Sweeper.Detect): in every column of a table without a
+// rule, and in a table of the pack in the columns that the run may
+// sweep, so not in one whose every rule replaces, empties, or fills it. The run then takes the batch's tokens in
 // order, as it takes them from the reader, and its sweep takes the spans
 // from the batch instead of running the detectors (sweep.Ahead). The
 // detectors are a pure function of a value, so everything with state
@@ -69,6 +71,10 @@ type batch struct {
 	toks  []batchToken
 	arena []byte
 	size  int // the bytes of its tokens, with tokenCost each
+	// stmt is the statement read ahead; cols, by value position, the
+	// columns of stmt whose values the run may sweep, nil for all.
+	stmt *dump.Statement
+	cols []bool
 	// found holds the spans that the workers found in its strings; nil
 	// for a batch that runs inline. done is closed once they are found;
 	// left counts the jobs still running.
@@ -99,13 +105,17 @@ func (b *batch) token(i int) dump.Token {
 }
 
 // detect runs the detectors of sw on the strings of the row values of
-// tokens [from, to), as the sweep of each value may read them, into
-// b.found.
+// tokens [from, to) that the run may sweep, as the sweep of each value
+// may read them, into b.found.
 func (b *batch) detect(sw *sweep.Sweeper, from, to int) {
 	add := func(v []byte) { sw.Detect(b.found, v) }
 	for i := from; i < to; i++ {
 		t := b.toks[i]
 		if t.typ != dump.TokString || t.col < 0 {
+			continue
+		}
+		if b.cols != nil && t.stmt == b.stmt && t.col < len(b.cols) && !b.cols[t.col] {
+			// The run replaces, empties, or fills this value.
 			continue
 		}
 		tok := dump.Token{Type: t.typ, Raw: b.raw(i)}
@@ -224,9 +234,11 @@ type readAhead struct {
 	// err is the reader's error after the queue and big, io.EOF at the
 	// end of the input.
 	err error
-	// stmt is the statement read ahead; open: its end is not read yet;
+	// stmt is the statement read ahead, cols its columns whose values
+	// the run may sweep (nil for all); open: its end is not read yet;
 	// first: no batch of it is queued yet.
 	stmt        *dump.Statement
+	cols        []bool
 	open, first bool
 	// prev holds the spans of the batch before queue[0], for a row whose
 	// tokens the run holds from it.
@@ -240,9 +252,11 @@ func newReadAhead(rd *dump.Reader, sw *sweep.Sweeper) *readAhead {
 
 // next returns the next token, or the reader's error. st, when not nil,
 // is the INSERT that the run is inside and whose values it may sweep,
-// so that its tokens up to its delimiter may be read ahead. A token's
-// Raw is valid until the next call, as the reader's is.
-func (a *readAhead) next(st *dump.Statement) (dump.Token, error) {
+// so that its tokens up to its delimiter may be read ahead; cols, by
+// value position, are the columns whose values it may sweep, nil for
+// all, which the caller does not change after. A token's Raw is valid
+// until the next call, as the reader's is.
+func (a *readAhead) next(st *dump.Statement, cols []bool) (dump.Token, error) {
 	for {
 		if len(a.queue) > 0 {
 			b := a.queue[0]
@@ -269,7 +283,7 @@ func (a *readAhead) next(st *dump.Statement) (dump.Token, error) {
 			if st == nil {
 				return a.rd.Next()
 			}
-			a.stmt, a.open, a.first = st, true, true
+			a.stmt, a.cols, a.open, a.first = st, cols, true, true
 		}
 		a.fill()
 	}
@@ -283,6 +297,7 @@ func (a *readAhead) retire() {
 	a.queue, a.at = a.queue[1:], 0
 	a.prev = b.found
 	b.toks, b.arena, b.size, b.found, b.done = b.toks[:0], b.arena[:0], 0, nil, nil
+	b.stmt, b.cols = nil, nil
 	if len(a.free) < aheadBatches+1 {
 		a.free = append(a.free, b)
 	}
@@ -303,6 +318,7 @@ func (a *readAhead) retire() {
 func (a *readAhead) fill() {
 	for a.open && a.big == nil && len(a.queue) < aheadBatches {
 		b := a.batch()
+		b.stmt, b.cols = a.stmt, a.cols
 		for b.size < batchBytes {
 			tok, err := a.rd.Next()
 			if err != nil {

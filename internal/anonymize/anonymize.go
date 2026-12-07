@@ -507,6 +507,12 @@ type run struct {
 	keyCol   int      // the position of the key column of a table of keys, or -1
 	valueCol int      // the position of its value column, or -1
 	whenCol  int      // the position of the column of the when blocks, or -1
+	// swept: by value position, whether the run may sweep a value of the
+	// column, so that the workers detect in it (ahead.go); anySwept:
+	// whether it may sweep any. A new slice for each INSERT, since the
+	// workers read it while the run reads the next statement.
+	swept    []bool
+	anySwept bool
 	// identity: the rows take a users-row replacement (M-002 D-10),
 	// since a column has a login, slug, or display-name rule; idCols
 	// are the positions of the login, email, and display-name columns
@@ -647,16 +653,24 @@ func (r *run) stream() error {
 }
 
 // next returns the next token of the input, or the reader's error: read
-// ahead inside an INSERT whose rows the run keeps.
+// ahead inside an INSERT whose rows the run keeps and may sweep values
+// of: every column of a table without a rule, and the columns of
+// r.swept in a table of the pack.
 func (r *run) next() (dump.Token, error) {
 	if r.ahead == nil {
 		return r.rd.Next()
 	}
 	var st *dump.Statement
-	if r.stmt != nil && r.stmt.Class == dump.ClassInsert && (r.mode == modeSweep || r.mode == modeRules) {
-		st = r.stmt
+	var cols []bool
+	if r.stmt != nil && r.stmt.Class == dump.ClassInsert {
+		switch {
+		case r.mode == modeSweep:
+			st = r.stmt
+		case r.mode == modeRules && r.anySwept:
+			st, cols = r.stmt, r.swept
+		}
 	}
-	return r.ahead.next(st)
+	return r.ahead.next(st, cols)
 }
 
 // start begins the statement st, or the tokens between statements when
@@ -821,11 +835,36 @@ func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column, k ki
 	}
 	r.sweptCols = r.sweptCols[:len(r.cols)]
 	clear(r.sweptCols)
+	r.setSwept()
 	r.linkUsers(st.Table, table, names)
 	if cap(r.row.at) < len(r.cols) {
 		r.row.at = make([]int, len(r.cols))
 	}
 	r.row.at = r.row.at[:len(r.cols)]
+}
+
+// setSwept sets r.swept and r.anySwept for the current INSERT of a pack
+// table, as value reads its rules: the value column of a table of keys
+// may be swept, as its rule comes from the row's key; any other column
+// may be when a rule that it can take in a row, its when blocks'
+// included, sweeps it: none without --strict, or keep. A column whose
+// every rule replaces, empties, or fills its value is never swept.
+func (r *run) setSwept() {
+	r.swept, r.anySwept = make([]bool, len(r.cols)), false
+	for i, c := range r.cols {
+		sw := i == r.valueCol || sweepsRule(c.rule, r.strict)
+		if !sw && r.whenCol >= 0 {
+			sw = slices.ContainsFunc(r.table.WhenRules(c.name), func(w packs.Rule) bool { return sweepsRule(w, r.strict) })
+		}
+		r.swept[i] = sw
+		r.anySwept = r.anySwept || sw
+	}
+}
+
+// sweepsRule reports whether value sweeps a column value under rule: no
+// rule without --strict, or keep.
+func sweepsRule(rule packs.Rule, strict bool) bool {
+	return rule == "" && !strict || rule == packs.Keep
 }
 
 // linkUsers sets the people and the user column of an INSERT of the
