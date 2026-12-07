@@ -13,7 +13,7 @@ changelog:
 
 M-004 (feature, strict, uat: yes) builds the sweep: `internal/sweep` (emails, phones on nyaruka/phonenumbers, public IPs, Betterleaks fixed-prefix tokens plus a `whsec_` rule, known users, name hints), the string-leaf and key walk of serialized and JSON values in `internal/rewrite`, the wiring in `internal/anonymize` (rows and keys without a rule kept and swept, unnamed columns and kept values swept, UNIQUE columns kept distinct), `--strict`, and the report sections. Tasks T-01 to T-13 are done (0d281f5..823f96d). AC-test commits: 54f97f9, 939602c (D-24), a58355d (D-25), fa387ef (D-28). Spec amendments D-24, D-25, D-27, D-28 were approved at gate 3; build decisions D-15 to D-33 are below.
 
-The review found 76 findings, with each row's full text and evidence in [report-findings.md](report-findings.md). Two fix rounds (9d45ad8..b9f4ee9, f7bcef7..c17d246) closed the rest. Open blockers for `uat`: F-73 (a gate-3 question on keys under a secret hint, which an AC test keeps), F-75 and F-76 (the revised D-32 hint rule: settings whose last word is not a setting word take a hint, and an outer phone hint keeps nested names). AC-08 is the manual import check: `cmd/wanonymizer/testdata/uat/M-004.AC-08-import-check.md`. In `uat` (2026-12-06) the user decided the blockers in rounds (D-34 to D-39); three uat fix rounds (68224d4..5adbf6a) fixed F-75 to F-82 and left F-85, F-86 open; see `## UAT log`. AC-08 ran in the session on ddev (WordPress 7.1, MariaDB 11.8, CF7 6.2.6 with Flamingo 2.6.4, WP Mail SMTP 4.10.5, synthetic data) and passed every step at 2eadb4d and 5adbf6a; Flamingo's submitter names stay outside hinted fields (B-007).
+The review found 76 findings, with each row's full text and evidence in [report-findings.md](report-findings.md). Two fix rounds (9d45ad8..b9f4ee9, f7bcef7..c17d246) closed the rest. Open blockers for `uat`: F-73 (a gate-3 question on keys under a secret hint, which an AC test keeps), F-75 and F-76 (the revised D-32 hint rule: settings whose last word is not a setting word take a hint, and an outer phone hint keeps nested names). AC-08 is the manual import check: `cmd/wanonymizer/testdata/uat/M-004.AC-08-import-check.md`. In `uat` (2026-12-06) the user decided the blockers in rounds (D-34 to D-39); four uat fix rounds (68224d4..bcad21e) closed F-75 to F-86 (D-38 withdrawn); see `## UAT log`; the user accepted M-004 on 2026-12-07. AC-08 ran in the session on ddev (WordPress 7.1, MariaDB 11.8, CF7 6.2.6 with Flamingo 2.6.4, WP Mail SMTP 4.10.5, synthetic data) and passed every step at 2eadb4d, 5adbf6a, and bcad21e; Flamingo's submitter names stay outside hinted fields (B-007).
 
 ## Checklist
 
@@ -39,11 +39,6 @@ The review found 76 findings, with each row's full text and evidence in [report-
 - 939602c: go test -race -run TestAnonymizePrefixGivesRulesOnlyToTheCoreTablesOfThatPrefix ./cmd/wanonymizer/ → green: the code already gives the hinted serialized `email` field of `wp_sitemeta` row 49 the email replacement (D-24, gate 3)
 - a58355d: go test -race -run 'TestAnonymizeStreamsALargeDumpInBoundedMemory|TestAnonymizeFirstPassKeepsMemoryBounded' ./cmd/wanonymizer/ → green: T-01 to T-07 already keep and sweep rows without a rule under 128 MB (peak heap 63 MB and 27 MB; D-25, gate 3)
 - fa387ef: go test -short -count=1 ./... → 11 failing, each a review decision not built yet (D-27 kept values vs known users, D-29 unique columns, D-30 whsec_, D-31 secret hints and nested strings, D-32 hint words at the end of a name, D-33 strict hex and bit literals); the review-gap tests (F-32, F-33, F-37, F-38, F-41 to F-51) green: the code already does what they check (D-28)
-
-## Blockers
-
-- F-85: the D-38 stop (4fcf6c9) lets a nested setting name (a bare `name`, `label`, `default`, `shipping_only`) stop an outer address or email hint, so names and street parts in `billing_address`, `to_address`, and email lists are kept; open after uat fix round 3.
-- F-86: the word `address` in `email_address` and `ip_address` names blocks the D-37 lead words and endings: `hide_email_address` "yes" becomes an email, `show_ip_address` "yes" an IP; open after uat fix round 3.
 
 ## Findings
 
@@ -130,11 +125,11 @@ The review found 76 findings, with each row's full text and evidence in [report-
 | F-79 | Medium | high | no | security | internal/sweep/hints.go:194 | sensitive-data-exposure | fixed in c30e656, 5adbf6a (red: 11 failing: hide_my_site_password, default_api_key, default_address, api_key_override and the others kept; D-37) |
 | F-80 | Medium | medium | no | security | internal/sweep/hints.go:114 | sensitive-data-exposure | fixed in c30e656 (red: the same test: api_key_override, smtp_password_override, secret_key_only, license_key_force kept; D-37) |
 | F-81 | Medium | high | no | spec/intent | internal/sweep/sweep.go:263 | ac-not-met | accepted: a phone hint replaces only the digits of a value (D-06), so a value with no digit stays and flags such as "on" under a `phone` key are kept; the README names the limit (187c750); the user's choice in uat, 2026-12-06 |
-| F-82 | Medium | high | no | correctness | internal/sweep/hints.go:181 | wrong-result | fixed in 4fcf6c9 (red: 1 failing: validation_rules.email.message became an email; D-38); the stop it adds is F-85 |
+| F-82 | Medium | high | no | correctness | internal/sweep/hints.go:181 | wrong-result | accepted: the D-38 stop that fixed it (4fcf6c9) was reverted for F-85 (3d6e12e); a setting text nested under a hinted field name takes the hint until M-008 names those fields, and the README names the limit; the user's choice in uat, 2026-12-06 |
 | F-83 | Medium | medium | no | correctness | internal/sweep/hints.go:73 | edge-path | accepted: D-39, name hints apply inside kept values; form merge tags under a hinted name wait for M-008; the README names the limit (187c750); the user's choice in uat, 2026-12-06 |
 | F-84 | Medium | low | no | verifier | internal/anonymize/sweep.go:165 | wrong-result | accepted: D-39 (the user's choice in uat, 2026-12-06) |
-| F-85 | Medium | high | no | security | internal/sweep/hints.go:192 | sensitive-data-exposure | blocker (confirmed, red repro; uat fix round 3) |
-| F-86 | Medium | high | no | correctness | internal/sweep/hints.go:206 | wrong-result | blocker (confirmed, red repro; uat fix round 3) |
+| F-85 | Medium | high | no | security | internal/sweep/hints.go:192 | sensitive-data-exposure | fixed in 3d6e12e (red: 8 failing: names and street parts under billing_address, to_address, an email list, and default/label keys kept; D-38 withdrawn) |
+| F-86 | Medium | high | no | correctness | internal/sweep/hints.go:206 | wrong-result | fixed in bcad21e (red: 7 failing: hide_email_address "yes" given an email, show_ip_address "yes" an IP; D-37) |
 
 ## Decisions
 
@@ -158,8 +153,8 @@ The review found 76 findings, with each row's full text and evidence in [report-
 | D-34 | Replaces M-004.D-31 in part: under a secret hint, the keys of a serialized array and the property names of a … | [report-decisions.md](report-decisions.md) | [report-decisions.md](report-decisions.md) |
 | D-35 | Replaces M-004.D-32 in part: the ending setting words add endpoint, name, id, page, notifications, origins … | [report-decisions.md](report-decisions.md) | [report-decisions.md](report-decisions.md) |
 | D-36 | Replaces the first-kind-of-the-list rule of D-31's path walk: inside a nested value, the nearest name with a … | [report-decisions.md](report-decisions.md) | [report-decisions.md](report-decisions.md) |
-| D-37 | Replaces M-004.D-35 in part: the lead words and the endings override, force, only mark a setting only for the email, phone, IP, and name kinds … | [report-decisions.md](report-decisions.md) | [report-decisions.md](report-decisions.md) |
-| D-38 | Replaces M-004.D-36 in part: an inner name that names a setting stops the kind of an outer hint for the strings under it, except a secret … | [report-decisions.md](report-decisions.md) | [report-decisions.md](report-decisions.md) |
+| D-37 | Replaces M-004.D-35 in part: the lead words and the endings override, force, only mark a setting only for a name … | [report-decisions.md](report-decisions.md) | [report-decisions.md](report-decisions.md) |
+| D-38 | Withdrawn in uat (2026-12-06, F-85, 3d6e12e): an inner setting name no longer stops an outer hint; D-36 holds … | [report-decisions.md](report-decisions.md) | [report-decisions.md](report-decisions.md) |
 | D-39 | Replaces M-004.D-15 in part: the fields inside a value that a rule keeps (post_content, kept options, `signups.meta`) get name hints … | [report-decisions.md](report-decisions.md) | [report-decisions.md](report-decisions.md) |
 
 ## UAT log
@@ -169,8 +164,12 @@ The review found 76 findings, with each row's full text and evidence in [report-
 - bug: uat fix review F-77, settings whose last word is a hint word took the hint → fixed in 5b8dd0f (red: 5 failing: force_from_email given an email, generate_password emptied)
 - bug: blockers F-79, F-80, lead words and the endings override, force, only dropped secret and address hints → fixed in c30e656 (red: 11 failing: hide_my_site_password, default_api_key, default_address kept)
 - bug: blocker F-82, a nested setting name took the outer hint → fixed in 4fcf6c9 (red: 1 failing: validation_rules.email.message became an email)
+- bug: uat fix review F-85, the F-82 stop let nested setting names uncover names and street parts under address and email hints → fixed in 3d6e12e, F-82 accepted (red: 8 failing: billing_address name, to_address name, default line1 kept)
+- bug: uat fix review F-86, the word address in email_address and ip_address names blocked the lead words → fixed in bcad21e (red: 7 failing: hide_email_address "yes" given an email)
+- accepted: 2026-12-07
 
 ## Learnings
 
 - D-13 throughput on a generated ~1 GB dump (FILE, `-o`, 3 runs, median, this machine): before the sweep (aaf00f9) 218 MB/s, 47.8 MB RSS; before T-11 3.99 MB/s, 301.6 MB RSS; at 7ec69db 3.92 MiB/s and 424.7 MB RSS with ISO dates in post text, 16.2 MiB/s with word dates (23.1 MiB/s without the 210 MB plugin table of 402,634 distinct emails and phones). Each phone-like span, and each ISO date inside text, costs about 140 µs in the phone matcher; plain text sweeps at about 280 MB/s. At bd0e8aa (T-12), on a 1,032,062,089-byte dump of the same mix with ISO dates in every post paragraph: 13.87 MiB/s and 559.6 MB peak RSS (ab6af8b on the same dump: 5.42 MiB/s); without the plugin table's rows 18.34 MiB/s and 183.3 MB. Date ranges, dotted dates, 6-digit time fractions, and a date after `(`, `[`, or `+` still go through the matcher.
+- In uat the name-hint rules for plugin settings regressed four more times (F-77, F-79, F-80, F-85, F-86): each name-only exception that kept a setting also kept data or a secret somewhere. A rule pack that names a plugin's fields is the lasting fix, so the packs (M-005, M-008) and M-006's word lists should take over the remaining edges, not more exceptions in `internal/sweep/hints.go`.
 - Name-hint rules for plugin settings regressed twice in the fix rounds (F-66, F-71, F-75, F-76): a list of real plugin option names (WooCommerce, WPForms, Ninja Forms, FluentSMTP, WP Mail SMTP) as test cases would have caught each one before review.
