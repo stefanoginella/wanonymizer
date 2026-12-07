@@ -6,12 +6,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
-	"sync"
-	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
 )
@@ -23,16 +19,15 @@ const (
 	// firstPassSessions and firstPassBody are the bytes of each
 	// session_tokens value and comment body, so that the usermeta and
 	// comments of the dump, which come before their users, hold about
-	// 220 MB: clearly over the heap limit, so a run that held them, or
-	// the whole file, in memory could not stay under it (M-003 D-09,
-	// M-004 D-14).
-	firstPassSessions = 14000
-	firstPassBody     = 1600
+	// 330 MB: over the heap limit, so a run that held them, or the whole
+	// file, in memory could not stay under it (M-003 D-09, M-009 D-02).
+	firstPassSessions = 21000
+	firstPassBody     = 2400
 )
 
 // firstPassMinBytes is the smallest dump that the memory test accepts:
-// half again the heap limit.
-const firstPassMinBytes = heapLimit + heapLimit/2
+// a quarter more than the heap limit.
+const firstPassMinBytes = heapLimit + heapLimit/4
 
 // writeFirstPassDump writes a dump in mysqldump order (comments and
 // usermeta before users) to path: usermeta and comments name a user of
@@ -122,16 +117,17 @@ func padTo(s string, n int) string {
 	return b.String()[:n]
 }
 
-// M-004.AC-01 (supersedes M-003.AC-01; risk: memory growth on a
-// multi-GB dump; M-003 D-09, M-004 D-14): a FILE whose 50,000 usermeta
-// rows and 50,000 comments, about 220 MB, come before their 10,000
-// users runs with the first pass and the sweep with the heap under
-// 128 MB at its peak, so the run holds neither those rows nor the file
-// in memory; the names of the profiles and the comments are their
-// users' new names, and the report counts every row.
+// M-009.AC-04 (D-02; supersedes the memory part of M-004.AC-01; risk:
+// memory growth on a multi-GB dump, P×I 4; M-003 D-09): with GOMAXPROCS
+// at 1 and at 16 or more, a FILE whose 50,000 usermeta rows and 50,000
+// comments, about 330 MB, come before their 10,000 users runs with the
+// first pass and the sweep with the heap under 256 MB at its peak, so
+// the run holds neither those rows nor the file in memory; the names of
+// the profiles and the comments are their users' new names, and the
+// report counts every row.
 func TestAnonymizeFirstPassKeepsMemoryBounded(t *testing.T) {
 	if testing.Short() {
-		t.Skip("streams 220 MB twice; runs without -short")
+		t.Skip("streams 330 MB twice per run; runs without -short")
 	}
 	dir := t.TempDir()
 	in := filepath.Join(dir, "dump.sql")
@@ -143,70 +139,47 @@ func TestAnonymizeFirstPassKeepsMemoryBounded(t *testing.T) {
 	if fi.Size() < firstPassMinBytes {
 		t.Fatalf("the generated dump has %d MB, want at least %d MB", fi.Size()>>20, firstPassMinBytes>>20)
 	}
-	reportFile := filepath.Join(dir, "report.json")
-	outFile := filepath.Join(dir, "out.sql")
+	eachCoreCount(t, []int{1, manyCores()}, func(t *testing.T, _ int) {
+		reportFile := filepath.Join(t.TempDir(), "report.json")
+		outFile := filepath.Join(t.TempDir(), "out.sql")
 
-	runtime.GC()
-	var peak atomic.Uint64
-	done := make(chan struct{})
-	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		tick := time.NewTicker(2 * time.Millisecond)
-		defer tick.Stop()
-		for {
-			select {
-			case <-done:
-				return
-			case <-tick.C:
-				h := heapBytes()
-				for {
-					p := peak.Load()
-					if h <= p || peak.CompareAndSwap(p, h) {
-						break
-					}
-				}
+		hp := startHeapPeak()
+		var stdout, stderr bytes.Buffer
+		code := run([]string{"anonymize", "--report", reportFile, "-o", outFile, in}, bytes.NewReader(nil), &stdout, &stderr,
+			testutil.SeededReader("first pass memory"))
+		peakHeap := hp.stop()
+		if code != 0 {
+			t.Fatalf("exit code %d, want 0; stderr:\n%s", code, stderr.Bytes())
+		}
+		t.Logf("the dump has %d MB; peak heap %d MB, limit %d MB", fi.Size()>>20, peakHeap>>20, heapLimit>>20)
+		if peakHeap >= heapLimit {
+			t.Errorf("peak heap %d MB, want under %d MB", peakHeap>>20, heapLimit>>20)
+		}
+
+		rep := decodeReport(t, readFile(t, reportFile))
+		i := slices.IndexFunc(rep.KeyTables, func(k jsonKeyTable) bool { return k.Name == "wp_usermeta" })
+		if i < 0 || rep.KeyTables[i].Rows != firstPassUsermeta || rep.KeyTables[i].RowsRemovedByRule != firstPassUsermeta/5 {
+			t.Errorf("key_tables = %+v, want wp_usermeta with %d rows, %d removed by rule", rep.KeyTables, firstPassUsermeta, firstPassUsermeta/5)
+		}
+		j := slices.IndexFunc(rep.RuledTables, func(r jsonUsersTable) bool { return r.Name == "wp_comments" })
+		if j < 0 || rep.RuledTables[j].Rows != firstPassComments {
+			t.Errorf("ruled_tables = %+v, want wp_comments with %d rows", rep.RuledTables, firstPassComments)
+		}
+
+		// User 1's profile and comment names are its new display name and
+		// login: the first row of each INSERT belongs to user 1.
+		out := readFile(t, outFile)
+		assertNoCanary(t, "the output", out, ruledCanary)
+		login, name := firstUsersRow(t, out)
+		for _, want := range []string{
+			fmt.Sprintf("(1,1,'%s',", name),             // comment 1's comment_author
+			fmt.Sprintf("(3,1,'nickname','%s')", login), // usermeta row 3, user 1's nickname
+		} {
+			if !bytes.Contains(out, []byte(want)) {
+				t.Errorf("the output does not hold %q", want)
 			}
 		}
-	}()
-	var stdout, stderr bytes.Buffer
-	code := run([]string{"anonymize", "--report", reportFile, "-o", outFile, in}, bytes.NewReader(nil), &stdout, &stderr,
-		testutil.SeededReader("first pass memory"))
-	close(done)
-	wg.Wait()
-	if code != 0 {
-		t.Fatalf("exit code %d, want 0; stderr:\n%s", code, stderr.Bytes())
-	}
-	peakHeap := peak.Load()
-	t.Logf("peak heap %d MB, limit %d MB", peakHeap>>20, heapLimit>>20)
-	if peakHeap >= heapLimit {
-		t.Errorf("peak heap %d MB, want under %d MB", peakHeap>>20, heapLimit>>20)
-	}
-
-	rep := decodeReport(t, readFile(t, reportFile))
-	i := slices.IndexFunc(rep.KeyTables, func(k jsonKeyTable) bool { return k.Name == "wp_usermeta" })
-	if i < 0 || rep.KeyTables[i].Rows != firstPassUsermeta || rep.KeyTables[i].RowsRemovedByRule != firstPassUsermeta/5 {
-		t.Errorf("key_tables = %+v, want wp_usermeta with %d rows, %d removed by rule", rep.KeyTables, firstPassUsermeta, firstPassUsermeta/5)
-	}
-	j := slices.IndexFunc(rep.RuledTables, func(r jsonUsersTable) bool { return r.Name == "wp_comments" })
-	if j < 0 || rep.RuledTables[j].Rows != firstPassComments {
-		t.Errorf("ruled_tables = %+v, want wp_comments with %d rows", rep.RuledTables, firstPassComments)
-	}
-
-	// User 1's profile and comment names are its new display name and
-	// login: the first row of each INSERT belongs to user 1.
-	out := readFile(t, outFile)
-	assertNoCanary(t, "the output", out, ruledCanary)
-	login, name := firstUsersRow(t, out)
-	for _, want := range []string{
-		fmt.Sprintf("(1,1,'%s',", name),             // comment 1's comment_author
-		fmt.Sprintf("(3,1,'nickname','%s')", login), // usermeta row 3, user 1's nickname
-	} {
-		if !bytes.Contains(out, []byte(want)) {
-			t.Errorf("the output does not hold %q", want)
-		}
-	}
+	})
 }
 
 // firstUsersRow returns the new login and display name of the first row
