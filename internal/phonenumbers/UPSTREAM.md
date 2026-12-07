@@ -51,3 +51,18 @@ change no behavior.
 
 Each change that the copy carries beyond the base is a `change:` line
 here, made in its own commit.
+
+change: https://github.com/nyaruka/phonenumbers/pull/286 open bc24c029ef2eae468d6913865a364be51c2ea68a Look up anchored regexes without building the pattern string
+change: https://github.com/nyaruka/phonenumbers/pull/287 open e22a37880ae4aa159e56c584f9681c5aa23583f2 Add FindNumbersInRegions to scan candidates once for many regions
+change: ours - 951a13de225daab0558c4bda62cdceb636b6c2dd Skip the extension regex when it cannot match
+
+- #286, at upstream head 360dabd0a99a5f76d354554b29dd9a5487bfcd73:
+  `regexcache.ForFullMatch` and `ForPrefixMatch` look up anchored
+  patterns without building their string.
+- #287, at upstream head e71e3a3efe0f3caa7be293b8df659097db58f4a7:
+  `FindNumbersInRegions` yields each region's matches in turn and
+  scans the candidates of a text once for all regions.
+- Ours: `maybeStripExtension` skips `extnPattern` when the number holds
+  no rune that a match of it needs (the proof is in the comment of
+  `extnPatternCannotMatch` in `phonenumberutil.go`). It goes upstream
+  as a pull request only on the user's yes.
