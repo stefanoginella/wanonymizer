@@ -23,3 +23,19 @@ linters:
     nolintlint:
       require-explanation: true
       require-specific: true
+  exclusions:
+    rules:
+      # internal/phonenumbers is the vendored copy of
+      # github.com/nyaruka/phonenumbers/v2 (I-001 D-14): it stays as
+      # upstream wrote it, so that it diffs clean against upstream, and
+      # these four linters report upstream's style there. The other
+      # linters still run on it. The path takes every file of the copy:
+      # its subfolders, doc.go, and the files whose name does not start
+      # with d, so that differential_test.go, our own file, is linted
+      # in full (a rule cannot set both path and path-except).
+      - path: ^internal/phonenumbers/([^/]+/.*|doc\.go|[^d/][^/]*)$
+        linters:
+          - errcheck
+          - errorlint
+          - gosec
+          - staticcheck
