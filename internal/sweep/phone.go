@@ -9,7 +9,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/nyaruka/phonenumbers/v2"
+	"github.com/stefanoginella/wanonymizer/internal/phonenumbers"
 )
 
 // phoneRegions are the regions of D-05 whose national numbers the

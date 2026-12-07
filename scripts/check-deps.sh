@@ -9,9 +9,19 @@ set -eu
 
 main_pkg=./cmd/wanonymizer
 denied="net net/http crypto/tls os/exec database/sql github.com/stefanoginella/wanonymizer/internal/testutil"
+# Modules denied whole, each package of theirs: the published phone
+# library, which only the differential test links; the binary runs on
+# the copy in internal/phonenumbers (M-009, I-001 D-14).
+denied_modules="github.com/nyaruka/phonenumbers/v2"
 
 target=$(go env GOOS)/$(go env GOARCH)
 graph=$(go list -deps -f '{{.ImportPath}}: {{join .Imports " "}}' "$main_pkg")
+
+for mod in $denied_modules; do
+	denied="$denied $(printf '%s\n' "$graph" |
+		awk -v m="$mod" '{ sub(/:$/, "", $1) } $1 == m || index($1, m "/") == 1 { print $1 }' |
+		tr '\n' ' ')"
+done
 
 status=0
 for pkg in $denied; do
