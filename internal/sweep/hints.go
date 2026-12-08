@@ -15,9 +15,9 @@ const (
 	hintEmail                     // the email rule's replacement
 	hintPhone                     // a number of D-06
 	hintIP                        // the IP rule's replacement (M-003 D-07, M-010 D-01)
-	hintFullName                  // a first and last name of the style
-	hintFirstName                 // a first name of the style
-	hintLastName                  // a last name of the style
+	hintFullName                  // a first and last name of the style and locale, in the value's charset by Field.Name
+	hintFirstName                 // a first name of the style and locale, in the value's charset by Field.Name
+	hintLastName                  // a last name of the style and locale, in the value's charset by Field.Name
 	hintAddress                   // a part of a postal address or a birth date: emptied
 )
 
