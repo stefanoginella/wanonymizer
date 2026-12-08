@@ -515,8 +515,8 @@ func (s *Sweeper) unique(kind, orig string, draw func(n int) (string, bool)) str
 
 // hinted returns the replacement of a value whose name holds a hint of
 // kind (D-04), whatever the value: a secret or an address part
-// emptied, an email by the email rule, an IP address by the IP rule, a
-// name of the style, written by f.Name. A
+// emptied, an email by the email rule, an IP address by the IP rule
+// (one of keptPrefixes kept), a name of the style, written by f.Name. A
 // replacement that cannot fit f's limit is empty. A value under a phone
 // hint goes to phoneHinted.
 func (s *Sweeper) hinted(value string, kind hintKind, f Field) (string, Counts) {
@@ -527,6 +527,11 @@ func (s *Sweeper) hinted(value string, kind hintKind, f Field) (string, Counts) 
 	case hintEmail:
 		v = s.email(value, limit)
 	case hintIP:
+		if a, err := netip.ParseAddr(value); err == nil && inKept(a.Unmap()) {
+			// An address of keptPrefixes stays, as the detectors keep it
+			// (M-010 AC-05); a UNIQUE column counts it as taken.
+			return value, Counts{}
+		}
 		v = s.ip(value, limit, f.Unique)
 	case hintFullName:
 		v, err = s.gen.Name(value, nil, limit)
