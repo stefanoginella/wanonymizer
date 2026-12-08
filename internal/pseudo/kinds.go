@@ -55,13 +55,13 @@ func (g *Generator) FirstName(orig string, p *Person, limit int) (string, error)
 	}
 	if p != nil && p.DisplayName != "" {
 		first, _, _ := strings.Cut(p.DisplayName, " ")
-		return cutTo(first, limit), nil
+		return cutChars(first, limit), nil
 	}
 	if g.style == Synthetic {
-		return cutTo("User", limit), nil
+		return cutChars("User", limit), nil
 	}
 	return g.drawOwn(kindFirstName, orig, limit, "a first-name column", func(s [sha256.Size]byte) (string, bool) {
-		return cutTo(g.names.givenName(g.names.nameOf(s)), limit), true
+		return cutChars(g.names.givenName(g.names.nameOf(s)), limit), true
 	})
 }
 
@@ -77,13 +77,13 @@ func (g *Generator) LastName(orig string, p *Person, limit int) (string, error) 
 	}
 	if p != nil && p.DisplayName != "" {
 		_, last, _ := strings.Cut(p.DisplayName, " ")
-		return cutTo(last, limit), nil
+		return cutChars(last, limit), nil
 	}
 	return g.drawOwn(kindLastName, orig, limit, "a last-name column", func(s [sha256.Size]byte) (string, bool) {
 		if g.style == Synthetic {
-			return cutTo(tagOf(s), limit), true
+			return cutChars(tagOf(s), limit), true
 		}
-		return cutTo(g.names.lastName(g.names.nameOf(s)), limit), true
+		return cutChars(g.names.lastName(g.names.nameOf(s)), limit), true
 	})
 }
 
@@ -99,7 +99,7 @@ func (g *Generator) Nickname(orig string, p *Person, limit int) (string, error) 
 		return "", nil
 	}
 	if p != nil && p.Login != "" {
-		return cutTo(p.Login, limit), nil
+		return cutChars(p.Login, limit), nil
 	}
 	return g.drawOwn(kindNickname, orig, limit, "a nickname column", func(s [sha256.Size]byte) (string, bool) {
 		if g.style == Synthetic {
@@ -122,7 +122,7 @@ func (g *Generator) Name(orig string, p *Person, limit int) (string, error) {
 		return "", nil
 	}
 	if p != nil && p.DisplayName != "" {
-		return cutTo(p.DisplayName, limit), nil
+		return cutChars(p.DisplayName, limit), nil
 	}
 	if g.style == Synthetic {
 		v, err := syntheticDisplayName(identity{login: "user-" + tagOf(g.sum(kindOwnName, orig))}, orig, limit)
@@ -132,7 +132,7 @@ func (g *Generator) Name(orig string, p *Person, limit int) (string, error) {
 		return v, nil
 	}
 	return g.drawOwn(kindOwnName, orig, limit, "a name column", func(s [sha256.Size]byte) (string, bool) {
-		return cutTo(g.names.displayName(g.names.nameOf(s)), limit), true
+		return cutChars(g.names.displayName(g.names.nameOf(s)), limit), true
 	})
 }
 
@@ -356,10 +356,4 @@ var fillerWords = [...]string{
 // tagOf returns the 4-character tag of a sum.
 func tagOf(s [sha256.Size]byte) string {
 	return tagEncoding.EncodeToString(s[:])[:minTag]
-}
-
-// cutTo returns v, in UTF-8, cut to limit characters, never inside one,
-// without spaces at the end of the cut; zero is no limit.
-func cutTo(v string, limit int) string {
-	return cutChars(v, limit)
 }
