@@ -1568,7 +1568,9 @@ func (r *run) value(tok dump.Token, c int) error {
 			return r.out.WriteValue(r.password)
 		}
 	}
-	v, err := r.replace(rule, tok.Decode(), r.cols[c].length)
+	// WriteValue drops an introducer: the value is read in the
+	// connection charset.
+	v, err := r.replace(rule, tok.Decode(), r.cols[c].length, r.stmt.Charset())
 	if err != nil {
 		return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", r.cols[c].name, err))
 	}
@@ -1636,18 +1638,21 @@ func (r *run) keyValue(tok dump.Token) error {
 	}
 	orig := tok.Decode()
 	if kr.Fields == nil {
-		v, err := r.replace(kr.Rule, orig, r.cols[r.valueCol].length)
+		v, err := r.replace(kr.Rule, orig, r.cols[r.valueCol].length, r.stmt.Charset())
 		if err != nil {
 			return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", r.cols[r.valueCol].name, err))
 		}
 		return r.out.WriteValue(v)
 	}
+	// The rewritten value keeps the token's introducer (WriteValueLike),
+	// so that its names are written in the introducer's charset.
+	cs := tok.Charset(r.stmt.Charset())
 	var ferr error
 	rules := make([]rewrite.Rule, len(kr.Fields))
 	for i, f := range kr.Fields {
 		rule := f.Rule
 		rules[i] = rewrite.Rule{Path: f.Path, All: rule == packs.EmptyAll, Replace: func(old []byte) []byte {
-			v, err := r.replace(rule, old, 0)
+			v, err := r.replace(rule, old, 0, cs)
 			if err != nil {
 				if ferr == nil {
 					ferr = err
@@ -1660,7 +1665,7 @@ func (r *run) keyValue(tok dump.Token) error {
 	// The fields that no rule touches are swept after the rewrite, with
 	// the key's name and no known user, as inside a kept value (M-004
 	// D-01, D-21 withdrawn, D-27).
-	sw := valueSweep{sw: r.sw, kept: true, cs: r.stmt.Charset()}
+	sw := valueSweep{sw: r.sw, kept: true, cs: cs}
 	v, err := rewrite.RewriteWith(orig, rules, sw.visitor([]string{string(r.row.keyName)}, 0, false))
 	if err != nil {
 		// Rewrite's one error is ErrUnreadable; any other would be read
@@ -1690,9 +1695,10 @@ func (r *run) keyValue(tok dump.Token) error {
 // a key's value, and in a field of a serialized value. An empty value
 // stays empty (D-10). limit is the declared length in characters, zero
 // for none; every replacement but a realistic name is ASCII, and a
-// display, first, or last name is written as the statement's connection
-// charset holds it (M-010 D-03). The error names no value.
-func (r *run) replace(rule packs.Rule, orig []byte, limit int) ([]byte, error) {
+// display, first, or last name is written as cs, the charset that the
+// server reads the written value in, holds it (M-010 D-03). The error
+// names no value.
+func (r *run) replace(rule packs.Rule, orig []byte, limit int, cs dump.Charset) ([]byte, error) {
 	if len(orig) == 0 || rule == packs.Keep {
 		return orig, nil
 	}
@@ -1745,7 +1751,7 @@ func (r *run) replace(rule packs.Rule, orig []byte, limit int) ([]byte, error) {
 	}
 	switch rule {
 	case packs.DisplayName, packs.Name, packs.FirstName, packs.LastName:
-		v = nameIn(v, r.stmt.Charset(), limit)
+		v = nameIn(v, cs, limit)
 	}
 	return []byte(v), nil
 }

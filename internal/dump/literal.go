@@ -39,6 +39,23 @@ func decode(t TokenType, raw []byte) []byte {
 	return append([]byte(nil), raw...)
 }
 
+// Charset returns the charset that the server reads a row value token's
+// literal in, as far as the run writes the letters of a name in it
+// (M-010 D-03): its _charset introducer's (_utf8mb4, _utf8mb3, and
+// _utf8 are CharsetUTF8, _latin1 CharsetLatin1, any other, such as
+// _ascii or _binary, CharsetOther), or conn, the statement's connection
+// charset, for a token without one.
+func (t Token) Charset(conn Charset) Charset {
+	if len(t.Raw) == 0 || t.Raw[0] != '_' {
+		return conn
+	}
+	i := 1
+	for i < len(t.Raw) && isIdent(t.Raw[i]) {
+		i++
+	}
+	return charsetOf(&setValue{text: string(t.Raw[1:i])})
+}
+
 // skipIntroducer returns raw without a leading _charset introducer and
 // the spaces after it.
 func skipIntroducer(raw []byte) []byte {

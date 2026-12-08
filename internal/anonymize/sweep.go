@@ -27,8 +27,9 @@ type place struct {
 	kept bool
 	// unique: a UNIQUE or PRIMARY KEY holds its column (D-29).
 	unique bool
-	// cs is the connection charset of its statement, which the names
-	// that the sweep gives are written in (M-010 D-03).
+	// cs is the charset that the server reads the value in, which the
+	// names that the sweep gives are written in (M-010 D-03): its
+	// introducer's, else its statement's connection charset.
 	cs dump.Charset
 }
 
@@ -44,7 +45,9 @@ func (r *run) sweepToken(tok dump.Token, p place, unreadable func()) (report.Cou
 		return report.Counts{}, r.out.WriteToken(tok)
 	}
 	orig := tok.Decode()
-	p.cs = r.stmt.Charset()
+	// The swept value keeps the token's introducer (WriteValueLike), so
+	// that its names are written in the introducer's charset.
+	p.cs = tok.Charset(r.stmt.Charset())
 	v, did, ok := sweepValue(r.sw, orig, p)
 	if !ok {
 		unreadable()
