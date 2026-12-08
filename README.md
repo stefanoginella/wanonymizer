@@ -60,7 +60,8 @@ Both exit 0. `wanonymizer anonymize --help` prints the flags of
 
 ```text
 wanonymizer anonymize [FILE] [-o FILE] [--style realistic|synthetic]
-                      [--prefix PREFIX] [--report FILE] [--strict]
+                      [--locale en|fr|es] [--prefix PREFIX]
+                      [--report FILE] [--strict]
 ```
 
 It reads FILE, or stdin when FILE is absent or `-`. It writes the dump
@@ -91,14 +92,21 @@ Flags:
   gets mode 0600 (read and write by you only). An `-o` path that names
   the input file is refused, also when the input comes on stdin from
   that file (`< dump.sql`).
-- `--style realistic|synthetic`: the look of the replacements, all in
-  ASCII, with every email at `example.com`. `realistic`, the default,
-  uses names from built-in word lists: `Maria Rossi`,
-  `maria.rossi.k7q2`, `maria.rossi.k7q2@example.com`. `synthetic`
-  makes the replaced data easy to see: `User k7q2`, `user-k7q2`,
+- `--style realistic|synthetic`: the look of the replacements, with
+  every email at `example.com`. `realistic`, the default, uses names
+  from published lists of the language that `--locale` picks:
+  `Mary Johnson`, `mary.johnson.k7q2`, `mary.johnson.k7q2@example.com`
+  (see [Realistic names](#realistic-names)). `synthetic` makes the
+  replaced data easy to see, all in ASCII: `User k7q2`, `user-k7q2`,
   `user-k7q2@example.com`. In both styles a display name never equals
   the row's own original: where a short column cuts `User k7q2` to the
   original, such as `User`, it becomes `U k7q2` or `k7q2`, cut to fit.
+- `--locale en|fr|es`: the language of the realistic names, and of the
+  logins, slugs, emails, and URLs built from them: `en`, the default,
+  `fr`, or `es` (see [Realistic names](#realistic-names)). With
+  `--style synthetic` it changes nothing: the output and the report
+  are the same, byte for byte, as without it. Any other value, such as
+  `FR`, `fr_FR`, or `de`, is a usage error.
 - `--prefix PREFIX`: apply the rules only to the core tables of
   PREFIX, such as `wp_` or `wp_2_`: the tables named PREFIX plus a core
   table's name, such as `wp_2_posts`. Without it, the rules apply to
@@ -143,18 +151,76 @@ Flags:
   closed pipe included), or SIGINT, SIGTERM, or SIGHUP stopped it.
 - 2: a usage error: no command, an unknown command or flag, a flag
   without its value, a `--style` other than `realistic` or
-  `synthetic`, a second FILE, an `-o` or `--report` path that names the
+  `synthetic`, a `--locale` other than `en`, `fr`, or `es`, a second
+  FILE, an `-o` or `--report` path that names the
   input file, or `-o` and `--report` that name the same file. The usage
   goes to stderr.
+
+### Realistic names
+
+With `--style realistic`, the default, every name that the run writes
+comes from the lists of the language that `--locale` picks: the
+display, first, and last names of the users, their nicknames, the
+comment authors, the names that the sweep writes under a name hint or
+for a known user, and the logins, slugs, emails, and URLs built from
+them. Each locale has a list of about 1,000 given names, about half of
+them female and half male, and a list of about 1,000 surnames, and a
+name is drawn evenly from them:
+
+| `--locale` | Display names | Logins | Lists |
+|---|---|---|---|
+| `en`, the default | `Mary Johnson`, `Shannon O'Brien` | `mary.johnson.k7q2`, `shannon.obrien.k7q2` | the most frequent given names of births of 1940 to 2005 of the U.S. Social Security Administration (SSA), and surnames of the U.S. Census Bureau's 2010 Census |
+| `fr` | `Hélène Lefèvre`, `Jean-Pierre Le Gall` | `helene.lefevre.k7q2`, `jean-pierre.le-gall.k7q2` | the most frequent given names of births of 1940 to 2005, and surnames of births of 1941 to 2000, of INSEE |
+| `es` | `María García López` | `maria.garcia-lopez.k7q2` | the most frequent given names and surnames of INE's population register, as published |
+
+An `es` name has a given name and two surnames, both from the surname
+list, as Spanish users write their names: `last_name` holds both
+(`García López`), and a login joins them with a hyphen. The `fr` lists
+hold hyphenated given names, such as `Jean-Pierre`, and surnames with a
+particle, such as `Le Gall` or `Da Silva`; no list holds a given name
+with a space, such as `María Carmen`, as `first_name` takes the first
+word of a display name. The `en` lists are ASCII, some names with an
+apostrophe (`O'Brien`).
+
+Display, first, and last names keep their accented letters, such as
+`é`, `è`, `ç`, `ñ`, `í`, and `œ`, when the dump's connection charset,
+which `SET NAMES` or the like declares, is utf8mb4, utf8mb3, utf8, or
+latin1: as UTF-8 under the first three, and under latin1, which MySQL
+reads as cp1252, as cp1252 bytes (`é` as `0xE9`, `œ` as `0x9C`). Under
+any other charset, or when the dump declares none, each such letter
+takes its ASCII form: `Hélène Lefèvre` becomes `Helene Lefevre`, and
+`œ` becomes `oe`. A dump that switches its charset midway gets the
+form of the charset in force at each statement. The charset that a
+column declares for itself is not read: in a `SET NAMES utf8mb4` dump,
+a name column of its own narrower charset still gets the accents.
+Logins, slugs, emails, and URLs are ASCII in every charset: lower case,
+each accented letter as its base letter, a hyphen for a space, and no
+apostrophe (`jean-pierre.le-gall.k7q2`, `shannon.obrien.k7q2`). Each
+name fits the length that its column declares, counted in characters,
+as MySQL counts them: an accented letter is one character, and a cut
+never splits one.
+
+`scripts/gen-names.py` makes the lists, `internal/pseudo/names_en.go`,
+`names_fr.go`, and `names_es.go`, from the published files of each
+source, whose SHA-256 it pins: the SSA's baby names and the Census
+Bureau's surnames (`en`), INSEE's "Fichier des prénoms" and "Fichier
+des noms" (`fr`), and INE's "Apellidos y nombres más frecuentes"
+(`es`). Where a source file writes a name without its accents or
+marks, the script restores them from the labels of the given-name and
+family-name items of Wikidata (CC0), read from committed tables
+(`scripts/names/wikidata-<locale>.tsv`) that `scripts/wikidata-names.py`
+writes, so that a run of the script opens no connection.
+[`THIRD_PARTY_NOTICES`](THIRD_PARTY_NOTICES) credits each source and
+names its license.
 
 ### What a run changes in a users table
 
 | Column | In the output |
 |---|---|
 | `user_login` | a new login, unique in the run |
-| `user_nicename` | the slug of the new login, such as `maria-rossi-k7q2` |
+| `user_nicename` | the slug of the new login, such as `mary-johnson-k7q2` |
 | `user_email` | a new address at `example.com`, unique in the run |
-| `user_url` | an address under `example.com`, such as `https://example.com/maria-rossi-k7q2` |
+| `user_url` | an address under `example.com`, such as `https://example.com/mary-johnson-k7q2` |
 | `display_name` | the name that the new login is built from, except in one rare row (see below) |
 | `user_pass` | one fixed value that matches no password |
 | `user_activation_key` | emptied |
@@ -162,23 +228,24 @@ Flags:
 | a column that no rule names, such as a plugin's | swept with its column's name (see [The sweep](#the-sweep)); its strings, hex, and bit values emptied with `--strict` |
 
 An empty or NULL value stays as it is. Each replacement fits the length
-that its column declares. Within one run, the same login gets the same
-new login, and the same email gets the same new email, also across
-users tables. Emails compare without case for the ASCII letters A to Z
+that its column declares, counted in characters. Within one run, the
+same login gets the same new login, and the same email gets the same
+new email, also across users tables. Emails compare without case for the ASCII letters A to Z
 only: other letters compare as they are, so `ÉMILE@example.org` and
 `émile@example.org` get two different new emails. There is one
 exception: in a later users table whose column declares fewer
 characters than the earlier value, that value is cut to fit and keeps
-its tag, such as `maria.k7q2` for `maria.rossi.k7q2`. In the rare case
+its tag, such as `mary.k7q2` for `mary.johnson.k7q2`. In the rare case
 that another value already holds the cut form, the cut is shorter, or
 the tag longer. Each run makes a new random key and never stores it,
 so a second run on the same dump gives other values.
 No replacement is a plain hash of its original.
 
-A realistic `display_name` is a name from built-in lists of common
-names. It is never the row's own original display name, compared
-without case and without the spaces around it, but it can equal the
-original display name of another row by chance. The report says so in
+A realistic `display_name` is a name from the lists of `--locale` (see
+[Realistic names](#realistic-names)). It is never the row's own
+original display name, compared without case and without the spaces
+around it, but it can equal the original display name of another row
+by chance. The report says so in
 its not-checked lines.
 
 A row whose login came earlier in the run gets the name of that login.
@@ -282,21 +349,24 @@ swept. An exact key name wins over a pattern, such as
 
 | Column | In the output |
 |---|---|
-| `comment_author` | the new `display_name` of the user that `user_id` names (see [FILE, stdin, and the names](#file-stdin-and-the-names)); for a guest, a name of its own in the style of `--style`, the same for the same original |
+| `comment_author` | the new `display_name` of the user that `user_id` names (see [FILE, stdin, and the names](#file-stdin-and-the-names)); for a guest, a name of its own in the style of `--style` and the language of `--locale`, the same for the same original |
 | `comment_author_email` | the new address that the same address gets everywhere in the run, in the users tables too, compared without case |
 | `comment_author_url` | `https://example.com` |
-| `comment_author_IP` | an address of the documentation ranges, the same for the same original (see below) |
+| `comment_author_IP` | an IPv4 address of `240.0.0.0/4` or an IPv6 one of `2001:db8::/32`, the same for the same original (see below) |
 | `comment_agent` | emptied |
 | `comment_content` | ASCII filler words (lorem ipsum) of the original's length in bytes, cut to the length that the column declares |
 | `comment_ID`, `comment_post_ID`, `comment_parent`, `user_id`, the dates, `comment_karma`, `comment_approved`, `comment_type` | kept |
 
-An IPv4 address becomes one of 192.0.2.0/24, 198.51.100.0/24, and
-203.0.113.0/24 (RFC 5737), and an IPv6 address one of 2001:db8::/32
-(RFC 3849), or IPv4 where the column declares fewer than 29
-characters. These addresses name no real host. IPv4 has 768 of them,
-so two visitors can share one; a column shorter than 14 characters
-gets only those that fit it, and a column shorter than 9 characters
-(`192.0.2.1`) stops the run, whatever the address.
+An IPv4 address becomes one of `240.0.0.0/4`, a range that RFC 1112
+reserves for future use and that is never assigned, in a UNIQUE column
+or not, and an IPv6 address one of `2001:db8::/32` (RFC 3849, for
+documentation), or IPv4 where the column declares fewer than 29
+characters. These addresses name no real host. The IPv4 range holds
+268,435,456 addresses, so two visitors share one only by chance; a
+column shorter than 15 characters (`255.255.255.255`) gets only those
+that fit it, such as the 16,000 of `240.0.0.0` to `255.9.9.9` in a
+column of 9, and a column shorter than 9 characters (`240.0.0.0`)
+stops the run, whatever the address.
 
 In commentmeta, the trash and note keys (`_wp_trash_meta_status`,
 `_wp_trash_meta_time`, `_wp_note_status`) are kept, and the rows of
@@ -358,7 +428,7 @@ such as `wp_2_capabilities`, which are kept.
 | blogmeta | core writes no key there, so every row is kept and swept; removed with `--strict` |
 | sitemeta | `admin_email`, `new_admin_email`, and `first_comment_email` get the new address that the same address gets everywhere in the run; in `site_admins`, each login becomes the new login that the same login gets in the users table, so the super admins keep their rights; the rows of `network_admin_hash`, `auto_core_update_notified`, and every `_site_transient_*` are removed; every other key that core writes, such as `site_name` and `siteurl`, is kept; the rows of any other key are kept and swept, or removed with `--strict` |
 | signups | `user_login` and `user_email` get the new login and address that the same originals get in the users table; `activation_key` is emptied; the other columns, the domain, path, and title of the new site included, are kept |
-| registration_log | `email` gets the new address that the same address gets everywhere in the run, and `IP` an address of the documentation ranges; `ID`, `blog_id`, and `date_registered` are kept |
+| registration_log | `email` gets the new address that the same address gets everywhere in the run, and `IP` an address as in the comments (see [comments and commentmeta](#comments-and-commentmeta)); `ID`, `blog_id`, and `date_registered` are kept |
 
 #### Values inside PHP-serialized data
 
@@ -430,7 +500,8 @@ password.
 
 The profile names of a user match the user's new names: in usermeta,
 `first_name` and `last_name` are the two parts of the new
-`display_name` (`Maria` and `Rossi`, or `User` and `k7q2` in the
+`display_name` at its first space (`Mary` and `Johnson`, with
+`--locale es` `María` and `García López`, or `User` and `k7q2` in the
 synthetic style), and `nickname` is the new login; the `comment_author`
 of a comment with a `user_id` is the new `display_name`. mysqldump
 writes usermeta and comments before users, so to find these names the
@@ -448,8 +519,9 @@ and URL of every user of every users table (see
 On stdin, from a pipe, or from another input that is not a regular
 file, such as a path under `/dev` (`/dev/stdin` or `/dev/fd/3`, also
 with a file behind it), the dump is read once. Then these names are drawn on their own,
-like a guest's: in the style of `--style` (realistic, or synthetic
-with `--style synthetic`), and the same for the same original, but they
+like a guest's: in the style of `--style` (realistic, in the language
+of `--locale`, or synthetic with `--style synthetic`), and the same for
+the same original, but they
 do not match the new names of their users, and the report says so. The
 sweep then knows only the users whose rows came earlier in the dump:
 in a plugin table that the dump holds before its users table, as
@@ -698,10 +770,11 @@ that is all token, or one whose replacement does not fit, gets a
 distinct filler (16 lowercase letters and digits from the run key,
 cut to the column's length) instead of an empty value, and a phone
 number or an IP address whose replacement another value of such a
-column already got is drawn again; once the 768 IPv4 addresses of the
-documentation ranges are taken, an IPv4 address comes from
-`198.18.0.0/15`, a range for network benchmarks that is not routed on
-the internet. The sweep reads these keys from the `CREATE TABLE`
+column already got is drawn again, an IPv4 address inside
+`240.0.0.0/4`. An address that the sweep keeps in such a column, one
+of `240.0.0.0/4` or of the documentation ranges, counts as taken: no
+replacement takes it, so a run on an output keeps its addresses
+distinct. The sweep reads these keys from the `CREATE TABLE`
 only, not from an `ALTER TABLE ... ADD UNIQUE` after the rows, as
 phpMyAdmin writes them.
 
@@ -730,23 +803,27 @@ what an earlier one found:
   online checks of a key. A name hint covers a key found by its name.
 - Emails: an address at any domain becomes the new address that the
   same address gets everywhere in the run, by the email rule and in the
-  style of `--style`, compared without case for the letters A to Z, so
-  a swept email equals the replacement of the same address in the
-  users tables and comments. An address at the site's own domain is
+  style of `--style` and the language of `--locale`, compared without
+  case for the letters A to Z, so a swept email equals the replacement
+  of the same address in the users tables and comments. An address at the site's own domain is
   replaced too. Kept as they are: the addresses at the reserved domains
   of RFC 2606, which the tool's own replacements use: `example.com`,
   `example.net`, `example.org`, and every domain that ends in `.test`,
   `.example`, `.invalid`, or `.localhost`, with their subdomains. The
   name of a high-density image, such as `logo@2x.png`, is no address;
   an address at a domain such as `10x.vc` is one.
-- Public IP addresses, IPv4 and IPv6: an address of the documentation
-  ranges, the same for the same original, as in the comments (see
+- Public IP addresses, IPv4 and IPv6: an IPv4 address of
+  `240.0.0.0/4` or an IPv6 one of `2001:db8::/32`, the same for the
+  same original, as in the comments (see
   [comments and commentmeta](#comments-and-commentmeta)). Kept as they
   are, so that a plugin's Redis or SMTP host keeps working: loopback
   (`127.0.0.0/8`, `::1`), private (`10.0.0.0/8`, `172.16.0.0/12`,
   `192.168.0.0/16`, `fc00::/7`), link-local (`169.254.0.0/16`,
   `fe80::/10`), multicast, broadcast, and unspecified (`0.0.0.0`, `::`)
-  addresses, and the documentation ranges themselves. A dotted quad
+  addresses, and the ranges of the replacements themselves, so that a
+  run on an output keeps its addresses: `240.0.0.0/4` and the
+  documentation ranges `192.0.2.0/24`, `198.51.100.0/24`,
+  `203.0.113.0/24` (RFC 5737), and `2001:db8::/32`. A dotted quad
   right after a letter or a digit (`v1.2.3.4`), right after a product
   name and a slash as a browser's user agent writes its version
   (`Chrome/131.0.0.0`; not after a host or a path of a URL, as in
@@ -857,10 +934,10 @@ ip_address an IP address.
   for a phone written as digits only; an email, a token, or an IP
   address in such a field gets the replacement that its detector
   gives: `phone`, `telephone`, `tel`.
-- IP addresses, an address of the documentation ranges: `ip`,
-  `ipaddress`, `remote_addr`.
-- Full names, a name of the style: `full_name`, `fullname`,
-  `your_name`.
+- IP addresses, an address of 240.0.0.0/4 or 2001:db8::/32, as in the
+  comments: `ip`, `ipaddress`, `remote_addr`.
+- Full names, a name of the style and the locale: `full_name`,
+  `fullname`, `your_name`.
 - First names: `first_name`, `firstname`, `given_name`.
 - Last names: `last_name`, `lastname`, `surname`, `family_name`.
 - Address parts and birth dates, emptied: `street`, `address`, `city`,
@@ -1360,6 +1437,11 @@ copy of the Go module `github.com/nyaruka/phonenumbers/v2` v2.1.0 with
 the changes that it carries, and the parts of libphonenumber that it
 holds under the Apache License 2.0; the Go modules
 `google.golang.org/protobuf` and `go.yaml.in/yaml/v4`, each with its
-version; and the Go standard library. Each release archive holds
+version; the sources of the name lists of `--locale`, compiled in
+`internal/pseudo/names_en.go`, `names_fr.go`, and `names_es.go`: the
+SSA and the Census Bureau, INSEE ("Source : Insee"), INE, and
+Wikidata, each with its license (see
+[Realistic names](#realistic-names)); and the Go standard library.
+Each release archive holds
 it, and the .deb and .rpm packages install it in
 `/usr/share/doc/wanonymizer/`.
