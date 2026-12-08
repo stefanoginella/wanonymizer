@@ -16,6 +16,31 @@ id: M-010
 
 - 716df71: go test -short ./... → 7 packages fail to build (cmd/wanonymizer, internal/anonymize, internal/phonenumbers, internal/pseudo, internal/sweep, internal/testutil, scripts/gendump): undefined `pseudo.Locale`, `LocaleEN`, `GivenNames`, `Surnames`, and the 3-argument `pseudo.New`; AC-01 to AC-06 red on the missing locale API; AC-07 is the uat checklist `cmd/wanonymizer/testdata/uat/M-010.AC-07-import-check.md`
 
+## Blockers
+
+- Gate 3: AC-test fixes of F-02 (the AC-07 uat check sets order IPs through the order model, and an empty IP after a plain import is no D-08 refusal), F-09 (the AC-06 compare accepts a differing span only when both sides are built from names), F-10 (unlinked emails checked against the locale's lists), F-11 (the ASCII class compared exactly), F-12 (the redraw test ties the login to the redrawn name); the diff is `.specstral/.local/tmp/m010-ac-test-fix.diff`
+- Gate 3: F-06: the form of a name inside a PHP-serialized value of a latin1 dump: the ASCII form, `s:N` in UTF-8 bytes, or as now
+- Gate 3: F-04: a kept address of a UNIQUE column that an earlier replacement already drew: draw it again, or keep it
+
+## Findings
+
+| ID | Severity | Confidence | Pre-existing | Lens | Location | Text | Result |
+|---|---|---|---|---|---|---|---|
+| F-01 | High | high | no | data/API contract | internal/anonymize/sweep.go:155 | breaking-change: under latin1, a name the sweep writes into a JSON leaf (name hint, known user) comes out as U+FFFD (`M�lina`); also found by correctness, spec/intent, security | fix round 1 (panel 3 confirmed; repro red: 47 fr and 15 es names with U+FFFD) |
+| F-02 | High | high | no | documentation quality | cmd/wanonymizer/testdata/uat/M-010.AC-07-import-check.md:56 | doc-example-broken: `wp wc shop_order create --customer_ip_address` is refused (read-only field), so no order gets an IP and AC-07 cannot pass; an empty IP is misread as a D-08 refusal (:13) | blocker: AC-test fix, gate 3 (panel 3 confirmed) |
+| F-03 | Medium | high | no | correctness | internal/sweep/sweep.go:531 | wrong-result: under an IP hint (`ip`, `ipaddress`, `remote_addr`) the sweep redraws an address already in `240.0.0.0/4` or a documentation range (AC-05) | fix round 1 (confirmed; repro red: 18 cases) |
+| F-04 | Medium | high | no | correctness | internal/sweep/sweep.go:465 | edge-path: a kept address after an earlier row whose replacement drew it stays, so a UNIQUE column holds it twice | blocker: gate 3, keep or uniqueness (confirmed; repro red) |
+| F-05 | Medium | high | no | security | internal/anonymize/sweep.go:47 | wrong-result: a name written into an introduced literal (`_utf8mb4'…'`) takes the connection charset's bytes, not the introducer's (`_utf8mb4'Chlo\xe9'`) | fix round 1 (confirmed; repro red: 56 of 300 invalid) |
+| F-06 | Medium | medium | no | security | internal/anonymize/anonymize.go:1748 | wrong-result: under latin1, a name inside a PHP-serialized value gets `s:N` in cp1252 bytes; a WordPress reading latin1 tables over a UTF-8 connection reads more bytes and loses the value | blocker: gate 3, serialized name form (confirmed by trace) |
+| F-07 | Medium | high | no | documentation quality | packs/core.yaml:224 | doc-missing: pack comments (also core.yaml:956, packs.go:79) still say the documentation ranges | fix round 1 (confirmed) |
+| F-08 | Medium | low | no | documentation quality | cmd/wanonymizer/testdata/uat/M-010.AC-07-import-check.md:80 | doc-unclear: `wp config set DB_NAME` under DDEV may not switch the database | rejected: wp-cli adds the define before the "stop editing" anchor, ahead of wp-config-ddev.php's guarded `defined( 'DB_NAME' ) \|\| define(…)`; step 4 (:84 user list) confirms the switch |
+| F-09 | Medium | high | no | test quality | cmd/wanonymizer/m010_base_compare_test.go:50 | shape-only-assertion: the AC-06 login and email masks hide a kept value that changes within the same shape (mutant `wp-block-headinz` passes) | blocker: AC-test fix, gate 3 (confirmed by mutation) |
+| F-10 | Medium | high | no | test quality | internal/testutil/golden.go:657 | missing-ac-test: under fr or es, unlinked emails (guests, swept) are checked by shape only (mutant with en-list emails passes AC-01) | blocker: AC-test fix, gate 3 (confirmed by mutation) |
+| F-11 | Medium | high | no | test quality | internal/testutil/names.go:134 | missing-ac-test: the ASCII-class check ignores case and apostrophes (mutant writing `emilie dupont` passes AC-03) | blocker: AC-test fix, gate 3 (confirmed by mutation) |
+| F-12 | Medium | high | no | test quality | internal/pseudo/redraw_test.go:60 | shape-only-assertion: the F-56 redraw test no longer ties the login to the redrawn name (mutant passes) | blocker: AC-test fix, gate 3 (confirmed by mutation) |
+| F-13 | Medium | medium | no | test quality | cmd/wanonymizer/m010_charset_test.go:239 | missing-ac-test: no test proves a login drops an apostrophe | rejected: a login form that keeps apostrophes fails 6 seeded cmd tests (cmd/wanonymizer/m010_base_compare_test.go:158, internal/testutil/golden.go:658) |
+| F-14 | Medium | high | no | test quality | cmd/wanonymizer/m010_charset_test.go:39 | missing-ac-test: no test reaches the cp1252 0x80–0x9F branch (œ 0x9C); a mutation of internal/anonymize/charset.go:77 survives | fix round 1 (confirmed by mutation; a direct test in a new file) |
+
 ## Decisions
 
 | ID | Decision | Why | Rejected alternative |
