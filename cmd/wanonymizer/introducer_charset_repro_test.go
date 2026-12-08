@@ -11,7 +11,9 @@ import (
 )
 
 // A swept name-hint value with a _utf8mb4 introducer, under SET NAMES
-// latin1 and --locale fr, must stay valid utf8mb4 inside its introducer.
+// latin1 and --locale fr, must stay valid utf8mb4 inside its introducer,
+// and keep its accented letters there (report F-42): the introducer's
+// charset holds them, where the ASCII form would drop them.
 func TestReproIntroducedNameKeepsIntroducerCharset(t *testing.T) {
 	var rows []string
 	for id := 1; id <= 300; id++ {
@@ -28,7 +30,7 @@ func TestReproIntroducedNameKeepsIntroducerCharset(t *testing.T) {
 	if len(ms) == 0 {
 		t.Fatalf("no _utf8mb4 literal in the output:\n%s", r.stdout)
 	}
-	bad, changed := 0, 0
+	bad, changed, accented := 0, 0, 0
 	for _, m := range ms {
 		if !bytes.HasPrefix(m[1], []byte("Rcnry")) {
 			changed++
@@ -39,6 +41,15 @@ func TestReproIntroducedNameKeepsIntroducerCharset(t *testing.T) {
 				t.Errorf("invalid utf8mb4 inside _utf8mb4 introducer: %q", m[0])
 			}
 		}
+		if bytes.ContainsFunc(m[1], func(r rune) bool { return r >= 0x80 }) {
+			accented++
+		}
 	}
-	t.Logf("%d introduced literals, %d replaced, %d invalid utf8mb4", len(ms), changed, bad)
+	t.Logf("%d introduced literals, %d replaced, %d invalid utf8mb4, %d accented", len(ms), changed, bad, accented)
+	if changed != len(ms) {
+		t.Errorf("%d of %d introduced names were not replaced", len(ms)-changed, len(ms))
+	}
+	if accented == 0 {
+		t.Errorf("no replaced name of %d inside _utf8mb4 holds an accented letter", changed)
+	}
 }
