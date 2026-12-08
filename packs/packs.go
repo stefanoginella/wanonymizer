@@ -76,7 +76,7 @@ const (
 	LastName     Rule = "last-name"     // what follows the first word of the new display name of the row's user
 	Nickname     Rule = "nickname"      // the new login of the row's user
 	Name         Rule = "name"          // a name in the run's style, the row's user's when the table names its user column
-	IP           Rule = "ip"            // an address of the documentation ranges (D-07)
+	IP           Rule = "ip"            // IPv4 of 240.0.0.0/4, IPv6 of 2001:db8::/32 (D-07; M-010 D-01)
 	Filler       Rule = "filler"        // ASCII words of the original's byte length (D-02)
 	PostPassword Rule = "post-password" // one fixed value (D-11)
 	EmptyList    Rule = "empty-list"    // the value becomes [] (report D-21)

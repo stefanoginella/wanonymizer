@@ -221,8 +221,10 @@ tables:
       # The author's site often names them: an address under
       # example.com.
       comment_author_url: url
-      # The visitor's IP: an address of the documentation ranges in its
-      # family, the same for the same original (D-07).
+      # The visitor's IP: an IPv4 address of 240.0.0.0/4, or an IPv6
+      # one of 2001:db8::/32 (an IPv6 original in a column too short
+      # for one gets IPv4 of the pool), the same for the same original
+      # (D-07; M-010 D-01).
       comment_author_IP: ip
       # The dates: kept until M-005 decides on dates.
       comment_date: keep
@@ -953,8 +955,10 @@ tables:
       # The email replacement that the same address gets everywhere in
       # the run.
       email: email
-      # An address of the documentation ranges in its family, the same
-      # for the same original (D-07).
+      # An IPv4 address of 240.0.0.0/4, or an IPv6 one of
+      # 2001:db8::/32 (an IPv6 original in a column too short for one
+      # gets IPv4 of the pool), the same for the same original (D-07;
+      # M-010 D-01).
       IP: ip
       blog_id: keep
       # The date: kept until M-005 decides on dates.
