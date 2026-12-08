@@ -160,30 +160,37 @@ func (g *Generator) drawOwn(kind, orig string, limit int, column string, build f
 	}
 }
 
-// The documentation ranges of M-003 D-07: RFC 5737 for IPv4, RFC 3849
-// for IPv6.
-var (
-	ip4Nets = [...][3]byte{{192, 0, 2}, {198, 51, 100}, {203, 0, 113}}
-	ip6Net  = [4]byte{0x20, 0x01, 0x0d, 0xb8}
+// The ranges of the IP replacements: 240.0.0.0/4, which RFC 1112
+// reserves for future use, for IPv4 (M-010 D-01, D-08), and the
+// documentation range of RFC 3849 for IPv6 (M-003 D-07).
+const (
+	ip4PoolBase = 240 << 24 // 240.0.0.0
+	ip4PoolBits = 28        // the host bits of 240.0.0.0/4
 )
+
+var ip6Net = [4]byte{0x20, 0x01, 0x0d, 0xb8}
 
 // ip6Longest is the length of the longest IPv6 replacement:
 // 2001:db8::xxxx:xxxx:xxxx:xxxx.
 const ip6Longest = len("2001:db8::ffff:ffff:ffff:ffff")
 
-// ip4Longest is the length of the longest IPv4 replacement.
-const ip4Longest = len("198.51.100.255")
+// ip4Longest and ip4Shortest are the lengths of the longest and the
+// shortest IPv4 replacements.
+const (
+	ip4Longest  = len("255.255.255.255")
+	ip4Shortest = len("240.0.0.0")
+)
 
-// IP returns the replacement of an IP address (M-003 D-07): an address
-// of the documentation ranges, equal for equal originals. An original
-// with a ":" is IPv6 and, in a column of at least ip6Longest characters,
-// gets an address of 2001:db8::/32 with 64 bits of the HMAC. Every other
-// original, and an IPv6 one in a shorter column, gets one of the
-// addresses of 192.0.2.0/24, 198.51.100.0/24, and 203.0.113.0/24 that
-// fit limit (768 when all do), so that different originals may share
-// one. What fits depends on limit only, never on the draw: a column
-// shorter than the shortest of them (192.0.2.N, 9 characters) fails for
-// every original. Zero is no limit.
+// IP returns the replacement of an IP address (M-003 D-07, M-010 D-01),
+// equal for equal originals. An original with a ":" is IPv6 and, in a
+// column of at least ip6Longest characters, gets an address of
+// 2001:db8::/32 with 64 bits of the HMAC. Every other original, and an
+// IPv6 one in a shorter column, gets an address of 240.0.0.0/4 with 28
+// bits of the HMAC, so that two originals share one by chance only; in a
+// column shorter than the longest of them (255.255.255.255, 15
+// characters), one of those that fit, drawn evenly. What fits depends on
+// limit only, never on the draw: a column shorter than the shortest
+// (240.0.0.0, 9 characters) fails for every original. Zero is no limit.
 func (g *Generator) IP(orig string, limit int) (string, error) {
 	return g.IPAgain(orig, limit, 0)
 }
@@ -207,67 +214,63 @@ func (g *Generator) IPAgain(orig string, limit, n int) (string, error) {
 		return netip.AddrFrom16(a).String(), nil
 	}
 	if limit == 0 || limit >= ip4Longest {
-		i := binary.BigEndian.Uint16(s[8:10]) % uint16(len(ip4Nets)*256)
-		n := ip4Nets[i/256]
-		return netip.AddrFrom4([4]byte{n[0], n[1], n[2], byte(i % 256)}).String(), nil
+		var a [4]byte
+		binary.BigEndian.PutUint32(a[:], ip4PoolBase|binary.BigEndian.Uint32(s[8:12])&(1<<ip4PoolBits-1))
+		return netip.AddrFrom4(a).String(), nil
 	}
-	fit := ip4Fitting(limit)
-	if fit == 0 {
+	if limit < ip4Shortest {
 		return "", tooShort("an ip column", limit)
 	}
-	// The k-th fitting address, in the order of the ranges and their
-	// last byte: with every address fitting, the i-th of the 768.
-	k := int(binary.BigEndian.Uint16(s[8:10])) % fit
-	for _, n := range ip4Nets {
-		for last := range 256 {
-			if !ip4Fits(n, last, limit) {
-				continue
-			}
-			if k == 0 {
-				return netip.AddrFrom4([4]byte{n[0], n[1], n[2], byte(last)}).String(), nil
-			}
-			k--
-		}
-	}
-	return "", tooShort("an ip column", limit) // not reached: k < fit
+	// The first octet has 3 digits and the address 3 dots: the last three
+	// octets have what is left of limit.
+	return ip4Fitting(binary.BigEndian.Uint64(s[8:16]), limit-ip4Shortest+3).String(), nil
 }
 
-// ip4Fits reports whether the address of net and last fits limit
-// characters; zero is no limit.
-func ip4Fits(net [3]byte, last, limit int) bool {
-	if limit == 0 {
-		return true
-	}
-	n := 3 + decimalLen(last) // the three dots and the last byte
-	for _, b := range net {
-		n += decimalLen(int(b))
-	}
-	return n <= limit
-}
+// The values of an octet by the digits they have in decimal: octetCount
+// of them from octetFirst, for 1, 2, and 3 digits (0-9, 10-99, 100-255).
+var (
+	octetCount = [4]uint64{1: 10, 2: 90, 3: 156}
+	octetFirst = [4]uint64{1: 0, 2: 10, 3: 100}
+)
 
-// decimalLen returns the digits of a byte value in decimal.
-func decimalLen(b int) int {
-	switch {
-	case b < 10:
-		return 1
-	case b < 100:
-		return 2
-	}
-	return 3
-}
-
-// ip4Fitting returns how many addresses of the IPv4 ranges fit limit
-// characters; zero is no limit.
-func ip4Fitting(limit int) int {
-	n := 0
-	for _, net := range ip4Nets {
-		for last := range 256 {
-			if ip4Fits(net, last, limit) {
-				n++
+// ip4Fitting returns the address of 240.0.0.0/4 that the draw r picks,
+// evenly, among those whose last three octets have at most digits
+// decimal digits together; digits is at least 3. It counts them by the
+// digits of each octet instead of a walk over the pool: the groups of
+// the octets' digit lengths come in a fixed order, and inside a group
+// the first octet varies fastest, then the fourth, the third, and the
+// second.
+func ip4Fitting(r uint64, digits int) netip.Addr {
+	var groups [27][3]int
+	n, total := 0, uint64(0)
+	for b := 1; b <= 3; b++ {
+		for c := 1; c <= 3; c++ {
+			for d := 1; d <= 3; d++ {
+				if b+c+d <= digits {
+					groups[n] = [3]int{b, c, d}
+					n++
+					total += 16 * octetCount[b] * octetCount[c] * octetCount[d]
+				}
 			}
 		}
 	}
-	return n
+	k := r % total
+	for _, grp := range groups[:n] {
+		size := 16 * octetCount[grp[0]] * octetCount[grp[1]] * octetCount[grp[2]]
+		if k >= size {
+			k -= size
+			continue
+		}
+		a := [4]byte{byte(240 + k%16)}
+		k /= 16
+		for i := 3; i >= 1; i-- {
+			l := grp[i-1]
+			a[i] = byte(octetFirst[l] + k%octetCount[l]) //nolint:gosec // G115: at most 255, the last value of 3 digits
+			k /= octetCount[l]
+		}
+		return netip.AddrFrom4(a)
+	}
+	return netip.AddrFrom4([4]byte{240}) // not reached: k < total
 }
 
 // Filler returns ASCII filler text for a free-text original (M-003

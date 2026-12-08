@@ -15,9 +15,12 @@ var (
 	reIP6 = regexp.MustCompile(`[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}(?:\.[0-9]{1,3}){0,3}`)
 )
 
-// docPrefixes are the documentation ranges (RFC 5737, RFC 3849): the
-// replacements of M-003 D-07, kept as they are.
-var docPrefixes = [...]netip.Prefix{
+// keptPrefixes are the ranges of the replacements, kept as they are so
+// that a run on an output keeps its addresses: 240.0.0.0/4 (M-010 D-01,
+// D-08), and the documentation ranges (RFC 5737, RFC 3849) of M-003
+// D-07.
+var keptPrefixes = [...]netip.Prefix{
+	netip.MustParsePrefix("240.0.0.0/4"),
 	netip.MustParsePrefix("192.0.2.0/24"),
 	netip.MustParsePrefix("198.51.100.0/24"),
 	netip.MustParsePrefix("203.0.113.0/24"),
@@ -25,17 +28,29 @@ var docPrefixes = [...]netip.Prefix{
 }
 
 // ipSpans returns the public IP addresses of part (D-07), a part of
-// value at offset base. An IPv4 address inside an IPv6 one is part of
-// it. A dotted quad after a letter or a digit (v1.2.3.4), after a
-// product name and a slash (Chrome/131.0.0.0, as a user agent writes a
-// version; see product), or with more dotted numbers around it, is no
-// address; nor is any dotted quad under a name that holds the word
-// version, which names a version number.
+// value at offset base, as addrSpans finds them.
+func ipSpans(part string, base int, value, name string) []span {
+	return addrSpans(part, base, value, name, public)
+}
+
+// keptIPSpans returns the IP addresses of value whose name is name that
+// ipSpans would find but for their range: those of keptPrefixes.
+func keptIPSpans(value, name string) []span {
+	return addrSpans(value, 0, value, name, kept)
+}
+
+// addrSpans returns the IP addresses of part for which want reports
+// true, a part of value at offset base. An IPv4 address inside an IPv6
+// one is part of it. A dotted quad after a letter or a digit (v1.2.3.4),
+// after a product name and a slash (Chrome/131.0.0.0, as a user agent
+// writes a version; see product), or with more dotted numbers around
+// it, is no address; nor is any dotted quad under a name that holds the
+// word version, which names a version number.
 //
 // An IPv6 candidate that starts right after a letter or a digit, as in
 // IP:2606:4700::1111 where the candidate takes the label's colon or
 // last letters, is tried again from the next byte.
-func ipSpans(part string, base int, value, name string) []span {
+func addrSpans(part string, base int, value, name string, want func(v string, four bool) bool) []span {
 	var out []span
 	if strings.Count(part, ":") >= 2 {
 		for at := 0; at < len(part); {
@@ -47,7 +62,7 @@ func ipSpans(part string, base int, value, name string) []span {
 			if e-s > 2 && value[e-1] == ':' && value[e-2] != ':' {
 				e-- // a colon after the address, as in "from ::1: ..."
 			}
-			if !alnumAt(value, e) && public(value[s:e], false) && !alnumAt(value, s-1) {
+			if !alnumAt(value, e) && want(value[s:e], false) && !alnumAt(value, s-1) {
 				out = append(out, span{start: s, end: e, kind: kindIP})
 				at = e - base
 				continue
@@ -74,7 +89,7 @@ func ipSpans(part string, base int, value, name string) []span {
 		}
 		before := alnumAt(value, s-1) || s > 0 && value[s-1] == '.' || product(value, s)
 		after := alnumAt(value, e) || e < len(value) && value[e] == '.' && digitAt(value, e+1)
-		if !before && !after && public(value[s:e], true) {
+		if !before && !after && want(value[s:e], true) {
 			out = append(out, span{start: s, end: e, kind: kindIP})
 		}
 	}
@@ -84,22 +99,41 @@ func ipSpans(part string, base int, value, name string) []span {
 
 // public reports whether v is an IP address (IPv4 when four is true,
 // else IPv6) that names a host on the internet: no loopback, private,
-// link-local, multicast, unspecified, or documentation address (D-07).
+// link-local, multicast, or unspecified address, and none of
+// keptPrefixes (D-07; M-010 D-08).
 func public(v string, four bool) bool {
+	a, ok := parseIP(v, four)
+	if !ok || !a.IsGlobalUnicast() || a.IsPrivate() {
+		return false
+	}
+	return !inKept(a)
+}
+
+// kept reports whether v is an IP address (IPv4 when four is true, else
+// IPv6) of keptPrefixes.
+func kept(v string, four bool) bool {
+	a, ok := parseIP(v, four)
+	return ok && inKept(a)
+}
+
+// parseIP returns v as an IP address of the family that four names,
+// with an IPv4-mapped IPv6 address unmapped.
+func parseIP(v string, four bool) (netip.Addr, bool) {
 	a, err := netip.ParseAddr(v)
 	if err != nil || a.Is4() != four {
-		return false
+		return netip.Addr{}, false
 	}
-	a = a.Unmap()
-	if !a.IsGlobalUnicast() || a.IsPrivate() {
-		return false
-	}
-	for _, p := range docPrefixes {
+	return a.Unmap(), true
+}
+
+// inKept reports whether a is an address of keptPrefixes.
+func inKept(a netip.Addr) bool {
+	for _, p := range keptPrefixes {
 		if p.Contains(a) {
-			return false
+			return true
 		}
 	}
-	return true
+	return false
 }
 
 // product reports whether a slash at s-1 ends a product token of a

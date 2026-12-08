@@ -14,7 +14,7 @@ const (
 	hintSecret    hintKind = iota // a password, secret, token, or API key: emptied
 	hintEmail                     // the email rule's replacement
 	hintPhone                     // a number of D-06
-	hintIP                        // an address of the documentation ranges (M-003 D-07)
+	hintIP                        // the IP rule's replacement (M-003 D-07, M-010 D-01)
 	hintFullName                  // a first and last name of the style
 	hintFirstName                 // a first name of the style
 	hintLastName                  // a last name of the style

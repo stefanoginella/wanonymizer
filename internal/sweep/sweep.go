@@ -8,6 +8,7 @@ package sweep
 
 import (
 	"crypto/sha256"
+	"net/netip"
 	"slices"
 	"strings"
 	"unicode"
@@ -104,8 +105,8 @@ type Field struct {
 	// replacement there: a value that would come out empty (under a
 	// secret or an address hint, all token, or with a replacement that
 	// does not fit) gets a distinct filler instead, and a phone number or
-	// an IP address that another original holds is drawn again, IPv4
-	// from 198.18.0.0/15 once the documentation ranges are taken.
+	// an IP address that another original holds is drawn again, as is an
+	// IP address that the column keeps as it is (M-010 D-08).
 	Unique bool
 	// Name, when not nil, writes a name that the sweep gives, which
 	// internal/pseudo gives in UTF-8 (a known user's value, a name
@@ -146,6 +147,9 @@ func (s *Sweeper) Value(value, name string, limit int) (string, Counts) {
 // none does. In a UNIQUE column, a value that would come out empty gets
 // a distinct filler (D-29).
 func (s *Sweeper) Sweep(value string, f Field) (string, Counts) {
+	if f.Unique {
+		s.takeKept(value, f.Path)
+	}
 	v, c := s.sweep(value, f)
 	if v == "" && value != "" && f.Unique {
 		// Empty values would clash in a UNIQUE column (D-29).
@@ -425,9 +429,9 @@ func (s *Sweeper) email(orig string, limit int) string {
 
 // ip returns the IP rule's replacement of orig (M-003 D-07) in limit
 // characters (0 for none); empty when none fits. In a UNIQUE column
-// (D-29), an address that another original holds is drawn again, up to
-// ipDocDraws times in the documentation ranges and then in
-// 198.18.0.0/15.
+// (D-29), an address that another original holds, or that the column
+// keeps (takeKept), is drawn again, IPv4 inside 240.0.0.0/4 (M-010
+// D-01).
 func (s *Sweeper) ip(orig string, limit int, unique bool) string {
 	if !unique {
 		v, err := s.gen.IP(orig, limit)
@@ -436,16 +440,32 @@ func (s *Sweeper) ip(orig string, limit int, unique bool) string {
 		}
 		return v
 	}
-	return s.unique("ip", orig, func(n int) (string, bool) {
-		var v string
-		var err error
-		if n < ipDocDraws {
-			v, err = s.gen.IPAgain(orig, limit, n)
-		} else {
-			v, err = s.gen.BenchIP(orig, limit, n-ipDocDraws)
-		}
+	return s.unique(uniqueIP, orig, func(n int) (string, bool) {
+		v, err := s.gen.IPAgain(orig, limit, n)
 		return v, err == nil
 	})
+}
+
+// takeKept records each IP address of value at path that the sweep
+// keeps as it is, one of keptPrefixes (ipSpans), as taken in a UNIQUE
+// column (D-29; M-010 D-08), so that no original gets it there: a rerun
+// on an output keeps its addresses and draws the new ones around them.
+// An address that an original already holds stays with it.
+func (s *Sweeper) takeKept(value string, path []string) {
+	for _, sp := range keptIPSpans(value, versionName(path)) {
+		a, err := netip.ParseAddr(value[sp.start:sp.end])
+		if err != nil {
+			continue
+		}
+		if s.issued == nil {
+			s.issued = map[string][sha256.Size]byte{}
+		}
+		v := a.String() // as the generator writes it, lower case
+		key := uniqueIP + "\x00" + v
+		if _, taken := s.issued[key]; !taken {
+			s.issued[key] = sha256.Sum256([]byte(key))
+		}
+	}
 }
 
 // phone returns the number of D-06 that replaces orig, read with the
@@ -461,10 +481,9 @@ func (s *Sweeper) phone(orig string, country int, unique bool) string {
 }
 
 const (
-	// ipDocDraws is how many draws an IPv4 address of a UNIQUE column
-	// takes in the 768 addresses of the documentation ranges before it
-	// takes one of 198.18.0.0/15 (D-29).
-	ipDocDraws = 8
+	// uniqueIP is the kind of the IP addresses of a UNIQUE column in
+	// issued.
+	uniqueIP = "ip"
 	// maxUniqueDraws bounds the draws of one value of a UNIQUE column;
 	// the last one is kept.
 	maxUniqueDraws = 64
@@ -497,8 +516,8 @@ func (s *Sweeper) unique(kind, orig string, draw func(n int) (string, bool)) str
 
 // hinted returns the replacement of a value whose name holds a hint of
 // kind (D-04), whatever the value: a secret or an address part
-// emptied, an email by the email rule, an IP address of the
-// documentation ranges, a name of the style, written by f.Name. A
+// emptied, an email by the email rule, an IP address by the IP rule, a
+// name of the style, written by f.Name. A
 // replacement that cannot fit f's limit is empty. A value under a phone
 // hint goes to phoneHinted.
 func (s *Sweeper) hinted(value string, kind hintKind, f Field) (string, Counts) {
