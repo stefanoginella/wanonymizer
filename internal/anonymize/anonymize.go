@@ -1563,7 +1563,7 @@ func (r *run) value(tok dump.Token, c int) error {
 		case packs.URL:
 			return r.out.WriteValue([]byte(u.URL))
 		case packs.DisplayName:
-			return r.out.WriteValue([]byte(u.DisplayName))
+			return r.out.WriteValue([]byte(nameIn(u.DisplayName, r.stmt.Charset(), r.cols[c].length)))
 		case packs.Password:
 			return r.out.WriteValue(r.password)
 		}
@@ -1660,7 +1660,7 @@ func (r *run) keyValue(tok dump.Token) error {
 	// The fields that no rule touches are swept after the rewrite, with
 	// the key's name and no known user, as inside a kept value (M-004
 	// D-01, D-21 withdrawn, D-27).
-	sw := valueSweep{sw: r.sw, kept: true}
+	sw := valueSweep{sw: r.sw, kept: true, cs: r.stmt.Charset()}
 	v, err := rewrite.RewriteWith(orig, rules, sw.visitor([]string{string(r.row.keyName)}, 0))
 	if err != nil {
 		// Rewrite's one error is ErrUnreadable; any other would be read
@@ -1689,8 +1689,9 @@ func (r *run) keyValue(tok dump.Token) error {
 // the users-row replacement of a row: in a table whose rows take none, in
 // a key's value, and in a field of a serialized value. An empty value
 // stays empty (D-10). limit is the declared length in characters, zero
-// for none; every replacement but a realistic name is ASCII, and a name
-// is UTF-8 (M-010). The error names no value.
+// for none; every replacement but a realistic name is ASCII, and a
+// display, first, or last name is written as the statement's connection
+// charset holds it (M-010 D-03). The error names no value.
 func (r *run) replace(rule packs.Rule, orig []byte, limit int) ([]byte, error) {
 	if len(orig) == 0 || rule == packs.Keep {
 		return orig, nil
@@ -1741,6 +1742,10 @@ func (r *run) replace(rule packs.Rule, orig []byte, limit int) ([]byte, error) {
 	}
 	if err != nil {
 		return nil, err
+	}
+	switch rule {
+	case packs.DisplayName, packs.Name, packs.FirstName, packs.LastName:
+		v = nameIn(v, r.stmt.Charset(), limit)
 	}
 	return []byte(v), nil
 }

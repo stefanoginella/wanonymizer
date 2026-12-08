@@ -27,6 +27,9 @@ type place struct {
 	kept bool
 	// unique: a UNIQUE or PRIMARY KEY holds its column (D-29).
 	unique bool
+	// cs is the connection charset of its statement, which the names
+	// that the sweep gives are written in (M-010 D-03).
+	cs dump.Charset
 }
 
 // sweepToken writes a row value that leaves the run without a rule, or
@@ -41,6 +44,7 @@ func (r *run) sweepToken(tok dump.Token, p place, unreadable func()) (report.Cou
 		return report.Counts{}, r.out.WriteToken(tok)
 	}
 	orig := tok.Decode()
+	p.cs = r.stmt.Charset()
 	v, did, ok := sweepValue(r.sw, orig, p)
 	if !ok {
 		unreadable()
@@ -78,13 +82,13 @@ func (r *run) sweepToken(tok dump.Token, p place, unreadable func()) (report.Cou
 // and cannot be read whole, which is emptied whole.
 func sweepValue(sw *sweep.Sweeper, v []byte, p place) (out []byte, did swept, ok bool) {
 	path := []string{p.name}
-	s := valueSweep{sw: sw, kept: p.kept, unique: p.unique}
+	s := valueSweep{sw: sw, kept: p.kept, unique: p.unique, cs: p.cs}
 	out, nested := s.value(v, path, p.limit, 0)
 	if s.unreadable {
 		return nil, swept{}, false
 	}
 	if nested && p.limit > 0 && utf8.RuneCount(out) > p.limit {
-		s = valueSweep{sw: sw, kept: p.kept, unique: p.unique, fit: true}
+		s = valueSweep{sw: sw, kept: p.kept, unique: p.unique, cs: p.cs, fit: true}
 		out, _ = s.value(v, path, p.limit, 0)
 		if s.unreadable {
 			return nil, swept{}, false
@@ -111,6 +115,9 @@ type valueSweep struct {
 	// column is in a UNIQUE or PRIMARY KEY (D-29).
 	kept   bool
 	unique bool
+	// cs is the connection charset that the names of the sweep are
+	// written in (M-010 D-03).
+	cs     dump.Charset
 	counts sweep.Counts
 	// unreadable: the value looks serialized and cannot be read whole;
 	// leaves: the strings inside it that do, each emptied alone.
@@ -145,7 +152,7 @@ func (s *valueSweep) value(v []byte, path []string, limit, depth int) ([]byte, b
 			}
 		}
 	}
-	nv, c := s.sw.Sweep(string(v), sweep.Field{Path: path, Limit: limit, Kept: s.kept, Unique: s.unique})
+	nv, c := s.sw.Sweep(string(v), sweep.Field{Path: path, Limit: limit, Kept: s.kept, Unique: s.unique, Name: nameWriter(s.cs)})
 	s.counts = either(s.counts, c)
 	if nv == string(v) {
 		return v, false

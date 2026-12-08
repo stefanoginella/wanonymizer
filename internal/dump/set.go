@@ -39,12 +39,14 @@ type varSave struct {
 
 // savedValue is what the reader knows of a user variable that a SET
 // assigned: whether it holds a sql_mode or a charset that the run reads,
-// and the class of that charset (F-81). The zero value is a variable
-// that a restore of either cannot trust.
+// the class of that charset (F-81), and that charset as Charset gives it
+// (M-010 D-03). The zero value is a variable that a restore of either
+// cannot trust.
 type savedValue struct {
 	mode    bool
 	charset bool
 	cs      uint8
+	names   Charset
 }
 
 // The targets of an assignment of a SET.
@@ -404,7 +406,7 @@ func (r *Reader) setEnd() error {
 			return err
 		}
 	}
-	r.lx.cs = r.csNext
+	r.lx.cs, r.charset = r.csNext, r.charsetNext
 	for _, v := range r.setSaves {
 		r.saveVar(v.name, v.val)
 	}
@@ -422,6 +424,18 @@ func charsetClass(v *setValue) uint8 {
 	return csOther
 }
 
+// charsetOf returns the Charset of the charset that a plain value names
+// (M-010 D-03).
+func charsetOf(v *setValue) Charset {
+	switch lower([]byte(v.text)) {
+	case "utf8mb4", "utf8mb3", "utf8":
+		return CharsetUTF8
+	case "latin1":
+		return CharsetLatin1
+	}
+	return CharsetOther
+}
+
 // setAssigned ends an assignment: it stops on a sql_mode or a charset
 // whose value is not one the run reads, and records what a user
 // variable holds.
@@ -429,6 +443,7 @@ func (r *Reader) setAssigned() error {
 	s := &r.set
 	v := &s.val
 	var cs uint8
+	var names Charset
 	if s.nested || s.odd {
 		r.varsUnsure = true
 	}
@@ -443,9 +458,9 @@ func (r *Reader) setAssigned() error {
 	case targetCharset, targetNames:
 		switch {
 		case (v.shape == valString || v.shape == valWord || v.shape == valName) && v.collate != 1:
-			cs = charsetClass(v)
+			cs, names = charsetClass(v), charsetOf(v)
 		case v.shape == valUser && s.target == targetCharset && r.savedVar(v.text).charset:
-			cs = r.savedVar(v.text).cs
+			cs, names = r.savedVar(v.text).cs, r.savedVar(v.text).names
 		default:
 			return stop(reasonCharsetValue)
 		}
@@ -470,8 +485,11 @@ func (r *Reader) setAssigned() error {
 		// keeps the stricter of the two (F-81).
 		if s.scoped {
 			cs = min(cs, r.csNext)
+			if names != r.charsetNext {
+				names = CharsetOther
+			}
 		}
-		r.csNext = cs
+		r.csNext, r.charsetNext = cs, names
 	case s.target == targetUser && !s.odd && len(s.user) <= maxVarNameSize:
 		// A longer name is never recorded, so a restore from it stops.
 		if len(r.setSaves) >= maxSavedVars {
@@ -506,12 +524,12 @@ func (r *Reader) varValue(v *setValue) savedValue {
 		sv.mode = session && v.text == "sql_mode"
 		sv.charset = session && v.text == "character_set_client"
 		// The server reads the value as it was before the SET (F-87).
-		sv.cs = r.lx.cs
+		sv.cs, sv.names = r.lx.cs, r.charset
 	case valString:
 		sv.mode = modeReadable(v.text)
 		_, denied := deniedCharsets[lower([]byte(v.text))]
 		sv.charset = !denied && plainName(v.text) // F-81
-		sv.cs = charsetClass(v)
+		sv.cs, sv.names = charsetClass(v), charsetOf(v)
 	}
 	return sv
 }

@@ -92,6 +92,32 @@ type Statement struct {
 	NewNames bool
 	// UseDatabase is set for a USE, which changes the current database.
 	UseDatabase bool
+
+	// charset is the connection charset that the statement is read in
+	// (M-010 D-03): the one that the SETs before it declare.
+	charset Charset
+}
+
+// Charset is the connection charset of a statement, as far as the run
+// writes the letters of a name in it (M-010 D-03).
+type Charset uint8
+
+// The connection charsets of Charset.
+const (
+	CharsetOther  Charset = iota // none declared, or a charset other than those below
+	CharsetLatin1                // latin1, which MySQL reads as cp1252
+	CharsetUTF8                  // utf8mb4, utf8mb3, or utf8
+)
+
+// Charset returns the connection charset that the statement is read in:
+// the one that the last SET NAMES, SET CHARACTER SET, SET CHARSET, or
+// character_set_client before it declares, or CharsetOther when none
+// does. A column's own charset is not read.
+func (s *Statement) Charset() Charset {
+	if s == nil {
+		return CharsetOther
+	}
+	return s.charset
 }
 
 // Column is a column of a CREATE TABLE.
@@ -337,6 +363,11 @@ type Reader struct {
 	// csNext is the class of the connection charset after the current
 	// SET, so far (F-81); the lexer holds the current one.
 	csNext uint8
+
+	// charset is the connection charset of the statements from the
+	// current one on, and charsetNext the one after the current SET, so
+	// far (M-010 D-03); they follow the SETs as cs and csNext do.
+	charset, charsetNext Charset
 
 	// setSaves are the user variables that the current SET assigns, with
 	// their values from its end on (F-87).
@@ -650,7 +681,7 @@ func (r *Reader) between() (Token, error) {
 			}
 		}
 	}
-	r.st = &Statement{Line: r.lx.start, Kind: "statement"}
+	r.st = &Statement{Line: r.lx.start, Kind: "statement", charset: r.charset}
 	r.push(t)
 	if err := r.head(t); err != nil {
 		return Token{}, err
@@ -850,7 +881,7 @@ func (r *Reader) columnList() error {
 
 func (r *Reader) setHead() error {
 	r.st.Kind = "SET"
-	r.state, r.sub, r.set, r.csNext = stPass, subSet, setState{}, r.lx.cs
+	r.state, r.sub, r.set, r.csNext, r.charsetNext = stPass, subSet, setState{}, r.lx.cs, r.charset
 	r.setSaves = r.setSaves[:0]
 	if err := r.condWhole(); err != nil {
 		return err

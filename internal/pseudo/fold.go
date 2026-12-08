@@ -532,6 +532,38 @@ func (w *foldWriter) string(s string) {
 	}
 }
 
+// ASCIIForm returns a name of the lists, in UTF-8, in its ASCII form
+// (M-010 D-03): each letter with a mark or in a variant form as its fold
+// (é e, ñ n, œ oe), its first letter in upper case for an upper-case
+// letter (Œ Oe), the typographic apostrophe as ', and any other
+// character outside ASCII dropped.
+func ASCIIForm(name string) string {
+	if isASCII(name) {
+		return name
+	}
+	var b strings.Builder
+	b.Grow(len(name))
+	for _, r := range name {
+		switch {
+		case r < utf8.RuneSelf:
+			b.WriteRune(r)
+		case r == '’':
+			b.WriteByte('\'')
+		default:
+			f, ok := foldRune(r)
+			if !ok || !isASCII(f) {
+				continue
+			}
+			if f != "" && unicode.IsUpper(r) {
+				b.WriteString(strings.ToUpper(f[:1]))
+				f = f[1:]
+			}
+			b.WriteString(f)
+		}
+	}
+	return b.String()
+}
+
 // isASCII reports whether s is ASCII.
 func isASCII(s string) bool {
 	for i := 0; i < len(s); i++ {

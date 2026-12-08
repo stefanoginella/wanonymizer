@@ -107,6 +107,11 @@ type Field struct {
 	// an IP address that another original holds is drawn again, IPv4
 	// from 198.18.0.0/15 once the documentation ranges are taken.
 	Unique bool
+	// Name, when not nil, writes a name that the sweep gives, which
+	// internal/pseudo gives in UTF-8 (a known user's value, a name
+	// hint's replacement), as the value's charset holds it, in limit
+	// characters (0 for none) (M-010 D-03). Nil keeps it in UTF-8.
+	Name func(name string, limit int) string
 }
 
 // Value sweeps one string value whose column, key, or field is name
@@ -159,11 +164,14 @@ func (s *Sweeper) sweep(value string, f Field) (string, Counts) {
 	limit, u := f.Limit, f.Unique
 	kind, hinted := hintOfPath(f.Path)
 	if hinted && (kind == hintSecret || kind == hintAddress) {
-		return s.hintedCounts(value, f.Path, kind, limit, u)
+		return s.hintedCounts(value, f, kind)
 	}
 	if !f.Kept {
 		if repl, ok := s.knownValue(value); ok {
 			repl = s.fitKnown(value, repl, limit)
+			if f.Name != nil {
+				repl = f.Name(repl, limit)
+			}
 			if repl == value {
 				return value, Counts{}
 			}
@@ -174,7 +182,7 @@ func (s *Sweeper) sweep(value string, f Field) (string, Counts) {
 		return s.phoneHinted(value, f.Path, limit, u)
 	}
 	if hinted {
-		return s.hintedCounts(value, f.Path, kind, limit, u)
+		return s.hintedCounts(value, f, kind)
 	}
 	if dateTime(value) {
 		// A date or a time holds nothing that a detector replaces
@@ -232,17 +240,17 @@ func detect(value string, path []string, phones *phoneCache) []span {
 	})
 }
 
-// hintedCounts returns the replacement of a value at path whose names
-// hold a hint of kind, as hinted does, counted under the kinds of the spans
+// hintedCounts returns the replacement of a value at f whose names hold
+// a hint of kind, as hinted does, counted under the kinds of the spans
 // that the detectors find in the value, or as a name hint when they
 // find none.
-func (s *Sweeper) hintedCounts(value string, path []string, kind hintKind, limit int, unique bool) (string, Counts) {
-	v, c := s.hinted(value, kind, limit, unique)
+func (s *Sweeper) hintedCounts(value string, f Field, kind hintKind) (string, Counts) {
+	v, c := s.hinted(value, kind, f)
 	if c == (Counts{}) {
 		return v, c
 	}
 	var found Counts
-	for _, sp := range s.detect(value, path) {
+	for _, sp := range s.detect(value, f.Path) {
 		switch sp.kind {
 		case kindToken:
 			found.Token = 1
@@ -490,16 +498,18 @@ func (s *Sweeper) unique(kind, orig string, draw func(n int) (string, bool)) str
 // hinted returns the replacement of a value whose name holds a hint of
 // kind (D-04), whatever the value: a secret or an address part
 // emptied, an email by the email rule, an IP address of the
-// documentation ranges, a name of the style. A replacement that cannot
-// fit limit is empty. A value under a phone hint goes to phoneHinted.
-func (s *Sweeper) hinted(value string, kind hintKind, limit int, unique bool) (string, Counts) {
+// documentation ranges, a name of the style, written by f.Name. A
+// replacement that cannot fit f's limit is empty. A value under a phone
+// hint goes to phoneHinted.
+func (s *Sweeper) hinted(value string, kind hintKind, f Field) (string, Counts) {
 	var v string
 	var err error
+	limit := f.Limit
 	switch kind {
 	case hintEmail:
 		v = s.email(value, limit)
 	case hintIP:
-		v = s.ip(value, limit, unique)
+		v = s.ip(value, limit, f.Unique)
 	case hintFullName:
 		v, err = s.gen.Name(value, nil, limit)
 	case hintFirstName:
@@ -509,6 +519,12 @@ func (s *Sweeper) hinted(value string, kind hintKind, limit int, unique bool) (s
 	}
 	if err != nil {
 		v = ""
+	}
+	if f.Name != nil {
+		switch kind {
+		case hintFullName, hintFirstName, hintLastName:
+			v = f.Name(v, limit)
+		}
 	}
 	if v == value {
 		return value, Counts{}
