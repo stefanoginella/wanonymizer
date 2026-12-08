@@ -5,7 +5,8 @@
 // any SQL escaping) as PHP's unserialize() does, with the tokens N, b,
 // i, d, s, S, a, O, E, r, and R. It hands each s: or S: string that a
 // rule's path names to the rule, and writes the value again: a replaced
-// string as s: with its length in bytes, every other byte as read. No
+// string as s: with its length in bytes (or as the rule's Count counts
+// it), every other byte as read. No
 // element is added or removed, so the slots of r: and R: stay put.
 //
 // A string that WordPress would read as serialized (maybe_unserialize)
@@ -56,6 +57,13 @@ type Rule struct {
 	// Replace returns the new bytes of a string from its decoded old
 	// bytes. It must not change old.
 	Replace func(old []byte) []byte
+	// Count, when it is not nil, returns the length that the s: of a
+	// string that Replace gave counts, from its new bytes, in place of
+	// their number; the s: of each serialized string around it counts
+	// the difference too. So a name written in cp1252 bytes counts its
+	// UTF-8 bytes, as a WordPress that reads latin1 tables over a UTF-8
+	// connection writes it (M-010 D-22). It must not change b.
+	Count func(b []byte) int
 	// All gives Replace every string under the path, whatever the
 	// shape there, and keeps every other value; without it, the path
 	// must end at a string.
@@ -75,7 +83,8 @@ func Rewrite(value []byte, rules []Rule) ([]byte, error) {
 // touched, so that the sweep reads the fields that no rule names
 // (M-004 D-01): a string that a rule replaced is no leaf, and a string
 // that looks serialized is read again unless a rule replaced it, or as
-// a leaf when it cannot be read whole. With no v.Leaf and no v.Key, it
+// a leaf when it cannot be read whole. With no v.Leaf, no v.LeafCount,
+// and no v.Key, it
 // is Rewrite. An error is ErrUnreadable, from the rules' paths only.
 func RewriteWith(value []byte, rules []Rule, v Visitor) ([]byte, error) {
 	d, err := parse(value, 0)
@@ -85,8 +94,8 @@ func RewriteWith(value []byte, rules []Rule, v Visitor) ([]byte, error) {
 	if err := applyRules(d, rules); err != nil {
 		return nil, err
 	}
-	if v.Leaf != nil || v.Key != nil {
-		if v.Leaf == nil {
+	if v.Leaf != nil || v.LeafCount != nil || v.Key != nil {
+		if v.Leaf == nil && v.LeafCount == nil {
 			v.Leaf = func(_ []string, old []byte) []byte { return old }
 		}
 		expandLoose(d.root)
@@ -95,7 +104,13 @@ func RewriteWith(value []byte, rules []Rule, v Visitor) ([]byte, error) {
 	if !mark(d.root) {
 		return bytes.Clone(value), nil
 	}
-	return writeDoc(make([]byte, 0, sizeDoc(d)), d), nil
+	return writeNew(d), nil
+}
+
+// writeNew returns d written again, with its changed strings.
+func writeNew(d *doc) []byte {
+	b, _ := sizeDoc(d)
+	return writeDoc(make([]byte, 0, b), d)
 }
 
 // applyRules replaces the strings of d that the rules name.
@@ -232,8 +247,12 @@ func (w *walker) visitString(n *node, states []state) error {
 		}
 	}
 	if first >= 0 {
-		n.newStr = w.rules[first].Replace(n.str)
+		r := w.rules[first]
+		n.newStr = r.Replace(n.str)
 		n.replaced = true
+		if r.Count != nil {
+			n.extra = r.Count(n.newStr) - len(n.newStr)
+		}
 		return nil
 	}
 	if n.inner == nil {
@@ -272,9 +291,13 @@ func mark(n *node) bool {
 	return n.changed
 }
 
-// sizeDoc returns the bytes that writeDoc appends for d.
-func sizeDoc(d *doc) int {
-	return d.lo + size(d, d.root) + len(d.src) - d.hi
+// sizeDoc returns the bytes that writeDoc appends for d, and the length
+// that an s: of them counts: their bytes and the extra of each replaced
+// string in them (Rule.Count, Visitor.LeafCount).
+func sizeDoc(d *doc) (bytes, count int) {
+	b, c := size(d, d.root)
+	around := d.lo + len(d.src) - d.hi
+	return around + b, around + c
 }
 
 // writeDoc appends d to buf: its value, with the whitespace around it
@@ -285,28 +308,33 @@ func writeDoc(buf []byte, d *doc) []byte {
 	return append(buf, d.src[d.hi:]...)
 }
 
-// size returns the bytes that write appends for n of d. It keeps the
-// new length of each changed string read as a serialized value in its
-// node, so that write puts each level's bytes straight into one buffer:
-// the memory stays the size of the value, whatever its nesting.
-func size(d *doc, n *node) int {
+// size returns the bytes that write appends for n of d, and the length
+// that an s: around them counts, as sizeDoc does. It keeps the new s:
+// length of each changed string read as a serialized value in its node,
+// so that write puts each level's bytes straight into one buffer: the
+// memory stays the size of the value, whatever its nesting.
+func size(d *doc, n *node) (bytes, count int) {
 	if !n.changed {
-		return n.end - n.start
+		return n.end - n.start, n.end - n.start
 	}
 	switch n.kind {
 	case kindString:
-		l := len(n.newStr)
+		b, l := len(n.newStr), len(n.newStr)+n.extra
 		if !n.replaced {
-			l = sizeDoc(n.inner)
+			b, l = sizeDoc(n.inner)
 			n.innerSize = l
 		}
-		return len(`s:`) + len(strconv.Itoa(l)) + len(`:"`) + l + len(`";`)
+		head := len(`s:`) + len(strconv.Itoa(l)) + len(`:"`) + len(`";`)
+		return head + b, head + l
 	default: // kindArray, kindObject
 		total := n.open - n.start + 1
+		count = total
 		for _, it := range n.items {
-			total += keySize(it) + size(d, it.val)
+			b, c := size(d, it.val)
+			total += keySize(it) + b
+			count += keySize(it) + c
 		}
-		return total
+		return total, count
 	}
 }
 
@@ -320,7 +348,7 @@ func write(buf []byte, d *doc, n *node) []byte {
 	}
 	switch n.kind {
 	case kindString:
-		l := len(n.newStr)
+		l := len(n.newStr) + n.extra
 		if !n.replaced {
 			l = n.innerSize
 		}

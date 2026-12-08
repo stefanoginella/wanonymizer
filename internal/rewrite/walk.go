@@ -21,6 +21,11 @@ type Visitor struct {
 	// object level, as an array adds no name. A leaf that is the value
 	// itself has an empty path.
 	Leaf func(path []string, old []byte) []byte
+	// LeafCount, when it is not nil, takes Leaf's place in WalkWith and
+	// RewriteWith: it returns the new bytes of a string leaf as Leaf
+	// does, and n, the length that the s: of a changed one counts, as
+	// Rule.Count gives it.
+	LeafCount func(path []string, old []byte) (b []byte, n int)
 	// LeafASCII, when it is not nil, takes Leaf's place in WalkJSONWith:
 	// it returns the new bytes of a string leaf as Leaf does, and ascii
 	// true to write a changed one with \u for each character from
@@ -73,8 +78,8 @@ func Walk(value []byte, visit visitFunc) ([]byte, error) {
 	return WalkWith(value, Visitor{Leaf: lastName(visit)})
 }
 
-// WalkWith walks value as Walk does, and calls v.Leaf with each string
-// leaf and its path.
+// WalkWith walks value as Walk does, and calls v.Leaf, or v.LeafCount
+// when it is not nil, with each string leaf and its path.
 func WalkWith(value []byte, v Visitor) ([]byte, error) {
 	d, err := parse(value, 0)
 	if err != nil {
@@ -86,7 +91,7 @@ func WalkWith(value []byte, v Visitor) ([]byte, error) {
 	if !walkLeaves(d.root, nil, v) {
 		return bytes.Clone(value), nil
 	}
-	return writeDoc(make([]byte, 0, sizeDoc(d)), d), nil
+	return writeNew(d), nil
 }
 
 // LooksSerialized reports whether WordPress's is_serialized() (strict)
@@ -149,10 +154,10 @@ func expandLoose(n *node) {
 	}
 }
 
-// walkLeaves calls v.Leaf with each string leaf under n, whose path is
-// path, and v.Key with each string key of an array and each property
-// name of an object under n, sets changed on each node that holds a
-// changed string or key, and reports whether n does.
+// walkLeaves calls v.Leaf, or v.LeafCount, with each string leaf under
+// n, whose path is path, and v.Key with each string key of an array and
+// each property name of an object under n, sets changed on each node
+// that holds a changed string or key, and reports whether n does.
 func walkLeaves(n *node, path []string, v Visitor) bool {
 	switch n.kind {
 	case kindString:
@@ -163,9 +168,18 @@ func walkLeaves(n *node, path []string, v Visitor) bool {
 			n.changed = walkLeaves(n.inner.root, path, v)
 			return n.changed
 		}
-		nb := v.Leaf(path, n.str)
+		var nb []byte
+		count := -1
+		if v.LeafCount != nil {
+			nb, count = v.LeafCount(path, n.str)
+		} else {
+			nb = v.Leaf(path, n.str)
+		}
 		if !bytes.Equal(nb, n.str) {
 			n.newStr, n.replaced, n.changed = nb, true, true
+			if count >= 0 {
+				n.extra = count - len(nb)
+			}
 		}
 	case kindArray, kindObject:
 		if v.Key != nil && walkKeys(n, v.Key) {

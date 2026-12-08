@@ -1649,9 +1649,19 @@ func (r *run) keyValue(tok dump.Token) error {
 	cs := tok.Charset(r.stmt.Charset())
 	var ferr error
 	rules := make([]rewrite.Rule, len(kr.Fields))
+	// A name in cp1252 bytes counts its UTF-8 bytes in its s: (M-010
+	// D-22).
+	var nameCount func([]byte) int
+	if cs == dump.CharsetLatin1 {
+		nameCount = cp1252Len
+	}
 	for i, f := range kr.Fields {
 		rule := f.Rule
-		rules[i] = rewrite.Rule{Path: f.Path, All: rule == packs.EmptyAll, Replace: func(old []byte) []byte {
+		var count func([]byte) int
+		if nameRule(rule) {
+			count = nameCount
+		}
+		rules[i] = rewrite.Rule{Path: f.Path, All: rule == packs.EmptyAll, Count: count, Replace: func(old []byte) []byte {
 			v, err := r.replace(rule, old, 0, cs)
 			if err != nil {
 				if ferr == nil {
@@ -1749,11 +1759,20 @@ func (r *run) replace(rule packs.Rule, orig []byte, limit int, cs dump.Charset) 
 	if err != nil {
 		return nil, err
 	}
-	switch rule {
-	case packs.DisplayName, packs.Name, packs.FirstName, packs.LastName:
+	if nameRule(rule) {
 		v = nameIn(v, cs, limit)
 	}
 	return []byte(v), nil
+}
+
+// nameRule reports whether rule gives a realistic display, first, or
+// last name, which replace writes in the value's charset (nameIn).
+func nameRule(rule packs.Rule) bool {
+	switch rule {
+	case packs.DisplayName, packs.Name, packs.FirstName, packs.LastName:
+		return true
+	}
+	return false
 }
 
 // siteURL is the url rule's value outside a users row: an address under

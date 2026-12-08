@@ -47,7 +47,8 @@ type node struct {
 	inner     *doc   // the string read as a serialized value
 	newStr    []byte // the bytes of Replace
 	replaced  bool
-	innerSize int // the new byte length of inner, when it changed (set by size)
+	extra     int // what the s: length of newStr counts beyond its bytes (Rule.Count, Visitor.LeafCount)
+	innerSize int // the new s: length of inner, when it changed (set by size)
 
 	// kindArray, kindObject: the offset after the {, and the elements.
 	open  int

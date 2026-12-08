@@ -126,7 +126,12 @@ type valueSweep struct {
 	// is the writer that records it, made once.
 	named    bool
 	utf8Name func(name string, limit int) string
-	counts   sweep.Counts
+	// cp1252: a name was written in cp1252 bytes under latin1 outside
+	// a JSON string since the serialized string's leaf began (visitor);
+	// cp1252Name is the writer that records it, made once.
+	cp1252     bool
+	cp1252Name func(name string, limit int) string
+	counts     sweep.Counts
 	// unreadable: the value looks serialized and cannot be read whole;
 	// leaves: the strings inside it that do, each emptied alone.
 	unreadable bool
@@ -173,10 +178,21 @@ func (s *valueSweep) value(v []byte, path []string, limit, depth int, inJSON boo
 // in UTF-8 and records it, so that its JSON string is written with \u
 // for each character from U+0080 (jsonVisitor), as PHP's json_encode()
 // writes it by default: the JSON text stays ASCII, which latin1 holds,
-// and decodes to the accented name (M-010 AC-03).
+// and decodes to the accented name (M-010 AC-03). Outside a JSON string
+// under latin1, the one that writes it in cp1252 bytes and records it,
+// so that its s: counts its UTF-8 bytes (visitor; M-010 D-22).
 func (s *valueSweep) nameWriter(inJSON bool) func(string, int) string {
-	if !inJSON || s.cs != dump.CharsetLatin1 {
+	if s.cs != dump.CharsetLatin1 {
 		return nameWriter(s.cs)
+	}
+	if !inJSON {
+		if s.cp1252Name == nil {
+			s.cp1252Name = func(name string, limit int) string {
+				s.cp1252 = true
+				return nameIn(name, dump.CharsetLatin1, limit)
+			}
+		}
+		return s.cp1252Name
 	}
 	if s.utf8Name == nil {
 		s.utf8Name = func(name string, _ int) string {
@@ -190,13 +206,22 @@ func (s *valueSweep) nameWriter(inJSON bool) func(string, int) string {
 // visitor returns the visitor of a walk of a serialized value at path
 // and depth, inside a JSON string when inJSON is true: each leaf swept
 // as a value of its own one level deeper, with the path and the names
-// that hold it, and each key by the value detectors.
+// that hold it, and each key by the value detectors. A leaf in which a
+// name was written in cp1252 bytes (nameWriter) counts its UTF-8 bytes
+// in its s: (M-010 D-22); every other leaf counts its bytes.
 func (s *valueSweep) visitor(path []string, depth int, inJSON bool) rewrite.Visitor {
-	leaf := func(fields []string, old []byte) []byte {
+	leaf := func(fields []string, old []byte) ([]byte, int) {
+		outer := s.cp1252
+		s.cp1252 = false
 		nv, _ := s.value(old, append(path[:len(path):len(path)], fields...), s.leafLimit(old), depth+1, inJSON)
-		return nv
+		n := len(nv)
+		if s.cp1252 {
+			n = cp1252Len(nv)
+		}
+		s.cp1252 = outer
+		return nv, n
 	}
-	return rewrite.Visitor{Leaf: leaf, Key: s.key}
+	return rewrite.Visitor{LeafCount: leaf, Key: s.key}
 }
 
 // jsonVisitor returns the visitor of a walk of a JSON value at path and
