@@ -356,11 +356,11 @@ type nameFold struct {
 // never a replacement.
 type nameFolds []nameFold
 
-// foldNames returns the folds of a display name's bytes that a draw of
-// at most longest characters can fold as. A draw is ASCII, and its fold
-// under each reading is no longer than the draw, so a fold that grows
-// past longest, or past ASCII, stops there and is not kept: the folds
-// take O(longest) memory, and no reading is held whole (D-24, D-46).
+// foldNames returns the folds of a display name's bytes that a draw
+// whose folds are at most longest bytes can fold as. A draw's fold is
+// ASCII, so a fold that grows past longest, or past ASCII, stops there
+// and is not kept: the folds take O(longest) memory, and no reading is
+// held whole (D-24, D-46).
 func foldNames(s string, longest int) nameFolds {
 	var f nameFolds
 	for _, d := range byteReadings(s) {
@@ -400,7 +400,7 @@ func (f *nameFolds) add(reading int, fold string) {
 	*f = append(*f, nameFold{reading, fold})
 }
 
-// same reports whether the replacement v, which is ASCII, folds as f's
+// same reports whether the replacement v, in UTF-8, folds as f's
 // display name under one of f's readings, so that a collation can read
 // v and that name as one name.
 func (f nameFolds) same(v string) bool {

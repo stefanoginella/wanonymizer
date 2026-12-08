@@ -43,16 +43,12 @@ const (
 	againSuffix   = "-again"
 )
 
-// drawLongest is the length of the longest draw of a name kind: the
-// login form first.last.tag of the longest names.
-var drawLongest = longestName + len(".") + minTag
-
 // FirstName returns the first_name of a row (M-003 D-09). With the
 // row's user p, it is the first word of p's new display name. Else it is
-// drawn on its own from the original: a capitalized first name of the
-// word lists (realistic), drawn again while it folds as the original
-// (D-30), or User (synthetic). The value is cut to limit characters;
-// zero is no limit.
+// drawn on its own from the original: a given name of the run's locale
+// (realistic), drawn again while it folds as the original (D-30), or
+// User (synthetic). The value is cut to limit characters; zero is no
+// limit.
 func (g *Generator) FirstName(orig string, p *Person, limit int) (string, error) {
 	if orig == "" {
 		return "", nil
@@ -65,17 +61,16 @@ func (g *Generator) FirstName(orig string, p *Person, limit int) (string, error)
 		return cutTo("User", limit), nil
 	}
 	return g.drawOwn(kindFirstName, orig, limit, "a first-name column", func(s [sha256.Size]byte) (string, bool) {
-		first, _ := nameOf(s)
-		return cutTo(firstNames[first], limit), true
+		return cutTo(g.names.givenName(g.names.nameOf(s)), limit), true
 	})
 }
 
 // LastName returns the last_name of a row (M-003 D-09). With the row's
 // user p, it is what follows the first word of p's new display name.
-// Else it is drawn on its own from the original: a capitalized last name
-// of the word lists (realistic), or a tag (synthetic), drawn again while
-// it folds as the original (D-30). The value is cut to limit characters;
-// zero is no limit.
+// Else it is drawn on its own from the original: a last name of the
+// run's locale, two surnames for es (realistic, M-010 D-09), or a tag
+// (synthetic), drawn again while it folds as the original (D-30). The
+// value is cut to limit characters; zero is no limit.
 func (g *Generator) LastName(orig string, p *Person, limit int) (string, error) {
 	if orig == "" {
 		return "", nil
@@ -88,15 +83,15 @@ func (g *Generator) LastName(orig string, p *Person, limit int) (string, error) 
 		if g.style == Synthetic {
 			return cutTo(tagOf(s), limit), true
 		}
-		_, last := nameOf(s)
-		return cutTo(lastNames[last], limit), true
+		return cutTo(g.names.lastName(g.names.nameOf(s)), limit), true
 	})
 }
 
 // Nickname returns the nickname of a row (M-003 D-09). With the row's
 // user p, it is p's new login. Else it is drawn on its own from the
-// original, in the login form of the style: first.last.tag (realistic)
-// or user-tag (synthetic), drawn again while it folds as the original.
+// original, in the login form of the style: given.last.tag in ASCII
+// (realistic, M-010 D-06) or user-tag (synthetic), drawn again while it
+// folds as the original.
 // The value fits limit characters, the name part cut and the tag kept;
 // zero is no limit. The error comes when no form fits.
 func (g *Generator) Nickname(orig string, p *Person, limit int) (string, error) {
@@ -111,18 +106,17 @@ func (g *Generator) Nickname(orig string, p *Person, limit int) (string, error) 
 			v := "user-" + tagOf(s)
 			return v, fits(v, limit)
 		}
-		first, last := nameOf(s)
-		return fitName(strings.ToLower(firstNames[first]+"."+lastNames[last]), "."+tagOf(s), limit)
+		return fitName(g.names.loginName(g.names.nameOf(s)), "."+tagOf(s), limit)
 	})
 }
 
 // Name returns the value of the name rule, such as a comment_author
 // (M-003 D-09). With the row's user p, it is p's new display name. Else
 // it is drawn on its own from the original, so that equal originals get
-// equal names: First Last (realistic), drawn again while it folds as the
-// original (D-30), or User <tag> (synthetic), in a shorter form when it
-// equals the original (D-40). The value is cut to limit characters; zero
-// is no limit.
+// equal names: Given Last of the run's locale (realistic), drawn again
+// while it folds as the original (D-30), or User <tag> (synthetic), in a
+// shorter form when it equals the original (D-40). The value is cut to
+// limit characters; zero is no limit.
 func (g *Generator) Name(orig string, p *Person, limit int) (string, error) {
 	if orig == "" {
 		return "", nil
@@ -138,8 +132,7 @@ func (g *Generator) Name(orig string, p *Person, limit int) (string, error) {
 		return v, nil
 	}
 	return g.drawOwn(kindOwnName, orig, limit, "a name column", func(s [sha256.Size]byte) (string, bool) {
-		first, last := nameOf(s)
-		return cutTo(firstNames[first]+" "+lastNames[last], limit), true
+		return cutTo(g.names.displayName(g.names.nameOf(s)), limit), true
 	})
 }
 
@@ -150,11 +143,7 @@ func (g *Generator) Name(orig string, p *Person, limit int) (string, error) {
 // column and limit when build cannot fit a draw, or after maxDraws
 // draws, which only a limit of a character or two can need.
 func (g *Generator) drawOwn(kind, orig string, limit int, column string, build func([sha256.Size]byte) (string, bool)) (string, error) {
-	longest := drawLongest
-	if limit > 0 {
-		longest = min(longest, limit)
-	}
-	folds := foldNames(orig, longest)
+	folds := foldNames(orig, g.names.foldBound(g.names.drawFold, limit))
 	s := g.sum(kind, orig)
 	for n := 1; ; n++ {
 		v, ok := build(s)
@@ -366,11 +355,8 @@ func tagOf(s [sha256.Size]byte) string {
 	return tagEncoding.EncodeToString(s[:])[:minTag]
 }
 
-// cutTo returns v cut to limit characters, without spaces at the end of
-// the cut; zero is no limit. v is ASCII.
+// cutTo returns v, in UTF-8, cut to limit characters, never inside one,
+// without spaces at the end of the cut; zero is no limit.
 func cutTo(v string, limit int) string {
-	if limit > 0 && len(v) > limit {
-		return strings.TrimRight(v[:limit], " ")
-	}
-	return v
+	return cutChars(v, limit)
 }

@@ -21,7 +21,6 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base32"
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"hash"
@@ -62,14 +61,15 @@ type Lengths struct {
 	DisplayName int // display_name
 }
 
-// User is the replacement of one row. Every value is printable ASCII and
-// fits its length in Lengths.
+// User is the replacement of one row. Every value fits its length in
+// Lengths, counted in characters. The display name is UTF-8 and may
+// hold letters with marks (M-010); every other value is printable ASCII.
 type User struct {
 	Login       string // user_login; empty when the original login is empty
 	Slug        string // user_nicename: the login with "-" for "."
 	Email       string // user_email; empty when the original email is empty
 	URL         string // user_url: https://example.com/<slug>, cut to fit
-	DisplayName string // display_name: the name that the login is built from
+	DisplayName string // display_name: the name that the login is built from, in UTF-8
 }
 
 // The rule kinds of the HMAC input kind || 0x00 || original.
@@ -94,14 +94,12 @@ const (
 // tagEncoding writes a tag: lowercase base32 of a digest.
 var tagEncoding = base32.NewEncoding("abcdefghijklmnopqrstuvwxyz234567").WithPadding(base32.NoPadding)
 
-// The name indexes are uint16: a list over 65535 names fails to compile.
-const _, _ = uint16(len(firstNames)), uint16(len(lastNames))
-
 // Generator gives the replacements of one run. It is not safe for
 // concurrent use.
 type Generator struct {
 	mac   hash.Hash // HMAC-SHA256 keyed with the run key
 	style Style
+	names *lists // the name lists of the run's locale (M-010)
 	rows  uint64 // the rows so far with neither a login nor an email
 
 	logins map[digest]identity // by the digest of the original login
@@ -113,17 +111,22 @@ type Generator struct {
 // the memo tables, so that no table holds an original.
 type digest [16]byte
 
-// identity is the memo of one original login.
+// identity is the memo of one original login: 32 bytes.
 type identity struct {
-	login       string // the first issued login
-	first, last uint16 // the realistic name: indexes into firstNames and lastNames
+	login string // the first issued login
+	realName
 }
 
 // New reads the 32-byte run key from random and returns a generator of
-// the given style. The key stays in the HMAC state only.
-func New(random io.Reader, style Style) (*Generator, error) {
+// the given style, whose realistic names come from the lists of locale
+// for the whole run (M-010). The key stays in the HMAC state only.
+func New(random io.Reader, style Style, locale Locale) (*Generator, error) {
 	if style != Realistic && style != Synthetic {
 		return nil, errors.New("pseudo: unknown style")
+	}
+	names, ok := localeLists[locale]
+	if !ok {
+		return nil, errors.New("pseudo: unknown locale")
 	}
 	var key [keySize]byte
 	if _, err := io.ReadFull(random, key[:]); err != nil {
@@ -134,6 +137,7 @@ func New(random io.Reader, style Style) (*Generator, error) {
 	return &Generator{
 		mac:    mac,
 		style:  style,
+		names:  names(),
 		logins: map[digest]identity{},
 		emails: map[digest]string{},
 		issued: map[string]digest{},
@@ -233,7 +237,7 @@ func (g *Generator) identity(login, email, own string, lengths Lengths) (identit
 	if seed == "" {
 		seed = orig
 	}
-	id.first, id.last = g.name(seed)
+	id.realName = g.name(seed)
 	id, err := g.redraw(id, seed, own, lengths.DisplayName)
 	if err != nil {
 		return identity{}, err
@@ -312,7 +316,7 @@ func (g *Generator) cut(owner digest, sum [sha256.Size]byte, prev, suffix string
 	name, tag := prev[:i], prev[i:]
 	last := ""
 	for n := min(limit-len(tag+suffix), len(name)); n >= 1; n-- {
-		p := strings.TrimSuffix(name[:n], ".")
+		p := strings.TrimRight(name[:n], ".-")
 		if p == last {
 			continue
 		}
@@ -363,18 +367,15 @@ func (g *Generator) issue(owner digest, sum [sha256.Size]byte, build func(tag st
 	return "", false
 }
 
-// displayName returns First Last, or User <tag> of the login in the
-// synthetic style, cut to limit. The tag is what follows the login's
-// last "-", so that a cut login (D-31) gives the same display name.
+// displayName returns Given Last in UTF-8, or User <tag> of the login
+// in the synthetic style, cut to limit characters. The tag is what
+// follows the login's last "-", so that a cut login (D-31) gives the
+// same display name.
 func (g *Generator) displayName(id identity, limit int) string {
-	v := firstNames[id.first] + " " + lastNames[id.last]
 	if g.style == Synthetic {
-		v = "User " + id.login[strings.LastIndexByte(id.login, '-')+1:]
+		return cutChars("User "+id.login[strings.LastIndexByte(id.login, '-')+1:], limit)
 	}
-	if limit > 0 && len(v) > limit {
-		v = strings.TrimRight(v[:limit], " ")
-	}
-	return v
+	return cutChars(g.names.displayName(id.realName), limit)
 }
 
 // syntheticDisplayName returns the synthetic display name of id cut to
@@ -402,14 +403,15 @@ func syntheticDisplayName(id identity, own string, limit int) (string, error) {
 	return "", tooShort("display_name", limit)
 }
 
-// loginName returns first.last of a realistic name, in lower case.
+// loginName returns the login form of a realistic name, given.last in
+// lower-case ASCII (M-010 D-06).
 func (g *Generator) loginName(id identity) string {
-	return strings.ToLower(firstNames[id.first] + "." + lastNames[id.last])
+	return g.names.loginName(id.realName)
 }
 
 // name returns the realistic name of a seed.
-func (g *Generator) name(seed string) (first, last uint16) {
-	return nameOf(g.sum(kindName, seed))
+func (g *Generator) name(seed string) realName {
+	return g.names.nameOf(g.sum(kindName, seed))
 }
 
 // redraw returns id with its realistic name drawn again from seed, the
@@ -422,17 +424,14 @@ func (g *Generator) name(seed string) (first, last uint16) {
 // the same name. A synthetic display name is not drawn again, and an own
 // name with no ASCII fold equals no draw. The error comes after maxDraws
 // draws, which only a display_name of a character or two can need. A
-// draw is at most the longest name cut to limit, so a fold of own longer
-// than that equals no draw and is not kept (D-24).
+// draw's fold is at most the longest fold of a display name of the
+// run's lists, and of limit characters of them (M-010), so a fold of own
+// longer than that equals no draw and is not kept (D-24).
 func (g *Generator) redraw(id identity, seed, own string, limit int) (identity, error) {
 	if g.style != Realistic {
 		return id, nil
 	}
-	longest := longestName
-	if limit > 0 {
-		longest = min(longest, limit)
-	}
-	folds := foldNames(own, longest)
+	folds := foldNames(own, g.names.foldBound(g.names.displayFold, limit))
 	if len(folds) == 0 {
 		return id, nil
 	}
@@ -440,29 +439,9 @@ func (g *Generator) redraw(id identity, seed, own string, limit int) (identity, 
 		if n > maxDraws {
 			return identity{}, tooShort("display_name", limit)
 		}
-		id.first, id.last = nameOf(g.sum(kindNameAgain, seed+"\x00"+strconv.Itoa(n)))
+		id.realName = g.names.nameOf(g.sum(kindNameAgain, seed+"\x00"+strconv.Itoa(n)))
 	}
 	return id, nil
-}
-
-// longestName is the length of the longest realistic display name,
-// First Last, which no draw cut to a length exceeds.
-var longestName = func() int {
-	first, last := 0, 0
-	for _, n := range firstNames {
-		first = max(first, len(n))
-	}
-	for _, n := range lastNames {
-		last = max(last, len(n))
-	}
-	return first + len(" ") + last
-}()
-
-// nameOf returns the indexes of a realistic name in a sum.
-func nameOf(s [sha256.Size]byte) (first, last uint16) {
-	first = uint16(binary.BigEndian.Uint64(s[0:8]) % uint64(len(firstNames)))
-	last = uint16(binary.BigEndian.Uint64(s[8:16]) % uint64(len(lastNames)))
-	return first, last
 }
 
 // sum returns the HMAC of kind || 0x00 || orig under the run key.
@@ -482,8 +461,9 @@ func digestOf(sum [sha256.Size]byte) digest {
 	return d
 }
 
-// fitName returns name followed by suffix, with name cut so that the
-// whole fits limit, and a "." left at the end of the cut dropped.
+// fitName returns name, an ASCII login form, followed by suffix, with
+// name cut so that the whole fits limit, and a "." or "-" left at the
+// end of the cut dropped.
 func fitName(name, suffix string, limit int) (string, bool) {
 	if fits(name+suffix, limit) {
 		return name + suffix, true
@@ -492,7 +472,7 @@ func fitName(name, suffix string, limit int) (string, bool) {
 	if room < 1 {
 		return "", false
 	}
-	return strings.TrimSuffix(name[:room], ".") + suffix, true
+	return strings.TrimRight(name[:room], ".-") + suffix, true
 }
 
 // fitURL returns https://example.com/<slug>, cut to limit.

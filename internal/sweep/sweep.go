@@ -521,10 +521,11 @@ func (s *Sweeper) hinted(value string, kind hintKind, limit int, unique bool) (s
 // of value (M-002 D-31), so that it keeps its form and its tag: an
 // email by the email rule's cut of value, the address it replaces; a URL
 // with its slug cut before its tag; a login with its name cut before its
-// tag; a display name cut at the limit. A replacement is ASCII, so a
-// byte is a character. It is empty when no form fits.
+// tag; a display name cut at the limit, never inside a character. Every
+// replacement but a display name is ASCII, so a byte is a character. It
+// is empty when no form fits.
 func (s *Sweeper) fitKnown(value, repl string, limit int) string {
-	if limit == 0 || len(repl) <= limit {
+	if limit == 0 || utf8.RuneCountInString(repl) <= limit {
 		return repl
 	}
 	const site = "https://example.com"
@@ -543,7 +544,14 @@ func (s *Sweeper) fitKnown(value, repl string, limit int) string {
 		v, _ := cutTagged(repl, limit)
 		return v
 	}
-	return strings.TrimRight(repl[:limit], " ")
+	n := 0
+	for i := range repl {
+		if n == limit {
+			return strings.TrimRight(repl[:i], " ")
+		}
+		n++
+	}
+	return repl
 }
 
 // cutTagged returns v, a login or a slug with a tag after its last . or

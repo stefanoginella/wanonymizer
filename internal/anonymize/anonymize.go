@@ -67,7 +67,8 @@ type Options struct {
 	Report  string // the --report FILE, or "" for none
 	Prefix  string // the --prefix PREFIX, or "" for every prefix
 	Style   pseudo.Style
-	Version string // the tool's version, for the report
+	Locale  pseudo.Locale // the --locale of the realistic names (M-010); "" is en
+	Version string        // the tool's version, for the report
 	// Strict: what no rule names leaves the output (M-004 D-02): the rows
 	// of the tables and keys without a rule are removed, and the strings
 	// of the columns that no rule names are emptied. The values with a
@@ -224,7 +225,11 @@ func Run(opts Options, stdin io.Reader, stdout, stderr io.Writer, random io.Read
 		return o.fail(err)
 	}
 	defer func() { _ = in.Close() }()
-	gen, err := pseudo.New(random, opts.Style)
+	locale := opts.Locale
+	if locale == "" {
+		locale = pseudo.LocaleEN
+	}
+	gen, err := pseudo.New(random, opts.Style, locale)
 	if err != nil {
 		return o.fail(err)
 	}
@@ -1684,7 +1689,8 @@ func (r *run) keyValue(tok dump.Token) error {
 // the users-row replacement of a row: in a table whose rows take none, in
 // a key's value, and in a field of a serialized value. An empty value
 // stays empty (D-10). limit is the declared length in characters, zero
-// for none; every replacement is ASCII. The error names no value.
+// for none; every replacement but a realistic name is ASCII, and a name
+// is UTF-8 (M-010). The error names no value.
 func (r *run) replace(rule packs.Rule, orig []byte, limit int) ([]byte, error) {
 	if len(orig) == 0 || rule == packs.Keep {
 		return orig, nil

@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"slices"
 
 	"github.com/stefanoginella/wanonymizer/internal/anonymize"
 	"github.com/stefanoginella/wanonymizer/internal/dump"
@@ -36,6 +37,10 @@ Flags:
   -o, --output FILE    write the dump to FILE instead of stdout
       --style STYLE    the look of the replacements: realistic (the
                        default) or synthetic
+      --locale LOCALE  the language of the realistic names, and of the
+                       logins and emails made from them: en (the
+                       default), fr, or es; it changes nothing with
+                       --style synthetic
       --prefix PREFIX  apply the rules only to the tables of PREFIX
       --report FILE    also write the run report to FILE as JSON
       --strict         remove what no rule names: the rows of the
@@ -55,11 +60,15 @@ const (
 	styleSynthetic = "synthetic"
 )
 
+// locales are the values of --locale (M-010), the default first.
+var locales = []pseudo.Locale{pseudo.LocaleEN, pseudo.LocaleFR, pseudo.LocaleES}
+
 // anonymizeOptions are the parsed arguments of anonymize.
 type anonymizeOptions struct {
 	input  string // the FILE, or "" for stdin
 	output string // the -o FILE, or "" for stdout
 	style  string
+	locale string // --locale (M-010)
 	prefix string
 	report string // the --report FILE, or "" for none
 	strict bool   // --strict (M-004 D-02)
@@ -87,6 +96,7 @@ func runAnonymize(args []string, stdin io.Reader, stdout, stderr io.Writer, rand
 		Report:  opts.report,
 		Prefix:  opts.prefix,
 		Style:   style,
+		Locale:  pseudo.Locale(opts.locale),
 		Version: buildVersion(),
 		Strict:  opts.strict,
 	}
@@ -111,6 +121,7 @@ func parseAnonymize(args []string) (anonymizeOptions, error) {
 	fs.StringVar(&opts.output, "o", "", "")
 	fs.StringVar(&opts.output, "output", "", "")
 	fs.StringVar(&opts.style, "style", styleRealistic, "")
+	fs.StringVar(&opts.locale, "locale", string(locales[0]), "")
 	fs.StringVar(&opts.prefix, "prefix", "", "")
 	fs.StringVar(&opts.report, "report", "", "")
 	fs.BoolVar(&opts.strict, "strict", false, "")
@@ -139,6 +150,9 @@ func parseAnonymize(args []string) (anonymizeOptions, error) {
 	}
 	if opts.style != styleRealistic && opts.style != styleSynthetic {
 		return opts, fmt.Errorf("--style must be %s or %s, not %q", styleRealistic, styleSynthetic, opts.style)
+	}
+	if !slices.Contains(locales, pseudo.Locale(opts.locale)) {
+		return opts, fmt.Errorf("--locale must be %s, %s, or %s, not %q", locales[0], locales[1], locales[2], opts.locale)
 	}
 	// D-02: neither output may be the input, however it is spelled.
 	if opts.input != "" {
