@@ -104,9 +104,10 @@ type Field struct {
 	// CREATE TABLE (D-29), so that two originals never get one
 	// replacement there: a value that would come out empty (under a
 	// secret or an address hint, all token, or with a replacement that
-	// does not fit) gets a distinct filler instead, and a phone number or
-	// an IP address that another original holds is drawn again, as is an
-	// IP address that the column keeps as it is (M-010 D-08).
+	// does not fit) gets a distinct filler instead, and a replacement
+	// phone number or IP address that another original holds, or that
+	// would equal an IP address that the column keeps as it is (M-010
+	// D-08), is drawn again.
 	Unique bool
 	// Name, when not nil, writes a name that the sweep gives, which
 	// internal/pseudo gives in UTF-8 (a known user's value, a name
@@ -429,9 +430,9 @@ func (s *Sweeper) email(orig string, limit int) string {
 
 // ip returns the IP rule's replacement of orig (M-003 D-07) in limit
 // characters (0 for none); empty when none fits. In a UNIQUE column
-// (D-29), an address that another original holds, or that the column
-// keeps (takeKept), is drawn again, IPv4 inside 240.0.0.0/4 (M-010
-// D-01).
+// (D-29), a replacement that another original holds, or that would
+// equal an address that the column keeps (takeKept), is drawn again,
+// IPv4 inside 240.0.0.0/4 (M-010 D-01).
 func (s *Sweeper) ip(orig string, limit int, unique bool) string {
 	if !unique {
 		v, err := s.gen.IP(orig, limit)
@@ -447,16 +448,14 @@ func (s *Sweeper) ip(orig string, limit int, unique bool) string {
 }
 
 // takeKept records each IP address of value at path that the sweep
-// keeps as it is, one of keptPrefixes (ipSpans), as taken in a UNIQUE
-// column (D-29; M-010 D-08), so that no original gets it there: a rerun
-// on an output keeps its addresses and draws the new ones around them.
-// An address that an original already holds stays with it.
+// keeps as it is, one of keptPrefixes that ipSpans would find but for
+// its range, as taken in a UNIQUE column (D-29; M-010 D-08), so that no
+// original gets it there: a rerun on an output keeps its addresses and
+// draws the new ones around them. An address that an original already
+// holds stays with it.
 func (s *Sweeper) takeKept(value string, path []string) {
-	for _, sp := range keptIPSpans(value, versionName(path)) {
-		a, err := netip.ParseAddr(value[sp.start:sp.end])
-		if err != nil {
-			continue
-		}
+	for _, sp := range addrSpans(value, 0, value, versionName(path), kept) {
+		a := netip.MustParseAddr(value[sp.start:sp.end]) // kept parsed it
 		if s.issued == nil {
 			s.issued = map[string][sha256.Size]byte{}
 		}

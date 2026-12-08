@@ -33,12 +33,6 @@ func ipSpans(part string, base int, value, name string) []span {
 	return addrSpans(part, base, value, name, public)
 }
 
-// keptIPSpans returns the IP addresses of value whose name is name that
-// ipSpans would find but for their range: those of keptPrefixes.
-func keptIPSpans(value, name string) []span {
-	return addrSpans(value, 0, value, name, kept)
-}
-
 // addrSpans returns the IP addresses of part for which want reports
 // true, a part of value at offset base. An IPv4 address inside an IPv6
 // one is part of it. A dotted quad after a letter or a digit (v1.2.3.4),
