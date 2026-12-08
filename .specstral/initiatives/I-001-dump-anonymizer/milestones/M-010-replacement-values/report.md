@@ -1,6 +1,17 @@
 ---
 id: M-010
+changelog:
+  - "Added: `anonymize --locale en|fr|es` picks the language of realistic names: US (SSA and Census), French (INSEE), or Spanish (INE) lists of about 1,000 given names and 1,000 surnames, with two surnames for Spanish names (María García López); `en` is the default."
+  - "Added: realistic display, first, and last names keep their accents (é, ñ, ç) under a utf8mb4, utf8mb3, utf8, or latin1 connection charset, and take their ASCII form under any other; logins, slugs, emails, and URLs stay ASCII (`jean-pierre.le-gall.k7q2`)."
+  - "Changed: every IPv4 replacement is now an address of `240.0.0.0/4` (about 268 million addresses, reserved and never assigned), in UNIQUE columns too, so a busy shop keeps distinct addresses per customer; the sweep keeps an address already in `240.0.0.0/4` or the documentation ranges."
+  - "Changed: the US name lists are regenerated from the published SSA and Census files, so the names of a run with the same seed differ from earlier versions."
 ---
+
+## Summary
+
+M-010 built replacement names by locale and a wider IPv4 pool: `scripts/gen-names.py` makes the `en`, `fr`, and `es` lists from six pinned source files with accents restored from QLever's Wikidata tables (D-14 to D-19); `--locale` picks them; names are written in the statement's or literal's charset (UTF-8, cp1252 for latin1 with `s:N` in UTF-8 bytes per D-22, `\u` escapes in latin1 JSON, else ASCII); IPv4 replacements come from `240.0.0.0/4`, kept when already there (D-21: drawn again when an earlier replacement holds them). AC tests 716df71 and, after the user's approval (D-20), 005e454. Review: 46 findings, two fix rounds; verify passed (`make check`, AC-04 byte for byte).
+
+Open for `/specstral:uat M-010`: AC-07's DDEV import check (`cmd/wanonymizer/testdata/uat/M-010.AC-07-import-check.md`), and the blockers F-43 to F-46, each with a red reproduction test in `.specstral/.local/tmp/m010-repro/`: nested values one character over a short column (F-43, F-44), a kept address redrawn across UNIQUE columns (F-45), and the ASCII fallback of D-23 against a cut that keeps accents (F-46). Also seen at verify: README.md:196 shows `Zoé` where it means the escaped form.
 
 ## Checklist
 
@@ -10,7 +21,7 @@ id: M-010
 - [x] T-04: IPv4 replacements from `240.0.0.0/4`; the documentation-range and `198.18.0.0/15` draws of the UNIQUE path gone; the sweep keeps `240.0.0.0/4` (AC-05) (c2be1fe: `IPAgain` draws 28 bits into `240.0.0.0/4`, a column of 9 to 14 characters takes the k-th fitting address by a closed-form count over octet digit lengths; `BenchIP` and `ipDocDraws` removed; the sweep keeps `240.0.0.0/4` and marks kept addresses of a UNIQUE column as taken; build, vet, gofmt, golangci-lint clean; `go test -short ./...` all green; `-race` on pseudo and sweep passes)
 - [x] T-05: README, `architecture.md`, and `testing.md` for `--locale`, the accent rule, the IPv4 pool, and the name sources (AC-06, AC-07) (47c5fbf README: `--locale`, a Realistic names section with the accent rule and sources, the `240.0.0.0/4` pool everywhere, no 768 or `198.18.0.0/15` left, checked on a built binary in a temporary home; `architecture.md` and `testing.md` by the session; the golden templates and the AC-07 uat check came in 716df71; `go test -short ./...` green)
 - [x] review (8 lenses: spec/intent, correctness, security, simplicity, test quality, performance, data/API contract, documentation quality; 2 fix rounds, each re-reviewed by a combined and a security reviewer; 46 findings: 2 High and 12 Medium fixed, 13 Low fixed, F-08 and F-13 rejected, F-43 to F-46 open as blockers for uat, the D-20 AC-test fixes in 005e454; skipped: UI/a11y: no UI; agent instructions: no prompt or agent file)
-- [x] verify (checker on f13a29b: `make check` exit 0: gofmt, vet and golangci-lint on 6 targets and the host, tidy, `go test -race ./...`, the no-race memory tests, build, deps; DoD: golden tests with canaries cover the `ip` and name rules (`{{ip4}}` in `240.0.0.0/4`, `MatchGoldenLocale` for en, fr, es), README and pack docs match; AC-04: `gen-names.py` rerun at HEAD, `git diff --exit-code` clean; `specstral check M-010` 0 errors; 716df71 red for its recorded reason, 005e454 green; AC-07 not run: its DDEV import check runs in `uat`; visual check skipped: no UI)
+- [x] verify (checker on f13a29b: `make check` exit 0: gofmt, vet and golangci-lint on 6 targets and the host, tidy, `go test -race ./...`, the no-race memory tests, build, deps; DoD: golden tests with canaries cover the `ip` and name rules (`{{ip4}}` in `240.0.0.0/4`, `MatchGoldenLocale` for en, fr, es), README and pack docs match; AC-04: `gen-names.py` rerun at HEAD, `git diff --exit-code` clean; `specstral check M-010` 0 errors; 716df71 red for its recorded reason, 005e454 green; AC-07 not run: its DDEV import check runs in `uat`; visual check skipped: no UI; CI on PR #1 at e28500c: `make check` (Linux), tests on Windows, govulncheck, actionlint and zizmor, and the release dry run pass; test (macos-latest) skipped: GitHub assigned no runner in two attempts (queued 15 minutes, then cancelled), and the same suite passed on macOS (darwin/arm64) in the local `make check`)
 
 ## AC tests
 
@@ -83,3 +94,10 @@ id: M-010
 | D-19 | When no spelling of a key has D-15 evidence among items of its own kind (given or family name), items of the other kind count; en allows no letter outside ASCII (case, apostrophe, hyphen, space only) | García's family-name item has P407 Galician, Portuguese, and Basque, only its given-name item Spanish; the only English evidence for a mark is junk (Adelé, Érica) | Own-kind evidence only: García without its accent. Marks in en: Érica and Lourdès |
 | D-22 | Under a latin1 connection, a name written inside a PHP-serialized value keeps its accents as cp1252 bytes, and its `s:N` counts the name's UTF-8 bytes | The user's choice (2026-12-08, report F-06): a WordPress that reads latin1 tables over a UTF-8 connection wrote its own serialized values that way, so the output reads as the site's own | The ASCII form there: safe on every setup, no accents. `s:N` in cp1252 bytes, as before: the value is lost on that common setup |
 | D-23 | In the fit pass, a name whose `\u`-escaped form does not fit its JSON leaf takes its ASCII form, cut to the limit; a name in a serialized leaf is cut, accents kept, so that its `s:` length keeps its digits | A name stays a name and the value fits its column (AC-03) | Cut the escaped form: an escape split in half breaks the JSON; cut to a stub: an empty or one-letter name |
+
+## Learnings
+
+- query.wikidata.org times out on bulk label queries over name items (about 708k family names); QLever answers the same SPARQL in about 10 s but allows about 600 s of query time an hour.
+- Wikidata labels alone are noisy for name spellings: language-of-name (P407), native label (P1705), and a people count per spelling were all needed to keep junk such as `Ruíz` out.
+- The AC-test commit freezes every file it touches, test helpers included: a review that finds loose AC tests needs a gate-3 approval and a second AC-test commit.
+- Escaped or re-encoded forms change a value's written length (`\u` escapes, UTF-8 `s:N` counts, an outer `s:` gaining a digit): a fit pass must count what is written, at every level of nesting.
