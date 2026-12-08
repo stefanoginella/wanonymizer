@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"net/netip"
 	"regexp"
@@ -21,14 +22,17 @@ import (
 // The compare of M-010.AC-06 (D-04): an output dump against the M-009
 // base output of the same case, read with internal/dump, token by token
 // and value by value. Every token but a string value must be byte for
-// byte the base's. A string value may differ only where both sides hold
-// a realistic name (of the lists before M-010 or of the en lists), a
-// login, slug, email, or URL built from one, an IPv4 replacement (an
-// address of the documentation ranges or of 198.18.0.0/15 in the base,
-// of 240.0.0.0/4 in the output), or a serialized s: length. Each such
-// span is masked on both sides, and the masked values must be equal, so
-// that a filler, a phone number, a token, an IPv6 address, a kept
-// address, or any other kept byte that differs fails.
+// byte the base's. A string value may differ only in a span where the
+// base holds a realistic name of the lists before M-010, or a login,
+// slug, email, or URL built from one, and the output a name of the en
+// lists, or the same kind of value built from one; in an IPv4
+// replacement (an address of the documentation ranges or of
+// 198.18.0.0/15 in the base, of 240.0.0.0/4 or a kept documentation
+// address in the output); or in a serialized s: length. Each such span is masked on both sides, and the
+// masked values must be equal, so that a filler, a phone number, a
+// token, an IPv6 address, a kept address, a kept value of the shape of
+// a name, login, email, or URL, or any other kept byte that differs
+// fails.
 
 // The masks of the spans that the compare accepts.
 const (
@@ -52,60 +56,218 @@ var (
 	reBaseIP4 = regexp.MustCompile(`[0-9]{1,3}(?:\.[0-9]{1,3}){3}`)
 	// reSerLength is the length of a serialized string.
 	reSerLength = regexp.MustCompile(`s:[0-9]+:"`)
-	// reCutNameTail is a name cut at the end of a value: a part of a
-	// capitalized word after a whole name.
-	reCutNameTail = regexp.MustCompile(maskName + ` \p{Lu}[\p{L}'’-]*$`)
+	// reCutTail is the part of a capitalized word that a cut leaves at
+	// the end of a value, after a whole name.
+	reCutTail = regexp.MustCompile(`^\p{Lu}[\p{L}'’-]*$`)
+	// reTag is the tag of a login; reTagPart a tag or the part of one
+	// that a cut URL keeps.
+	reTag     = regexp.MustCompile(`^[a-z2-7]{4,}$`)
+	reTagPart = regexp.MustCompile(`^[a-z2-7]*$`)
 )
 
 // The IPv4 ranges of each side: the documentation ranges of M-003 D-07
-// and 198.18.0.0/15 of M-004 D-29 in the base, 240.0.0.0/4 in the output.
+// and 198.18.0.0/15 of M-004 D-29 in the base; in the output
+// 240.0.0.0/4, or a documentation range that the input held and the
+// sweep kept under an IP hint (AC-05, D-20), where the base redrew it.
 var (
-	baseIP4Ranges = []netip.Prefix{
+	docIP4Ranges = []netip.Prefix{
 		netip.MustParsePrefix("192.0.2.0/24"), netip.MustParsePrefix("198.51.100.0/24"),
-		netip.MustParsePrefix("203.0.113.0/24"), netip.MustParsePrefix("198.18.0.0/15"),
+		netip.MustParsePrefix("203.0.113.0/24"),
 	}
-	newIP4Range = netip.MustParsePrefix("240.0.0.0/4")
+	baseIP4Ranges = append(slices.Clone(docIP4Ranges), netip.MustParsePrefix("198.18.0.0/15"))
+	newIP4Ranges  = append([]netip.Prefix{netip.MustParsePrefix("240.0.0.0/4")}, docIP4Ranges...)
 )
 
-var (
-	namesOnce sync.Once
-	nameRunRe *regexp.Regexp
-)
-
-// compareNames returns the regexp of a run of realistic names: of the
-// lists before M-010, which the base drew from, or of the en lists of
-// the run without --locale. Both sides mask the names of both lists,
-// so that a name that a value keeps masks alike on each side.
-func compareNames() *regexp.Regexp {
-	namesOnce.Do(func() {
-		l := pseudo.LocaleEN
-		all := slices.Concat(baseGivenNames, baseSurnames, pseudo.GivenNames(l), pseudo.Surnames(l))
-		nameRunRe = nameRun(all)
-	})
-	return nameRunRe
+// nameSide holds the names of one side of the compare: the names as
+// written and each prefix of one, and the login forms of the given
+// names and surnames (testutil.LoginForm), whole and each prefix.
+type nameSide struct {
+	names, namePrefixes          map[string]bool
+	firstWords                   map[string]bool // the first word of each name
+	words                        int             // the most words of one name
+	given, givenPrefixes, surPre map[string]bool
 }
 
-// nameRun returns the regexp of a run of names of list: one or more,
-// one space between two, the longer names tried first.
-func nameRun(list []string) *regexp.Regexp {
-	list = slices.Clone(list)
-	slices.SortFunc(list, func(a, b string) int { return len(b) - len(a) })
-	list = slices.Compact(list)
-	quoted := make([]string, len(list))
-	for i, n := range list {
-		quoted[i] = regexp.QuoteMeta(n)
+// newNameSide returns the side of the lists given and surnames.
+func newNameSide(given, surnames []string) *nameSide {
+	s := &nameSide{names: map[string]bool{}, namePrefixes: map[string]bool{}, firstWords: map[string]bool{},
+		given: map[string]bool{}, givenPrefixes: map[string]bool{}, surPre: map[string]bool{}}
+	prefixes := func(set map[string]bool, v string) {
+		for i := range v {
+			if i > 0 {
+				set[v[:i]] = true
+			}
+		}
+		set[v] = true
 	}
-	one := "(?:" + strings.Join(quoted, "|") + ")"
-	return regexp.MustCompile(one + "(?: " + one + ")*")
+	for _, n := range slices.Concat(given, surnames) {
+		s.names[n] = true
+		prefixes(s.namePrefixes, n)
+		first, _, _ := strings.Cut(n, " ")
+		s.firstWords[first] = true
+		s.words = max(s.words, strings.Count(n, " ")+1)
+	}
+	for _, n := range given {
+		s.given[testutil.LoginForm(n)] = true
+		prefixes(s.givenPrefixes, testutil.LoginForm(n))
+	}
+	for _, n := range surnames {
+		prefixes(s.surPre, testutil.LoginForm(n))
+	}
+	return s
+}
+
+var (
+	sidesOnce                    sync.Once
+	baseSide, newSide, bothSides *nameSide
+)
+
+// compareSides returns the names of the base (the lists before M-010),
+// of the output (the en lists of the run without --locale), and of both,
+// which the masks look for on each side.
+func compareSides() (base, out, both *nameSide) {
+	sidesOnce.Do(func() {
+		given, surnames := pseudo.GivenNames(pseudo.LocaleEN), pseudo.Surnames(pseudo.LocaleEN)
+		baseSide = newNameSide(baseGivenNames, baseSurnames)
+		newSide = newNameSide(given, surnames)
+		bothSides = newNameSide(slices.Concat(baseGivenNames, given), slices.Concat(baseSurnames, surnames))
+	})
+	return baseSide, newSide, bothSides
+}
+
+// nameRun reports whether v is a run of names of the side, one space
+// between two, the last one maybe cut to a prefix.
+func (s *nameSide) nameRun(v string) bool {
+	words := strings.Split(v, " ")
+	reach := make([]bool, len(words)+1)
+	reach[0] = true
+	for k := range words {
+		if !reach[k] {
+			continue
+		}
+		for w := 1; w <= s.words && k+w <= len(words); w++ {
+			part := strings.Join(words[k:k+w], " ")
+			if k+w == len(words) && s.namePrefixes[part] {
+				return true
+			}
+			reach[k+w] = reach[k+w] || s.names[part]
+		}
+	}
+	return false
+}
+
+// loginName reports whether p, the name part of a login, slug, or URL
+// path, whole or cut, is built from the side's names: a given name and
+// a surname in their login forms with sep between them, the surname
+// maybe cut, or a given name cut.
+func (s *nameSide) loginName(p string, sep byte) bool {
+	if s.givenPrefixes[p] {
+		return true
+	}
+	for i := 1; i < len(p); i++ {
+		if p[i] == sep && s.given[p[:i]] && (i+1 == len(p) || s.surPre[p[i+1:]]) {
+			return true
+		}
+	}
+	return false
+}
+
+// login reports whether v, a login, slug, nickname, or the local part of
+// an email, whole or cut, is a name part built from the side's names, a
+// dot or a hyphen, and a tag.
+func (s *nameSide) login(v string) bool {
+	i := strings.LastIndexAny(v, ".-")
+	return i > 0 && reTag.MatchString(v[i+1:]) && s.loginName(v[:i], v[i])
+}
+
+// url reports whether v is https://example.com and a slug built from
+// the side's names, maybe cut.
+func (s *nameSide) url(v string) bool {
+	p, ok := strings.CutPrefix(v, "https://example.com")
+	if !ok || p == "" || p == "/" {
+		return ok
+	}
+	p, ok = strings.CutPrefix(p, "/")
+	if !ok {
+		return false
+	}
+	if s.loginName(p, '-') {
+		return true
+	}
+	i := strings.LastIndexByte(p, '-')
+	return i > 0 && reTagPart.MatchString(p[i+1:]) && s.loginName(p[:i], '-')
+}
+
+// built reports whether v, a span of the mask, is built from the side's
+// names.
+func (s *nameSide) built(mask, v string) bool {
+	switch mask {
+	case maskName:
+		return s.nameRun(v)
+	case maskLogin:
+		return s.login(v)
+	case maskEmail:
+		local, ok := strings.CutSuffix(v, "@example.com")
+		return ok && s.login(local)
+	case maskURL:
+		return s.url(v)
+	}
+	return false
+}
+
+// span is a span of a value that the compare masks, and its mask.
+type span struct{ mask, text string }
+
+// spanMark is the first of the private-use characters (planes 15 and
+// 16) that stand for the spans of a value while it is masked, the i-th
+// span as spanMark+i.
+const spanMark = 0xF0000
+
+// spans holds the spans of one value, in the order of their marks.
+type spans []span
+
+// put records a span and returns its mark.
+func (sp *spans) put(mask, text string) string {
+	if len(*sp) > unicode.MaxRune-spanMark {
+		panic("m010 compare: more spans in one value than marks")
+	}
+	*sp = append(*sp, span{mask, text})
+	return string(rune(spanMark + len(*sp) - 1)) //nolint:gosec // G115: at most unicode.MaxRune, by the check above
+}
+
+// marked returns v with each mark replaced by its mask, and the spans
+// of the marks in their order in v.
+func (sp spans) marked(v string) (string, []span) {
+	var b strings.Builder
+	var order []span
+	for _, r := range v {
+		if r >= spanMark {
+			s := sp[r-spanMark]
+			order = append(order, s)
+			b.WriteString(s.mask)
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String(), order
 }
 
 // maskPair returns the base value b and the output value g with each
 // span that the compare accepts replaced by its mask on both sides.
+// A URL, email, login, or name span that is equal on both sides is a
+// kept value, compared as it is; one that differs is accepted only when
+// the base's is built from the lists before M-010 and the output's from
+// the en lists: else the masked values get the two spans, and differ.
 // IPv4 addresses are paired in order: a pair that differs is masked
-// when the base's is of baseIP4Ranges and the output's of 240.0.0.0/4,
-// and an equal pair stays, so that a kept address must stay.
+// when the base's is of baseIP4Ranges and the output's of newIP4Ranges
+// (240.0.0.0/4, or a kept documentation address), and an equal pair
+// stays, so that a kept address must stay.
 func maskPair(b, g string) (string, string) {
-	b, g = maskBuilt(b), maskBuilt(g)
+	if strings.ContainsFunc(b+g, func(r rune) bool { return r >= spanMark }) {
+		return b, g
+	}
+	var bs, gs spans
+	b, g = maskBuilt(b, &bs), maskBuilt(g, &gs)
 	bq, gq := reBaseIP4.FindAllStringIndex(b, -1), reBaseIP4.FindAllStringIndex(g, -1)
 	if len(bq) == len(gq) {
 		var masked []bool
@@ -114,27 +276,48 @@ func maskPair(b, g string) (string, string) {
 			ba, berr := netip.ParseAddr(bi)
 			ga, gerr := netip.ParseAddr(gi)
 			masked = append(masked, bi != gi && berr == nil && gerr == nil &&
-				slices.ContainsFunc(baseIP4Ranges, func(p netip.Prefix) bool { return p.Contains(ba) }) && newIP4Range.Contains(ga))
+				slices.ContainsFunc(baseIP4Ranges, func(p netip.Prefix) bool { return p.Contains(ba) }) &&
+				slices.ContainsFunc(newIP4Ranges, func(p netip.Prefix) bool { return p.Contains(ga) }))
 		}
 		b, g = maskAt(b, bq, masked), maskAt(g, gq, masked)
 	}
-	names := compareNames()
-	b, g = maskNames(b, names), maskNames(g, names)
-	b, g = reCutNameTail.ReplaceAllString(b, maskName), reCutNameTail.ReplaceAllString(g, maskName)
-	return reSerLength.ReplaceAllString(b, `s:§:"`), reSerLength.ReplaceAllString(g, `s:§:"`)
+	base, out, both := compareSides()
+	b, g = maskNames(b, both, &bs), maskNames(g, both, &gs)
+	b, bo := bs.marked(b)
+	g, gso := gs.marked(g)
+	b, g = reSerLength.ReplaceAllString(b, `s:§:"`), reSerLength.ReplaceAllString(g, `s:§:"`)
+	if b != g {
+		return b, g
+	}
+	for i := range bo {
+		if bo[i].text != gso[i].text && (!base.built(bo[i].mask, bo[i].text) || !out.built(gso[i].mask, gso[i].text)) {
+			why := " [%s %q: a kept value, or not built from the names of the %s]"
+			return b + fmt.Sprintf(why, bo[i].mask, bo[i].text, "lists before M-010"),
+				g + fmt.Sprintf(why, gso[i].mask, gso[i].text, "en lists")
+		}
+	}
+	return b, g
 }
 
-// maskBuilt masks the URLs, emails, and logins of v: the values that the
-// users rules build from a name.
-func maskBuilt(v string) string {
-	v = reBaseURL.ReplaceAllString(v, maskURL)
-	v = reBaseEmail.ReplaceAllString(v, maskEmail)
+// maskBuilt records the URLs, emails, and logins of v in sp, the values
+// that the users rules build from a name, and returns v with their marks.
+func maskBuilt(v string, sp *spans) string {
+	v = reBaseURL.ReplaceAllStringFunc(v, func(m string) string { return sp.put(maskURL, m) })
+	v = reBaseEmail.ReplaceAllStringFunc(v, func(m string) string { return sp.put(maskEmail, m) })
 	for { // the matches of reBaseLogin share their bounds: mask until none is left
-		w := reBaseLogin.ReplaceAllString(v, "${1}"+maskLogin+"${3}")
-		if w == v {
+		at := reBaseLogin.FindAllStringSubmatchIndex(v, -1)
+		if at == nil {
 			return v
 		}
-		v = w
+		var b strings.Builder
+		last := 0
+		for _, m := range at {
+			b.WriteString(v[last:m[4]])
+			b.WriteString(sp.put(maskLogin, v[m[4]:m[5]]))
+			last = m[5]
+		}
+		b.WriteString(v[last:])
+		v = b.String()
 	}
 }
 
@@ -154,20 +337,64 @@ func maskAt(v string, at [][]int, masked []bool) string {
 	return b.String()
 }
 
-// maskNames replaces each run of names of re that stands as words,
-// with no letter, apostrophe, or hyphen right before or after it.
-func maskNames(v string, re *regexp.Regexp) string {
-	var b strings.Builder
-	at := 0
-	for _, m := range re.FindAllStringIndex(v, -1) {
-		before, _ := utf8.DecodeLastRuneInString(v[:m[0]])
-		after, _ := utf8.DecodeRuneInString(v[m[1]:])
-		if m[0] > 0 && nameChar(before) || m[1] < len(v) && nameChar(after) {
+// maskNames records in sp each run of names of s in v that stands as
+// words, with no letter, digit, apostrophe, hyphen, or underscore right
+// before or after it and one space between two names, the longest run
+// first, and the cut part of a name after it at the end of v; it
+// returns v with their marks.
+func maskNames(v string, s *nameSide, sp *spans) string {
+	type word struct{ start, end int }
+	var words []word
+	for i := 0; i < len(v); {
+		r, n := utf8.DecodeRuneInString(v[i:])
+		if !nameChar(r) {
+			i += n
 			continue
 		}
-		b.WriteString(v[at:m[0]])
-		b.WriteString(maskName)
-		at = m[1]
+		j := i + n
+		for j < len(v) {
+			r, n := utf8.DecodeRuneInString(v[j:])
+			if !nameChar(r) {
+				break
+			}
+			j += n
+		}
+		words = append(words, word{i, j})
+		i = j
+	}
+	// linked reports whether word k and the next are one space apart.
+	linked := func(k int) bool {
+		return k+1 < len(words) && words[k+1].start == words[k].end+1 && v[words[k].end] == ' '
+	}
+	var b strings.Builder
+	at := 0
+	for i := 0; i < len(words); {
+		end := i // words[i:end] is the longest run of names from word i
+		if s.firstWords[v[words[i].start:words[i].end]] {
+			reach := map[int]bool{i: true}
+			for k := i; k < len(words) && (k == i || linked(k-1)); k++ {
+				if !reach[k] {
+					continue
+				}
+				for w := 1; w <= s.words && k+w <= len(words) && (w == 1 || linked(k+w-2)); w++ {
+					if s.names[v[words[k].start:words[k+w-1].end]] {
+						reach[k+w] = true
+						end = max(end, k+w)
+					}
+				}
+			}
+		}
+		if end == i {
+			i++
+			continue
+		}
+		stop := words[end-1].end
+		if linked(end-1) && words[end].end == len(v) && reCutTail.MatchString(v[words[end].start:]) {
+			stop, end = len(v), end+1
+		}
+		b.WriteString(v[at:words[i].start])
+		b.WriteString(sp.put(maskName, v[words[i].start:stop]))
+		at, i = stop, end
 	}
 	b.WriteString(v[at:])
 	return b.String()

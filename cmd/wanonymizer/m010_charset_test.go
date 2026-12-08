@@ -214,6 +214,10 @@ func checkCharsetReference(t *testing.T, ref csOut, locale string) {
 		if !testutil.ReRealisticEmail.MatchString(ref.mail[id]) || !strings.HasPrefix(ref.cmtURL[id], "https://example.com") {
 			t.Errorf("comment %s: email %q and URL %q are not ASCII replacements at example.com", id, ref.mail[id], ref.cmtURL[id])
 		}
+		if m := testutil.ReRealisticLogin.FindStringSubmatch(strings.TrimSuffix(ref.mail[id], "@example.com")); m == nil ||
+			!testutil.LoginNameOf(locale, m[1]) {
+			t.Errorf("comment %s: email %q is not the login form of a name of the %s lists and a tag", id, ref.mail[id], locale)
+		}
 		if strings.Contains(author, csLetters[locale].letter) {
 			letter++
 		}

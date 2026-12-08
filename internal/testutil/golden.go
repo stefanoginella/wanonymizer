@@ -670,12 +670,27 @@ func checkValues(t testing.TB, segs []segment, vals []Value, maxes []int, style 
 			t.Errorf("%s: %q is not the login %q at example.com", l.where, l.email, login)
 		}
 	}
-	for key, login := range byGroup {
+	for key, v := range byGroup {
 		kind, group, _ := strings.Cut(key, " ")
-		if kind != KindLogin {
-			continue
+		switch {
+		case kind == KindLogin:
+			checkLogin(t, group, v, byGroup, maxOf, classOf, style, names)
+		case kind == KindEmail && style == Realistic:
+			checkEmailName(t, group, v, maxOf[key], names)
 		}
-		checkLogin(t, group, login, byGroup, maxOf, classOf, style, names)
+	}
+}
+
+// checkEmailName checks that a realistic email of a group, linked to a
+// login or not (a guest's, a swept one), is built from names of the
+// locale (M-010.AC-01): its local part is the login form of a name and
+// a tag, cut only at its column's length, as checkLogin allows a login.
+func checkEmailName(t testing.TB, group, email string, limit int, names *localeNames) {
+	t.Helper()
+	m := ReRealisticLogin.FindStringSubmatch(strings.TrimSuffix(email, "@example.com"))
+	if m != nil && !LoginNameOf(names.locale, m[1]) && len(email) < limit-1 {
+		t.Errorf("group %s: email %q is not built from names of the %s lists, and it is not cut to %d characters",
+			group, email, names.locale, limit)
 	}
 }
 

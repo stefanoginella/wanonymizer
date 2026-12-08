@@ -9,12 +9,12 @@ import (
 var redrawLengths = Lengths{Login: 60, Slug: 50, Email: 100, URL: 100, DisplayName: 250}
 
 // firstUser returns the replacement that a new login with email gets
-// from a generator of the zero key when its row has no display name of
-// its own, so that nothing is drawn again: its login and display name
-// are those of the first draw of email.
-func firstUser(t *testing.T, email string) User {
+// from a generator of the zero key and the locale when its row has no
+// display name of its own, so that nothing is drawn again: its login
+// and display name are those of the first draw of email.
+func firstUser(t *testing.T, locale Locale, email string) User {
 	t.Helper()
-	g, err := New(bytes.NewReader(make([]byte, 32)), Realistic, LocaleEN)
+	g, err := New(bytes.NewReader(make([]byte, 32)), Realistic, locale)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,40 +29,58 @@ func firstUser(t *testing.T, email string) User {
 // email would get before any redraw, from a generator of the zero key.
 func firstDraw(t *testing.T, email string) string {
 	t.Helper()
-	return firstUser(t, email).DisplayName
+	return firstUser(t, LocaleEN, email).DisplayName
 }
 
-// namePart returns a realistic login without its tag.
+// namePart returns a realistic login, or the local part of an email,
+// without its tag.
 func namePart(login string) string {
 	return login[:max(strings.LastIndexByte(login, '.'), 0)]
 }
 
 // F-56, D-33: a new login whose first draw equals the row's own display
-// name is drawn again before its login is built, so the login and the
-// email carry the redrawn name, not the original's: their name part is
-// not that of the first draw's login.
+// name is drawn again before its login is built, so the display name is
+// the first redraw of its seed (D-30), and the login and the email carry
+// that name: their name part is the login form of the redrawn given
+// name, a dot, and the login form of its surname, or for es of its two
+// surnames joined by a hyphen (M-010 D-06, D-09).
 func TestRedrawnNameOfANewLoginBuildsItsLoginAndEmail(t *testing.T) {
 	const email = "redraw@mail.test"
-	first := firstUser(t, email)
-	own := first.DisplayName
-	g, err := New(bytes.NewReader(make([]byte, 32)), Realistic, LocaleEN)
-	if err != nil {
-		t.Fatal(err)
-	}
-	u, err := g.User(Original{Login: "redraw", Email: email, DisplayName: own}, redrawLengths)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.EqualFold(u.DisplayName, own) {
-		t.Fatalf("display name %q equals the row's own %q", u.DisplayName, own)
-	}
-	name := namePart(u.Login)
-	if name == "" || name == namePart(first.Login) {
-		t.Errorf("login %q is built from the first draw %q (login %q), not from the redrawn name %q",
-			u.Login, own, first.Login, u.DisplayName)
-	}
-	if !strings.HasPrefix(u.Email, name+".") {
-		t.Errorf("email %q is not built from the name %q of the login %q", u.Email, name, u.Login)
+	for _, locale := range []Locale{LocaleEN, LocaleFR, LocaleES} {
+		t.Run(string(locale), func(t *testing.T) {
+			own := firstUser(t, locale, email).DisplayName
+			g, err := New(bytes.NewReader(make([]byte, 32)), Realistic, locale)
+			if err != nil {
+				t.Fatal(err)
+			}
+			u, err := g.User(Original{Login: "redraw", Email: email, DisplayName: own}, redrawLengths)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.EqualFold(u.DisplayName, own) {
+				t.Fatalf("display name %q equals the row's own %q", u.DisplayName, own)
+			}
+			n := g.names.nameOf(g.sum(kindNameAgain, email+"\x00"+"1"))
+			given, surnames := g.names.given[n.first], []string{g.names.surnames[n.last]}
+			if locale == LocaleES {
+				surnames = append(surnames, g.names.surnames[n.last2])
+			}
+			if redrawn := given + " " + strings.Join(surnames, " "); u.DisplayName != redrawn {
+				t.Fatalf("display name %q is not %q, the first redraw of the row's own %q", u.DisplayName, redrawn, own)
+			}
+			lasts := make([]string, len(surnames))
+			for i, s := range surnames {
+				lasts[i] = loginForm(s)
+			}
+			want := loginForm(given) + "." + strings.Join(lasts, "-")
+			if namePart(u.Login) != want {
+				t.Errorf("login %q is not %q and a tag, built from the redrawn name %q", u.Login, want, u.DisplayName)
+			}
+			local, ok := strings.CutSuffix(u.Email, "@example.com")
+			if !ok || namePart(local) != want {
+				t.Errorf("email %q is not %q, a tag, and @example.com, built from the redrawn name %q", u.Email, want, u.DisplayName)
+			}
+		})
 	}
 }
 

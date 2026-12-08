@@ -116,7 +116,9 @@ func namesOf(locale string) *localeNames {
 // formKey returns the form of a name (UTF-8) that a decoded value of the
 // class is compared with: the name itself for UTF-8; for latin1 the
 // name with each letter that cp1252 does not hold in its ASCII form; for
-// the ASCII class the ASCII form in lower case, without apostrophes.
+// the ASCII class its ASCII form, case and apostrophes as they are (no
+// name of the lists holds Œ, and only en's hold an apostrophe, the ASCII
+// one: O'Brien).
 func formKey(name, cs string) string {
 	switch cs {
 	case CharsetUTF8:
@@ -124,14 +126,7 @@ func formKey(name, cs string) string {
 	case CharsetLatin1:
 		return latin1Form(name)
 	}
-	return asciiKey(name)
-}
-
-// asciiKey is the key of a name of the ASCII class: its ASCII form in
-// lower case, apostrophes dropped, so that the case of a folded letter
-// (Œ as OE or Oe) and the form of an apostrophe do not count.
-func asciiKey(s string) string {
-	return strings.NewReplacer("'", "", "’", "").Replace(strings.ToLower(ASCIIForm(s)))
+	return ASCIIForm(name)
 }
 
 // DecodeName returns a value of the output as UTF-8: the bytes of a
@@ -172,10 +167,9 @@ func EncodeName(name, cs string) string {
 
 // SameASCIIName reports whether raw is the ASCII form of name (UTF-8),
 // as a run writes it in a charset of the ASCII class (M-010 D-03):
-// printable ASCII, equal to ASCIIForm(name) without case, each
-// apostrophe aside.
+// printable ASCII, byte for byte ASCIIForm(name).
 func SameASCIIName(raw, name string) bool {
-	return printableASCII(raw) && asciiKey(raw) == asciiKey(name)
+	return printableASCII(raw) && raw == ASCIIForm(name)
 }
 
 // CharCount returns the characters of a value of the class: its runes
@@ -260,7 +254,7 @@ func LoginForm(name string) string {
 }
 
 func (n *localeNames) isGiven(v, cs string) bool {
-	return !strings.Contains(v, " ") && n.givenForm[cs][key(v, cs)]
+	return !strings.Contains(v, " ") && n.givenForm[cs][v]
 }
 
 func (n *localeNames) isLast(v, cs string) bool {
@@ -272,23 +266,14 @@ func (n *localeNames) isLast(v, cs string) bool {
 // es two of the list with a space between them, tried at each space.
 func (n *localeNames) splitLast(v, cs string) ([]string, bool) {
 	if !n.twoSurnames {
-		return []string{v}, n.surForm[cs][key(v, cs)]
+		return []string{v}, n.surForm[cs][v]
 	}
 	for i := 0; i < len(v); i++ {
-		if v[i] == ' ' && n.surForm[cs][key(v[:i], cs)] && n.surForm[cs][key(v[i+1:], cs)] {
+		if v[i] == ' ' && n.surForm[cs][v[:i]] && n.surForm[cs][v[i+1:]] {
 			return []string{v[:i], v[i+1:]}, true
 		}
 	}
 	return nil, false
-}
-
-// key returns the compare key of a decoded value of the class: as it is,
-// or for the ASCII class without case and apostrophes.
-func key(v, cs string) string {
-	if cs == CharsetASCII {
-		return asciiKey(v)
-	}
-	return v
 }
 
 // nameSpan returns the longest bytes at the start of rest, the bytes of
@@ -343,7 +328,7 @@ func (n *localeNames) lastPrefixes(rest []byte, cs string) []int {
 
 // prefixes returns the lengths of the names of list, written in the
 // class and with the escapes of a SQL string literal, that rest starts
-// with (without case in the ASCII class).
+// with.
 func (n *localeNames) prefixes(list []string, rest []byte, cs string) []int {
 	var out []int
 	for _, name := range list {
@@ -351,7 +336,7 @@ func (n *localeNames) prefixes(list []string, rest []byte, cs string) []int {
 		if len(enc) > len(rest) {
 			continue
 		}
-		if cs == CharsetASCII && bytes.EqualFold(rest[:len(enc)], enc) || bytes.Equal(rest[:len(enc)], enc) {
+		if bytes.Equal(rest[:len(enc)], enc) {
 			out = append(out, len(enc))
 		}
 	}
