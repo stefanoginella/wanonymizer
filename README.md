@@ -773,8 +773,10 @@ number or an IP address whose replacement another value of such a
 column already got is drawn again, an IPv4 address inside
 `240.0.0.0/4`. An address that the sweep keeps in such a column, one
 of `240.0.0.0/4` or of the documentation ranges, counts as taken: no
-replacement takes it, so a run on an output keeps its addresses
-distinct. The sweep reads these keys from the `CREATE TABLE`
+later replacement takes it, so a run on an output keeps its addresses
+distinct. One exception: a kept address that an earlier replacement
+in the column already holds is drawn again inside `240.0.0.0/4` and
+counted, so the column stays unique. The sweep reads these keys from the `CREATE TABLE`
 only, not from an `ALTER TABLE ... ADD UNIQUE` after the rows, as
 phpMyAdmin writes them.
 
@@ -935,7 +937,9 @@ ip_address an IP address.
   address in such a field gets the replacement that its detector
   gives: `phone`, `telephone`, `tel`.
 - IP addresses, an address of 240.0.0.0/4 or 2001:db8::/32, as in the
-  comments: `ip`, `ipaddress`, `remote_addr`.
+  comments; an address already in 240.0.0.0/4 or a documentation
+  range stays as it is, as the detector keeps it: `ip`, `ipaddress`,
+  `remote_addr`.
 - Full names, a name of the style and the locale: `full_name`,
   `fullname`, `your_name`.
 - First names: `first_name`, `firstname`, `given_name`.
