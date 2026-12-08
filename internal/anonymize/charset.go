@@ -2,7 +2,6 @@ package anonymize
 
 import (
 	"strings"
-	"unicode/utf8"
 
 	"github.com/stefanoginella/wanonymizer/internal/dump"
 	"github.com/stefanoginella/wanonymizer/internal/pseudo"
@@ -17,7 +16,7 @@ import (
 // is cut to limit characters (0 for none), a byte each, never with a
 // space at the end of the cut. An ASCII name is the same in each.
 func nameIn(name string, cs dump.Charset, limit int) string {
-	if cs == dump.CharsetUTF8 || isASCII(name) {
+	if cs == dump.CharsetUTF8 {
 		return name
 	}
 	var v string
@@ -78,14 +77,4 @@ func cp1252Byte(r rune) (byte, bool) {
 		}
 	}
 	return 0, false
-}
-
-// isASCII reports whether s is ASCII.
-func isASCII(s string) bool {
-	for i := 0; i < len(s); i++ {
-		if s[i] >= utf8.RuneSelf {
-			return false
-		}
-	}
-	return true
 }
