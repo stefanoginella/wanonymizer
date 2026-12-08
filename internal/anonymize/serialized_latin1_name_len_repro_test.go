@@ -74,8 +74,12 @@ func readPHP(v []byte, at int) (int, error) {
 			return 0, fmt.Errorf("s:%d at offset %d does not end at its length", n, at)
 		}
 		if s := v[at+1 : at+1+n]; bytes.HasPrefix(s, []byte("a:")) {
-			if end, err := readPHP(s, 0); err != nil || end != len(s) {
-				return 0, fmt.Errorf("inner value at offset %d: %v", at, err)
+			end, err := readPHP(s, 0)
+			if err != nil {
+				return 0, fmt.Errorf("inner value at offset %d: %w", at, err)
+			}
+			if end != len(s) {
+				return 0, fmt.Errorf("inner value at offset %d ends before its string", at)
 			}
 		}
 		return at + n + 3, nil
