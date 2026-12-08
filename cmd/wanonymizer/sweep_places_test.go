@@ -181,34 +181,37 @@ func phpStrings(t *testing.T, v string) map[string]string {
 	return m
 }
 
-// The value forms of the name hints of each style (M-004 D-04).
+// The value forms of the name hints of each style (M-004 D-04): a
+// realistic name is one of the default locale, en (M-010.AC-01), in the
+// UTF-8 of the test dumps (M-010.AC-03).
 var (
 	reHintEmail = map[string]*regexp.Regexp{
-		testutil.Realistic: regexp.MustCompile(`^[a-z]+(?:\.[a-z]+)?\.[a-z2-7]{4,}@example\.com$`),
+		testutil.Realistic: testutil.ReRealisticEmail,
 		testutil.Synthetic: regexp.MustCompile(`^user-[a-z2-7]{4,}@example\.com$`),
 	}
-	reHintFull = map[string]*regexp.Regexp{
-		testutil.Realistic: regexp.MustCompile(`^[A-Z][a-z]+ [A-Z][a-z]+$`),
-		testutil.Synthetic: regexp.MustCompile(`^User [a-z2-7]{4,}$`),
+	hintFull = map[string]func(string) bool{
+		testutil.Realistic: func(v string) bool { return testutil.DisplayNameOf(testutil.LocaleEN, v, testutil.CharsetUTF8) },
+		testutil.Synthetic: regexp.MustCompile(`^User [a-z2-7]{4,}$`).MatchString,
 	}
-	reHintFirst = map[string]*regexp.Regexp{
-		testutil.Realistic: regexp.MustCompile(`^[A-Z][a-z]+$`),
-		testutil.Synthetic: regexp.MustCompile(`^User$`),
+	hintFirst = map[string]func(string) bool{
+		testutil.Realistic: func(v string) bool { return testutil.GivenNameOf(testutil.LocaleEN, v, testutil.CharsetUTF8) },
+		testutil.Synthetic: regexp.MustCompile(`^User$`).MatchString,
 	}
-	reHintLast = map[string]*regexp.Regexp{
-		testutil.Realistic: regexp.MustCompile(`^[A-Z][a-z]+$`),
-		testutil.Synthetic: regexp.MustCompile(`^[a-z2-7]{4,}$`),
+	hintLast = map[string]func(string) bool{
+		testutil.Realistic: func(v string) bool { return testutil.LastNameOf(testutil.LocaleEN, v, testutil.CharsetUTF8) },
+		testutil.Synthetic: regexp.MustCompile(`^[a-z2-7]{4,}$`).MatchString,
 	}
 )
 
 // reCutAnyEmail is an email replacement of either style cut to fit a
 // column (M-002 D-31): a prefix of its name, its tag, and example.com.
-var reCutAnyEmail = regexp.MustCompile(`^[a-z]+(?:\.[a-z]+)?[.-][a-z2-7]{4,}@example\.com$`)
+var reCutAnyEmail = regexp.MustCompile(`^[a-z][a-z-]*(?:\.[a-z-]+)?[.-][a-z2-7]{4,}@example\.com$`)
 
-// docPrefixes are the documentation ranges of M-003 D-07.
-var docPrefixes = []netip.Prefix{
-	netip.MustParsePrefix("192.0.2.0/24"), netip.MustParsePrefix("198.51.100.0/24"),
-	netip.MustParsePrefix("203.0.113.0/24"), netip.MustParsePrefix("2001:db8::/32"),
+// replacementPrefixes are the ranges of the IP rule's replacements:
+// 240.0.0.0/4 (M-010 D-01) and the documentation range of IPv6 (M-003
+// D-07).
+var replacementPrefixes = []netip.Prefix{
+	netip.MustParsePrefix("240.0.0.0/4"), netip.MustParsePrefix("2001:db8::/32"),
 }
 
 func inPrefixes(v string, prefixes []netip.Prefix) bool {
@@ -252,6 +255,16 @@ func formCheck(res map[string]*regexp.Regexp) func(style, got string) string {
 	}
 }
 
+// nameCheck is formCheck for a name: realistic, a name of the locale.
+func nameCheck(forms map[string]func(string) bool) func(style, got string) string {
+	return func(style, got string) string {
+		if !forms[style](got) {
+			return "not the " + style + " form"
+		}
+		return ""
+	}
+}
+
 func emptyCheck(_, got string) string {
 	if got != "" {
 		return "not empty"
@@ -264,23 +277,24 @@ var hintCases = []hintCase{
 	{"email", "contact_email", "Scnry Mario", formCheck(reHintEmail)},
 	{"phone", "billing_phone", "5550100", func(_, got string) string { return samePhoneForm(got, "5550100") }},
 	{"IP", "client_ip", "n/a", func(_, got string) string {
-		if !inPrefixes(got, docPrefixes) {
-			return "not a documentation address"
+		if !inPrefixes(got, replacementPrefixes) {
+			return "not an address of 240.0.0.0/4 or 2001:db8::/32"
 		}
 		return ""
 	}},
-	{"full name", "full_name", "Scnry Mario Rossi", formCheck(reHintFull)},
-	{"first name", "first_name", "Scnry Maria", formCheck(reHintFirst)},
-	{"last name", "last_name", "Scnry Rossi", formCheck(reHintLast)},
+	{"full name", "full_name", "Scnry Mario Rossi", nameCheck(hintFull)},
+	{"first name", "first_name", "Scnry Maria", nameCheck(hintFirst)},
+	{"last name", "last_name", "Scnry Rossi", nameCheck(hintLast)},
 	{"address part", "city", "Scnryville", emptyCheck},
 }
 
-// M-004.AC-04 (D-04), the test design's grid: each kind of name hint, as
-// a column of a table without a rule, a key without a rule, a key of a
-// serialized array, and a JSON property, holds its kind's replacement
-// whatever its value: secrets and address parts empty, the email rule's
-// replacement, a number of D-06 for digits only, a documentation
-// address, and names of the style; the same original gets the same
+// M-004.AC-04 (D-04), the test design's grid, with M-010.AC-01 and
+// M-010.AC-05: each kind of name hint, as a column of a table without a
+// rule, a key without a rule, a key of a serialized array, and a JSON
+// property, holds its kind's replacement whatever its value: secrets
+// and address parts empty, the email rule's replacement, a number of
+// D-06 for digits only, an address of 240.0.0.0/4 or 2001:db8::/32, and
+// names of the style, of the en lists; the same original gets the same
 // replacement in each of the four places, and the serialized and JSON
 // values keep their structure.
 func TestAnonymizeGivesEachHintKindItsReplacementAsAColumnAKeyAndAField(t *testing.T) {
@@ -359,8 +373,9 @@ var sweptEveryKindValues = []string{
 // in another case, to the login, email, display name, or URL of a user.
 // Each style, from a FILE and from stdin (the users table comes first),
 // gives its template: the email of the same address and the user's
-// replacements everywhere, D-06 numbers, documentation addresses, the
-// token cut out, and every other byte as it is.
+// replacements everywhere, D-06 numbers, addresses of 240.0.0.0/4 and
+// 2001:db8::/32 (M-010.AC-05), the token cut out, and every other byte as
+// it is.
 func TestAnonymizeSweepsEveryDetectedKindInEachSweptPlace(t *testing.T) {
 	in := readTestdata(t, "sweep-every-kind.sql")
 	want := readTestdata(t, "sweep-every-kind.want.sql")

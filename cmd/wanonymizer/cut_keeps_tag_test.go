@@ -10,12 +10,13 @@ import (
 )
 
 // reCutLogin splits a realistic login (D-04), whole or cut, into its
-// name part and its tag.
-var reCutLogin = regexp.MustCompile(`^([a-z]+(?:\.[a-z]+)?)\.([a-z2-7]{4,})$`)
+// name part and its tag: its name part in lower-case ASCII, with a
+// hyphen for each space of a name (M-010 D-06).
+var reCutLogin = testutil.ReRealisticLogin
 
 // reCutEmail splits a realistic email, whole or cut, into its name part
 // and its tag.
-var reCutEmail = regexp.MustCompile(`^([a-z]+(?:\.[a-z]+)?)\.([a-z2-7]{4,})@example\.com$`)
+var reCutEmail = regexp.MustCompile(`^([a-z][a-z-]*(?:\.[a-z-]+)?)\.([a-z2-7]{4,})@example\.com$`)
 
 // usersTableDDL returns the CREATE TABLE of a users table whose
 // user_login, user_nicename, and user_email declare the given lengths.

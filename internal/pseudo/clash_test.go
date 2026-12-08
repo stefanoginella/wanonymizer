@@ -32,7 +32,7 @@ func isTag(s string) bool {
 func TestRealisticClashesKeepNoOriginalAndTagEveryEmail(t *testing.T) {
 	const n = 60000
 	lengths := pseudo.Lengths{Login: 9, Slug: 9, Email: 100, URL: 100, DisplayName: 250}
-	g, err := pseudo.New(testutil.SeededReader("pseudo clashes"), pseudo.Realistic)
+	g, err := pseudo.New(testutil.SeededReader("pseudo clashes"), pseudo.Realistic, pseudo.LocaleEN)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

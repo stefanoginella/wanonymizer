@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"fmt"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 
@@ -22,9 +21,12 @@ const (
 	litCount    = 8 // the string values of one row
 )
 
-// reRealisticName is the realistic display name of D-04: First Last,
-// with no tag.
-var reRealisticName = regexp.MustCompile(`^[A-Z][a-z]+ [A-Z][a-z]+$`)
+// isRealisticName reports whether v is the realistic display name of
+// D-04 in a run without --locale: a given name and a last name of the en
+// lists (M-010.AC-01), with no tag, in the UTF-8 of the test dumps.
+func isRealisticName(v string) bool {
+	return testutil.DisplayNameOf(testutil.LocaleEN, v, testutil.CharsetUTF8)
+}
 
 // ownNameRow is one row of the dump of the display_name test: its
 // original login and email, which seed the realistic name.
@@ -51,15 +53,16 @@ func ownNameDump(names []string) []byte {
 	b.WriteString(stopHeader + stopUsersTable)
 	for i, r := range ownNameRows {
 		fmt.Fprintf(&b, "INSERT INTO `wp_users` VALUES (%d,'%s','$P$Brcnry.own.pass','rcnry-own-nice-%d',"+
-			"'%s','https://rcnry-own-%d.test','2019-03-04 05:06:07','',0,'%s');\n",
-			r.id, r.login, r.id, r.email, r.id, names[i])
+			"'%s','https://rcnry-own-%d.test','2019-03-04 05:06:07','',0,%s);\n",
+			r.id, r.login, r.id, r.email, r.id, sqlStr(names[i]))
 	}
 	return []byte(b.String())
 }
 
-// usersRowStrings returns the string values of each row of table in a
-// dump that writes one INSERT per row on its own line, in row order.
-// The values are plain: none of the rows holds a backslash or a quote.
+// usersRowStrings returns the decoded string values of each row of
+// table in a dump that writes one INSERT per row on its own line, in row
+// order. A replaced name may hold an apostrophe (O'Brien, M-010 D-06),
+// which the output escapes.
 func usersRowStrings(t *testing.T, dump []byte, table string) [][]string {
 	t.Helper()
 	prefix := []byte("INSERT INTO `" + table + "` VALUES (")
@@ -68,13 +71,7 @@ func usersRowStrings(t *testing.T, dump []byte, table string) [][]string {
 		if !bytes.HasPrefix(line, prefix) {
 			continue
 		}
-		var vals []string
-		for _, m := range reStringLiteral.FindAllSubmatch(line, -1) {
-			if bytes.ContainsRune(m[1], '\\') {
-				t.Fatalf("a row of %s holds an escape: %q", table, line)
-			}
-			vals = append(vals, string(m[1]))
-		}
+		vals := testutil.StringLiterals(line)
 		if len(vals) != litCount {
 			t.Fatalf("a row of %s holds %d string values, want %d: %q", table, len(vals), litCount, line)
 		}
@@ -109,7 +106,7 @@ func TestAnonymizeRealisticDisplayNameIsNeverTheRowsOwnOriginal(t *testing.T) {
 			}
 			originals := make([]string, len(rows1))
 			for i, r := range rows1 {
-				if !reRealisticName.MatchString(r[litDisplay]) {
+				if !isRealisticName(r[litDisplay]) {
 					t.Fatalf("run 1, row %d: display_name %q is not First Last", ownNameRows[i].id, r[litDisplay])
 				}
 				originals[i] = r[litDisplay]
@@ -128,7 +125,7 @@ func TestAnonymizeRealisticDisplayNameIsNeverTheRowsOwnOriginal(t *testing.T) {
 				if got == originals[i] {
 					t.Errorf("row %d: display_name %q is the row's own original", ownNameRows[i].id, got)
 				}
-				if !reRealisticName.MatchString(got) {
+				if !isRealisticName(got) {
 					t.Errorf("row %d: display_name %q is not First Last", ownNameRows[i].id, got)
 				}
 			}

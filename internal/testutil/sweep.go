@@ -16,15 +16,15 @@ var (
 	spanIP4     = regexp.MustCompile(`^[0-9]{1,3}(?:\.[0-9]{1,3}){3}`)
 	spanIP6     = regexp.MustCompile(`^[0-9a-fA-F]{0,4}(?::[0-9a-fA-F]{0,4}){2,7}`)
 	spanN       = regexp.MustCompile(`^[0-9]+`)
-	spanRealOne = regexp.MustCompile(`^[A-Z][a-z]+`)
-	spanRealTwo = regexp.MustCompile(`^[A-Z][a-z]+ [A-Z][a-z]+`)
 	spanSynTag  = regexp.MustCompile(`^[a-z2-7]{4,}`)
 	spanSynName = regexp.MustCompile(`^User [a-z2-7]{4,}`)
 )
 
 // matchSpan returns the bytes at the start of rest that a span
 // placeholder stands for, and false when rest does not start with them.
-func matchSpan(s segment, rest []byte, style string) (string, bool) {
+// A realistic name span is the longest name of the locale's lists, of
+// its kind, written in the charset class at the placeholder.
+func matchSpan(s segment, rest []byte, style string, names *localeNames) (string, bool) {
 	var re *regexp.Regexp
 	switch s.kind {
 	case KindEmail:
@@ -47,17 +47,19 @@ func matchSpan(s segment, rest []byte, style string) (string, bool) {
 			}
 			return "", false
 		}
-		re = spanRealOne
+		return names.nameSpan(s.kind, rest, s.cs)
 	case KindLast:
-		re = spanRealOne
 		if style == Synthetic {
 			re = spanSynTag
+			break
 		}
+		return names.nameSpan(s.kind, rest, s.cs)
 	case KindAuthor:
-		re = spanRealTwo
 		if style == Synthetic {
 			re = spanSynName
+			break
 		}
+		return names.nameSpan(s.kind, rest, s.cs)
 	default:
 		return "", false
 	}
@@ -111,7 +113,7 @@ func checkSweepValues(t testing.TB, segs []segment, vals []Value, style string) 
 
 var (
 	reCutTag      = regexp.MustCompile(`^[.-][a-z2-7]{4,}$`)
-	reCutRealName = regexp.MustCompile(`^[a-z]+(?:\.[a-z]+)?$`)
+	reCutRealName = regexp.MustCompile(`^[a-z][a-z-]*(?:\.[a-z-]+)?$`)
 )
 
 // checkCut checks an email replacement of the original group cut to fit
@@ -137,7 +139,7 @@ func checkCut(t testing.TB, where, got, group string, vals []Value, style string
 		}
 	default:
 		if !reCutRealName.MatchString(name) || tag[0] != '.' {
-			t.Errorf("%s: %q is not the realistic form first.last.<tag> cut to fit", where, got)
+			t.Errorf("%s: %q is not the realistic form given.last.<tag> cut to fit", where, got)
 		}
 	}
 	for _, w := range vals {

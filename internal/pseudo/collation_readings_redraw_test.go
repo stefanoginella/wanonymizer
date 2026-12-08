@@ -50,7 +50,7 @@ func TestRedrawFoldsEachCollationReadingOfTheName(t *testing.T) {
 		"space before an end":    "Lisa " + last + " \u200b",
 	} {
 		t.Run(name, func(t *testing.T) {
-			g, err := New(bytes.NewReader(make([]byte, 32)), Realistic)
+			g, err := New(bytes.NewReader(make([]byte, 32)), Realistic, LocaleEN)
 			if err != nil {
 				t.Fatal(err)
 			}

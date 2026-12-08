@@ -35,7 +35,7 @@ func TestRedrawFoldsExtendedLatinAndFullwidthLetters(t *testing.T) {
 		"fullwidth": fullwidth(draw),
 	} {
 		t.Run(name, func(t *testing.T) {
-			g, err := New(bytes.NewReader(make([]byte, 32)), Realistic)
+			g, err := New(bytes.NewReader(make([]byte, 32)), Realistic, LocaleEN)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -51,17 +51,21 @@ func TestRedrawFoldsExtendedLatinAndFullwidthLetters(t *testing.T) {
 }
 
 // F-58: the finding's case, a row of "<first> Nguyễn" whose draw is
-// "<first> Nguyen", gets another name.
+// "<first> Nguyen", gets another name; so does the other way round,
+// when the en list spells the name as its Wikidata label does (M-010
+// D-05).
 func TestRedrawFoldsVietnameseLastName(t *testing.T) {
+	other := map[string]string{"Nguyen": "Nguyễn", "Nguyễn": "Nguyen"}
 	for i := range 100000 {
 		email := "nguyen" + strconv.Itoa(i) + "@mail.test"
 		draw := firstDraw(t, email)
 		first, last, _ := strings.Cut(draw, " ")
-		if last != "Nguyen" {
+		spelling, ok := other[last]
+		if !ok {
 			continue
 		}
-		own := first + " Nguyễn"
-		g, err := New(bytes.NewReader(make([]byte, 32)), Realistic)
+		own := first + " " + spelling
+		g, err := New(bytes.NewReader(make([]byte, 32)), Realistic, LocaleEN)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -81,7 +85,7 @@ func TestRedrawFoldsVietnameseLastName(t *testing.T) {
 // User <tag> under the collations, so it takes the next form.
 func TestSyntheticDisplayNameFoldsFullwidthLetters(t *testing.T) {
 	orig := Original{Login: "wide", Email: "wide@mail.test"}
-	g, err := New(bytes.NewReader(make([]byte, 32)), Synthetic)
+	g, err := New(bytes.NewReader(make([]byte, 32)), Synthetic, LocaleEN)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +103,7 @@ func TestSyntheticDisplayNameFoldsFullwidthLetters(t *testing.T) {
 		}
 		return r
 	}, "User "+tag)
-	g, err = New(bytes.NewReader(make([]byte, 32)), Synthetic)
+	g, err = New(bytes.NewReader(make([]byte, 32)), Synthetic, LocaleEN)
 	if err != nil {
 		t.Fatal(err)
 	}

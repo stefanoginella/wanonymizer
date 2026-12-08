@@ -25,7 +25,7 @@ func TestRedrawFoldsSharpSAsDoubleS(t *testing.T) {
 	if got := foldName(own); got != foldName(draw) {
 		t.Errorf("foldName(%q) = %q, want %q", own, got, foldName(draw))
 	}
-	g, err := New(bytes.NewReader(make([]byte, 32)), Realistic)
+	g, err := New(bytes.NewReader(make([]byte, 32)), Realistic, LocaleEN)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -27,7 +27,7 @@ func TestUsersStayDistinctAndFitTheirLengths(t *testing.T) {
 		{"realistic, short lengths", pseudo.Realistic, short},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			g, err := pseudo.New(testutil.SeededReader("pseudo "+c.name), c.style)
+			g, err := pseudo.New(testutil.SeededReader("pseudo "+c.name), c.style, pseudo.LocaleEN)
 			if err != nil {
 				t.Fatalf("New: %v", err)
 			}

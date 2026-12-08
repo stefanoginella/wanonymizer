@@ -41,7 +41,7 @@ func TestRedrawFoldsTailoredCollationReadings(t *testing.T) {
 			for i := 0; i < len(c.pairs); i += 2 {
 				own = replaceFold(own, c.pairs[i], c.pairs[i+1])
 			}
-			g, err := New(bytes.NewReader(make([]byte, 32)), Realistic)
+			g, err := New(bytes.NewReader(make([]byte, 32)), Realistic, LocaleEN)
 			if err != nil {
 				t.Fatal(err)
 			}

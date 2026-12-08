@@ -45,7 +45,7 @@ func TestSyntheticDisplayNameTakesAShorterFormOfItsTag(t *testing.T) {
 
 func newSynthetic(t *testing.T) *pseudo.Generator {
 	t.Helper()
-	g, err := pseudo.New(testutil.SeededReader("synthetic redraw"), pseudo.Synthetic)
+	g, err := pseudo.New(testutil.SeededReader("synthetic redraw"), pseudo.Synthetic, pseudo.LocaleEN)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -215,7 +215,7 @@ func TestGendumpWritesEmailsOnlyAtMailTestAndPhonesOnlyInThe555Range(t *testing.
 			if foreign > 10 {
 				t.Errorf("and %d more emails that are not at mail.test", foreign-10)
 			}
-			gen, err := pseudo.New(testutil.SeededReader("gendump scan"), pseudo.Realistic)
+			gen, err := pseudo.New(testutil.SeededReader("gendump scan"), pseudo.Realistic, pseudo.LocaleEN)
 			if err != nil {
 				t.Fatal(err)
 			}

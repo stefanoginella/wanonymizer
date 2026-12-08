@@ -77,7 +77,7 @@ func texts(t *testing.T) []string {
 	return append(out, testutil.PhoneLike(9, generatedStrings)...)
 }
 
-// M-009.AC-01 (risk: the patched phone library finds other numbers than
+// M-010.AC-06 (supersedes M-009.AC-01) (risk: the patched phone library finds other numbers than
 // the published matcher, P×I 6; I-001 D-14): on every string of the
 // golden fixtures and on generated phone-like strings, the copy in
 // internal/phonenumbers, with its carried changes, finds in each region
@@ -114,7 +114,7 @@ func TestCopyFindsTheNumbersOfThePublishedMatcherInEachRegion(t *testing.T) {
 	}
 }
 
-// M-009.AC-01 (risk: the patched phone library finds other numbers than
+// M-010.AC-06 (supersedes M-009.AC-01) (risk: the patched phone library finds other numbers than
 // the published matcher, P×I 6; upstream #287): FindNumbersInRegions
 // yields, region after region in the order given, each region's matches
 // as the published v2.1.0 FindNumbersWithLeniency finds them alone at

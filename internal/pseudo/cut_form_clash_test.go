@@ -9,7 +9,7 @@ import (
 // When another original holds the longest cut form of a memo login, the
 // cut takes a shorter prefix with the same tag (D-34), not a longer tag.
 func TestCutFormClashKeepsTagWithShorterPrefix(t *testing.T) {
-	g, err := New(bytes.NewReader(make([]byte, 32)), Realistic)
+	g, err := New(bytes.NewReader(make([]byte, 32)), Realistic, LocaleEN)
 	if err != nil {
 		t.Fatal(err)
 	}

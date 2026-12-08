@@ -132,13 +132,17 @@ func readMixOutputs(t *testing.T) map[string][]byte {
 	}
 }
 
-// M-009.AC-01 (D-04; risk: the patched phone library, the cache, or the
-// parallel sweep finds other numbers, P×I 6; risk: the sweep misses
-// personal data, 9): for each mix of the generator (AC-07), a 1 MiB dump
-// of seed 9, in the default mode and with --strict, as a FILE and on
-// stdin, gives the output dump, the text report on stderr, and the
-// --report JSON byte for byte as the tree before M-009's anonymizer
-// changes gave them under the same seeded run key.
+// M-010.AC-06 (supersedes M-009.AC-01; M-010 D-04, M-009 D-04; risk:
+// the patched phone library, the cache, or the parallel sweep finds
+// other numbers, P×I 6; risk: the sweep misses personal data, 9): for
+// each mix of the generator (M-009.AC-07), a 1 MiB dump of seed 9, in
+// the default mode and with --strict, as a FILE and on stdin, gives the
+// output dump of the tree before M-009's anonymizer changes under the
+// same seeded run key, value by value, but for realistic names with the
+// logins, slugs, emails, URLs, and serialized lengths built from them,
+// and for IPv4 replacements (assertBaseDump), and its text report on
+// stderr and --report JSON byte for byte, but for the IP and name-hint
+// counts that an IPv4 replacement changes (assertBaseReport).
 func TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGeneratorMix(t *testing.T) {
 	want := readMixOutputs(t)
 	inputs := map[string][]byte{}
@@ -164,7 +168,11 @@ func TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGeneratorMix(t *testing.T) {
 					t.Errorf("%s holds no %s", mixOutputsFile, entry)
 					continue
 				}
-				assertSameBytes(t, entry+" against the base tree", w, part.got)
+				if part.entry == "dump.sql" {
+					assertBaseDump(t, entry+" against the base tree", w, part.got)
+					continue
+				}
+				assertBaseReport(t, entry+" against the base tree", w, part.got, part.entry == "stderr.txt")
 			}
 		})
 	}

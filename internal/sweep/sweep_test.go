@@ -38,7 +38,7 @@ const swept = "scnry"
 
 func newSweeper(t *testing.T, style pseudo.Style, seed string) (*sweep.Sweeper, *pseudo.Generator) {
 	t.Helper()
-	gen, err := pseudo.New(testutil.SeededReader(seed), style)
+	gen, err := pseudo.New(testutil.SeededReader(seed), style, pseudo.LocaleEN)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,7 @@ var styles = []struct {
 	style pseudo.Style
 	email *regexp.Regexp
 }{
-	{"realistic", pseudo.Realistic, regexp.MustCompile(`^[a-z]+(?:\.[a-z]+)?\.[a-z2-7]{4,}@example\.com$`)},
+	{"realistic", pseudo.Realistic, testutil.ReRealisticEmail},
 	{"synthetic", pseudo.Synthetic, regexp.MustCompile(`^user-[a-z2-7]{4,}@example\.com$`)},
 }
 
@@ -174,13 +174,12 @@ func TestSweepReplacesPhoneNumbersWithNumbersOfTheSameShape(t *testing.T) {
 	}
 }
 
-// M-004.AC-02 (D-07): a public IPv4 or IPv6 address, alone and inside
-// text, holds the replacement of M-003 D-07 of the same address, in its
-// family and the documentation ranges.
-func TestSweepReplacesPublicIPAddressesWithDocumentationAddresses(t *testing.T) {
-	doc4 := []netip.Prefix{
-		netip.MustParsePrefix("192.0.2.0/24"), netip.MustParsePrefix("198.51.100.0/24"), netip.MustParsePrefix("203.0.113.0/24"),
-	}
+// M-010.AC-05 (D-01), M-004.AC-02 (D-07): a public IPv4 or IPv6
+// address, alone and inside text, holds the IP rule's replacement of the
+// same address, in its family: an IPv4 address of 240.0.0.0/4, an IPv6
+// address of the documentation range 2001:db8::/32.
+func TestSweepReplacesPublicIPAddressesWithAddressesOfTheirFamilysRange(t *testing.T) {
+	pool4 := netip.MustParsePrefix("240.0.0.0/4")
 	doc6 := netip.MustParsePrefix("2001:db8::/32")
 	s, gen := newSweeper(t, pseudo.Realistic, "ips")
 	for _, orig := range []string{"93.184.216.34", "8.8.4.4", "151.101.1.69", "2a00:1450:4001:82a::200e", "2606:4700::6810:84e5"} {
@@ -189,10 +188,9 @@ func TestSweepReplacesPublicIPAddressesWithDocumentationAddresses(t *testing.T) 
 			t.Fatal(err)
 		}
 		a, err := netip.ParseAddr(want)
-		in := err == nil && (a.Is4() && slices.ContainsFunc(doc4, func(p netip.Prefix) bool { return p.Contains(a) }) ||
-			a.Is6() && doc6.Contains(a))
+		in := err == nil && (a.Is4() && pool4.Contains(a) || a.Is6() && doc6.Contains(a))
 		if !in || a.Is4() != strings.Contains(orig, ".") {
-			t.Fatalf("the IP rule gave %q for %q, not a documentation address of its family", want, orig)
+			t.Fatalf("the IP rule gave %q for %q, not an address of its family's range", want, orig)
 		}
 		if got, c := s.Value(orig, "", 0); got != want || c != (sweep.Counts{IP: 1}) {
 			t.Errorf("Value(%q) = %q, %+v; want %q, 1 IP", orig, got, c, want)
@@ -302,10 +300,10 @@ type hinted struct {
 	check       func(t *testing.T, gen *pseudo.Generator, st pseudo.Style, got string) string
 }
 
-func nameForm(realistic, synthetic string) func(*testing.T, *pseudo.Generator, pseudo.Style, string) string {
-	re, syn := regexp.MustCompile(realistic), regexp.MustCompile(synthetic)
+func nameForm(realistic func(string) bool, synthetic string) func(*testing.T, *pseudo.Generator, pseudo.Style, string) string {
+	syn := regexp.MustCompile(synthetic)
 	return func(_ *testing.T, _ *pseudo.Generator, st pseudo.Style, got string) string {
-		if st == pseudo.Synthetic && !syn.MatchString(got) || st == pseudo.Realistic && !re.MatchString(got) {
+		if st == pseudo.Synthetic && !syn.MatchString(got) || st == pseudo.Realistic && !realistic(got) {
 			return "not a name of the style"
 		}
 		return ""
@@ -319,10 +317,18 @@ func emptied(_ *testing.T, _ *pseudo.Generator, _ pseudo.Style, got string) stri
 	return ""
 }
 
+// The realistic names of the default locale, en, as the sweep gives them
+// before the run writes them in its charset: UTF-8 (M-010.AC-01).
+var (
+	isGivenName   = func(v string) bool { return testutil.GivenNameOf(testutil.LocaleEN, v, testutil.CharsetUTF8) }
+	isLastName    = func(v string) bool { return testutil.LastNameOf(testutil.LocaleEN, v, testutil.CharsetUTF8) }
+	isDisplayName = func(v string) bool { return testutil.DisplayNameOf(testutil.LocaleEN, v, testutil.CharsetUTF8) }
+)
+
 var hints = []hinted{
-	{"billing_first_name", "Scnry Mario", nameForm(`^[A-Z][a-z]+$`, `^User$`)},
-	{"billingLastName", "Scnry Rossi", nameForm(`^[A-Z][a-z]+$`, `^[a-z2-7]{4,}$`)},
-	{"full_name", "Scnry Mario Rossi", nameForm(`^[A-Z][a-z]+ [A-Z][a-z]+$`, `^User [a-z2-7]{4,}$`)},
+	{"billing_first_name", "Scnry Mario", nameForm(isGivenName, `^User$`)},
+	{"billingLastName", "Scnry Rossi", nameForm(isLastName, `^[a-z2-7]{4,}$`)},
+	{"full_name", "Scnry Mario Rossi", nameForm(isDisplayName, `^User [a-z2-7]{4,}$`)},
 	{"contact_email", "Scnry Mario", func(t *testing.T, gen *pseudo.Generator, _ pseudo.Style, got string) string {
 		if want := emailRule(t, gen, "Scnry Mario"); got != want {
 			return "not the email rule's " + want
@@ -332,12 +338,8 @@ var hints = []hinted{
 	{"billing_phone", "5550100", phoneHint},
 	{"billingPhone", "5550100", phoneHint},
 	{"client_ip", "n/a", func(_ *testing.T, _ *pseudo.Generator, _ pseudo.Style, got string) string {
-		a, err := netip.ParseAddr(got)
-		doc := err == nil && (netip.MustParsePrefix("2001:db8::/32").Contains(a) ||
-			netip.MustParsePrefix("192.0.2.0/24").Contains(a) || netip.MustParsePrefix("198.51.100.0/24").Contains(a) ||
-			netip.MustParsePrefix("203.0.113.0/24").Contains(a))
-		if !doc {
-			return "not a documentation address"
+		if !isReplacementAddr(got) {
+			return "not an address of 240.0.0.0/4 or 2001:db8::/32"
 		}
 		return ""
 	}},

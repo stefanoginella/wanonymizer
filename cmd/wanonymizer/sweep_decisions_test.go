@@ -93,19 +93,14 @@ func TestAnonymizeKeepsAKeptValueEqualToAKnownUsersValue(t *testing.T) {
 	}
 }
 
-// benchmarkRange is the non-routable benchmarking range of RFC 2544,
-// from which D-29 takes the IPv4 replacements past the 768 documentation
-// addresses.
-var benchmarkRange = netip.MustParsePrefix("198.18.0.0/15")
-
 // M-004.AC-02 and M-004.AC-04 as M-004 D-29 amends them for UNIQUE and
 // PRIMARY KEY columns, so that the output imports (AC-08): in such a
 // column a secret or an address-part hint writes a distinct non-empty
 // filler per original, with no byte of it; a phone hint gives 20,000
 // distinct 7-digit numbers distinct D-06 numbers; an IP hint gives 2,000
-// distinct public IPv4 addresses 2,000 distinct replacements in the
-// documentation ranges and, past their 768 addresses, in 198.18.0.0/15;
-// and a secret-hinted column without a key is still empty (AC-04).
+// distinct public IPv4 addresses 2,000 distinct replacements in
+// 240.0.0.0/4 (M-010.AC-05, D-01); and a secret-hinted column without a
+// key is still empty (AC-04).
 func TestAnonymizeKeepsTheValuesOfAUniqueColumnDistinct(t *testing.T) {
 	const phones, ips = 20000, 2000
 	var keyRows, phoneRows, ipRows []string
@@ -172,26 +167,20 @@ func TestAnonymizeKeepsTheValuesOfAUniqueColumnDistinct(t *testing.T) {
 	}
 
 	seen, twice = map[string]bool{}, nil
-	bench := 0
 	for _, row := range rowCells(t, r.stdout, "wp_acme_blocklist") {
 		v := row[1].val
 		a, err := netip.ParseAddr(v)
-		switch {
-		case err != nil || !a.Is4():
-			t.Errorf("client_ip %q is no IPv4 address", v)
-		case benchmarkRange.Contains(a):
-			bench++
-		case !inPrefixes(v, docPrefixes):
-			t.Errorf("client_ip %q is in neither the documentation ranges nor 198.18.0.0/15", v)
+		if err != nil || !a.Is4() || !inPrefixes(v, replacementPrefixes) {
+			t.Errorf("client_ip %q is no IPv4 address of 240.0.0.0/4", v)
 		}
 		if seen[v] {
 			twice = append(twice, v)
 		}
 		seen[v] = true
 	}
-	if len(seen) != ips || bench < ips-768 {
-		t.Errorf("wp_acme_blocklist holds %d distinct addresses, %d of them in 198.18.0.0/15; want %d, at least %d there; "+
-			"addresses of two originals in its UNIQUE column: %q", len(seen), bench, ips, ips-768, twice[:min(len(twice), 5)])
+	if len(seen) != ips {
+		t.Errorf("wp_acme_blocklist holds %d distinct addresses, want %d; addresses of two originals in its UNIQUE column: %q",
+			len(seen), ips, twice[:min(len(twice), 5)])
 	}
 }
 
@@ -329,8 +318,8 @@ func TestAnonymizeKeepsSettingsWhoseNameOnlyStartsWithAHintWord(t *testing.T) {
 		t.Errorf("option acme_billing_phone = %q (%s), want a D-06 number", opts["acme_billing_phone"], why)
 	}
 	rows := rowCells(t, r.stdout, "wp_acme_prefs")
-	if len(rows) != 1 || rows[0][1].val != "html" || rows[0][2].val != "yes" || !inPrefixes(rows[0][3].val, docPrefixes) {
-		t.Errorf("wp_acme_prefs = %v, want email_type html and ip_lookup_enabled yes as they are, client_ip a documentation address", rows)
+	if len(rows) != 1 || rows[0][1].val != "html" || rows[0][2].val != "yes" || !inPrefixes(rows[0][3].val, replacementPrefixes) {
+		t.Errorf("wp_acme_prefs = %v, want email_type html and ip_lookup_enabled yes as they are, client_ip an address of 240.0.0.0/4", rows)
 	}
 }
 

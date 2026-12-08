@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// M-009.AC-01, the cache past its bound (D-02; risk: the cache finds other
+// M-010.AC-06 (supersedes M-009.AC-01), the cache past its bound (D-02; risk: the cache finds other
 // numbers than the matcher, P×I 6): CLOCK eviction, the growth of a
 // shard, and the eviction of lists past phoneShardHitBytes never give a
 // key the hits of another, and phoneSpans with a cache past its bound

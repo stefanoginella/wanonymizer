@@ -14,7 +14,7 @@ import (
 // swept JSON value parses to the same structure with only the detected
 // strings changed).
 func TestSweepJSONWithUnreadableSerializedLeafKeepsJSON(t *testing.T) {
-	gen, err := pseudo.New(testutil.SeededReader("f11"), pseudo.Realistic)
+	gen, err := pseudo.New(testutil.SeededReader("f11"), pseudo.Realistic, pseudo.LocaleEN)
 	if err != nil {
 		t.Fatal(err)
 	}

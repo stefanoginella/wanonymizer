@@ -262,17 +262,20 @@ func TestSweepAppliesANameHintOnlyWhenItsWordsEndTheName(t *testing.T) {
 	if got, n := s.Value("Scnry-key-77", "acme_api_key", 0); got != "" || n != (sweep.Counts{NameHint: 1}) {
 		t.Errorf("acme_api_key = Scnry-key-77: %q, %+v; want empty", got, n)
 	}
-	if got, n := s.Value("n/a", "order_ip", 0); !isDocAddr(got) || n != (sweep.Counts{NameHint: 1}) {
-		t.Errorf("order_ip = n/a: %q, %+v; want a documentation address", got, n)
+	if got, n := s.Value("n/a", "order_ip", 0); !isReplacementAddr(got) || n != (sweep.Counts{NameHint: 1}) {
+		t.Errorf("order_ip = n/a: %q, %+v; want an address of 240.0.0.0/4 or 2001:db8::/32", got, n)
 	}
 }
 
-func isDocAddr(v string) bool {
+// isReplacementAddr reports whether v is an address of the IP rule's
+// ranges: 240.0.0.0/4 for IPv4 (M-010.AC-05, D-01), 2001:db8::/32 for
+// IPv6 (M-003 D-07).
+func isReplacementAddr(v string) bool {
 	a, err := netip.ParseAddr(v)
 	if err != nil {
 		return false
 	}
-	for _, p := range []string{"192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "2001:db8::/32"} {
+	for _, p := range []string{"240.0.0.0/4", "2001:db8::/32"} {
 		if netip.MustParsePrefix(p).Contains(a) {
 			return true
 		}

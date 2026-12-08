@@ -9,25 +9,24 @@ import (
 )
 
 var (
-	reRealWord = regexp.MustCompile(`^[A-Z][a-z]+$`)
-	reSynTag   = regexp.MustCompile(`^[a-z2-7]{4,}$`)
-	reFiller   = regexp.MustCompile(`^[A-Za-z .,]*[A-Za-z][A-Za-z .,]*$`)
+	reSynTag = regexp.MustCompile(`^[a-z2-7]{4,}$`)
+	reFiller = regexp.MustCompile(`^[A-Za-z .,]*[A-Za-z][A-Za-z .,]*$`)
 )
 
-// The documentation ranges of M-003 D-07 (RFC 5737, RFC 3849).
+// The ranges of the IP replacements: 240.0.0.0/4 for IPv4 (M-010 D-01,
+// D-08), and the documentation range of RFC 3849 for IPv6 (M-003 D-07).
 var (
-	ip4Ranges = []netip.Prefix{
-		netip.MustParsePrefix("192.0.2.0/24"),
-		netip.MustParsePrefix("198.51.100.0/24"),
-		netip.MustParsePrefix("203.0.113.0/24"),
-	}
+	ip4Pool  = netip.MustParsePrefix("240.0.0.0/4")
 	ip6Range = netip.MustParsePrefix("2001:db8::/32")
 )
+
+// IP4Pool is the range of every IPv4 replacement (M-010.AC-05).
+var IP4Pool = ip4Pool
 
 // checkCoreValues checks the placeholders of the core pack (M-003), as
 // MatchGoldenInput says. The values of every kind are already known to
 // be non-empty printable ASCII that fits max.
-func checkCoreValues(t testing.TB, segs []segment, vals []Value, maxes []int, style, input string) {
+func checkCoreValues(t testing.TB, segs []segment, vals []Value, maxes []int, style, input string, lists *localeNames) {
 	t.Helper()
 	var holders []segment
 	for _, s := range segs {
@@ -67,7 +66,7 @@ func checkCoreValues(t testing.TB, segs []segment, vals []Value, maxes []int, st
 				continue
 			}
 			same(s.group)
-			checkOwnName(t, where, v, style)
+			checkOwnName(t, where, v, style, lists, s.cs)
 		case KindIP4, KindIP6:
 			same(s.group)
 			checkIP(t, where, v)
@@ -131,33 +130,40 @@ func checkLinked(t testing.TB, where string, v Value, u string, logins, names ma
 	}
 }
 
-// checkOwnName checks the form of a name drawn on its own (D-09).
-func checkOwnName(t testing.TB, where string, v Value, style string) {
+// checkOwnName checks the form of a name drawn on its own (D-09): a
+// realistic one is built from the names of the locale (M-010.AC-01),
+// written in the charset class cs (M-010.AC-03); a nickname is the login
+// form of a name and a tag.
+func checkOwnName(t testing.TB, where string, v Value, style string, names *localeNames, cs string) {
 	t.Helper()
 	var ok bool
 	switch {
 	case v.Kind == KindNick && style == Realistic:
-		ok = reRealLogin.MatchString(v.Value)
+		m := ReRealisticLogin.FindStringSubmatch(v.Value)
+		ok = m != nil && LoginNameOf(names.locale, m[1])
 	case v.Kind == KindNick:
 		ok = reSynLogin.MatchString(v.Value)
 	case v.Kind == KindAuthor && style == Realistic:
-		ok = reRealName.MatchString(v.Value)
+		ok = DisplayNameOf(names.locale, v.Value, cs)
 	case v.Kind == KindAuthor:
 		ok = reSynName.MatchString(v.Value)
+	case v.Kind == KindFirst && style == Realistic:
+		ok = GivenNameOf(names.locale, v.Value, cs)
 	case style == Realistic:
-		ok = reRealWord.MatchString(v.Value)
+		ok = LastNameOf(names.locale, v.Value, cs)
 	case v.Kind == KindFirst:
 		ok = v.Value == "User"
 	default:
 		ok = reSynTag.MatchString(v.Value)
 	}
 	if !ok {
-		t.Errorf("%s: %q does not have the %s form of a %s of its own", where, v.Value, style, v.Kind)
+		t.Errorf("%s: %q does not have the %s form of a %s of its own, of the %s lists in the %s charset",
+			where, v.Value, style, v.Kind, names.locale, cs)
 	}
 }
 
-// checkIP checks that an address is of the D-07 ranges, in the family
-// of its placeholder.
+// checkIP checks that an address is of the ranges of its placeholder's
+// family: 240.0.0.0/4 (M-010 D-01) or 2001:db8::/32 (M-003 D-07).
 func checkIP(t testing.TB, where string, v Value) {
 	t.Helper()
 	a, err := netip.ParseAddr(v.Value)
@@ -171,11 +177,7 @@ func checkIP(t testing.TB, where string, v Value) {
 		}
 		return
 	}
-	in := false
-	for _, p := range ip4Ranges {
-		in = in || p.Contains(a)
-	}
-	if !a.Is4() || !in {
-		t.Errorf("%s: %q is not an IPv4 address of 192.0.2.0/24, 198.51.100.0/24, or 203.0.113.0/24", where, v.Value)
+	if !a.Is4() || !ip4Pool.Contains(a) {
+		t.Errorf("%s: %q is not an IPv4 address of 240.0.0.0/4", where, v.Value)
 	}
 }

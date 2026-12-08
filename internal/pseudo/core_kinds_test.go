@@ -14,7 +14,7 @@ import (
 
 func newGenerator(t *testing.T, seed string, style pseudo.Style) *pseudo.Generator {
 	t.Helper()
-	g, err := pseudo.New(testutil.SeededReader(seed), style)
+	g, err := pseudo.New(testutil.SeededReader(seed), style, pseudo.LocaleEN)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -99,20 +99,15 @@ func TestFillerHasTheOriginalsByteLengthCutToTheColumn(t *testing.T) {
 	}
 }
 
-// M-004.AC-01 (supersedes M-003.AC-02 and M-003.AC-05; D-07), edges: an IPv6 original gets an IPv6
-// address of 2001:db8::/32 that fits the 30 characters of
-// registration_log's IP column, an IPv4 original an address of the
-// three IPv4 ranges, and an IPv6 original in a column too short for an
-// IPv6 address an IPv4 one.
-func TestIPStaysInTheDocumentationRangesOfItsFamily(t *testing.T) {
-	ip4 := []netip.Prefix{
-		netip.MustParsePrefix("192.0.2.0/24"),
-		netip.MustParsePrefix("198.51.100.0/24"),
-		netip.MustParsePrefix("203.0.113.0/24"),
-	}
-	in4 := func(a netip.Addr) bool {
-		return a.Is4() && slices.ContainsFunc(ip4, func(p netip.Prefix) bool { return p.Contains(a) })
-	}
+// M-010.AC-05 (D-01), and M-004.AC-01 (supersedes M-003.AC-02 and
+// M-003.AC-05; D-07), edges: an IPv6 original gets an IPv6 address of
+// 2001:db8::/32 that fits the 30 characters of registration_log's IP
+// column, an IPv4 original an address of 240.0.0.0/4, and an IPv6
+// original in a column too short for an IPv6 address an IPv4 one of
+// 240.0.0.0/4.
+func TestIPStaysInTheRangesOfItsFamily(t *testing.T) {
+	pool := netip.MustParsePrefix("240.0.0.0/4")
+	in4 := func(a netip.Addr) bool { return a.Is4() && pool.Contains(a) }
 	ip6 := netip.MustParsePrefix("2001:db8::/32")
 	g := newGenerator(t, "pseudo ip", pseudo.Realistic)
 	for i := range 2000 {
@@ -123,8 +118,8 @@ func TestIPStaysInTheDocumentationRangesOfItsFamily(t *testing.T) {
 			want  string
 		}{
 			{fmt.Sprintf("2a02:%x:ffff:ffff:ffff:ffff:ffff:%x", i, i), 30, func(a netip.Addr) bool { return a.Is6() && ip6.Contains(a) }, "IPv6 in 2001:db8::/32"},
-			{fmt.Sprintf("10.%d.%d.%d", i%256, i/256, i%7), 15, in4, "IPv4 of the D-07 ranges"},
-			{fmt.Sprintf("fd00:%x::1", i), 15, in4, "IPv4 of the D-07 ranges"},
+			{fmt.Sprintf("10.%d.%d.%d", i%256, i/256, i%7), 15, in4, "IPv4 of 240.0.0.0/4"},
+			{fmt.Sprintf("fd00:%x::1", i), 15, in4, "IPv4 of 240.0.0.0/4"},
 		} {
 			v, err := g.IP(c.orig, c.limit)
 			if err != nil {

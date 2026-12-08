@@ -1,7 +1,6 @@
 package sweep_test
 
 import (
-	"net/netip"
 	"testing"
 
 	"github.com/stefanoginella/wanonymizer/internal/pseudo"
@@ -141,12 +140,8 @@ func TestSweepGivesRealPluginNamesTheirHintOutcome(t *testing.T) {
 				why = "not changed"
 			}
 		case ip:
-			a, err := netip.ParseAddr(got)
-			if err != nil || !netip.MustParsePrefix("2001:db8::/32").Contains(a) &&
-				!netip.MustParsePrefix("192.0.2.0/24").Contains(a) &&
-				!netip.MustParsePrefix("198.51.100.0/24").Contains(a) &&
-				!netip.MustParsePrefix("203.0.113.0/24").Contains(a) {
-				why = "not a documentation address"
+			if !isReplacementAddr(got) {
+				why = "not an address of 240.0.0.0/4 or 2001:db8::/32"
 			}
 		case fullName:
 			if want := draw(gen.Name, c.value); got != want {

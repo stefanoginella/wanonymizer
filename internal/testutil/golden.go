@@ -29,7 +29,7 @@ const (
 	KindLast      = "last"      // usermeta last_name (D-09)
 	KindNick      = "nick"      // usermeta nickname (D-09)
 	KindAuthor    = "author"    // comments comment_author (D-09)
-	KindIP4       = "ip4"       // an IPv4 address of the D-07 ranges
+	KindIP4       = "ip4"       // an IPv4 address of 240.0.0.0/4 (M-010 D-01, D-08)
 	KindIP6       = "ip6"       // an IPv6 address of the D-07 range
 	KindFiller    = "filler"    // ASCII filler words (D-02)
 	KindPostPass  = "postpass"  // the fixed post_password (D-11)
@@ -107,13 +107,19 @@ func (r Replacements) Of(kind string) []Value {
 //	{{url max}}      user_url
 //	{{pass max}}     user_pass
 //
-// The checks: each value is non-empty printable ASCII and fits max; it
-// has the D-04 form of its style; one group gives one value, and two
-// groups of login, slug, or email give two values (compared without
-// case); the slug is the login with "-" for "."; the display name is the
-// name the login is built from; the url is an address under example.com;
-// every user_pass is one value that is neither a hash form nor 32 hex
-// characters. A failed check is reported through t.
+// The checks: each value is non-empty and fits max characters; it has
+// the D-04 form of its style; one group gives one value, and two groups
+// of login, slug, or email give two values (compared without case); the
+// slug is the login with "-" for "."; the display name is the name the
+// login is built from; the url is an address under example.com; every
+// user_pass is one value that is neither a hash form nor 32 hex
+// characters. A realistic display name is a given name and a last name
+// of the run's locale (M-010.AC-01), written as the connection charset
+// at its place holds it (M-010.AC-03): the last SET NAMES of the
+// template before it, UTF-8 for utf8mb4, utf8mb3, and utf8, cp1252 for
+// latin1, the ASCII form for any other or none; every other value is
+// printable ASCII. A failed check is reported through t. MatchGolden
+// is a run without --locale, whose locale is en.
 func MatchGolden(t testing.TB, want, got []byte, style string) Replacements {
 	t.Helper()
 	return MatchGoldenInput(t, want, got, style, FileInput)
@@ -161,19 +167,20 @@ func MatchGolden(t testing.TB, want, got []byte, style string) Replacements {
 //	{{~author G}}
 //	{{~n}}              a decimal number, such as a changed s: length
 //
-// The checks, beyond each value being non-empty printable ASCII that
-// fits max:
+// The checks, beyond each value being non-empty, of its charset as
+// MatchGolden says, and fitting max characters:
 //
-//   - On a FileInput run, with U a login group: first and last are the
-//     two words of the display name of U, nick is the login of U, and
-//     author is the display name of U (D-09). Else (U is "-", or a
-//     StdinInput run): equal O groups give equal values of a kind;
-//     first and last are one capitalized word (realistic) or "User" and
-//     a tag (synthetic), nick has the login form of the style, and
-//     author the display-name form.
-//   - ip4 is in 192.0.2.0/24, 198.51.100.0/24, or 203.0.113.0/24, and
-//     ip6 is an IPv6 address in 2001:db8::/32 (D-07); one group gives
-//     one value of a kind.
+//   - On a FileInput run, with U a login group: first is the display
+//     name of U up to its first space and last what follows that space,
+//     nick is the login of U, and author is the display name of U
+//     (D-09). Else (U is "-", or a StdinInput run): equal O groups give
+//     equal values of a kind; first is a given name and last a last
+//     name of the locale (realistic: one surname, two for es, M-010
+//     D-09) or "User" and a tag (synthetic), nick has the login form of
+//     the style, built from names of the locale, and author the
+//     display-name form.
+//   - ip4 is in 240.0.0.0/4 (M-010 D-01), and ip6 is an IPv6 address in
+//     2001:db8::/32 (D-07); one group gives one value of a kind.
 //   - filler has exactly min(N, max) bytes of ASCII letters, spaces,
 //     and the punctuation . and , with at least one letter (D-02).
 //   - Every postpass of the output is one value.
@@ -195,11 +202,23 @@ func MatchGolden(t testing.TB, want, got []byte, style string) Replacements {
 //     whole-literal kind (first, last, and author as drawn on their own).
 func MatchGoldenInput(t testing.TB, want, got []byte, style, input string) Replacements {
 	t.Helper()
+	return MatchGoldenLocale(t, want, got, style, input, LocaleEN)
+}
+
+// MatchGoldenLocale is MatchGoldenInput for a run with --locale locale,
+// one of Locales: every realistic name is checked against that locale's
+// lists (M-010.AC-01).
+func MatchGoldenLocale(t testing.TB, want, got []byte, style, input, locale string) Replacements {
+	t.Helper()
 	if input != FileInput && input != StdinInput {
 		t.Fatalf("MatchGoldenInput: unknown input %q", input)
 	}
 	if style != Realistic && style != Synthetic {
 		t.Fatalf("MatchGolden: unknown style %q", style)
+	}
+	names := namesOf(locale)
+	if names == nil {
+		t.Fatalf("MatchGoldenLocale: locale %q is not one of %q, or its name lists are empty", locale, Locales)
 	}
 	segs := parseTemplate(t, want)
 	for i := range segs {
@@ -225,13 +244,15 @@ func MatchGoldenInput(t testing.TB, want, got []byte, style, input string) Repla
 			continue
 		}
 		if s.span {
-			val, ok := matchSpan(s, got[pos:], style)
+			val, ok := matchSpan(s, got[pos:], style, names)
 			if !ok {
 				t.Fatalf("output byte %d (line %d), template line %d, {{%s}}: no %s here; output there: %q",
 					pos, lineAt(got, pos), s.line, s.raw, s.kind, snippet(got, pos))
 				return nil
 			}
-			vals = append(vals, Value{Kind: s.kind, Group: s.group, User: s.user, Value: val, Line: s.line})
+			// The span's bytes are inside a SQL string literal: a name with an
+			// apostrophe (O'Brien, M-010 D-06) is there as \'.
+			vals = append(vals, Value{Kind: s.kind, Group: s.group, User: s.user, Value: unescapeSQL(val), Line: s.line})
 			maxes = append(maxes, s.max)
 			pos += len(val)
 			continue
@@ -251,8 +272,8 @@ func MatchGoldenInput(t testing.TB, want, got []byte, style, input string) Repla
 			len(got)-pos, lineAt(got, pos), snippet(got, pos))
 		return nil
 	}
-	checkValues(t, segs, vals, maxes, style)
-	checkCoreValues(t, segs, vals, maxes, style, input)
+	checkValues(t, segs, vals, maxes, style, names)
+	checkCoreValues(t, segs, vals, maxes, style, input, names)
 	checkSweepValues(t, segs, vals, style)
 	return vals
 }
@@ -272,6 +293,20 @@ type segment struct {
 	span      bool     // a part of a string literal, not a whole literal
 	orig      string   // phone, known: the original, as the template holds it
 	known     string   // known: the kind of the user's value
+	cs        string   // the charset class at the placeholder: CharsetUTF8, CharsetLatin1, or CharsetASCII
+}
+
+// reSetNames is a statement that sets the connection charset, and the
+// charset it names.
+var reSetNames = regexp.MustCompile(`(?i)\bSET\s+(?:NAMES|CHARACTER\s+SET|CHARSET)\s+['"]?([A-Za-z0-9_]+)`)
+
+// charsetAfter returns the class of the connection charset after lit,
+// which starts in class cs: that of the last SET NAMES of lit, else cs.
+func charsetAfter(lit []byte, cs string) string {
+	if all := reSetNames.FindAllSubmatch(lit, -1); len(all) > 0 {
+		return CharsetClass(string(all[len(all)-1][1]))
+	}
+	return cs
 }
 
 // afterFields returns raw after its first n space-separated fields, with
@@ -292,6 +327,7 @@ func parseTemplate(t testing.TB, want []byte) []segment {
 	t.Helper()
 	var segs []segment
 	pos := 0
+	cs := CharsetASCII // no charset declared
 	for pos < len(want) {
 		open := bytes.Index(want[pos:], []byte("{{"))
 		if open < 0 {
@@ -300,6 +336,7 @@ func parseTemplate(t testing.TB, want []byte) []segment {
 		}
 		if open > 0 {
 			segs = append(segs, segment{lit: want[pos : pos+open], line: lineAt(want, pos), offset: pos})
+			cs = charsetAfter(want[pos:pos+open], cs)
 		}
 		start := pos + open
 		closing := bytes.Index(want[start:], []byte("}}"))
@@ -307,7 +344,7 @@ func parseTemplate(t testing.TB, want []byte) []segment {
 			t.Fatalf("template line %d: {{ without }}", lineAt(want, start))
 		}
 		raw := string(want[start+2 : start+closing])
-		s := segment{raw: raw, line: lineAt(want, start), offset: start}
+		s := segment{raw: raw, line: lineAt(want, start), offset: start, cs: cs}
 		f := strings.Fields(raw)
 		bad := func() { t.Fatalf("template line %d: malformed placeholder {{%s}}", s.line, raw) }
 		if len(f) < 1 {
@@ -462,6 +499,28 @@ func readStringLiteral(got []byte, pos int) (string, int, error) {
 	return "", 0, fmt.Errorf("the string literal does not end")
 }
 
+// unescapeSQL decodes the backslash escapes of the bytes of a SQL string
+// literal.
+func unescapeSQL(raw string) string {
+	if !strings.Contains(raw, `\`) {
+		return raw
+	}
+	var b strings.Builder
+	for i := 0; i < len(raw); i++ {
+		if raw[i] == '\\' && i+1 < len(raw) {
+			i++
+			b.WriteByte(unescape(raw[i]))
+			continue
+		}
+		b.WriteByte(raw[i])
+	}
+	return b.String()
+}
+
+// escapeSQL writes v with the backslash escapes that a dump's string
+// literals hold, as the run writes them.
+var escapeSQL = strings.NewReplacer(`\`, `\\`, `'`, `\'`, `"`, `\"`)
+
 // unescape decodes the byte after a backslash, as MySQL reads it.
 func unescape(c byte) byte {
 	switch c {
@@ -482,17 +541,34 @@ func unescape(c byte) byte {
 }
 
 var (
-	reRealName  = regexp.MustCompile(`^([A-Z][a-z]+) ([A-Z][a-z]+)$`)
-	reRealLogin = regexp.MustCompile(`^([a-z]+(?:\.[a-z]+)?)\.([a-z2-7]{4,})$`)
-	reRealEmail = regexp.MustCompile(`^[a-z]+(?:\.[a-z]+)?\.[a-z2-7]{4,}@example\.com$`)
-	reSynName   = regexp.MustCompile(`^User ([a-z2-7]{4,})$`)
-	reSynLogin  = regexp.MustCompile(`^user-([a-z2-7]{4,})$`)
-	reSynEmail  = regexp.MustCompile(`^user-[a-z2-7]{4,}@example\.com$`)
-	reURL       = regexp.MustCompile(`^https?://(?:[a-z0-9-]+\.)*example\.com(?:/[A-Za-z0-9._~%/-]*)?$`)
-	reHex32     = regexp.MustCompile(`^[0-9A-Fa-f]{32}$`)
+	reSynName  = regexp.MustCompile(`^User ([a-z2-7]{4,})$`)
+	reSynLogin = regexp.MustCompile(`^user-([a-z2-7]{4,})$`)
+	reSynEmail = regexp.MustCompile(`^user-[a-z2-7]{4,}@example\.com$`)
+	reURL      = regexp.MustCompile(`^https?://(?:[a-z0-9-]+\.)*example\.com(?:/[A-Za-z0-9._~%/-]*)?$`)
+	reHex32    = regexp.MustCompile(`^[0-9A-Fa-f]{32}$`)
 )
 
-func checkValues(t testing.TB, segs []segment, vals []Value, maxes []int, style string) {
+// nameKind reports whether a placeholder of kind holds a realistic name,
+// which the connection charset writes (M-010 D-03); every other value
+// is ASCII.
+func nameKind(kind string) bool {
+	switch kind {
+	case KindName, KindFirst, KindLast, KindAuthor:
+		return true
+	}
+	return false
+}
+
+// classOfValue returns the charset class that a value of the
+// placeholder s is written in: s's for a name, ASCII for any other.
+func classOfValue(s segment) string {
+	if nameKind(s.kind) {
+		return s.cs
+	}
+	return CharsetASCII
+}
+
+func checkValues(t testing.TB, segs []segment, vals []Value, maxes []int, style string, names *localeNames) {
 	t.Helper()
 	var holders []segment
 	for _, s := range segs {
@@ -502,6 +578,7 @@ func checkValues(t testing.TB, segs []segment, vals []Value, maxes []int, style 
 	}
 	byGroup := map[string]string{} // kind + " " + group -> value
 	maxOf := map[string]int{}      // kind + " " + group -> smallest max
+	classOf := map[string]string{} // kind + " " + group -> charset class of its value
 	owner := map[string]string{}   // kind + " " + lower(value) -> group
 	var pass string
 	type link struct{ where, email, group string }
@@ -517,11 +594,16 @@ func checkValues(t testing.TB, segs []segment, vals []Value, maxes []int, style 
 			t.Errorf("%s: empty replacement of a non-empty original", where)
 			continue
 		}
-		if !printableASCII(v.Value) {
-			t.Errorf("%s: %q is not printable ASCII", where, v.Value)
+		cs := classOfValue(s)
+		if _, ok := DecodeName(v.Value, cs); !ok {
+			if cs == CharsetASCII {
+				t.Errorf("%s: %q is not printable ASCII", where, v.Value)
+			} else {
+				t.Errorf("%s: %q is not text of the %s charset at its place", where, v.Value, cs)
+			}
 		}
-		if len(v.Value) > maxes[i] {
-			t.Errorf("%s: %q has %d characters, over the declared %d", where, v.Value, len(v.Value), maxes[i])
+		if n := CharCount(v.Value, cs); n > maxes[i] {
+			t.Errorf("%s: %q has %d characters, over the declared %d", where, v.Value, n, maxes[i])
 		}
 		switch v.Kind {
 		case KindFirst, KindLast, KindNick, KindAuthor, KindIP4, KindIP6,
@@ -556,6 +638,7 @@ func checkValues(t testing.TB, segs []segment, vals []Value, maxes []int, style 
 			t.Errorf("%s: %q differs from %q of the same original", where, v.Value, prev)
 		}
 		byGroup[key] = v.Value
+		classOf[key] = cs
 		if m, ok := maxOf[key]; !ok || maxes[i] < m {
 			maxOf[key] = maxes[i]
 		}
@@ -567,7 +650,7 @@ func checkValues(t testing.TB, segs []segment, vals []Value, maxes []int, style 
 			t.Errorf("%s: %q is also the %s of another original (group %s)", where, v.Value, v.Kind, g)
 		}
 		owner[okey] = v.Group
-		form := reRealEmail
+		form := ReRealisticEmail
 		if style == Synthetic {
 			form = reSynEmail
 		}
@@ -592,13 +675,16 @@ func checkValues(t testing.TB, segs []segment, vals []Value, maxes []int, style 
 		if kind != KindLogin {
 			continue
 		}
-		checkLogin(t, group, login, byGroup, maxOf, style)
+		checkLogin(t, group, login, byGroup, maxOf, classOf, style, names)
 	}
 }
 
 // checkLogin checks the D-04 form of one login group and the D-10
-// relations of its slug and display name.
-func checkLogin(t testing.TB, group, login string, byGroup map[string]string, maxOf map[string]int, style string) {
+// relations of its slug and display name: a realistic display name is a
+// name of the locale (M-010.AC-01), and the login is its login form
+// (M-010 D-06), cut only when the whole one does not fit.
+func checkLogin(t testing.TB, group, login string, byGroup map[string]string, maxOf map[string]int,
+	classOf map[string]string, style string, names *localeNames) {
 	t.Helper()
 	slug, hasSlug := byGroup[KindSlug+" "+group]
 	name, hasName := byGroup[KindName+" "+group]
@@ -620,27 +706,33 @@ func checkLogin(t testing.TB, group, login string, byGroup map[string]string, ma
 		}
 		return
 	}
-	m := reRealLogin.FindStringSubmatch(login)
+	m := ReRealisticLogin.FindStringSubmatch(login)
 	if m == nil {
-		t.Errorf("group %s: login %q does not have the realistic form first.last.<tag>", group, login)
+		t.Errorf("group %s: login %q does not have the realistic form given.last.<tag> in lower-case ASCII", group, login)
 		return
 	}
-	if !hasName {
-		return
-	}
-	n := reRealName.FindStringSubmatch(name)
-	if n == nil {
-		t.Errorf("group %s: display name %q does not have the realistic form First Last", group, name)
-		return
-	}
-	full := strings.ToLower(n[1]) + "." + strings.ToLower(n[2])
 	limit := maxOf[KindLogin+" "+group]
 	if l, ok := maxOf[KindSlug+" "+group]; ok && l < limit {
 		limit = l
 	}
+	if !hasName {
+		if !LoginNameOf(names.locale, m[1]) && len(login) < limit-1 {
+			t.Errorf("group %s: login %q is not built from names of the %s lists, and it is not cut to %d characters",
+				group, login, names.locale, limit)
+		}
+		return
+	}
+	cs := classOf[KindName+" "+group]
+	given, surnames, ok := SplitDisplayName(names.locale, name, cs)
+	if !ok {
+		t.Errorf("group %s: display name %q is not a given name and a last name of the %s lists, written as the %s charset holds them",
+			group, name, names.locale, cs)
+		return
+	}
+	full := LoginForm(given) + "." + LoginForm(strings.Join(surnames, " "))
 	switch {
 	case !strings.HasPrefix(full, m[1]):
-		t.Errorf("group %s: login %q is not built from the display name %q", group, login, name)
+		t.Errorf("group %s: login %q is not built from the display name %q (%q)", group, login, name, full)
 	case m[1] != full && len(full)+1+len(m[2]) <= limit:
 		t.Errorf("group %s: login %q cuts the name %q, but %q fits %d characters",
 			group, login, name, full+"."+m[2], limit)

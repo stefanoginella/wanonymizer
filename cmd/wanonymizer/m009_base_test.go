@@ -113,14 +113,18 @@ func readBaseOutputs(t *testing.T) map[string][]byte {
 	return out
 }
 
-// M-009.AC-01 (D-04; risk: the patched phone library, the cache, or the
-// parallel sweep finds other numbers, P×I 6; risk: the sweep misses
-// personal data, 9): for each golden fixture of testdata/, in the
-// default mode and with --strict, as a FILE and on stdin, the output
-// dump, the text report on stderr, and the --report JSON are byte for
-// byte those of the tree before M-009 under the same seeded run key.
-// The outputs of the generator's mixes come in the second AC-test commit
-// of M-009 (D-04).
+// M-010.AC-06 (supersedes M-009.AC-01; M-010 D-04, M-009 D-04; risk:
+// the patched phone library, the cache, or the parallel sweep finds
+// other numbers, P×I 6; risk: the sweep misses personal data, 9): for
+// each golden fixture of testdata/, in the default mode and with
+// --strict, as a FILE and on stdin, the output dump is that of the tree
+// before M-009 under the same seeded run key, value by value, but for
+// realistic names with the logins, slugs, emails, URLs, and serialized
+// lengths built from them, and for IPv4 replacements
+// (assertBaseDump); the text report on stderr and the --report JSON are
+// its byte for byte, but for the IP and name-hint counts that an IPv4
+// replacement changes (assertBaseReport). The outputs of the
+// generator's mixes are in m009_mixes_test.go.
 func TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGoldenFixture(t *testing.T) {
 	want := readBaseOutputs(t)
 	seen := map[string]bool{}
@@ -142,7 +146,11 @@ func TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGoldenFixture(t *testing.T) 
 					t.Errorf("%s holds no %s", baseOutputsFile, entry)
 					continue
 				}
-				assertSameBytes(t, entry+" against the base tree", w, part.got)
+				if part.entry == "dump.sql" {
+					assertBaseDump(t, entry+" against the base tree", w, part.got)
+					continue
+				}
+				assertBaseReport(t, entry+" against the base tree", w, part.got, part.entry == "stderr.txt")
 			}
 		})
 	}

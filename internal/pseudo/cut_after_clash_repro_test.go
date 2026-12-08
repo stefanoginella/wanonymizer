@@ -9,7 +9,7 @@ import (
 // A login that took a 5-character tag after a clash keeps that tag when a
 // later, shorter column cuts it (D-19: same name and tag).
 func TestCutAfterClashKeepsTag(t *testing.T) {
-	g, err := New(bytes.NewReader(make([]byte, 32)), Realistic)
+	g, err := New(bytes.NewReader(make([]byte, 32)), Realistic, LocaleEN)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -18,8 +18,20 @@ func TestCutAfterClashKeepsTag(t *testing.T) {
 	// reserve it for another original, as a clash would.
 	sum := g.sum(kindLogin, orig.Login)
 	tags := tagEncoding.EncodeToString(sum[:])
-	f, l := g.name(lowerASCII(orig.Email))
-	name := g.loginName(identity{first: f, last: l})
+	// The name part of that login: the first login of the original from
+	// another generator of the same key, which has no clash.
+	probe, err := New(bytes.NewReader(make([]byte, 32)), Realistic, LocaleEN)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := probe.User(orig, Lengths{Login: 60, Slug: 50, Email: 100, URL: 100, DisplayName: 250})
+	if err != nil {
+		t.Fatal(err)
+	}
+	name, ok := strings.CutSuffix(first.Login, "."+tags[:4])
+	if !ok {
+		t.Fatalf("setup: the first login %q has not the tag %q", first.Login, tags[:4])
+	}
 	g.issued[name+"."+tags[:4]] = digest{0xff}
 
 	wide, err := g.User(orig, Lengths{Login: 60, Slug: 50, Email: 100, URL: 100, DisplayName: 250})

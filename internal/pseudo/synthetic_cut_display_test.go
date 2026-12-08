@@ -10,7 +10,7 @@ import (
 // column cuts the synthetic login user-<tag>, the display name stays
 // "User <tag>".
 func TestSyntheticCutLoginKeepsDisplayNameTag(t *testing.T) {
-	g, err := New(bytes.NewReader(make([]byte, 32)), Synthetic)
+	g, err := New(bytes.NewReader(make([]byte, 32)), Synthetic, LocaleEN)
 	if err != nil {
 		t.Fatal(err)
 	}

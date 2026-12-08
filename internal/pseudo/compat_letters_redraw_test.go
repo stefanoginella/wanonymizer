@@ -81,7 +81,7 @@ func TestRedrawFoldsCompatibilityLettersAndMarks(t *testing.T) {
 			if own == draw {
 				t.Fatalf("own %q is the draw", own)
 			}
-			g, err := New(bytes.NewReader(make([]byte, 32)), Realistic)
+			g, err := New(bytes.NewReader(make([]byte, 32)), Realistic, LocaleEN)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -102,7 +102,7 @@ func TestRedrawFoldsCompatibilityLettersAndMarks(t *testing.T) {
 func TestSyntheticDisplayNameFoldsDigitsOfEveryScript(t *testing.T) {
 	user := func(login, own string) User {
 		t.Helper()
-		g, err := New(bytes.NewReader(make([]byte, 32)), Synthetic)
+		g, err := New(bytes.NewReader(make([]byte, 32)), Synthetic, LocaleEN)
 		if err != nil {
 			t.Fatal(err)
 		}

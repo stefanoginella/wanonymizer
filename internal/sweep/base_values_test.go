@@ -58,7 +58,7 @@ func readBaseValues(t *testing.T) []baseValue {
 	return out
 }
 
-// M-009.AC-01 (D-04; risk: the patched phone library, the cache, or
+// M-010.AC-06 (supersedes M-009.AC-01) (D-04; risk: the patched phone library, the cache, or
 // the parallel sweep finds other numbers, P×I 6): Value gives each of
 // the recorded phone-like strings (testutil.PhoneLike: national and
 // international numbers, extensions, digit groups, dates, time stamps,

@@ -9,7 +9,7 @@ import (
 // the utf8mb4_general_ci reading of ß ("s") equates with the cut form
 // "Us" of "User <tag>" must not get that form back.
 func TestSyntheticDisplayNameSharpSAsSGeneralCI(t *testing.T) {
-	g, err := New(bytes.NewReader(make([]byte, 32)), Synthetic)
+	g, err := New(bytes.NewReader(make([]byte, 32)), Synthetic, LocaleEN)
 	if err != nil {
 		t.Fatal(err)
 	}

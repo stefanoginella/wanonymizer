@@ -44,7 +44,7 @@ var numbersWithExtensionLabels = []struct {
 	{"(201) 555-0123 ＩＮＴ 45", true},
 }
 
-// M-009.AC-01 (risk: the patched phone library finds other numbers than
+// M-010.AC-06 (supersedes M-009.AC-01) (risk: the patched phone library finds other numbers than
 // the published matcher): the copy reads the extension behind each
 // extension label, in lower and upper case, as the published v2.1.0
 // does: the matcher in a text, and Parse on the number alone.

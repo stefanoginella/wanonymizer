@@ -24,7 +24,9 @@ func TestEmptyDisplayNameLinksNoNames(t *testing.T) {
 	mustExit(t, file, 0)
 	stdin := runCLI(t, []string{"anonymize"}, bytes.NewReader([]byte(dump)), testutil.SeededReader("empty display"))
 	mustExit(t, stdin, 0)
-	meta := regexp.MustCompile(`\(1,7,'first_name','([^']*)'\),\(2,7,'last_name','([^']*)'\)`)
+	// A name may hold an apostrophe (O'Brien, M-010 D-06), which the
+	// output escapes.
+	meta := regexp.MustCompile(`\(1,7,'first_name','((?:[^'\\]|\\.)*)'\),\(2,7,'last_name','((?:[^'\\]|\\.)*)'\)`)
 	f, s := meta.FindSubmatch(file.stdout), meta.FindSubmatch(stdin.stdout)
 	if f == nil || s == nil {
 		t.Fatalf("usermeta rows not found:\n%s", file.stdout)
