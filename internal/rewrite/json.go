@@ -79,7 +79,7 @@ type jsonScan struct {
 	// walk: visit, or visitASCII in its place, takes each leaf.
 	walk       bool
 	visit      func(path []string, old []byte) []byte
-	visitASCII func(path []string, old []byte) ([]byte, bool)
+	visitASCII func(path []string, old []byte, uni bool) ([]byte, bool)
 	key        func(old []byte) []byte
 	edits      []jsonEdit
 }
@@ -471,7 +471,7 @@ func (s *jsonScan) leaf(path []string, t jsonString) {
 	var nb []byte
 	ascii := false
 	if s.visitASCII != nil {
-		nb, ascii = s.visitASCII(path, old)
+		nb, ascii = s.visitASCII(path, old, t.uni)
 	} else {
 		nb = s.visit(path, old)
 	}

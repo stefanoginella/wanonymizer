@@ -30,8 +30,10 @@ type Visitor struct {
 	// it returns the new bytes of a string leaf as Leaf does, and ascii
 	// true to write a changed one with \u for each character from
 	// U+0080, as PHP's json_encode() writes it by default, whatever the
-	// style of the old string.
-	LeafASCII func(path []string, old []byte) (b []byte, ascii bool)
+	// style of the old string. uni reports that the old string holds such
+	// a \u escape, so that a changed one is written so anyway: the
+	// visitor can count what is written.
+	LeafASCII func(path []string, old []byte, uni bool) (b []byte, ascii bool)
 	// Key, when it is not nil, returns the new bytes of a string key of
 	// a serialized array, of a property name of a serialized object
 	// (without the \0Class\0 or \0*\0 of a private or protected one,

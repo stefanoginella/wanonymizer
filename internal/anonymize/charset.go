@@ -70,10 +70,10 @@ var cp1252High = [32]rune{
 // UTF-8: what the s: of a name in cp1252 bytes counts, as a WordPress
 // that reads latin1 tables over a UTF-8 connection writes it (M-010
 // D-22).
-func cp1252Len(b []byte) int {
+func cp1252Len[T string | []byte](b T) int {
 	n := 0
-	for _, c := range b {
-		switch {
+	for i := range len(b) {
+		switch c := b[i]; {
 		case c < 0x80:
 			n++
 		case c < 0xA0:

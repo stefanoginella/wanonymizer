@@ -2,9 +2,11 @@ package anonymize
 
 import (
 	"bytes"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/stefanoginella/wanonymizer/internal/dump"
+	"github.com/stefanoginella/wanonymizer/internal/pseudo"
 	"github.com/stefanoginella/wanonymizer/internal/report"
 	"github.com/stefanoginella/wanonymizer/internal/rewrite"
 	"github.com/stefanoginella/wanonymizer/internal/sweep"
@@ -122,16 +124,23 @@ type valueSweep struct {
 	// (M-010 D-03).
 	cs dump.Charset
 	// named: a name was written in UTF-8 inside a JSON string under
-	// latin1 since the JSON string's leaf began (jsonLeaf); utf8Name
-	// is the writer that records it, made once.
+	// latin1, or under uni, since the JSON string's leaf began
+	// (jsonVisitor); jsonName is the writer that records it, made once.
+	// uni: the old string of the JSON leaf being swept writes \u
+	// escapes, so that its new one does too.
 	named    bool
-	utf8Name func(name string, limit int) string
+	uni      bool
+	jsonName func(name string, limit int) string
 	// cp1252: a name was written in cp1252 bytes under latin1 outside
 	// a JSON string since the serialized string's leaf began (visitor);
-	// cp1252Name is the writer that records it, made once.
-	cp1252     bool
-	cp1252Name func(name string, limit int) string
-	counts     sweep.Counts
+	// textName is the writer that records it, made once.
+	cp1252   bool
+	textName func(name string, limit int) string
+	// countMax, with fit, is the most that the s: of the serialized
+	// leaf being swept may count with as many digits as its old one,
+	// so that the value is no longer than before; 0 for none.
+	countMax int
+	counts   sweep.Counts
 	// unreadable: the value looks serialized and cannot be read whole;
 	// leaves: the strings inside it that do, each emptied alone.
 	unreadable bool
@@ -174,33 +183,99 @@ func (s *valueSweep) value(v []byte, path []string, limit, depth int, inJSON boo
 }
 
 // nameWriter returns the writer of the names of the sweep in s.cs (see
-// nameIn); inside a JSON string under latin1, the one that keeps a name
-// in UTF-8 and records it, so that its JSON string is written with \u
-// for each character from U+0080 (jsonVisitor), as PHP's json_encode()
-// writes it by default: the JSON text stays ASCII, which latin1 holds,
-// and decodes to the accented name (M-010 AC-03). Outside a JSON string
-// under latin1, the one that writes it in cp1252 bytes and records it,
-// so that its s: counts its UTF-8 bytes (visitor; M-010 D-22).
+// nameIn). Inside a JSON string under latin1, or whose old string
+// writes \u escapes, it is the one that keeps a name in UTF-8 and
+// records it, so that its JSON string is written with \u for each
+// character from U+0080 (jsonVisitor), as PHP's json_encode() writes it
+// by default: the JSON text stays ASCII, which latin1 holds, and
+// decodes to the accented name (M-010 AC-03). Outside a JSON string
+// under latin1, it is the one that writes a name in cp1252 bytes and
+// records it, so that its s: counts its UTF-8 bytes (visitor; M-010
+// D-22). Each cuts the name to what is written (fitJSON, fitText).
 func (s *valueSweep) nameWriter(inJSON bool) func(string, int) string {
-	if s.cs != dump.CharsetLatin1 {
-		return nameWriter(s.cs)
-	}
-	if !inJSON {
-		if s.cp1252Name == nil {
-			s.cp1252Name = func(name string, limit int) string {
-				s.cp1252 = true
-				return nameIn(name, dump.CharsetLatin1, limit)
+	latin1 := s.cs == dump.CharsetLatin1
+	switch {
+	case inJSON && (latin1 || s.uni):
+		if s.jsonName == nil {
+			s.jsonName = func(name string, limit int) string {
+				s.named = true
+				return fitJSON(name, limit, s.countMax)
 			}
 		}
-		return s.cp1252Name
+		return s.jsonName
+	case !inJSON && (latin1 || s.cs == dump.CharsetUTF8 && s.countMax > 0):
+		if s.textName == nil {
+			s.textName = func(name string, limit int) string {
+				if s.cs != dump.CharsetLatin1 {
+					return fitText(name, s.countMax, false)
+				}
+				s.cp1252 = true
+				return fitText(nameIn(name, dump.CharsetLatin1, limit), s.countMax, true)
+			}
+		}
+		return s.textName
 	}
-	if s.utf8Name == nil {
-		s.utf8Name = func(name string, _ int) string {
-			s.named = true
-			return name
+	return nameWriter(s.cs)
+}
+
+// fitJSON returns name, which internal/pseudo gives in UTF-8 in limit
+// characters (0 for none), for a JSON string that writes \u for each
+// character from U+0080: as it is when it is written in limit
+// characters, each \u escape counted, else in its ASCII form cut to
+// limit; then cut so that its UTF-8 bytes are at most countMax (0 for
+// none), never with a space at the end of a cut (M-010 AC-03).
+func fitJSON(name string, limit, countMax int) string {
+	if limit > 0 && jsonWidth(name) > limit {
+		name = pseudo.ASCIIForm(name)
+		if len(name) > limit {
+			name = strings.TrimRight(name[:limit], " ")
 		}
 	}
-	return s.utf8Name
+	return fitText(name, countMax, false)
+}
+
+// jsonWidth returns the characters of v as a JSON string written with
+// \u for each character from U+0080: 6 for each of those (12 for one
+// that takes a UTF-16 pair), 2 for " \ and /, which an escape may
+// take, 6 for a control character, and 1 for each other one.
+func jsonWidth(v string) int {
+	n := 0
+	for _, r := range v {
+		switch {
+		case r > 0xFFFF:
+			n += 12
+		case r >= utf8.RuneSelf || r < 0x20:
+			n += 6
+		case r == '"' || r == '\\' || r == '/':
+			n += 2
+		default:
+			n++
+		}
+	}
+	return n
+}
+
+// fitText returns v, a name in UTF-8 or, with cp1252, in cp1252 bytes,
+// cut a character at a time from its end until its UTF-8 bytes are at
+// most countMax (0 for none), never with a space at the end of a cut.
+func fitText(v string, countMax int, cp1252 bool) string {
+	count := func(v string) int {
+		if cp1252 {
+			return cp1252Len(v)
+		}
+		return len(v)
+	}
+	if countMax == 0 || count(v) <= countMax {
+		return v
+	}
+	for v != "" && count(v) > countMax {
+		n := 1 // a cp1252 character
+		if !cp1252 {
+			_, n = utf8.DecodeLastRuneInString(v)
+		}
+		v = v[:len(v)-n]
+	}
+	return strings.TrimRight(v, " ")
 }
 
 // visitor returns the visitor of a walk of a serialized value at path
@@ -208,33 +283,48 @@ func (s *valueSweep) nameWriter(inJSON bool) func(string, int) string {
 // as a value of its own one level deeper, with the path and the names
 // that hold it, and each key by the value detectors. A leaf in which a
 // name was written in cp1252 bytes (nameWriter) counts its UTF-8 bytes
-// in its s: (M-010 D-22); every other leaf counts its bytes.
+// in its s: (M-010 D-22); every other leaf counts its bytes. With fit,
+// a name in a leaf keeps the digits of the leaf's old s: (countMax).
 func (s *valueSweep) visitor(path []string, depth int, inJSON bool) rewrite.Visitor {
 	leaf := func(fields []string, old []byte) ([]byte, int) {
-		outer := s.cp1252
-		s.cp1252 = false
+		outer, outerMax := s.cp1252, s.countMax
+		s.cp1252, s.countMax = false, 0
+		if s.fit {
+			s.countMax = sameDigitsMax(len(old))
+		}
 		nv, _ := s.value(old, append(path[:len(path):len(path)], fields...), s.leafLimit(old), depth+1, inJSON)
 		n := len(nv)
 		if s.cp1252 {
 			n = cp1252Len(nv)
 		}
-		s.cp1252 = outer
+		s.cp1252, s.countMax = outer, outerMax
 		return nv, n
 	}
 	return rewrite.Visitor{LeafCount: leaf, Key: s.key}
 }
 
+// sameDigitsMax returns the largest number with as many decimal digits
+// as n: 9 for 0 to 9, 99 for 10 to 99, and so on.
+func sameDigitsMax(n int) int {
+	m := 9
+	for n > m {
+		m = m*10 + 9
+	}
+	return m
+}
+
 // jsonVisitor returns the visitor of a walk of a JSON value at path and
 // depth, as visitor does, whose leaves sit inside a JSON string: a leaf
-// in which a name was written in UTF-8 under latin1 (nameWriter) is
-// written with \u for each character from U+0080.
+// in which a name was written in UTF-8 under latin1, or under the \u
+// escapes of its old string (nameWriter), is written with \u for each
+// character from U+0080.
 func (s *valueSweep) jsonVisitor(path []string, depth int) rewrite.Visitor {
-	leaf := func(fields []string, old []byte) ([]byte, bool) {
-		outer := s.named
-		s.named = false
+	leaf := func(fields []string, old []byte, uni bool) ([]byte, bool) {
+		outer, outerUni, outerMax := s.named, s.uni, s.countMax
+		s.named, s.uni, s.countMax = false, uni, 0
 		nv, _ := s.value(old, append(path[:len(path):len(path)], fields...), s.leafLimit(old), depth+1, true)
 		ascii := s.named
-		s.named = outer
+		s.named, s.uni, s.countMax = outer, outerUni, outerMax
 		return nv, ascii
 	}
 	return rewrite.Visitor{LeafASCII: leaf, Key: s.key}
