@@ -107,7 +107,8 @@ type Field struct {
 	// does not fit) gets a distinct filler instead, and a replacement
 	// phone number or IP address that another original holds, or that
 	// would equal an IP address that the column keeps as it is (M-010
-	// D-08), is drawn again.
+	// D-08), is drawn again, as is a kept IP address that an earlier
+	// replacement of another original holds (M-010 D-21).
 	Unique bool
 	// Name, when not nil, writes a name that the sweep gives, which
 	// internal/pseudo gives in UTF-8 (a known user's value, a name
@@ -148,10 +149,11 @@ func (s *Sweeper) Value(value, name string, limit int) (string, Counts) {
 // none does. In a UNIQUE column, a value that would come out empty gets
 // a distinct filler (D-29).
 func (s *Sweeper) Sweep(value string, f Field) (string, Counts) {
+	var again []span
 	if f.Unique {
-		s.takeKept(value, f.Path)
+		again = s.takeKept(value, f.Path)
 	}
-	v, c := s.sweep(value, f)
+	v, c := s.sweep(value, f, again)
 	if v == "" && value != "" && f.Unique {
 		// Empty values would clash in a UNIQUE column (D-29).
 		v = s.unique("filler", value, func(n int) (string, bool) {
@@ -162,7 +164,9 @@ func (s *Sweeper) Sweep(value string, f Field) (string, Counts) {
 }
 
 // sweep sweeps one string value at f, as Sweep does, with no filler.
-func (s *Sweeper) sweep(value string, f Field) (string, Counts) {
+// The detectors' spans take again too, the kept addresses of value that
+// a UNIQUE column draws again (takeKept), each where no span sits.
+func (s *Sweeper) sweep(value string, f Field, again []span) (string, Counts) {
 	if value == "" {
 		return value, Counts{}
 	}
@@ -194,11 +198,27 @@ func (s *Sweeper) sweep(value string, f Field) (string, Counts) {
 		// (AC-02), and the phone matcher is slow on its 7 digits or more.
 		return value, Counts{}
 	}
-	spans := s.detect(value, f.Path)
+	spans := withAgain(s.detect(value, f.Path), again)
 	if len(spans) == 0 {
 		return value, Counts{}
 	}
 	return s.replace(value, spans, limit, u)
+}
+
+// withAgain returns spans, sorted by start, with each span of again
+// that overlaps none of them. It never writes into spans, which an
+// Ahead may hold.
+func withAgain(spans, again []span) []span {
+	out := slices.Clip(spans)
+	for _, a := range again {
+		if !slices.ContainsFunc(spans, func(sp span) bool { return sp.start < a.end && a.start < sp.end }) {
+			out = append(out, a)
+		}
+	}
+	if len(out) > len(spans) {
+		slices.SortFunc(out, func(a, b span) int { return a.start - b.start })
+	}
+	return out
 }
 
 // dateTime reports whether v is a MySQL date, datetime, or time as a
@@ -451,20 +471,33 @@ func (s *Sweeper) ip(orig string, limit int, unique bool) string {
 // keeps as it is, one of keptPrefixes that ipSpans would find but for
 // its range, as taken in a UNIQUE column (D-29; M-010 D-08), so that no
 // original gets it there: a rerun on an output keeps its addresses and
-// draws the new ones around them. An address that an original already
-// holds stays with it.
-func (s *Sweeper) takeKept(value string, path []string) {
+// draws the new ones around them. It returns the spans of those that
+// an earlier replacement of another original already holds, which the
+// column draws again so that it stays unique (M-010 D-21).
+func (s *Sweeper) takeKept(value string, path []string) []span {
+	var again []span
 	for _, sp := range addrSpans(value, 0, value, versionName(path), kept) {
-		a := netip.MustParseAddr(value[sp.start:sp.end]) // kept parsed it
-		if s.issued == nil {
-			s.issued = map[string][sha256.Size]byte{}
-		}
-		v := a.String() // as the generator writes it, lower case
-		key := uniqueIP + "\x00" + v
-		if _, taken := s.issued[key]; !taken {
-			s.issued[key] = sha256.Sum256([]byte(key))
+		if !s.keep(netip.MustParseAddr(value[sp.start:sp.end])) { // kept parsed it
+			again = append(again, sp)
 		}
 	}
+	return again
+}
+
+// keep records a, an address of keptPrefixes in a UNIQUE column, as
+// taken there, and reports whether it stays: false when an earlier
+// replacement of another original holds it (M-010 D-21).
+func (s *Sweeper) keep(a netip.Addr) bool {
+	if s.issued == nil {
+		s.issued = map[string][sha256.Size]byte{}
+	}
+	key := uniqueIP + "\x00" + a.String() // as the generator writes it, lower case
+	self := sha256.Sum256([]byte(key))
+	o, taken := s.issued[key]
+	if !taken {
+		s.issued[key] = self
+	}
+	return !taken || o == self
 }
 
 // phone returns the number of D-06 that replaces orig, read with the
@@ -527,9 +560,10 @@ func (s *Sweeper) hinted(value string, kind hintKind, f Field) (string, Counts) 
 	case hintEmail:
 		v = s.email(value, limit)
 	case hintIP:
-		if a, err := netip.ParseAddr(value); err == nil && inKept(a.Unmap()) {
+		if a, err := netip.ParseAddr(value); err == nil && inKept(a.Unmap()) && (!f.Unique || s.keep(a)) {
 			// An address of keptPrefixes stays, as the detectors keep it
-			// (M-010 AC-05); a UNIQUE column counts it as taken.
+			// (M-010 AC-05); a UNIQUE column counts it as taken, and
+			// draws it again when another original holds it (D-21).
 			return value, Counts{}
 		}
 		v = s.ip(value, limit, f.Unique)
