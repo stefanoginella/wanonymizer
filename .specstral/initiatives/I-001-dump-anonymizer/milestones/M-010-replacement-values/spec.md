@@ -4,8 +4,10 @@ title: replacement values
 type: feature
 rigor: strict
 uat: yes
-status: defined
+status: building
 spec_hash: 8ab5b36030620e6c25d9eeca40fb44aa58807e4cf34b75418121a6235a2eabe9
+ac_test_commits:
+  - 716df7190b0b2ccd5294cbbbe6250fd9822c780b 8ab5b3603062
 ---
 
 ## Goal
