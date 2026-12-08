@@ -5,7 +5,7 @@ type: feature
 rigor: strict
 uat: yes
 status: building
-spec_hash: 8ab5b36030620e6c25d9eeca40fb44aa58807e4cf34b75418121a6235a2eabe9
+spec_hash: e3754a7f1741a5419852b34f6529b3ab52089c9513b8e535d71fb3f38684d1b5
 ac_test_commits:
   - 716df7190b0b2ccd5294cbbbe6250fd9822c780b 8ab5b3603062
 ---
@@ -55,3 +55,8 @@ Replacement names and IP addresses look like those of a real site, so that a tea
 | D-08 | IPv4 replacements come from `240.0.0.0/4`; the `uat` import check covers the screens of R-007; a refused address leads to a re-define with `198.18.0.0/15` | The user's choice (2026-12-08): R-007 found no code that checks a stored IP; PHP's `FILTER_FLAG_NO_RES_RANGE` would reject the pool if one did | `198.18.0.0/15` now: 131,072 addresses, about 4 customers per address on a shop with 500k IPs |
 | D-09 | An `es` name has a given name and two surnames, both from the surname list (María García López); `last_name` holds both | The user's choice (2026-12-08): Spanish users fill in both surnames. The user memo gains a third index | One surname, as `en` and `fr`: names that look foreign-made to a Spanish team |
 | D-10 | Names are drawn uniformly from their lists, as today | The user's choice (2026-12-08): about a million pairs per locale, so two customers rarely share a display name | Weighted by frequency: more realistic counts, many more shared display names |
+
+## Amendments
+
+- D-20: The AC tests are fixed as the build review found them too loose (2026-12-08, the user's yes to report F-02, F-09 to F-12, and F-03): the AC-07 import check sets each order's IP through the order model, checks the stored IPs, and reads an empty IP after a plain import as a defect, not a D-08 refusal (F-02); the AC-06 compare accepts a differing span only when the base's is built from the lists before M-010 and the output's from the en lists (F-09), and accepts an output address kept from the documentation ranges where the base holds an IPv4 replacement, so that AC-05's keeping under an IP hint and AC-06 hold together (F-03); AC-01 checks every realistic email, linked to a login or not, against the locale's lists (F-10); AC-03 compares the ASCII form exactly (F-11); the redraw test ties the login and email to the redrawn name (F-12).
+- D-21: AC-05's keeping has one exception: a kept address that an earlier replacement in the same UNIQUE column already holds is drawn again, so the column stays unique (2026-12-08, the user's choice on report F-04).
