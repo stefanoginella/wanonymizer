@@ -7,6 +7,8 @@ Run it with the venv of scripts/gen-names.py, on the same source folder:
 
     <venv>/bin/python scripts/wikidata-names.py <folder> [--endpoint URL]
 
+--help prints the usage.
+
 It runs one SPARQL query per locale on ENDPOINT, the QLever mirror of
 Wikidata (or URL), over the Wikidata items that are a given name, a
 male, female, or unisex given name, or a family name: each item's
@@ -34,10 +36,10 @@ the locale's language; and their people, summed over the items. A
 spelling is kept in NFC, with ' for a typographic apostrophe and its
 first letter in upper case (de la Cruz reads De la Cruz), when it is a
 name of a list (gen-names.py's valid()) with a lower-case letter, and
-when its key is one of the first TABLE_LIMIT keys of a given-name list
-per sex or the first 2 * TABLE_LIMIT keys of a surname list, twice the
-cut of gen-names.py, so that the table stays small and a change of the
-cut stays inside it. Rows are sorted by key and spelling in code-point
+when its key is one of the first GIVEN_TABLE_LIMIT keys of a given-name
+list per sex or the first SURNAME_TABLE_LIMIT keys of a surname list,
+twice the cuts of gen-names.py (GIVEN_PER_SEX, SURNAMES), so that the
+table stays small and a change of a cut stays inside it. Rows are sorted by key and spelling in code-point
 order. The lines that start with # hold the endpoint, the date, and the
 query.
 """
@@ -69,7 +71,8 @@ spec = importlib.util.spec_from_file_location("gen_names", os.path.join(ROOT, "s
 gen = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gen)
 
-TABLE_LIMIT = 2 * gen.GIVEN_PER_SEX
+GIVEN_TABLE_LIMIT = 2 * gen.GIVEN_PER_SEX
+SURNAME_TABLE_LIMIT = 2 * gen.SURNAMES
 
 # LANGUAGES: the label language, the Wikidata item of the language, and
 # the item of the locale's country (citizenship, P27).
@@ -222,20 +225,28 @@ def write(locale, endpoint, q, rows):
     sys.stderr.write(f"{path}: {len(rows)} rows\n")
 
 
+USAGE = "usage: wikidata-names.py <source folder> [--endpoint URL]"
+
+
 def main():
     args = sys.argv[1:]
+    if args in (["--help"], ["-h"]):
+        print(USAGE)
+        return
     endpoint = ENDPOINT
     if len(args) == 3 and args[1] == "--endpoint":
         endpoint = args[2]
     elif len(args) != 1:
-        gen.die("usage: wikidata-names.py <source folder> [--endpoint URL]")
+        gen.die(USAGE)
+    if args[0].startswith("-"):
+        gen.die(USAGE)
     lists = gen.read_sources(args[0])
     os.makedirs(gen.TABLES, exist_ok=True)
     for i, locale in enumerate(gen.LOCALES):
         if i:
             time.sleep(PAUSE)
-        keys = set(gen.ranked_keys(locale, "given", lists[(locale, "given")], TABLE_LIMIT))
-        keys |= set(gen.ranked_keys(locale, "family", lists[(locale, "family")], 2 * TABLE_LIMIT))
+        keys = set(gen.ranked_keys(locale, "given", lists[(locale, "given")], GIVEN_TABLE_LIMIT))
+        keys |= set(gen.ranked_keys(locale, "family", lists[(locale, "family")], SURNAME_TABLE_LIMIT))
         q = query(locale)
         write(locale, endpoint, q, table(locale, fetch(endpoint, q), keys))
 

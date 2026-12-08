@@ -9,8 +9,11 @@ for INE's binary .xls files), and gofmt on the PATH, on a folder that
 holds the six source files of SOURCES under their file names:
 
     python3 -m venv <venv>
-    <venv>/bin/pip install -r scripts/requirements-names.txt
+    <venv>/bin/pip install --require-hashes -r scripts/requirements-names.txt
     <venv>/bin/python scripts/gen-names.py <folder>
+
+--require-hashes installs xlrd only with a SHA-256 that
+requirements-names.txt pins. --help prints the usage.
 
 Each file is checked against the SHA-256 that SOURCES pins; a file that
 differs stops the run. No source file is committed (INE's surname file
@@ -31,8 +34,8 @@ Selection (D-06, D-07):
   INE as published (INE by its count as a first surname), INSEE summed
   over the birth decades of FR_SURNAME_COLUMNS.
 - A name is letters, with a single hyphen, apostrophe, or space between
-  two of them, every letter in cp1252 (MySQL's latin1, D-03); a given
-  name holds no space. Other rows (INSEE's RARES, a stray mark of INE)
+  two of them, at least two letters in all, every letter in cp1252
+  (MySQL's latin1, D-03); a given name holds no space. Other rows (INSEE's RARES, a stray mark of INE)
   are left out before the ranking.
 - The names of a list are grouped by their key, the accent-free form
   that the locale's files write (key()): INSEE's ELODIE and ÉLODIE are
@@ -165,7 +168,8 @@ FOLD = {"Œ": "OE", "Æ": "AE", "Ø": "O", "ß": "SS", "Ð": "D", "Þ": "TH"}
 
 
 def die(msg):
-    sys.stderr.write("gen-names.py: " + msg + "\n")
+    """Stops the run with msg, named after the script that runs."""
+    sys.stderr.write(os.path.basename(sys.argv[0]) + ": " + msg + "\n")
     sys.exit(1)
 
 
@@ -506,10 +510,17 @@ def write(locale, given, surnames):
     sys.stderr.write(f"{path}: {len(given)} given names, {len(surnames)} surnames\n")
 
 
+USAGE = "usage: gen-names.py <source folder>"
+
+
 def main():
-    if len(sys.argv) != 2:
-        die("usage: gen-names.py <source folder>")
-    lists = read_sources(sys.argv[1])
+    args = sys.argv[1:]
+    if args in (["--help"], ["-h"]):
+        print(USAGE)
+        return
+    if len(args) != 1 or args[0].startswith("-"):
+        die(USAGE)
+    lists = read_sources(args[0])
     for locale in LOCALES:
         table = read_table(locale)
         given = build(locale, "given", lists[(locale, "given")], table)
