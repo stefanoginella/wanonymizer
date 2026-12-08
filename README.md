@@ -187,6 +187,14 @@ Display, first, and last names keep their accented letters, such as
 which `SET NAMES` or the like declares, is utf8mb4, utf8mb3, utf8, or
 latin1: as UTF-8 under the first three, and under latin1, which MySQL
 reads as cp1252, as cp1252 bytes (`é` as `0xE9`, `œ` as `0x9C`). Under
+latin1, a name inside a PHP-serialized value keeps its cp1252 bytes,
+and its `s:` length, and that of each serialized string around it,
+counts the name's UTF-8 bytes (`Zoé` as `s:4:`), as a WordPress that
+reads latin1 tables over a UTF-8 connection writes it; the other
+strings of the value keep their lengths. A name inside a JSON value
+under latin1 is written with a `\u` escape for each accented letter
+(`Zoé`), as PHP's `json_encode()` writes it, and so is one under
+any charset in a JSON string that already writes such escapes. Under
 any other charset, or when the dump declares none, each such letter
 takes its ASCII form: `Hélène Lefèvre` becomes `Helene Lefevre`, and
 `œ` becomes `oe`. A dump that switches its charset midway gets the
@@ -198,7 +206,10 @@ each accented letter as its base letter, a hyphen for a space, and no
 apostrophe (`jean-pierre.le-gall.k7q2`, `shannon.obrien.k7q2`). Each
 name fits the length that its column declares, counted in characters,
 as MySQL counts them: an accented letter is one character, and a cut
-never splits one.
+never splits one. Inside a serialized or JSON value too long for its
+column, a name is cut to what is written: each `\u` escape counts its
+six characters, a name whose escapes do not fit takes its ASCII form,
+and a name keeps the digits of the `s:` length that it replaces.
 
 `scripts/gen-names.py` makes the lists, `internal/pseudo/names_en.go`,
 `names_fr.go`, and `names_es.go`, from the published files of each
