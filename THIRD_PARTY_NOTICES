@@ -1,10 +1,11 @@
 Third-party notices for wanonymizer
 
 wanonymizer is under the MIT License (see LICENSE). Its binary holds
-code and data of the projects below, each under its own license,
-whose notice follows. The module versions are those of go.mod and
-go.sum; the texts are the files of each module as published, and
-those of the Go standard library are the files of the Go project.
+code and data of the projects and data sources below, each under its
+own license, whose notice follows. The module versions are those of
+go.mod and go.sum; the texts are the files of each module as
+published, and those of the Go standard library are the files of the
+Go project.
 
 ========================================================================
 Betterleaks v1.10.1 (https://github.com/betterleaks/betterleaks)
@@ -552,6 +553,95 @@ http://www.apache.org/licenses/LICENSE-2.0
    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
    See the License for the specific language governing permissions and
    limitations under the License.
+
+========================================================================
+U.S. Social Security Administration (SSA), "Baby names from social
+security card applications - national data"
+The given names of --locale en, internal/pseudo/names_en.go. CC0 1.0.
+========================================================================
+
+The given names of internal/pseudo/names_en.go are a selection of the
+SSA's national baby-name data (yob1880.txt to yob2025.txt, data as of
+2026-03-01): the most frequent names of each sex over the births of
+1940 to 2005. File: https://www.ssa.gov/oact/babynames/names.zip, read
+through the Internet Archive capture
+https://web.archive.org/web/20261127055533id_/https://www.ssa.gov/oact/babynames/names.zip.
+The data set is under the Creative Commons CC0 1.0 Universal public
+domain dedication, per its record
+https://catalog.data.gov/dataset/baby-names-from-social-security-card-applications-national-data
+(https://creativecommons.org/publicdomain/zero/1.0/).
+
+========================================================================
+U.S. Census Bureau, "Frequently Occurring Surnames from the 2010
+Census"
+The surnames of --locale en, internal/pseudo/names_en.go. A work of the
+U.S. government.
+========================================================================
+
+The surnames of internal/pseudo/names_en.go are the most frequent of
+the U.S. Census Bureau's list of surnames of the 2010 Census
+(Names_2010Census.csv in
+https://www2.census.gov/topics/genealogy/2010surnames/names.zip). The
+Census Bureau states no license; a work of the U.S. government has no
+copyright in the United States (17 U.S.C. 105).
+
+========================================================================
+INSEE, "Fichier des prénoms" and "Fichier des noms"
+The given names and surnames of --locale fr, in
+internal/pseudo/names_fr.go.
+Licence Ouverte / Open Licence 2.0.
+========================================================================
+
+Source : Insee, "Fichier des prénoms", births of 1900 to 2024, updated
+2025-07-09 (https://www.insee.fr/fr/statistiques/8894961, file
+prenoms-2024-nat_csv.zip), and "Fichier des noms", births of 1891 to
+2000, updated 2018-05-22 (https://www.insee.fr/fr/statistiques/3536630,
+file noms2008nat_txt.zip).
+
+The lists of internal/pseudo/names_fr.go are derived from these files:
+the most frequent given names of each sex over the births of 1940 to
+2005, their spellings merged by their unaccented form, and the most
+frequent surnames over the births of 1941 to 2000, with accents and
+marks from Wikidata (below). The files are under the Licence Ouverte /
+Open Licence 2.0 of Etalab, the license of insee.fr
+(https://insee.fr/fr/information/2008466,
+https://www.etalab.gouv.fr/licence-ouverte-open-licence/).
+
+========================================================================
+INE, "Apellidos y nombres más frecuentes"
+The given names and surnames of --locale es, in
+internal/pseudo/names_es.go.
+CC BY 4.0.
+========================================================================
+
+Elaboración propia con datos extraídos del sitio web del INE: "Apellidos
+y nombres más frecuentes" of the Instituto Nacional de Estadística
+(https://www.ine.es/daco/daco42/nombyapel/nombyapel2.htm), the files
+nombres_por_edad_media.xls (Padrón Continuo at 2022-01-01) and
+apellidos_frecuencia.xls (Padrón Continuo at 2025-01-01).
+
+The lists of internal/pseudo/names_es.go are derived from these files:
+the most frequent given names of each sex without a space and the
+surnames most frequent as a first surname, with the accents that the
+files leave out restored from Wikidata (below). The data are under the
+Creative Commons Attribution 4.0 International license, per INE's legal
+notice (https://www.ine.es/dyngs/AYU/index.htm?cid=125,
+https://creativecommons.org/licenses/by/4.0/).
+
+========================================================================
+Wikidata (https://www.wikidata.org)
+The accents and marks of the name lists of internal/pseudo/names_en.go,
+names_fr.go, and names_es.go. CC0 1.0.
+========================================================================
+
+The spellings of the name lists, where they differ from the letters of
+their source file, come from the labels and native labels (P1705) of
+the Wikidata items of given names and family names, read through the
+QLever SPARQL endpoint (https://qlever.dev/api/wikidata) into
+scripts/names/wikidata-en.tsv, wikidata-fr.tsv, and wikidata-es.tsv.
+Wikidata's structured data are under the Creative Commons CC0 1.0
+Universal public domain dedication
+(https://creativecommons.org/publicdomain/zero/1.0/).
 
 ========================================================================
 The Go standard library and runtime (https://go.dev), go 1.27.4

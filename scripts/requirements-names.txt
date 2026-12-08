@@ -1,0 +1,3 @@
+# Dev only: scripts/gen-names.py and scripts/wikidata-names.py read
+# INE's binary .xls files with xlrd. Never part of the shipped binary.
+xlrd==2.0.2
