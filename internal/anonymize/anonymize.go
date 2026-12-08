@@ -1661,7 +1661,7 @@ func (r *run) keyValue(tok dump.Token) error {
 	// the key's name and no known user, as inside a kept value (M-004
 	// D-01, D-21 withdrawn, D-27).
 	sw := valueSweep{sw: r.sw, kept: true, cs: r.stmt.Charset()}
-	v, err := rewrite.RewriteWith(orig, rules, sw.visitor([]string{string(r.row.keyName)}, 0))
+	v, err := rewrite.RewriteWith(orig, rules, sw.visitor([]string{string(r.row.keyName)}, 0, false))
 	if err != nil {
 		// Rewrite's one error is ErrUnreadable; any other would be read
 		// the same way, so that nothing unread is copied (D-05).

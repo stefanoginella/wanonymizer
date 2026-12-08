@@ -83,13 +83,13 @@ func (r *run) sweepToken(tok dump.Token, p place, unreadable func()) (report.Cou
 func sweepValue(sw *sweep.Sweeper, v []byte, p place) (out []byte, did swept, ok bool) {
 	path := []string{p.name}
 	s := valueSweep{sw: sw, kept: p.kept, unique: p.unique, cs: p.cs}
-	out, nested := s.value(v, path, p.limit, 0)
+	out, nested := s.value(v, path, p.limit, 0, false)
 	if s.unreadable {
 		return nil, swept{}, false
 	}
 	if nested && p.limit > 0 && utf8.RuneCount(out) > p.limit {
 		s = valueSweep{sw: sw, kept: p.kept, unique: p.unique, cs: p.cs, fit: true}
-		out, _ = s.value(v, path, p.limit, 0)
+		out, _ = s.value(v, path, p.limit, 0, false)
 		if s.unreadable {
 			return nil, swept{}, false
 		}
@@ -115,10 +115,15 @@ type valueSweep struct {
 	// column is in a UNIQUE or PRIMARY KEY (D-29).
 	kept   bool
 	unique bool
-	// cs is the connection charset that the names of the sweep are
-	// written in (M-010 D-03).
-	cs     dump.Charset
-	counts sweep.Counts
+	// cs is the charset that the names of the sweep are written in
+	// (M-010 D-03).
+	cs dump.Charset
+	// named: a name was written in UTF-8 inside a JSON string under
+	// latin1 since the JSON string's leaf began (jsonLeaf); utf8Name
+	// is the writer that records it, made once.
+	named    bool
+	utf8Name func(name string, limit int) string
+	counts   sweep.Counts
 	// unreadable: the value looks serialized and cannot be read whole;
 	// leaves: the strings inside it that do, each emptied alone.
 	unreadable bool
@@ -127,12 +132,12 @@ type valueSweep struct {
 
 // value sweeps v, a value or a string inside one at the depth whose
 // column, key, and fields are path, and reports whether it read v as a
-// serialized or JSON value.
-func (s *valueSweep) value(v []byte, path []string, limit, depth int) ([]byte, bool) {
+// serialized or JSON value. inJSON: v sits inside a JSON string, at any
+// depth.
+func (s *valueSweep) value(v []byte, path []string, limit, depth int, inJSON bool) ([]byte, bool) {
 	if depth < maxNest {
-		visitor := s.visitor(path, depth)
 		if rewrite.LooksSerialized(v) {
-			out, err := rewrite.WalkWith(v, visitor)
+			out, err := rewrite.WalkWith(v, s.visitor(path, depth, inJSON))
 			switch {
 			case err == nil:
 				return out, true
@@ -147,12 +152,12 @@ func (s *valueSweep) value(v []byte, path []string, limit, depth int) ([]byte, b
 		}
 		if looksJSON(v) {
 			// Text that is not JSON is swept as text below.
-			if out, err := rewrite.WalkJSONWith(v, visitor); err == nil {
+			if out, err := rewrite.WalkJSONWith(v, s.jsonVisitor(path, depth)); err == nil {
 				return out, true
 			}
 		}
 	}
-	nv, c := s.sw.Sweep(string(v), sweep.Field{Path: path, Limit: limit, Kept: s.kept, Unique: s.unique, Name: nameWriter(s.cs)})
+	nv, c := s.sw.Sweep(string(v), sweep.Field{Path: path, Limit: limit, Kept: s.kept, Unique: s.unique, Name: s.nameWriter(inJSON)})
 	s.counts = either(s.counts, c)
 	if nv == string(v) {
 		return v, false
@@ -160,30 +165,69 @@ func (s *valueSweep) value(v []byte, path []string, limit, depth int) ([]byte, b
 	return []byte(nv), false
 }
 
-// visitor returns the visitor of a walk of a value at path and depth:
-// each leaf swept as a value of its own one level deeper, with the
-// path and the names that hold it, and each key by the value detectors.
-func (s *valueSweep) visitor(path []string, depth int) rewrite.Visitor {
-	leaf := func(fields []string, old []byte) []byte {
-		l := 0
-		if s.fit {
-			l = utf8.RuneCount(old)
+// nameWriter returns the writer of the names of the sweep in s.cs (see
+// nameIn); inside a JSON string under latin1, the one that keeps a name
+// in UTF-8 and records it, so that its JSON string is written with \u
+// for each character from U+0080 (jsonVisitor), as PHP's json_encode()
+// writes it by default: the JSON text stays ASCII, which latin1 holds,
+// and decodes to the accented name (M-010 AC-03).
+func (s *valueSweep) nameWriter(inJSON bool) func(string, int) string {
+	if !inJSON || s.cs != dump.CharsetLatin1 {
+		return nameWriter(s.cs)
+	}
+	if s.utf8Name == nil {
+		s.utf8Name = func(name string, _ int) string {
+			s.named = true
+			return name
 		}
-		nv, _ := s.value(old, append(path[:len(path):len(path)], fields...), l, depth+1)
+	}
+	return s.utf8Name
+}
+
+// visitor returns the visitor of a walk of a serialized value at path
+// and depth, inside a JSON string when inJSON is true: each leaf swept
+// as a value of its own one level deeper, with the path and the names
+// that hold it, and each key by the value detectors.
+func (s *valueSweep) visitor(path []string, depth int, inJSON bool) rewrite.Visitor {
+	leaf := func(fields []string, old []byte) []byte {
+		nv, _ := s.value(old, append(path[:len(path):len(path)], fields...), s.leafLimit(old), depth+1, inJSON)
 		return nv
 	}
-	key := func(old []byte) []byte {
-		// A key is a name and data alike: the value detectors run on
-		// it, with no name hint and no known user (F-05).
-		l := 0
-		if s.fit {
-			l = utf8.RuneCount(old)
-		}
-		nk, c := s.sw.Sweep(string(old), sweep.Field{Limit: l, Kept: true})
-		s.counts = either(s.counts, c)
-		return []byte(nk)
+	return rewrite.Visitor{Leaf: leaf, Key: s.key}
+}
+
+// jsonVisitor returns the visitor of a walk of a JSON value at path and
+// depth, as visitor does, whose leaves sit inside a JSON string: a leaf
+// in which a name was written in UTF-8 under latin1 (nameWriter) is
+// written with \u for each character from U+0080.
+func (s *valueSweep) jsonVisitor(path []string, depth int) rewrite.Visitor {
+	leaf := func(fields []string, old []byte) ([]byte, bool) {
+		outer := s.named
+		s.named = false
+		nv, _ := s.value(old, append(path[:len(path):len(path)], fields...), s.leafLimit(old), depth+1, true)
+		ascii := s.named
+		s.named = outer
+		return nv, ascii
 	}
-	return rewrite.Visitor{Leaf: leaf, Key: key}
+	return rewrite.Visitor{LeafASCII: leaf, Key: s.key}
+}
+
+// leafLimit returns the limit of a string old inside a value: its own
+// length with fit, else none.
+func (s *valueSweep) leafLimit(old []byte) int {
+	if s.fit {
+		return utf8.RuneCount(old)
+	}
+	return 0
+}
+
+// key sweeps a key of a serialized or JSON value.
+func (s *valueSweep) key(old []byte) []byte {
+	// A key is a name and data alike: the value detectors run on it,
+	// with no name hint and no known user (F-05).
+	nk, c := s.sw.Sweep(string(old), sweep.Field{Limit: s.leafLimit(old), Kept: true})
+	s.counts = either(s.counts, c)
+	return []byte(nk)
 }
 
 // looksJSON reports whether v starts as a JSON object or array: its

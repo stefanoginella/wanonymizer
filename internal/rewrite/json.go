@@ -40,16 +40,17 @@ func WalkJSON(value []byte, visit visitFunc) ([]byte, error) {
 	return WalkJSONWith(value, Visitor{Leaf: lastName(visit)})
 }
 
-// WalkJSONWith walks value as WalkJSON does, and calls v.Leaf with each
-// string value and its path: the property of each object level, the
-// outermost first; and v.Key, when it is not nil, with each property
-// name, which it writes again as a changed string is written.
+// WalkJSONWith walks value as WalkJSON does, and calls v.Leaf, or
+// v.LeafASCII when it is not nil, with each string value and its path:
+// the property of each object level, the outermost first; and v.Key,
+// when it is not nil, with each property name, which it writes again as
+// a changed string is written.
 func WalkJSONWith(value []byte, v Visitor) ([]byte, error) {
 	s := &jsonScan{src: value}
 	if err := s.top(); err != nil {
 		return nil, err
 	}
-	s = &jsonScan{src: value, visit: v.Leaf, key: v.Key}
+	s = &jsonScan{src: value, visit: v.Leaf, visitASCII: v.LeafASCII, key: v.Key, walk: v.Leaf != nil || v.LeafASCII != nil}
 	if err := s.top(); err != nil {
 		return nil, err // not reached: the first pass read the same text
 	}
@@ -70,14 +71,17 @@ func WalkJSONWith(value []byte, v Visitor) ([]byte, error) {
 	return append(out, value[at:]...), nil
 }
 
-// jsonScan reads JSON text. With no visit it only checks the text.
+// jsonScan reads JSON text. Without walk it only checks the text.
 type jsonScan struct {
 	src   []byte
 	pos   int
 	depth int
-	visit func(path []string, old []byte) []byte
-	key   func(old []byte) []byte
-	edits []jsonEdit
+	// walk: visit, or visitASCII in its place, takes each leaf.
+	walk       bool
+	visit      func(path []string, old []byte) []byte
+	visitASCII func(path []string, old []byte) ([]byte, bool)
+	key        func(old []byte) []byte
+	edits      []jsonEdit
 }
 
 // jsonEdit is a changed string: the span of the old string, quotes
@@ -142,7 +146,7 @@ func (s *jsonScan) value(path []string) error {
 		if err != nil {
 			return err
 		}
-		if s.visit != nil {
+		if s.walk {
 			s.leaf(path, str)
 		}
 		return nil
@@ -192,7 +196,7 @@ func (s *jsonScan) object(path []string) error {
 			return err
 		}
 		var name string
-		if s.visit != nil {
+		if s.walk {
 			old := s.decode(key)
 			name = string(old)
 			if s.key != nil {
@@ -459,14 +463,22 @@ func (s *jsonScan) decode(t jsonString) []byte {
 	return out
 }
 
-// leaf hands string t to visit and keeps an edit when it changes.
+// leaf hands string t to visit, or to visitASCII, and keeps an edit
+// when it changes: with \u for each character from U+0080 when the old
+// string has one, or when visitASCII asks for it.
 func (s *jsonScan) leaf(path []string, t jsonString) {
 	old := s.decode(t)
-	nb := s.visit(path, old)
+	var nb []byte
+	ascii := false
+	if s.visitASCII != nil {
+		nb, ascii = s.visitASCII(path, old)
+	} else {
+		nb = s.visit(path, old)
+	}
 	if bytes.Equal(nb, old) {
 		return
 	}
-	s.edits = append(s.edits, jsonEdit{start: t.start, end: t.end, text: encodeJSONString(nb, t.slash, t.uni)})
+	s.edits = append(s.edits, jsonEdit{start: t.start, end: t.end, text: encodeJSONString(nb, t.slash, t.uni || ascii)})
 }
 
 // encodeJSONString writes b as a JSON string that PHP's json_decode()

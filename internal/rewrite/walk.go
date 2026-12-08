@@ -21,6 +21,12 @@ type Visitor struct {
 	// object level, as an array adds no name. A leaf that is the value
 	// itself has an empty path.
 	Leaf func(path []string, old []byte) []byte
+	// LeafASCII, when it is not nil, takes Leaf's place in WalkJSONWith:
+	// it returns the new bytes of a string leaf as Leaf does, and ascii
+	// true to write a changed one with \u for each character from
+	// U+0080, as PHP's json_encode() writes it by default, whatever the
+	// style of the old string.
+	LeafASCII func(path []string, old []byte) (b []byte, ascii bool)
 	// Key, when it is not nil, returns the new bytes of a string key of
 	// a serialized array, of a property name of a serialized object
 	// (without the \0Class\0 or \0*\0 of a private or protected one,
