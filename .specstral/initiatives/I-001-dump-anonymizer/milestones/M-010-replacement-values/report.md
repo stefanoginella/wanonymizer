@@ -105,6 +105,7 @@ Open for `/specstral:uat M-010`: AC-07's DDEV import check (`cmd/wanonymizer/tes
 ## UAT log
 
 - bug: README.md:196 shows `Zoé` where it means the escaped form `Zoé`, and the fit-pass paragraph described D-23 → fixed in 110fc86 (prose: no test; the fix review read it)
+- change: AC-07's uat check asks the comment edit screen to show the comment's IP, which WordPress 7.1 never prints there; every other step passed for `fr` and `es` on bfbff0d (DDEV, WordPress 7.1, WooCommerce with HPOS: 240.0.0.0/4 IPs and accented names on the comments list, its search, the orders list and edit screen, the REST comments and orders routes, and the personal-data export; no PHP error, warning, or notice) → gate 3 open
 
 ## Learnings
 
