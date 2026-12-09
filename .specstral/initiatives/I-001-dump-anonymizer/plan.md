@@ -52,16 +52,10 @@ A stream filter in Go: it reads a dump statement by statement, rewrites values b
 | M-004 | sweep | | | → spec.md | |
 | M-009 | faster-phone-sweep | | | → spec.md | |
 | M-010 | replacement-values | | | → spec.md | |
-| M-005 | woocommerce-pack | feature | strict | A shop's dump comes out without customer data or keys, and the imported shop still calculates shipping and tax. | Rules for HPOS tables and legacy order meta, order addresses, the customer lookup, sessions, API keys, webhooks, payment tokens, download logs, order notes, and Action Scheduler arguments. Tax and shipping tables stay unchanged, and order and customer addresses keep matching their rules: the country and state kept, the postcode swapped for one that matches the same tax rates and shipping zone, the street lines a fixed fake value (D-16). Out: WooCommerce extensions (M-007). |
+| M-005 | woocommerce-pack | | | → spec.md | |
 | M-006 | project-config | feature | strict | A site with custom plugins and tables is covered by a few lines of config, without a new release of the tool. | The committed config file (rules for custom plugins, tables, columns, and keys, in the pack format; a per-table choice to keep, sweep, or empty); the local config file (always-anonymize and never-anonymize word lists) and its gitignore advice; docs on writing a pack and a config. Out: packs loaded from a URL or a registry. |
 | M-007 | woocommerce-extensions-pack | feature | strict | Shops with the common paid extensions are covered by rules, not by the detectors alone. | Packs for WooCommerce Subscriptions, the Stripe and PayPal gateway data, Memberships, and Bookings. Out: other gateways and extensions. |
 | M-008 | forms-pack | feature | strict | Form entries, the densest personal data outside orders, are covered by rules. | Packs for Gravity Forms, WPForms, Contact Form 7 with Flamingo, Fluent Forms, and Ninja Forms: entries, entry meta, notification settings, and stored keys. Out: the forms of Elementor and Bricks (a roadmap row). |
-
-## Open questions
-
-- M-005: Are order dates and totals kept?
-- M-005: What does a city become when no tax rate names a city: emptied, or a fixed fake value? When a rate names one, a city that matches the same rate (D-16).
-- M-005: Which postcode replaces one that no tax or shipping rule names: a fixed valid postcode of its country, or the original cut to the part that the rules match on?
 
 ## Decisions
 

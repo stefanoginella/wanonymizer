@@ -31,4 +31,4 @@
 
 ## Deferred
 
-- Decide again on a real import into WordPress with WooCommerce in CI (due M-005)
+- Decide again on a real import into WordPress with WooCommerce in CI (due the first release; M-005 D-04)
