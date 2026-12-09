@@ -252,19 +252,14 @@ func (s *valueSweep) nameWriter(inJSON bool) func(string, int) string {
 // fitName returns name, which internal/pseudo gives in UTF-8 in limit
 // characters (0 for none), as the leaf being swept with fit writes it:
 // in cp1252 bytes under latin1 outside a JSON string (nameIn), else in
-// UTF-8, escaped by its JSON string with escaped: then in its ASCII form
-// cut to limit when its \u escapes do not fit in limit characters. It is
-// the longest start of that, cut between whole characters and never
-// with a space at the end, that fits in every string around it and in
-// the value's column, as written (place).
+// UTF-8, escaped by its JSON string with escaped. It is the longest
+// start of name, cut between whole characters and never with a space at
+// the end, that fits: with escaped, in limit characters with each \u
+// escape counted, so that it keeps its accents and no escape is split
+// (M-010 D-24); and in every string around it and in the value's
+// column, as written (place).
 func (s *valueSweep) fitName(name string, limit int, escaped bool) string {
 	cp1252 := !escaped && s.cs == dump.CharsetLatin1
-	if escaped && limit > 0 && jsonWidth(name) > limit {
-		name = pseudo.ASCIIForm(name)
-		if len(name) > limit {
-			name = strings.TrimRight(name[:limit], " ")
-		}
-	}
 	for c := name; ; {
 		x := c
 		if cp1252 {
