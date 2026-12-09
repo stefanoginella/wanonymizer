@@ -324,6 +324,12 @@ type jsonReport struct {
 	SweptTables       []jsonSweptTable       `json:"swept_tables"`
 	SweptColumns      []jsonSweptColumn      `json:"swept_columns"`
 	NotChecked        []string               `json:"not_checked"`
+	// The counters of the WooCommerce pack (M-005.AC-05, AC-07): the
+	// addresses whose postcode or city a rule kept (D-12), and on stdin
+	// the addresses replaced before the tax and shipping tables (D-02).
+	// A new key does not raise "format"; nil when the report has none.
+	AddressesKeptByRule          *int `json:"addresses_kept_by_rule"`
+	AddressesReplacedBeforeRules *int `json:"addresses_replaced_before_rules"`
 }
 
 // jsonCounts is what the sweep changed, per detector of M-004.AC-07:
@@ -419,7 +425,7 @@ type jsonTableWithoutRule struct {
 }
 
 // decodeReport decodes the --report file with the keys of D-13, of
-// M-003, and of M-004.AC-07 only.
+// M-003, of M-004.AC-07, and of M-005.AC-05 and AC-07 only.
 func decodeReport(t *testing.T, data []byte) jsonReport {
 	t.Helper()
 	dec := json.NewDecoder(bytes.NewReader(data))

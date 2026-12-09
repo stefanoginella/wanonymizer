@@ -49,6 +49,10 @@ const (
 	// KindN is a decimal number inside a value, such as the s: length of
 	// a changed serialized string; CheckSerializedValues checks it.
 	KindN = "n"
+
+	// KindPostcode is a postcode of the WooCommerce pack (M-005 D-09,
+	// D-10) drawn again from its original: see checkWooValues.
+	KindPostcode = "postcode"
 )
 
 // spanPrefix marks a placeholder that stands for a part of a string
@@ -167,6 +171,17 @@ func MatchGolden(t testing.TB, want, got []byte, style string) Replacements {
 //	{{~author G}}
 //	{{~n}}              a decimal number, such as a changed s: length
 //
+// and these of the WooCommerce pack (M-005), where CC is a country code
+// and ORIG the original postcode, spaces included:
+//
+//	{{postcode G max CC ORIG}}  a postcode drawn again from ORIG
+//	{{~postcode G CC ORIG}}     the same, inside a literal
+//	{{~first U G}}              a first or last name inside a literal, of
+//	{{~last U G}}               the user of login group U, as {{first U
+//	                            G max}} and {{last U G max}}
+//	{{~login G}}                the login of the original login group G
+//	{{~filler N}}               filler of an original of N bytes
+//
 // The checks, beyond each value being non-empty, of its charset as
 // MatchGolden says, and fitting max characters:
 //
@@ -199,7 +214,14 @@ func MatchGolden(t testing.TB, want, got []byte, style string) Replacements {
 //     the cut keeps that email's tag and a prefix of its name (D-31);
 //     one group gives one value.
 //   - a span of email, ip4, ip6, first, last, or author is checked as its
-//     whole-literal kind (first, last, and author as drawn on their own).
+//     whole-literal kind (first, last, and author as drawn on their own,
+//     but a first or last span with a login group U as {{first U G
+//     max}}); a login span and a filler span as their whole-literal kind.
+//   - postcode has the byte length of ORIG, a letter where ORIG has one,
+//     a digit where ORIG has one, and every other byte of ORIG in place;
+//     it is not ORIG in any case, and it passes the pattern of CC of the npm package
+//     postcode-validator (PostcodePatterns) when CC has one; one group
+//     and country give one value (M-005 D-09, D-10).
 func MatchGoldenInput(t testing.TB, want, got []byte, style, input string) Replacements {
 	t.Helper()
 	return MatchGoldenLocale(t, want, got, style, input, LocaleEN)
@@ -275,6 +297,7 @@ func MatchGoldenLocale(t testing.TB, want, got []byte, style, input, locale stri
 	checkValues(t, segs, vals, maxes, style, names)
 	checkCoreValues(t, segs, vals, maxes, style, input, names)
 	checkSweepValues(t, segs, vals, style)
+	checkWooValues(t, segs, vals)
 	return vals
 }
 
@@ -291,8 +314,9 @@ type segment struct {
 	line      int      // template line of the segment's first byte
 	offset    int      // template offset of the segment's first byte
 	span      bool     // a part of a string literal, not a whole literal
-	orig      string   // phone, known: the original, as the template holds it
+	orig      string   // phone, known, postcode: the original, as the template holds it
 	known     string   // known: the kind of the user's value
+	country   string   // postcode: the address's country code
 	cs        string   // the charset class at the placeholder: CharsetUTF8, CharsetLatin1, or CharsetASCII
 }
 
@@ -355,16 +379,39 @@ func parseTemplate(t testing.TB, want []byte) []segment {
 		if k, ok := strings.CutPrefix(s.kind, spanPrefix); ok {
 			s.kind, s.span, maxField = k, true, "4294967295"
 			switch k {
-			case KindEmail, KindIP4, KindIP6:
+			case KindEmail, KindIP4, KindIP6, KindLogin:
 				if len(f) != 2 {
 					bad()
 				}
 				s.group = f[1]
-			case KindFirst, KindLast, KindAuthor:
+			case KindFirst, KindLast:
+				switch len(f) {
+				case 2:
+					s.user, s.group = "-", f[1]
+				case 3:
+					s.user, s.group = f[1], f[2]
+				default:
+					bad()
+				}
+			case KindAuthor:
 				if len(f) != 2 {
 					bad()
 				}
 				s.user, s.group = "-", f[1]
+			case KindFiller:
+				if len(f) != 2 {
+					bad()
+				}
+				n, err := strconv.Atoi(f[1])
+				if err != nil || n <= 0 {
+					bad()
+				}
+				s.size = n
+			case KindPostcode:
+				if len(f) < 4 {
+					bad()
+				}
+				s.group, s.country, s.orig = f[1], f[2], afterFields(raw, 3)
 			case KindPhone:
 				if len(f) < 3 {
 					bad()
@@ -442,6 +489,11 @@ func parseTemplate(t testing.TB, want []byte) []segment {
 				bad()
 			}
 			s.group, maxField = f[1], f[2]
+		case KindPostcode:
+			if len(f) < 5 {
+				bad()
+			}
+			s.group, maxField, s.country, s.orig = f[1], f[2], f[3], afterFields(raw, 4)
 		case KindFiller:
 			if len(f) != 3 {
 				bad()
@@ -611,6 +663,8 @@ func checkValues(t testing.TB, segs []segment, vals []Value, maxes []int, style 
 			continue // checkCoreValues
 		case KindPhone, KindCut:
 			continue // checkSweepValues
+		case KindPostcode:
+			continue // checkWooValues: two originals may draw one postcode
 		case KindURL:
 			if !reURL.MatchString(v.Value) {
 				t.Errorf("%s: %q is not an address under example.com", where, v.Value)

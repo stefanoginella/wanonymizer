@@ -16,6 +16,7 @@ var (
 	spanIP4     = regexp.MustCompile(`^[0-9]{1,3}(?:\.[0-9]{1,3}){3}`)
 	spanIP6     = regexp.MustCompile(`^[0-9a-fA-F]{0,4}(?::[0-9a-fA-F]{0,4}){2,7}`)
 	spanN       = regexp.MustCompile(`^[0-9]+`)
+	spanLogin   = regexp.MustCompile(`^[a-z][a-z0-9.-]*`)
 	spanSynTag  = regexp.MustCompile(`^[a-z2-7]{4,}`)
 	spanSynName = regexp.MustCompile(`^User [a-z2-7]{4,}`)
 )
@@ -35,11 +36,18 @@ func matchSpan(s segment, rest []byte, style string, names *localeNames) (string
 		re = spanIP6
 	case KindN:
 		re = spanN
-	case KindPhone:
+	case KindLogin:
+		re = spanLogin
+	case KindPhone, KindPostcode:
 		if len(rest) < len(s.orig) {
 			return "", false
 		}
 		return string(rest[:len(s.orig)]), true
+	case KindFiller:
+		if len(rest) < s.size {
+			return "", false
+		}
+		return string(rest[:s.size]), true
 	case KindFirst:
 		if style == Synthetic {
 			if bytes.HasPrefix(rest, []byte("User")) {
