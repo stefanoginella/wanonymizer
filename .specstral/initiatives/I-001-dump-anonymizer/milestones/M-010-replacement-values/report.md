@@ -29,10 +29,6 @@ Open for `/specstral:uat M-010`: AC-07's DDEV import check (`cmd/wanonymizer/tes
 - 005e454: go test -short -count=1 ./... → green: the D-20 fixes tighten AC tests of code that already exists (AC-01, AC-03, AC-06, AC-07, the F-12 redraw test); in a worktree with the F-03 fix both AC-06 tests pass, and they fail on the `wp-block-headinz` and `kcnry-themz` mutants
 - d1125f3: manual uat checklist, no runner → green: the D-25 change drops a step WordPress cannot pass; the session's DDEV run on bfbff0d passed every amended step for fr and es
 
-## Blockers
-
-- Gate 3: amend AC-07 again (D-26): the comments list and its search by address, the order edit screen, the REST comments and orders routes, and the personal-data export show the replacement IPv4 addresses and the accented names, and a comment edit screen and the orders list show the accented names, as WooCommerce's HPOS orders list has no IP column (F-55); and the checklist's search step also checks that the page shows `<accented_name>` and `<comment_ip>` (F-54)?
-
 ## Findings
 
 | ID | Severity | Confidence | Pre-existing | Lens | Location | Text | Result |
