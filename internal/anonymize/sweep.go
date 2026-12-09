@@ -252,14 +252,17 @@ func (s *valueSweep) nameWriter(inJSON bool) func(string, int) string {
 // fitName returns name, which internal/pseudo gives in UTF-8 in limit
 // characters (0 for none), as the leaf being swept with fit writes it:
 // in cp1252 bytes under latin1 outside a JSON string (nameIn), else in
-// UTF-8, escaped by its JSON string with escaped. It is the longest
-// start of name, cut between whole characters and never with a space at
-// the end, that fits: with escaped, in limit characters with each \u
-// escape counted, so that it keeps its accents and no escape is split
-// (M-010 D-24); and in every string around it and in the value's
-// column, as written (place).
-func (s *valueSweep) fitName(name string, limit int, escaped bool) string {
-	cp1252 := !escaped && s.cs == dump.CharsetLatin1
+// UTF-8, written with \u escapes inside a JSON string with inJSON. It is
+// the longest start of name, cut between whole characters and never
+// with a space at the end, that fits: when the leaf is a JSON string
+// itself, in limit characters with each \u escape counted, so that it
+// keeps its accents and no escape is split (M-010 D-24), whereas a name
+// in a serialized leaf, which no JSON escapes itself, is cut only so
+// that its s: keeps its digits (D-23); and in every string around it
+// and in the value's column, as written (place).
+func (s *valueSweep) fitName(name string, limit int, inJSON bool) string {
+	cp1252 := !inJSON && s.cs == dump.CharsetLatin1
+	escaped := inJSON && len(s.levels) > 0 && s.levels[len(s.levels)-1].json
 	for c := name; ; {
 		x := c
 		if cp1252 {
