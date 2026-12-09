@@ -481,6 +481,14 @@ func (s *jsonScan) leaf(path []string, t jsonString) {
 	s.edits = append(s.edits, jsonEdit{start: t.start, end: t.end, text: encodeJSONString(nb, t.slash, t.uni || ascii)})
 }
 
+// JSONBody returns b as the text between the quotes of the JSON string
+// that a walk writes for it, with \u for each character from U+0080 with
+// uni, and / as it is.
+func JSONBody(b []byte, uni bool) []byte {
+	e := encodeJSONString(b, false, uni)
+	return e[1 : len(e)-1]
+}
+
 // encodeJSONString writes b as a JSON string that PHP's json_decode()
 // reads back as b: ", \, and control characters escaped, / as \/ with
 // slash, each character from U+0080 as \u with uni, and each byte that

@@ -26,6 +26,11 @@ type Visitor struct {
 	// does, and n, the length that the s: of a changed one counts, as
 	// Rule.Count gives it.
 	LeafCount func(path []string, old []byte) (b []byte, n int)
+	// LeafRoom, when it is not nil, takes LeafCount's place in WalkWith:
+	// it gets room too, the most that the n of a changed leaf may exceed
+	// len(old) so that neither the leaf's s: nor the s: of a string
+	// around it in the value gains a digit, after the leaves before it.
+	LeafRoom func(path []string, old []byte, room int) (b []byte, n int)
 	// LeafASCII, when it is not nil, takes Leaf's place in WalkJSONWith:
 	// it returns the new bytes of a string leaf as Leaf does, and ascii
 	// true to write a changed one with \u for each character from
@@ -80,8 +85,8 @@ func Walk(value []byte, visit visitFunc) ([]byte, error) {
 	return WalkWith(value, Visitor{Leaf: lastName(visit)})
 }
 
-// WalkWith walks value as Walk does, and calls v.Leaf, or v.LeafCount
-// when it is not nil, with each string leaf and its path.
+// WalkWith walks value as Walk does, and calls v.Leaf, or v.LeafRoom or
+// v.LeafCount when it is not nil, with each string leaf and its path.
 func WalkWith(value []byte, v Visitor) ([]byte, error) {
 	d, err := parse(value, 0)
 	if err != nil {
@@ -156,44 +161,87 @@ func expandLoose(n *node) {
 	}
 }
 
-// walkLeaves calls v.Leaf, or v.LeafCount, with each string leaf under
-// n, whose path is path, and v.Key with each string key of an array and
-// each property name of an object under n, sets changed on each node
-// that holds a changed string or key, and reports whether n does.
+// walkLeaves calls v.Leaf, or v.LeafRoom or v.LeafCount, with each
+// string leaf under n, whose path is path, and v.Key with each string
+// key of an array and each property name of an object under n, sets
+// changed on each node that holds a changed string or key, and reports
+// whether n does.
 func walkLeaves(n *node, path []string, v Visitor) bool {
+	w := leafWalk{v: v}
+	return w.leaves(n, path)
+}
+
+// leafWalk is a walk of the leaves of a value (walkLeaves).
+type leafWalk struct {
+	v Visitor
+	// rooms holds, for each string around the node being walked that is
+	// read as a serialized value, the most that its s: may still count
+	// beyond its old length with as many digits (Visitor.LeafRoom).
+	rooms []int
+}
+
+// leaves walks n, whose path is path, as walkLeaves does.
+func (w *leafWalk) leaves(n *node, path []string) bool {
 	switch n.kind {
 	case kindString:
 		if n.replaced {
 			return true // a rule's string: no leaf
 		}
 		if n.inner != nil {
-			n.changed = walkLeaves(n.inner.root, path, v)
+			if w.v.LeafRoom == nil {
+				n.changed = w.leaves(n.inner.root, path)
+				return n.changed
+			}
+			w.rooms = append(w.rooms, sameDigitsMax(len(n.str))-len(n.str))
+			n.changed = w.leaves(n.inner.root, path)
+			w.rooms = w.rooms[:len(w.rooms)-1]
 			return n.changed
 		}
 		var nb []byte
 		count := -1
-		if v.LeafCount != nil {
-			nb, count = v.LeafCount(path, n.str)
-		} else {
-			nb = v.Leaf(path, n.str)
+		switch {
+		case w.v.LeafRoom != nil:
+			room := sameDigitsMax(len(n.str)) - len(n.str)
+			for _, r := range w.rooms {
+				room = min(room, r)
+			}
+			nb, count = w.v.LeafRoom(path, n.str, room)
+		case w.v.LeafCount != nil:
+			nb, count = w.v.LeafCount(path, n.str)
+		default:
+			nb = w.v.Leaf(path, n.str)
 		}
 		if !bytes.Equal(nb, n.str) {
 			n.newStr, n.replaced, n.changed = nb, true, true
-			if count >= 0 {
-				n.extra = count - len(nb)
+			if count < 0 {
+				count = len(nb)
+			}
+			n.extra = count - len(nb)
+			for i := range w.rooms {
+				w.rooms[i] -= count - len(n.str)
 			}
 		}
 	case kindArray, kindObject:
-		if v.Key != nil && walkKeys(n, v.Key) {
+		if w.v.Key != nil && walkKeys(n, w.v.Key) {
 			n.changed = true
 		}
 		for _, it := range n.items {
-			if walkLeaves(it.val, append(path[:len(path):len(path)], string(it.name)), v) {
+			if w.leaves(it.val, append(path[:len(path):len(path)], string(it.name))) {
 				n.changed = true
 			}
 		}
 	}
 	return n.changed
+}
+
+// sameDigitsMax returns the largest number with as many decimal digits
+// as n: 9 for 0 to 9, 99 for 10 to 99, and so on.
+func sameDigitsMax(n int) int {
+	m := 9
+	for n > m {
+		m = m*10 + 9
+	}
+	return m
 }
 
 // walkKeys calls key with each string key of the array n, or each
