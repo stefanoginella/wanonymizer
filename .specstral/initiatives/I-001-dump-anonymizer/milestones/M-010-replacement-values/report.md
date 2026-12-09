@@ -27,6 +27,11 @@ Open for `/specstral:uat M-010`: AC-07's DDEV import check (`cmd/wanonymizer/tes
 
 - 716df71: go test -short ./... → 7 packages fail to build (cmd/wanonymizer, internal/anonymize, internal/phonenumbers, internal/pseudo, internal/sweep, internal/testutil, scripts/gendump): undefined `pseudo.Locale`, `LocaleEN`, `GivenNames`, `Surnames`, and the 3-argument `pseudo.New`; AC-01 to AC-06 red on the missing locale API; AC-07 is the uat checklist `cmd/wanonymizer/testdata/uat/M-010.AC-07-import-check.md`
 - 005e454: go test -short -count=1 ./... → green: the D-20 fixes tighten AC tests of code that already exists (AC-01, AC-03, AC-06, AC-07, the F-12 redraw test); in a worktree with the F-03 fix both AC-06 tests pass, and they fail on the `wp-block-headinz` and `kcnry-themz` mutants
+- d1125f3: manual uat checklist, no runner → green: the D-25 change drops a step WordPress cannot pass; the session's DDEV run on bfbff0d passed every amended step for fr and es
+
+## Blockers
+
+- Gate 3: amend AC-07 again (D-26): the comments list and its search by address, the order edit screen, the REST comments and orders routes, and the personal-data export show the replacement IPv4 addresses and the accented names, and a comment edit screen and the orders list show the accented names, as WooCommerce's HPOS orders list has no IP column (F-55); and the checklist's search step also checks that the page shows `<accented_name>` and `<comment_ip>` (F-54)?
 
 ## Findings
 
@@ -60,6 +65,8 @@ Open for `/specstral:uat M-010`: AC-07's DDEV import check (`cmd/wanonymizer/tes
 | F-51 | Medium | high | yes | security | internal/anonymize/sweep.go:350 | edge-path: a JSON string mixing raw accents with a `\u` escape is written again whole in `\u` style, growth not counted, value over its column; since M-004 (uat fix review) | fixed in 15f6f7f (red: 194 of 200 over under utf8mb4, 193 under latin1) |
 | F-52 | Medium | high | yes | security | internal/anonymize/sweep.go:280 | edge-path: when a mixed-style JSON string's restyle costs more than emptying its name frees, the name is emptied unchecked and the string is still written again in `\u` style, over its column (109 > 83); the overflow predates M-010 (22790d0) (uat round-2 re-review) | listed, B-016 (the user's choice in uat, 2026-12-09) |
 | F-53 | Medium | high | yes | security | internal/anonymize/sweep.go:249 | edge-path: under a charset other than utf8 or latin1, or none declared, a name or known user's value goes through `nameIn` only, so a URL in a `\/` JSON string still goes over its column (36 > 35); predates M-010 (22790d0) (uat round-2 re-review) | listed, B-016 (the user's choice in uat, 2026-12-09) |
+| F-54 | Medium | high | no | spec/intent | cmd/wanonymizer/testdata/uat/M-010.AC-07-import-check.md:140 | ac-not-met: amended AC-07 has the comments search by address show the IP and the accented name, but its step checks only that the comment is listed (AC-07 fix review) | blocker: gate 3 (confirmed by spec reading) |
+| F-55 | Medium | high | yes | spec/intent | cmd/wanonymizer/testdata/uat/M-010.AC-07-import-check.md:149 | ac-not-met: AC-07 has the orders list show the IP, but WooCommerce's HPOS orders list has no IP column (`ListTable.php` get_columns: order, date, status, billing, ship to, total, actions); the sentence dates from define (AC-07 fix review) | blocker: gate 3 (confirmed from the WooCommerce source) |
 | F-15 | Low | high | no | simplicity | internal/pseudo/kinds.go:364 | duplicate-logic: `cutTo` is an alias of `cutChars` | fixed in 04e2071 |
 | F-17 | Low | high | no | simplicity | internal/anonymize/charset.go:84 | duplicate-logic: a second `isASCII` | fixed in 19eba3b |
 | F-20 | Low | medium | no | simplicity | internal/sweep/ip.go:38 | premature-abstraction: `keptIPSpans` wrapper and a dead re-parse in takeKept | fixed in 978d17b |
@@ -99,7 +106,7 @@ Open for `/specstral:uat M-010`: AC-07's DDEV import check (`cmd/wanonymizer/tes
 ## UAT log
 
 - bug: README.md:196 shows `Zoé` where it means the escaped form `Zoé`, and the fit-pass paragraph described D-23 → fixed in 110fc86 (prose: no test; the fix review read it)
-- change: AC-07's uat check asks the comment edit screen to show the comment's IP, which WordPress 7.1 never prints there; every other step passed for `fr` and `es` on bfbff0d (DDEV, WordPress 7.1, WooCommerce with HPOS: 240.0.0.0/4 IPs and accented names on the comments list, its search, the orders list and edit screen, the REST comments and orders routes, and the personal-data export; no PHP error, warning, or notice) → gate 3 open
+- change: AC-07's uat check asks the comment edit screen to show the comment's IP, which WordPress 7.1 never prints there; every other step passed for `fr` and `es` on bfbff0d (DDEV, WordPress 7.1, WooCommerce with HPOS: 240.0.0.0/4 IPs and accented names on the comments list, its search, the orders list and edit screen, the REST comments and orders routes, and the personal-data export; no PHP error, warning, or notice) → D-25, fixed in d1125f3
 
 ## Learnings
 
