@@ -79,7 +79,7 @@ type jsonScan struct {
 	// walk: visit, or visitASCII in its place, takes each leaf.
 	walk       bool
 	visit      func(path []string, old []byte) []byte
-	visitASCII func(path []string, old []byte, uni bool) ([]byte, bool)
+	visitASCII func(path []string, old []byte, style JSONStyle) ([]byte, bool)
 	key        func(old []byte) []byte
 	edits      []jsonEdit
 }
@@ -471,7 +471,7 @@ func (s *jsonScan) leaf(path []string, t jsonString) {
 	var nb []byte
 	ascii := false
 	if s.visitASCII != nil {
-		nb, ascii = s.visitASCII(path, old, t.uni)
+		nb, ascii = s.visitASCII(path, old, s.style(t))
 	} else {
 		nb = s.visit(path, old)
 	}
@@ -481,11 +481,27 @@ func (s *jsonScan) leaf(path []string, t jsonString) {
 	s.edits = append(s.edits, jsonEdit{start: t.start, end: t.end, text: encodeJSONString(nb, t.slash, t.uni || ascii)})
 }
 
+// style returns the JSONStyle of string t.
+func (s *jsonScan) style(t jsonString) JSONStyle {
+	return JSONStyle{Raw: s.src[t.start+1 : t.end-1 : t.end-1], Slash: t.slash, Uni: t.uni}
+}
+
+// JSONStyle is a JSON string as a walk reads it: Raw, its text between
+// the quotes as it is written; Slash, it holds \/, so that a changed one
+// is written with \/ for each /; and Uni, it holds a \u escape of a
+// character from U+0080, so that a changed one is written with \u for
+// each such character. A changed string is written whole in that style
+// (JSONBody), its untouched text included.
+type JSONStyle struct {
+	Raw        []byte
+	Slash, Uni bool
+}
+
 // JSONBody returns b as the text between the quotes of the JSON string
-// that a walk writes for it, with \u for each character from U+0080 with
-// uni, and / as it is.
-func JSONBody(b []byte, uni bool) []byte {
-	e := encodeJSONString(b, false, uni)
+// that a walk writes for it: with \/ for each / with slash, and with \u
+// for each character from U+0080 with uni.
+func JSONBody(b []byte, slash, uni bool) []byte {
+	e := encodeJSONString(b, slash, uni)
 	return e[1 : len(e)-1]
 }
 

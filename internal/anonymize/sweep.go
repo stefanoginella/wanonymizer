@@ -262,13 +262,18 @@ func (s *valueSweep) nameWriter(inJSON bool) func(string, int) string {
 // and in the value's column, as written (place).
 func (s *valueSweep) fitName(name string, limit int, inJSON bool) string {
 	cp1252 := !inJSON && s.cs == dump.CharsetLatin1
-	escaped := inJSON && len(s.levels) > 0 && s.levels[len(s.levels)-1].json
+	// own is the leaf's level when it is a JSON string, whose escapes
+	// count in its limit.
+	var own *level
+	if n := len(s.levels); inJSON && n > 0 && s.levels[n-1].json {
+		own = &s.levels[n-1]
+	}
 	for c := name; ; {
 		x := c
 		if cp1252 {
 			x = nameIn(c, dump.CharsetLatin1, limit)
 		}
-		if (!escaped || limit == 0 || jsonWidth(c) <= limit) && s.place(x, cp1252, false) {
+		if (own == nil || limit == 0 || len(rewrite.JSONBody([]byte(c), own.slash, true)) <= limit) && s.place(x, cp1252, false) {
 			s.place(x, cp1252, true)
 			return x
 		}
@@ -280,56 +285,44 @@ func (s *valueSweep) fitName(name string, limit int, inJSON bool) string {
 	}
 }
 
-// jsonWidth returns the characters of v as a JSON string written with
-// \u for each character from U+0080: 6 for each of those (12 for one
-// that takes a UTF-16 pair), 2 for " \ and /, which an escape may
-// take, 6 for a control character, and 1 for each other one.
-func jsonWidth(v string) int {
-	n := 0
-	for _, r := range v {
-		switch {
-		case r > 0xFFFF:
-			n += 12
-		case r >= utf8.RuneSelf || r < 0x20:
-			n += 6
-		case r == '"' || r == '\\' || r == '/':
-			n += 2
-		default:
-			n++
-		}
-	}
-	return n
-}
-
 // level is a string around the leaf being swept with fit, the leaf's
 // own included (valueSweep.levels): a leaf of a walk of a serialized or
 // JSON value.
 type level struct {
 	// old is the string's old text, decoded.
 	old []byte
-	// json: a JSON string, written with \u for each character from
-	// U+0080 when uni, as its old string is, or once a name in it needs
-	// them (place). Else a serialized string, whose s: may count room
-	// more bytes than its old one, and each s: around it inside the same
-	// serialized value too, with as many digits as before.
-	json bool
-	uni  bool
-	room int
+	// json: a JSON string, which the walk writes again whole once it
+	// changes: with \/ for each / with slash, and with \u for each
+	// character from U+0080 with uni, as its old string is, or once a
+	// name in it needs them (place). written is its text between the
+	// quotes as the walk writes it now: as it is in the value until a
+	// name changes it, then its old text in the style it took.
+	//
+	// Else a serialized string, whose s: may count room more bytes than
+	// its old one, and each s: around it inside the same serialized
+	// value too, with as many digits as before.
+	json       bool
+	slash, uni bool
+	written    []byte
+	room       int
 }
 
 // place reports whether x, a name as the leaf being swept with fit
 // writes it (in cp1252 bytes with cp1252), fits in place of the leaf's
 // old text: each serialized string around it within the room of its s:,
-// and the value within its column (s.top), each counted as it is
-// written at its level, through the \u, \" and \\ escapes of each JSON
-// string between, and with what turning a JSON string to \u escapes
-// adds to its old text, when x, in UTF-8 with a character from U+0080,
-// turns the nearest one around it under latin1. With apply, x takes its
-// part of each room, and that string keeps its \u escapes.
+// and the value within its column (s.top), each counted exactly as the
+// walk writes it at its level: through the escapes of each JSON string
+// between, in the style the walk writes that string in (its \/, and its
+// \u escapes, the ones that x needs in the nearest one around it under
+// latin1 when it is in UTF-8 with a character from U+0080, included),
+// and with what writing that string again whole in that style adds to
+// its text as written now. With apply, x takes its part of each room,
+// and each JSON string around it keeps that style. apply comes only
+// after a check of the same x.
 func (s *valueSweep) place(x string, cp1252, apply bool) bool {
 	n := len(s.levels)
-	if n == 0 {
-		return true
+	if n == 0 || x == string(s.levels[n-1].old) {
+		return true // no change: the walk writes nothing again
 	}
 	turned := -1 // the JSON string that x turns to \u escapes
 	if s.cs == dump.CharsetLatin1 && !cp1252 && pseudo.ASCIIForm(x) != x {
@@ -342,23 +335,29 @@ func (s *valueSweep) place(x string, cp1252, apply bool) bool {
 			}
 		}
 	}
-	// nb and ob are x and the leaf's old text as written at each level;
-	// tn and to, the turned string's old text with and without \u.
+	// nb and ob are what changes at each level, as written there: x and
+	// the leaf's old text, and for each JSON string inside the level
+	// that is written again in another style than its text as written
+	// now, its old text in the new style and as written now. A walk
+	// encodes each character alone, so the lengths of the parts add up.
 	nb, ob := []byte(x), s.levels[n-1].old
-	var tn, to []byte
 	for i := n - 1; i >= 0; i-- {
 		l := &s.levels[i]
 		if l.json {
 			uni := l.uni || i == turned
-			nb, ob = rewrite.JSONBody(nb, uni), rewrite.JSONBody(ob, uni)
-			if i == turned {
-				tn, to = rewrite.JSONBody(l.old, true), rewrite.JSONBody(l.old, false)
-			} else if tn != nil {
-				tn, to = rewrite.JSONBody(tn, uni), rewrite.JSONBody(to, uni)
+			nb, ob = rewrite.JSONBody(nb, l.slash, uni), rewrite.JSONBody(ob, l.slash, uni)
+			if w := rewrite.JSONBody(l.old, l.slash, uni); !bytes.Equal(w, l.written) {
+				nb, ob = append(nb, w...), append(ob, l.written...)
+				if apply {
+					l.written = w
+				}
+			}
+			if apply {
+				l.uni = uni
 			}
 			continue
 		}
-		d := len(nb) - len(ob) + len(tn) - len(to)
+		d := len(nb) - len(ob)
 		if cp1252 {
 			d = cp1252Len(nb) - len(ob)
 		}
@@ -369,15 +368,12 @@ func (s *valueSweep) place(x string, cp1252, apply bool) bool {
 			l.room -= d
 		}
 	}
-	d := writtenLen(nb, s.cs) - writtenLen(ob, s.cs) + writtenLen(tn, s.cs) - writtenLen(to, s.cs)
+	d := writtenLen(nb, s.cs) - writtenLen(ob, s.cs)
 	if d > s.top {
 		return false
 	}
 	if apply {
 		s.top -= d
-		if turned >= 0 {
-			s.levels[turned].uni = true
-		}
 	}
 	return true
 }
@@ -426,11 +422,11 @@ func (s *valueSweep) serialLeaf(path, fields []string, old []byte, room, depth i
 // under latin1, or under the \u escapes of its old string (nameWriter),
 // is written with \u for each character from U+0080.
 func (s *valueSweep) jsonVisitor(path []string, depth int) rewrite.Visitor {
-	leaf := func(fields []string, old []byte, uni bool) ([]byte, bool) {
+	leaf := func(fields []string, old []byte, style rewrite.JSONStyle) ([]byte, bool) {
 		outer, outerUni := s.named, s.uni
-		s.named, s.uni = false, uni
+		s.named, s.uni = false, style.Uni
 		if s.fit {
-			s.levels = append(s.levels, level{old: old, json: true, uni: uni})
+			s.levels = append(s.levels, level{old: old, json: true, slash: style.Slash, uni: style.Uni, written: style.Raw})
 		}
 		nv, _ := s.value(old, append(path[:len(path):len(path)], fields...), s.leafLimit(old), depth+1, true)
 		if s.fit {
