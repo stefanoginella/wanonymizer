@@ -11,7 +11,7 @@ changelog:
 
 M-010 built replacement names by locale and a wider IPv4 pool: `scripts/gen-names.py` makes the `en`, `fr`, and `es` lists from six pinned source files with accents restored from QLever's Wikidata tables (D-14 to D-19); `--locale` picks them; names are written in the statement's or literal's charset (UTF-8, cp1252 for latin1 with `s:N` in UTF-8 bytes per D-22, `\u` escapes in latin1 JSON, else ASCII); IPv4 replacements come from `240.0.0.0/4`, kept when already there (D-21: drawn again when an earlier replacement holds them). AC tests 716df71 and, after the user's approval (D-20), 005e454. Review: 46 findings, two fix rounds; verify passed (`make check`, AC-04 byte for byte).
 
-Open for `/specstral:uat M-010`: AC-07's DDEV import check (`cmd/wanonymizer/testdata/uat/M-010.AC-07-import-check.md`), and the blockers F-43 to F-46, each with a red reproduction test in `.specstral/.local/tmp/m010-repro/`: nested values one character over a short column (F-43, F-44), a kept address redrawn across UNIQUE columns (F-45), and the ASCII fallback of D-23 against a cut that keeps accents (F-46). Also seen at verify: README.md:196 shows `Zoé` where it means the escaped form.
+UAT (2026-12-09): the user decided F-43 to F-46 (F-45 accepted, D-24 replaces D-23); two fix rounds fixed F-43, F-44, F-46, and the F-47 to F-51 that their review found (F-50, F-51 older than M-010), each with a reproduction test red first; F-52 and F-53 (older than M-010) went to B-016. AC-07 was amended by D-25 and D-26 (screens that print no IP; AC-test commits d1125f3, 75345d2) and passed in full on a fresh DDEV site (WordPress 7.1, WooCommerce HPOS) with a binary built at 75345d2, for fr and es. Verify after uat: `make check` passed (checker on bfbff0d; no Go change since); the AC-04 script rerun not run (its venv and sources are gone; no list, script, or notice file changed since f13a29b); CI green but test (macos-latest), which GitHub gave no runner again, while the same suite passed locally on darwin/arm64. Accepted by the user.
 
 ## Checklist
 
@@ -28,6 +28,7 @@ Open for `/specstral:uat M-010`: AC-07's DDEV import check (`cmd/wanonymizer/tes
 - 716df71: go test -short ./... → 7 packages fail to build (cmd/wanonymizer, internal/anonymize, internal/phonenumbers, internal/pseudo, internal/sweep, internal/testutil, scripts/gendump): undefined `pseudo.Locale`, `LocaleEN`, `GivenNames`, `Surnames`, and the 3-argument `pseudo.New`; AC-01 to AC-06 red on the missing locale API; AC-07 is the uat checklist `cmd/wanonymizer/testdata/uat/M-010.AC-07-import-check.md`
 - 005e454: go test -short -count=1 ./... → green: the D-20 fixes tighten AC tests of code that already exists (AC-01, AC-03, AC-06, AC-07, the F-12 redraw test); in a worktree with the F-03 fix both AC-06 tests pass, and they fail on the `wp-block-headinz` and `kcnry-themz` mutants
 - d1125f3: manual uat checklist, no runner → green: the D-25 change drops a step WordPress cannot pass; the session's DDEV run on bfbff0d passed every amended step for fr and es
+- 75345d2: manual uat checklist, no runner → green: D-26 asks the comments search for the name and the IP and the orders list for names only; the session's DDEV rerun at 75345d2 passed every step for fr and es
 
 ## Findings
 
@@ -61,8 +62,8 @@ Open for `/specstral:uat M-010`: AC-07's DDEV import check (`cmd/wanonymizer/tes
 | F-51 | Medium | high | yes | security | internal/anonymize/sweep.go:350 | edge-path: a JSON string mixing raw accents with a `\u` escape is written again whole in `\u` style, growth not counted, value over its column; since M-004 (uat fix review) | fixed in 15f6f7f (red: 194 of 200 over under utf8mb4, 193 under latin1) |
 | F-52 | Medium | high | yes | security | internal/anonymize/sweep.go:280 | edge-path: when a mixed-style JSON string's restyle costs more than emptying its name frees, the name is emptied unchecked and the string is still written again in `\u` style, over its column (109 > 83); the overflow predates M-010 (22790d0) (uat round-2 re-review) | listed, B-016 (the user's choice in uat, 2026-12-09) |
 | F-53 | Medium | high | yes | security | internal/anonymize/sweep.go:249 | edge-path: under a charset other than utf8 or latin1, or none declared, a name or known user's value goes through `nameIn` only, so a URL in a `\/` JSON string still goes over its column (36 > 35); predates M-010 (22790d0) (uat round-2 re-review) | listed, B-016 (the user's choice in uat, 2026-12-09) |
-| F-54 | Medium | high | no | spec/intent | cmd/wanonymizer/testdata/uat/M-010.AC-07-import-check.md:140 | ac-not-met: amended AC-07 has the comments search by address show the IP and the accented name, but its step checks only that the comment is listed (AC-07 fix review) | blocker: gate 3 (confirmed by spec reading) |
-| F-55 | Medium | high | yes | spec/intent | cmd/wanonymizer/testdata/uat/M-010.AC-07-import-check.md:149 | ac-not-met: AC-07 has the orders list show the IP, but WooCommerce's HPOS orders list has no IP column (`ListTable.php` get_columns: order, date, status, billing, ship to, total, actions); the sentence dates from define (AC-07 fix review) | blocker: gate 3 (confirmed from the WooCommerce source) |
+| F-54 | Medium | high | no | spec/intent | cmd/wanonymizer/testdata/uat/M-010.AC-07-import-check.md:140 | ac-not-met: amended AC-07 has the comments search by address show the IP and the accented name, but its step checks only that the comment is listed (AC-07 fix review) | D-26, the user's yes in uat; fixed in 75345d2 (the DDEV rerun passed the step for fr and es) |
+| F-55 | Medium | high | yes | spec/intent | cmd/wanonymizer/testdata/uat/M-010.AC-07-import-check.md:149 | ac-not-met: AC-07 has the orders list show the IP, but WooCommerce's HPOS orders list has no IP column (`ListTable.php` get_columns: order, date, status, billing, ship to, total, actions); the sentence dates from define (AC-07 fix review) | D-26, the user's yes in uat; fixed in 75345d2 (the DDEV rerun passed the step for fr and es) |
 | F-15 | Low | high | no | simplicity | internal/pseudo/kinds.go:364 | duplicate-logic: `cutTo` is an alias of `cutChars` | fixed in 04e2071 |
 | F-17 | Low | high | no | simplicity | internal/anonymize/charset.go:84 | duplicate-logic: a second `isASCII` | fixed in 19eba3b |
 | F-20 | Low | medium | no | simplicity | internal/sweep/ip.go:38 | premature-abstraction: `keptIPSpans` wrapper and a dead re-parse in takeKept | fixed in 978d17b |
@@ -103,6 +104,8 @@ Open for `/specstral:uat M-010`: AC-07's DDEV import check (`cmd/wanonymizer/tes
 
 - bug: README.md:196 shows `Zoé` where it means the escaped form `Zoé`, and the fit-pass paragraph described D-23 → fixed in 110fc86 (prose: no test; the fix review read it)
 - change: AC-07's uat check asks the comment edit screen to show the comment's IP, which WordPress 7.1 never prints there; every other step passed for `fr` and `es` on bfbff0d (DDEV, WordPress 7.1, WooCommerce with HPOS: 240.0.0.0/4 IPs and accented names on the comments list, its search, the orders list and edit screen, the REST comments and orders routes, and the personal-data export; no PHP error, warning, or notice) → D-25, fixed in d1125f3
+- change: AC-07's wording asked the comments search for neither the name nor the IP, and the orders list for an IP that WooCommerce does not print (F-54, F-55) → D-26, fixed in 75345d2
+- accepted: 2026-12-09
 
 ## Learnings
 
@@ -110,3 +113,6 @@ Open for `/specstral:uat M-010`: AC-07's DDEV import check (`cmd/wanonymizer/tes
 - Wikidata labels alone are noisy for name spellings: language-of-name (P407), native label (P1705), and a people count per spelling were all needed to keep junk such as `Ruíz` out.
 - The AC-test commit freezes every file it touches, test helpers included: a review that finds loose AC tests needs a gate-3 approval and a second AC-test commit.
 - Escaped or re-encoded forms change a value's written length (`\u` escapes, UTF-8 `s:N` counts, an outer `s:` gaining a digit): a fit pass must count what is written, at every level of nesting.
+- A fit count must start from the old text as it is written now, not as the writer would write it: a JSON string can mix raw letters with `\u` escapes, or `/` with `\/`, and a change rewrites it whole in one style.
+- A throwaway WordPress on DDEV auto-updates its core through wp-cron while a check sends it HTTP requests: set `AUTOMATIC_UPDATER_DISABLED` before the first request.
+- Check each screen an import AC names against the plugin's source before the AC is approved: WordPress's comment edit screen and WooCommerce's HPOS orders list print no IP.

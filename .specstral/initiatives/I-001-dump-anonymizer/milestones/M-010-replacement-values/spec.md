@@ -4,12 +4,13 @@ title: replacement values
 type: feature
 rigor: strict
 uat: yes
-status: building
+status: done
 spec_hash: 0a2837c23b4acc1c73020839b8b916c474cfe3ec540b47b49ec9ac4189cbd145
 ac_test_commits:
   - 716df7190b0b2ccd5294cbbbe6250fd9822c780b 8ab5b3603062
   - 005e45432b1587f1f0df2c55a673eea51f43f9ea e3754a7f1741
   - d1125f3a34aef9a2830a993cc9d4b9ccd53eedd2 785669399f35
+  - 75345d2e1a9321f8f08559d52b014657c4f5f860 0a2837c23b4a
 ---
 
 ## Goal
