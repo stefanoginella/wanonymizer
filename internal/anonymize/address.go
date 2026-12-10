@@ -1,7 +1,9 @@
 package anonymize
 
 import (
+	"math"
 	"strings"
+	"unsafe"
 
 	"github.com/stefanoginella/wanonymizer/internal/dump"
 	"github.com/stefanoginella/wanonymizer/internal/pseudo"
@@ -200,10 +202,13 @@ func (r *run) endSet() error {
 // resolve draws the held city and postcode of the address i of the key
 // set with what it has read.
 func (r *run) resolve(i int) {
-	for j := range r.pend.ops {
-		op := &r.pend.ops[j]
-		if op.kind == opAddress && !op.done && op.addr == i {
-			op.value, op.done = []byte(r.draw(&r.set.addrs[i], op.role, op.limit)), true
+	p := &r.pend
+	for _, c := range p.ops {
+		for j := range c {
+			op := &c[j]
+			if op.kind == opAddress && !op.done && int(op.addr) == i {
+				op.val, op.done = p.keep([]byte(r.draw(&r.set.addrs[i], int(op.role), int(op.limit)))), true
+			}
 		}
 	}
 }
@@ -237,7 +242,8 @@ func (r *run) keyAddressValue(tok dump.Token, ka keyAddress) error {
 				return err
 			}
 		default:
-			r.pend.add(pendOp{kind: opAddress, addr: ka.addr, role: ka.role, limit: limit})
+			r.pend.add(pendOp{kind: opAddress, addr: int32(ka.addr), role: int32(ka.role), //nolint:gosec // G115: an address and a role of a pack, a few
+				limit: int32(min(limit, math.MaxInt32))}) //nolint:gosec // G115: capped
 		}
 	}
 	if a.complete() {
@@ -249,11 +255,12 @@ func (r *run) keyAddressValue(tok dump.Token, ka keyAddress) error {
 	return r.bound()
 }
 
-// bound draws and writes the output held once it takes more than
-// maxHeld bytes: each held city and postcode with what its address has
-// read, and the key set holds no more, so that memory stays bounded.
+// bound draws and writes the output held once it costs more than
+// maxHeld bytes of memory (pending.cost): each held city and postcode
+// with what its address has read, and the key set holds no more, so that
+// memory stays bounded.
 func (r *run) bound() error {
-	if r.pend.size <= maxHeld {
+	if r.pend.cost() <= maxHeld {
 		return nil
 	}
 	for i := range r.set.addrs {
@@ -265,10 +272,15 @@ func (r *run) bound() error {
 
 // pending is the output that the run holds while a city or a postcode of
 // a key set waits for its country or state: every write goes to it, in
-// order, until the drawn values are known.
+// order, until the drawn values are known. Its writes sit in chunks of
+// opChunk structs, and their bytes in chunks of an arena, so that a held
+// write costs its struct and its bytes and no allocation of its own, and
+// the hold grows without copying what it holds (F-18).
 type pending struct {
-	ops  []pendOp
-	size int // the bytes held
+	ops   [][]pendOp // chunks of opChunk writes
+	arena [][]byte   // chunks of arenaChunk bytes, or of one larger token
+	n     int        // the writes held
+	size  int        // the memory of the chunks
 }
 
 // The kinds of a held write.
@@ -281,65 +293,120 @@ const (
 
 // pendOp is a held write.
 type pendOp struct {
-	kind  int
-	tok   dump.Token // opToken and opValueLike, its bytes copied
-	value []byte     // opValue and opValueLike; opAddress once drawn
-	// opAddress: the address of the key set, the role, the declared
-	// length of the value column, and whether it is drawn.
-	addr, role, limit int
-	done              bool
+	tok span // opToken and opValueLike: the token's bytes in the arena
+	val span // opValue and opValueLike; opAddress once drawn
+	// opAddress: the address of the key set, the role, and the declared
+	// length of the value column.
+	addr, role, limit int32
+	kind              uint8
+	typ               dump.TokenType // opToken and opValueLike: the token's type
+	done              bool           // opAddress: it is drawn
 }
 
+// span is a run of bytes of a chunk of the arena of a pending.
+type span struct{ chunk, start, end int }
+
+const (
+	// pendOpSize is what a held write's struct takes in memory.
+	pendOpSize = int(unsafe.Sizeof(pendOp{}))
+	// opChunk and arenaChunk are the sizes of the chunks of a pending.
+	opChunk    = 1024
+	arenaChunk = 64 << 10
+)
+
+// cost returns the memory that p holds: the chunks of its writes'
+// structs and of its arena, by their capacity, which is what they take.
+func (p *pending) cost() int { return p.size }
+
 // active reports whether the run holds its output.
-func (p *pending) active() bool { return len(p.ops) > 0 }
+func (p *pending) active() bool { return p.n > 0 }
 
 // waiting reports whether a held city or postcode is not drawn yet.
 func (p *pending) waiting() bool {
-	for _, op := range p.ops {
-		if op.kind == opAddress && !op.done {
-			return true
+	for _, c := range p.ops {
+		for _, op := range c {
+			if op.kind == opAddress && !op.done {
+				return true
+			}
 		}
 	}
 	return false
 }
 
-func (p *pending) add(op pendOp) {
-	p.size += len(op.tok.Raw) + len(op.value)
-	p.ops = append(p.ops, op)
+// keep copies b into the arena and returns where it sits: in the last
+// chunk when it has room, else in a new chunk.
+func (p *pending) keep(b []byte) span {
+	last := len(p.arena) - 1
+	if last < 0 || cap(p.arena[last])-len(p.arena[last]) < len(b) {
+		c := make([]byte, 0, max(arenaChunk, len(b)))
+		p.arena = append(p.arena, c)
+		p.size += cap(c)
+		last++
+	}
+	a := p.arena[last]
+	p.arena[last] = append(a, b...)
+	return span{chunk: last, start: len(a), end: len(a) + len(b)}
 }
+
+func (p *pending) add(op pendOp) {
+	last := len(p.ops) - 1
+	if last < 0 || len(p.ops[last]) == opChunk {
+		p.ops = append(p.ops, make([]pendOp, 0, opChunk))
+		p.size += opChunk * pendOpSize
+		last++
+	}
+	p.ops[last] = append(p.ops[last], op)
+	p.n++
+}
+
+// bytes returns the bytes of s.
+func (p *pending) bytes(s span) []byte { return p.arena[s.chunk][s.start:s.end] }
 
 // flush writes the held output to out, each city and postcode drawn, and
-// empties it.
+// empties it. It keeps its first chunk of each kind, when of the usual
+// size, for the next key set, and gives back the rest.
 func (p *pending) flush(out *dump.Output) error {
-	for _, op := range p.ops {
-		var err error
-		switch op.kind {
-		case opToken:
-			err = out.WriteToken(op.tok)
-		case opValue, opAddress:
-			err = out.WriteValue(op.value)
-		case opValueLike:
-			err = out.WriteValueLike(op.tok, op.value)
-		}
-		if err != nil {
-			return err
+	for _, c := range p.ops {
+		for _, op := range c {
+			var err error
+			tok := dump.Token{Type: op.typ, Raw: p.bytes(op.tok)}
+			switch op.kind {
+			case opToken:
+				err = out.WriteToken(tok)
+			case opValue, opAddress:
+				err = out.WriteValue(p.bytes(op.val))
+			case opValueLike:
+				err = out.WriteValueLike(tok, p.bytes(op.val))
+			}
+			if err != nil {
+				return err
+			}
 		}
 	}
-	clear(p.ops)
-	p.ops, p.size = p.ops[:0], 0
+	p.n, p.size = 0, 0
+	if len(p.ops) > 0 {
+		first := p.ops[0][:0]
+		clear(p.ops)
+		p.ops = append(p.ops[:0], first)
+		p.size += opChunk * pendOpSize
+	}
+	var first []byte
+	if len(p.arena) > 0 && cap(p.arena[0]) == arenaChunk {
+		first = p.arena[0][:0]
+	}
+	clear(p.arena)
+	p.arena = p.arena[:0]
+	if first != nil {
+		p.arena = append(p.arena, first)
+		p.size += arenaChunk
+	}
 	return nil
-}
-
-// copyToken returns tok with its own copy of its bytes.
-func copyToken(tok dump.Token) dump.Token {
-	tok.Raw = append([]byte(nil), tok.Raw...)
-	return tok
 }
 
 // writeToken writes a token as it is, or holds it while a key set waits.
 func (r *run) writeToken(tok dump.Token) error {
 	if r.pend.active() {
-		r.pend.add(pendOp{kind: opToken, tok: copyToken(tok)})
+		r.pend.add(pendOp{kind: opToken, typ: tok.Type, tok: r.pend.keep(tok.Raw)})
 		return r.bound()
 	}
 	return r.out.WriteToken(tok)
@@ -348,7 +415,7 @@ func (r *run) writeToken(tok dump.Token) error {
 // writeValue writes a replaced value, or holds it while a key set waits.
 func (r *run) writeValue(v []byte) error {
 	if r.pend.active() {
-		r.pend.add(pendOp{kind: opValue, value: append([]byte(nil), v...)})
+		r.pend.add(pendOp{kind: opValue, val: r.pend.keep(v)})
 		return r.bound()
 	}
 	return r.out.WriteValue(v)
@@ -358,7 +425,7 @@ func (r *run) writeValue(v []byte) error {
 // key set waits.
 func (r *run) writeValueLike(tok dump.Token, v []byte) error {
 	if r.pend.active() {
-		r.pend.add(pendOp{kind: opValueLike, tok: copyToken(tok), value: append([]byte(nil), v...)})
+		r.pend.add(pendOp{kind: opValueLike, typ: tok.Type, tok: r.pend.keep(tok.Raw), val: r.pend.keep(v)})
 		return r.bound()
 	}
 	return r.out.WriteValueLike(tok, v)
