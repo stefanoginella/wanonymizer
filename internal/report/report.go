@@ -358,16 +358,19 @@ func (r *Report) Order() {
 // Address counts an address that the run met (M-005): one billing or
 // shipping address of one owner, such as an order, a user, or the store,
 // with a postcode or a city. kept tells that a tax or shipping rule kept
-// its postcode or city (D-12); before, that the run replaced it before it
-// read the shop's location rules, on stdin (D-02).
-func (r *Report) Address(kept, before bool) {
+// its postcode or city (D-12).
+func (r *Report) Address(kept bool) {
 	r.addresses++
 	if kept {
 		r.addrKept++
 	}
-	if before {
-		r.addrBefore++
-	}
+}
+
+// AddressesBeforeRules counts n addresses, each counted by Address, that
+// the run replaced on stdin before location rules of their site that
+// come later in the dump (D-02, D-44).
+func (r *Report) AddressesBeforeRules(n int) {
+	r.addrBefore += n
 }
 
 // KeyTable lists a table of keys, once per name.

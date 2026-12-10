@@ -739,16 +739,18 @@ orders and the addresses (`wp_postmeta`, `wp_usermeta`, `wp_wc_*`)
 before the `wp_woocommerce_*` tables, so each address before their
 rows gets a postcode and a city drawn as if the shop had no tax or
 shipping rule, and can lose its tax rate or shipping zone on the copy,
-and the names of an order get names of their own. A `CREATE TABLE`
-alone reads no rule: in a dump that writes every table's structure
-first, every address before the rows counts, and so does every
-address of a shop whose tax rate, tax rate location, or shipping zone
-location table holds no row. Each site of a network has its own
-rules: an address matches only the rules of its own site's tables
-(`wp_2_` for `wp_2_postmeta`, `wp_` for the shared `wp_usermeta`), and
-counts as before the rules until that site's rows are read. The run
-still succeeds; the report counts these addresses and advises a FILE.
-For a shop, give the dump as a FILE.
+and the names of an order get names of their own. The report counts
+an address as replaced before the rules only when rows of its site's
+tax or shipping tables come later in the dump than the address: a
+`CREATE TABLE` alone reads no rule, so in a dump that writes every
+table's structure first, every address before the rows counts; an
+address whose site has no such rows after it, none at all or only
+empty tables, is not counted, as a FILE would not change it. Each site
+of a network has its own rules: an address matches only the rules of
+its own site's tables (`wp_2_` for `wp_2_postmeta`, `wp_` for the
+shared `wp_usermeta`), never another site's, also when its own site
+has none. The run still succeeds; the report counts these addresses
+and advises a FILE. For a shop, give the dump as a FILE.
 
 ### What a run stops on
 
@@ -1381,7 +1383,8 @@ failed run prints only its error. The report lists:
   the addresses whose postcode or city a tax or shipping rule kept,
   each stored copy of an address counted once (an order's address in
   HPOS and in its legacy post meta counts twice), and, on stdin, the addresses replaced
-  before the tax and shipping rules were read, with the advice to give
+  before the tax and shipping rules were read (those whose site's rule
+  rows come later in the dump), with the advice to give
   the dump as a FILE (see
   [What a run changes in a WooCommerce shop](#what-a-run-changes-in-a-woocommerce-shop));
 - the lines on what the run did not check: among them, what the sweep

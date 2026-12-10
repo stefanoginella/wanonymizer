@@ -34,6 +34,11 @@ type shop struct {
 	// complete: the first pass read every location row of the dump, so
 	// no address of the run comes before them.
 	complete bool
+	// waiting: on stdin, per site, the addresses counted since the last
+	// location rows of the site, or since the start (D-44). Once rows of
+	// the site come, they were replaced before the rules; at the end of
+	// the run, those of a site that got no more rows were not.
+	waiting map[siteKey]int
 	// links: per database and per table prefix, the customer user ID of
 	// each order ID.
 	links map[int]map[string]map[uint64]uint64
@@ -43,14 +48,16 @@ type shop struct {
 }
 
 // site is the location rules of one site of the dump: the rows of its
-// locations tables read so far, and the roles whose rows the run has
-// read, so that on stdin an address of the site read before all three
-// is replaced before the rules (D-02). A role counts once an INSERT of
-// its table was read, not at its CREATE TABLE, which a dump can write
-// long before the rows (F-10).
+// locations tables read so far.
 type site struct {
 	rules wcloc.Rules
-	roles map[packs.LocationRole]bool
+}
+
+// siteKey names a site: its database (the USE statements before) and
+// the table prefix of its tables.
+type siteKey struct {
+	seg    int
+	prefix string
 }
 
 // longestPrefix returns the value of m whose key is the longest that
@@ -77,11 +84,25 @@ func (s *shop) siteOf(seg int, prefix string) *site {
 	return s.sites[seg][prefix]
 }
 
-// rulesKnown reports whether the run has read the location rules of st,
-// the site of an address (siteOf): on a FILE always, as the first pass
-// read them; on stdin once it has read rows of each role of the site.
-func (s *shop) rulesKnown(st *site) bool {
-	return s.complete || st != nil && st.roles[packs.TaxRate] && st.roles[packs.TaxRateLocation] && st.roles[packs.ZoneLocation]
+// wait notes an address of the site k, counted on stdin: whether it was
+// replaced before the rules is told when rows of the site come, or not
+// at all (rowsCome). On a FILE the first pass read every rule, so no
+// address waits.
+func (s *shop) wait(k siteKey) {
+	if !s.complete {
+		s.waiting[k]++
+	}
+}
+
+// rowsCome returns the addresses of the site k that wait, now that an
+// INSERT of one of its locations tables begins on stdin: they were
+// replaced before the rules, as rules of their site come after them
+// (D-02, D-44). An address whose site gets no more location rows, an
+// empty locations table's included, is never returned.
+func (s *shop) rowsCome(k siteKey) int {
+	n := s.waiting[k]
+	delete(s.waiting, k)
+	return n
 }
 
 // siteFor returns the site of the locations tables of prefix in database
@@ -94,7 +115,7 @@ func (s *shop) siteFor(seg int, prefix string) *site {
 	}
 	st := byPrefix[prefix]
 	if st == nil {
-		st = &site{roles: map[packs.LocationRole]bool{}}
+		st = &site{}
 		byPrefix[prefix] = st
 	}
 	return st
@@ -114,8 +135,9 @@ const (
 
 func newShop() *shop {
 	return &shop{
-		sites: map[int]map[string]*site{},
-		links: map[int]map[string]map[uint64]uint64{},
+		sites:   map[int]map[string]*site{},
+		waiting: map[siteKey]int{},
+		links:   map[int]map[string]map[uint64]uint64{},
 		names: map[int]map[string]map[uint64]accountName{},
 	}
 }

@@ -600,8 +600,10 @@ type run struct {
 	addrCols [][roles]int
 	colAddr  []bool
 	// site is the site whose location rules the addresses of the current
-	// INSERT match (shop.siteOf), nil for none read.
-	site *site
+	// INSERT match (shop.siteOf), nil for none read, and siteKey names
+	// it.
+	site    *site
+	siteKey siteKey
 	// keyAddr are the fields of the addresses of a table of keys, by key
 	// name in ASCII lower case; setCol is the position of the column of
 	// its key sets, the order column, else the user column, -1 for none
@@ -837,10 +839,12 @@ func (r *run) start(st *dump.Statement) error {
 				return r.stop(reasonLocationColumn, fmt.Errorf("table %s: column %s", st.Table, c))
 			}
 		}
-		r.shop.siteFor(r.segment, table.Prefix(st.Table)).roles[l.Role] = true
 		if !r.first {
 			r.mode = modeKeep
 			if !r.shop.complete {
+				// On stdin, the addresses of the site read so far come
+				// before these rows of its rules (D-44).
+				r.rep.AddressesBeforeRules(r.shop.rowsCome(siteKey{r.segment, table.Prefix(st.Table)}))
 				r.reading = newReading(table, st.Table, values, false)
 			}
 			return nil
@@ -979,7 +983,8 @@ func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column, k ki
 	r.linkUsers(st.Table, table, names)
 	r.linkOrders(st.Table, table, names)
 	r.setAddresses(table, names)
-	r.site = r.shop.siteOf(r.segment, table.Prefix(st.Table))
+	r.siteKey = siteKey{r.segment, table.Prefix(st.Table)}
+	r.site = r.shop.siteOf(r.siteKey.seg, r.siteKey.prefix)
 	if cap(r.row.at) < len(r.cols) {
 		r.row.at = make([]int, len(r.cols))
 	}
