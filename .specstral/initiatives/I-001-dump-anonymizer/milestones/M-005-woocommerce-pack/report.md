@@ -1,0 +1,27 @@
+---
+id: M-005
+---
+
+## Checklist
+
+- [ ] T-01: pack format additions in `packs/` (`json:` field rules, the order link, the rules `phone`, `street`, `company`, `city`, `postcode`, the merge of a second pack with the conflict error), format tests, `architecture.md`
+- [ ] T-02: `scripts/gen-postcodes.*`, the generated `internal/wcloc/patterns.go` with its notice, and `internal/wcloc` matching of an address to its rule set
+- [ ] T-03: `internal/pseudo`: the postcode redraw, the fixed street, company, and city values, and the `phone` rule's replacement
+- [ ] T-04: `internal/rewrite` and `internal/anonymize`: JSON field rules by path before the sweep of the rest
+- [ ] T-05: `internal/anonymize`: first-pass reads, the order link (D-05), postcode and city rules with the stdin fallback, the two report counters
+- [ ] T-06: `packs/woocommerce.yaml` with every table, column, key, option, and field of `## Scope`
+- [ ] T-07: README and pack docs, `testing.md`, and the `uat` import check of AC-08
+- [ ] review
+- [ ] verify
+
+## AC tests
+
+- 8e4616b: go test ./cmd/wanonymizer -run TestWooCommerce -count=1 → 15 failing: no WooCommerce pack; the sweep empties postcodes and cities, names, emails, and phones are not linked, secrets, notes, and ruled IPs stay, no address counters in the report
+- 1e210d2: none (manual check) → AC-08 is the uat checklist `cmd/wanonymizer/testdata/uat/M-005.AC-08-import-check.md`, run on DDEV in `uat` (D-04, D-18)
+
+## Decisions
+
+| ID | Decision | Why | Rejected alternative |
+|---|---|---|---|
+| D-17 | The fixed values are `1 Example Street`, `Example Company`, and `Example City`, with `Sample City` when a tax rate names `Example City`; the same in every `--locale` | Plain English placeholders that read as fake in any admin, and one value per field keeps the README and the tests simple | A value per locale: three sets to keep and test for no gain in debugging |
+| D-19 | Readings the AC tests fix: `woocommerce_bacs_accounts` empties `account_name`, `account_number`, `sort_code`, `iban`, and `bic` and keeps `bank_name`; the PayPal `email` and `receiver_email` get the email replacement, its token and API fields are emptied; a refund's `post_password` is kept like an order key; a hashed rate-limit key gets a unique value with no part of the hash, and a key that holds a user ID stays; the report keys are `addresses_kept_by_rule` and `addresses_replaced_before_rules`, absent from a run with no WooCommerce rows | R-008 names these fields; a bank name or a user ID points to no person, and the M-009 and M-010 base compares need core reports byte for byte | Empty `bank_name` too: B2B debugging loses which bank pays out. Always print the counters: every core-only report changes |

@@ -4,8 +4,11 @@ title: woocommerce pack
 type: feature
 rigor: strict
 uat: yes
-status: defined
-spec_hash: aa73297675ce1704f541186597bcbdd36062c3dd8829f9e23f6e36268f2a89b5
+status: building
+spec_hash: 83382ae35f5a264d509a956f7364d5d7055430b964cf7b5c7721cd2918d04955
+ac_test_commits:
+  - 8e4616be09b8316c8b29e12bd45d6b1af845b980 aa73297675ce
+  - 1e210d2fc7d44f68bc4715a6d7edf2977baad472 83382ae35f5a
 ---
 
 ## Goal
@@ -67,3 +70,7 @@ A built-in WooCommerce pack for WooCommerce 11.3.1 core ([R-008](../../../../res
 | D-14 | The store's own address options get the customer address rules: street lines the fixed fake value, the postcode by D-09 and D-12 against the same rules, the city by D-11; country and state kept | The user's choice (2026-12-09): tax by store base and local pickup keep matching, and a home-run shop's owner address does not stay | Kept: a sole trader's home address stays |
 | D-15 | The pack format gets `json:` beside `serialized:`: a map from a field path inside a JSON value to a rule; the WooCommerce pack names the customer note and the customer fields inside Action Scheduler args, and the rest of a JSON value is swept | The user's choice (2026-12-09), the step that M-003 D-13 deferred: the form packs (M-008) will need it for entries kept as JSON (judgment); `format: 1` is not frozen until the first release | Sweep only, with the args of the email hooks that carry customer data turned into `[]`: those pending emails fail on the copy. Sweep only: a customer note in a pending email stays |
 | D-16 | Product review bodies (comments of type `review`) stay filler, as every comment body today | The user's choice (2026-12-09): a review is a customer's own free text, and a public review still ties a person to a purchase | Kept and swept: names and details the customer wrote stay |
+
+## Amendments
+
+- D-18: The uat checklist of AC-08, `cmd/wanonymizer/testdata/uat/M-005.AC-08-import-check.md`, comes in a second AC-test commit before any production code; no AC changes. The user's choice (2026-12-10): the first AC-test commit left it out, and `specstral check` traces AC-08 only through it.
