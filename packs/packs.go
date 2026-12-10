@@ -15,15 +15,29 @@
 //   - user: the column that holds the row's user ID, for the rules that
 //     take a name from that user (first-name, last-name, nickname, and
 //     name). In a users table it is the ID column, which the run's first
-//     pass keys each user's new names by (M-003 D-09).
+//     pass keys each user's new names by (M-003 D-09). nickname needs it.
 //   - order: the column that holds the row's order ID. In a table that
 //     names one, first-name and last-name take the name of the order's
-//     customer (M-005 D-05), so the table needs no user column for them.
+//     customer (M-005 D-05); in a table with neither a user nor an order
+//     column, they give a name of their own (M-005 D-21).
+//   - customer: in a table that names its order column, the column that
+//     holds the user ID of the order's customer, kept (M-005 D-20).
+//   - address: a list of addresses, each the country (or country-state,
+//     one value of country and state such as US:CA), state, city, and
+//     postcode columns of one address in a row, so that the city and
+//     postcode rules read their own country and state (M-005 D-22). A
+//     country and a state are kept, a city is ruled city, a postcode
+//     postcode, and the country column is a match column. Every column
+//     ruled city or postcode is in an address, no when block names a
+//     column of one, and a column is in one address at most.
 //   - a column's rule is a rule, or serialized: or json:, the rules of
 //     the fields of its PHP-serialized or JSON value, as for a key's
 //     value below (M-005 D-15).
 //   - keys: a table of keys and values, such as usermeta: the key
-//     column, the value column, and rules, a map from a key name to the
+//     column, the value column, customer and address as for a table
+//     (the customer key named exactly, kept; an address names keys
+//     exactly, each ruled as a column of an address is), and rules, a
+//     map from a key name to the
 //     rule of the value in a row with that key. A name matches exactly,
 //     or as a pattern: * stands for any run of characters, and a
 //     leading {prefix} for the table's own prefix ({prefix}capabilities
@@ -38,8 +52,10 @@
 //     (M-005 D-15). A path part compares with its key byte for byte,
 //     with case, so a key that holds a "." or is "*" cannot be named on
 //     its own. A field's rule can also be empty-all, which empties every
-//     string under the path, whatever its shape. A row whose key matches
-//     no rule has no rule.
+//     string under the path, whatever its shape. Beside serialized: or
+//     json:, address: lists the addresses of the value by field path,
+//     as for a table; the paths of one address differ only in their
+//     last part. A row whose key matches no rule has no rule.
 //   - when: blocks of a column, a value, and columns, the rules that
 //     replace the table's rules in a row where that column holds that
 //     value. A when block's rules are rules, never fields.
@@ -50,11 +66,12 @@
 //
 // Load reads one pack, or several in order (M-005): a table of a later
 // pack whose suffix is the suffix of a table of an earlier one adds its
-// column rules, its user and order columns, its key rules, and its when
-// blocks to that table, and names no match columns, which stay those of
-// the earlier table. A column, a key, a when value's column, or a user,
-// order, key, or value column that two packs rule differently fails the
-// load, so that no pack's rule wins by the order of the packs.
+// column rules, its user, order, and customer columns, its key rules,
+// its addresses, and its when blocks to that table, and names no match
+// columns, which stay those of the earlier table. A column, a key, a
+// when value's column, a user, order, customer, key, or value column, a
+// customer key, or an address field that two packs rule differently
+// fails the load, so that no pack's rule wins by the order of the packs.
 package packs
 
 import (
@@ -123,14 +140,11 @@ var rules = map[Rule]bool{
 	Phone: true, Street: true, Company: true, City: true, Postcode: true,
 }
 
-// userRules take their value from the row's user, so a table that uses
-// one names its user column. In a table that names its order column,
-// first-name and last-name take it from the order's customer instead
-// (D-05), so there only userOnlyRules need the user column.
-var (
-	userRules     = map[Rule]bool{FirstName: true, LastName: true, Nickname: true}
-	userOnlyRules = map[Rule]bool{Nickname: true}
-)
+// userOnlyRules take their value from the row's user only, so a table
+// that uses one names its user column. first-name and last-name take it
+// from the row's user, else from the order's customer (D-05), else give
+// a name of their own (D-21), so they need no column.
+var userOnlyRules = map[Rule]bool{Nickname: true}
 
 // Pack is a decoded rule pack.
 type Pack struct {
@@ -140,14 +154,16 @@ type Pack struct {
 // Table is a table of a pack: its suffix, its match columns, the rule
 // of each column it names, and its keys and when blocks.
 type Table struct {
-	suffix string
-	match  []string           // in lower case
-	rules  map[string]KeyRule // keyed by the column name in lower case
-	user   string             // the user column in lower case, or ""
-	order  string             // the order column in lower case, or ""
-	keys   *Keys
-	when   string                     // the column of the when blocks in lower case, or ""
-	whens  map[string]map[string]Rule // keyed by the value, then the column, in lower case
+	suffix    string
+	match     []string           // in lower case
+	rules     map[string]KeyRule // keyed by the column name in lower case
+	user      string             // the user column in lower case, or ""
+	order     string             // the order column in lower case, or ""
+	customer  string             // the customer column in lower case, or ""
+	addresses []Address
+	keys      *Keys
+	when      string                     // the column of the when blocks in lower case, or ""
+	whens     map[string]map[string]Rule // keyed by the value, then the column, in lower case
 }
 
 // Rule returns the rule of a column, compared without case, and false
@@ -175,6 +191,15 @@ func (t *Table) User() string { return t.user }
 // Order returns the column that holds the row's order ID, in lower
 // case, or "" when the table names none (D-05).
 func (t *Table) Order() string { return t.order }
+
+// Customer returns the column that holds the user ID of the customer of
+// the row's order, in lower case, or "" when the table names none
+// (M-005 D-20): customer_id of wc_orders.
+func (t *Table) Customer() string { return t.customer }
+
+// Addresses returns the addresses of a row of the table (M-005 D-22),
+// their fields column names in lower case, sorted by country.
+func (t *Table) Addresses() []Address { return t.addresses }
 
 // Prefix returns the prefix of a dump table of t: its name in ASCII
 // lower case without the table's suffix (wp_2_ of wp_2_comments).
@@ -334,10 +359,12 @@ type packFile struct {
 }
 
 type tableFile struct {
-	Suffix string   `yaml:"suffix"`
-	Match  []string `yaml:"match"`
-	User   string   `yaml:"user"`
-	Order  string   `yaml:"order"`
+	Suffix   string        `yaml:"suffix"`
+	Match    []string      `yaml:"match"`
+	User     string        `yaml:"user"`
+	Order    string        `yaml:"order"`
+	Customer string        `yaml:"customer"`
+	Address  []addressFile `yaml:"address"`
 	// A column's rule is a scalar (a rule name) or a mapping
 	// (serialized: or json:), so each is decoded from its node by
 	// ruleOf.
@@ -347,8 +374,10 @@ type tableFile struct {
 }
 
 type keysFile struct {
-	Key   string `yaml:"key"`
-	Value string `yaml:"value"`
+	Key      string        `yaml:"key"`
+	Value    string        `yaml:"value"`
+	Customer string        `yaml:"customer"`
+	Address  []addressFile `yaml:"address"`
 	// A rule is a scalar (a rule name) or a mapping (serialized: or
 	// json:), so each is decoded from its node by ruleOf.
 	Rules map[string]yaml.Node `yaml:"rules"`
@@ -381,8 +410,10 @@ func (d packDoc) wrap(err error) error {
 // key, a format other than Format, a rule outside the fixed list, a
 // column named twice in any case, a match column without a rule, a
 // malformed keys or when block, two key patterns that leave the rule of
-// a name to the order of the map, and a column, key, when value, or
-// table column that two documents rule differently, so that a mistyped
+// a name to the order of the map, a customer or an address that breaks
+// the checks of the package comment, a city or postcode rule outside an
+// address, and a column, key, when value, table column, or address
+// field that two documents rule differently, so that a mistyped
 // pack fails instead of leaving a column or a key without its rule.
 func Load(docs ...[]byte) (*Pack, error) {
 	if len(docs) == 0 {
@@ -457,12 +488,16 @@ func mergeTable(base, add tableFile) (tableFile, error) {
 	}
 	out := base
 	var err error
-	if out.User, err = mergeName(s, "user column", base.User, add.User); err != nil {
+	if out.User, err = mergeName(s, "user column", base.User, add.User, strings.ToLower); err != nil {
 		return tableFile{}, err
 	}
-	if out.Order, err = mergeName(s, "order column", base.Order, add.Order); err != nil {
+	if out.Order, err = mergeName(s, "order column", base.Order, add.Order, strings.ToLower); err != nil {
 		return tableFile{}, err
 	}
+	if out.Customer, err = mergeName(s, "customer column", base.Customer, add.Customer, strings.ToLower); err != nil {
+		return tableFile{}, err
+	}
+	out.Address = mergeAddresses(base.Address, add.Address, strings.ToLower)
 	out.Columns, err = mergeRules(base.Columns, add.Columns, strings.ToLower, func(name string, a, b yaml.Node) error {
 		return sameRule(a, b, false, fmt.Sprintf("%s: column %s", s, name))
 	})
@@ -475,12 +510,16 @@ func mergeTable(base, add tableFile) (tableFile, error) {
 			out.Keys = &k
 		} else {
 			k := *base.Keys
-			if k.Key, err = mergeName(s, "key column", base.Keys.Key, add.Keys.Key); err != nil {
+			if k.Key, err = mergeName(s, "key column", base.Keys.Key, add.Keys.Key, strings.ToLower); err != nil {
 				return tableFile{}, err
 			}
-			if k.Value, err = mergeName(s, "value column", base.Keys.Value, add.Keys.Value); err != nil {
+			if k.Value, err = mergeName(s, "value column", base.Keys.Value, add.Keys.Value, strings.ToLower); err != nil {
 				return tableFile{}, err
 			}
+			if k.Customer, err = mergeName(s, "customer key", base.Keys.Customer, add.Keys.Customer, lowerASCII); err != nil {
+				return tableFile{}, err
+			}
+			k.Address = mergeAddresses(base.Keys.Address, add.Keys.Address, lowerASCII)
 			k.Rules, err = mergeRules(base.Keys.Rules, add.Keys.Rules, lowerASCII, func(name string, a, b yaml.Node) error {
 				return sameRule(a, b, true, fmt.Sprintf("%s: key %s", s, name))
 			})
@@ -512,12 +551,12 @@ func mergeTable(base, add tableFile) (tableFile, error) {
 	return out, nil
 }
 
-// mergeName returns the column that base names, or add when base names
-// none, and an error when both name one and they differ in more than
-// case.
-func mergeName(suffix, what, base, add string) (string, error) {
+// mergeName returns the column or key that base names, or add when base
+// names none, and an error when both name one and they differ by fold,
+// the comparison of their names.
+func mergeName(suffix, what, base, add string, fold func(string) string) (string, error) {
 	switch {
-	case add == "" || strings.EqualFold(base, add):
+	case add == "" || fold(base) == fold(add):
 		return base, nil
 	case base == "":
 		return add, nil
@@ -572,10 +611,11 @@ func newTable(tf tableFile) (*Table, error) {
 		return nil, errors.New("no suffix")
 	}
 	t := &Table{
-		suffix: strings.ToLower(tf.Suffix),
-		rules:  make(map[string]KeyRule, len(tf.Columns)),
-		user:   strings.ToLower(tf.User),
-		order:  strings.ToLower(tf.Order),
+		suffix:   strings.ToLower(tf.Suffix),
+		rules:    make(map[string]KeyRule, len(tf.Columns)),
+		user:     strings.ToLower(tf.User),
+		order:    strings.ToLower(tf.Order),
+		customer: strings.ToLower(tf.Customer),
 	}
 	if len(tf.Columns) == 0 {
 		return nil, fmt.Errorf("%s: no column rules", tf.Suffix)
@@ -645,15 +685,31 @@ func newTable(tf tableFile) (*Table, error) {
 			return nil, err
 		}
 	}
+	if t.customer != "" {
+		// The run reads the original user ID, and the output keeps it.
+		switch {
+		case t.order == "":
+			return nil, fmt.Errorf("%s: customer column %s: %w", tf.Suffix, tf.Customer, errNoOrder)
+		case t.rules[t.customer].Rule != Keep:
+			return nil, fmt.Errorf("%s: customer column %s: its column rule must be keep", tf.Suffix, tf.Customer)
+		}
+		if err := need("customer", t.customer); err != nil {
+			return nil, err
+		}
+	}
+	if err := t.addAddresses(tf.Suffix, tf.Address); err != nil {
+		return nil, err
+	}
+	// first-name and last-name take the name of the row's user, else of
+	// its order's customer, else a name of their own (D-21); nickname is
+	// the user's new login, so only a user column gives it.
 	switch {
 	case t.user != "":
 		if err := need("user", t.user); err != nil {
 			return nil, err
 		}
-	case t.order == "" && t.uses(userRules):
-		return nil, fmt.Errorf("%s: a rule of the row's user (first-name, last-name, nickname) without a user column", tf.Suffix)
 	case t.uses(userOnlyRules):
-		return nil, fmt.Errorf("%s: nickname without a user column: the order column gives first-name and last-name only", tf.Suffix)
+		return nil, fmt.Errorf("%s: nickname without a user column", tf.Suffix)
 	}
 	return t, nil
 }

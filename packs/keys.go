@@ -18,11 +18,13 @@ const prefixMark = "{prefix}"
 // Keys are the rules of a table of keys and values: the rule of a row's
 // value comes from the key in the row's key column.
 type Keys struct {
-	suffix   string
-	key      string             // the key column in lower case
-	value    string             // the value column in lower case
-	exact    map[string]KeyRule // keyed by the name in lower case
-	patterns []pattern          // the longest first
+	suffix    string
+	key       string             // the key column in lower case
+	value     string             // the value column in lower case
+	exact     map[string]KeyRule // keyed by the name in lower case
+	patterns  []pattern          // the longest first
+	customer  string             // the customer key in lower case, or ""
+	addresses []Address
 }
 
 // KeyRule is the rule of a key's value, or of a column's: a rule, or
@@ -37,11 +39,16 @@ type KeyRule struct {
 	// JSON tells that Fields are of a JSON value (json:), not of a
 	// PHP-serialized one (serialized:) (M-005 D-15).
 	JSON bool
+	// Addresses are the addresses of the value (address: beside the
+	// fields, M-005 D-22): field paths of Fields, sorted by country.
+	// Each address is read in each array or object that holds its
+	// fields, whose paths differ only in their last part.
+	Addresses []Address
 }
 
 // equal reports whether two rules are the same.
 func (r KeyRule) equal(o KeyRule) bool {
-	return r.Rule == o.Rule && r.JSON == o.JSON && slices.Equal(r.Fields, o.Fields)
+	return r.Rule == o.Rule && r.JSON == o.JSON && slices.Equal(r.Fields, o.Fields) && slices.Equal(r.Addresses, o.Addresses)
 }
 
 // Field is the rule of the strings at a path inside a serialized or
@@ -65,6 +72,18 @@ func (k *Keys) Key() string { return k.key }
 
 // Value returns the value column, in lower case.
 func (k *Keys) Value() string { return k.value }
+
+// Customer returns the key whose value is the user ID of the customer of
+// the order in the row's order column, in ASCII lower case, or "" when
+// the keys name none (M-005 D-20): _customer_user of an order post.
+func (k *Keys) Customer() string { return k.customer }
+
+// Addresses returns the addresses of the keys (M-005 D-22), their fields
+// key names in ASCII lower case, sorted by country. An address is read
+// in each key set: the rows that hold one value in the table's order
+// column, else in its user column, else every row of the table (the
+// options of a store address).
+func (k *Keys) Addresses() []Address { return k.addresses }
 
 // Rule returns the rule of a key in the dump table named table, and
 // false when no name of the rules matches it: the row has no rule. An
@@ -162,6 +181,20 @@ func (t *Table) newKeys(kf keysFile) (*Keys, error) {
 			}
 		}
 	}
+	if kf.Customer != "" {
+		// The run reads the original user ID, and the output keeps it, so
+		// the key is named exactly and kept.
+		k.customer = lowerASCII(kf.Customer)
+		switch {
+		case t.order == "":
+			return nil, fmt.Errorf("customer key %s: %w", kf.Customer, errNoOrder)
+		case k.exact[k.customer].Rule != Keep:
+			return nil, fmt.Errorf("customer key %s: its rule must be keep, named exactly", kf.Customer)
+		}
+	}
+	if err := k.addAddresses(kf.Address); err != nil {
+		return nil, err
+	}
 	return k, nil
 }
 
@@ -175,8 +208,9 @@ func (p pattern) anyGlob() string {
 }
 
 // ruleOf decodes the rule of a key, or of a column when key is false: a
-// rule name (remove only for a key), or a mapping whose one key,
-// serialized or json, maps each field path to a rule.
+// rule name (remove only for a key), or a mapping whose one key
+// serialized or json maps each field path to a rule, and whose key
+// address, if any, lists the addresses of those fields (M-005 D-22).
 func ruleOf(n *yaml.Node, key bool) (KeyRule, error) {
 	switch n.Kind {
 	case yaml.ScalarNode:
@@ -191,16 +225,25 @@ func ruleOf(n *yaml.Node, key bool) (KeyRule, error) {
 	default:
 		return KeyRule{}, errors.New("not a rule")
 	}
-	for i := 0; i < len(n.Content); i += 2 {
-		if k := n.Content[i].Value; k != "serialized" && k != "json" {
+	var form string
+	var fields, address *yaml.Node
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		switch k := n.Content[i].Value; {
+		case k == "address" && address == nil:
+			address = n.Content[i+1]
+		case k == "address":
+			return KeyRule{}, errors.New("address is named twice")
+		case k != "serialized" && k != "json":
 			return KeyRule{}, fmt.Errorf("unknown key %q", k)
+		case fields != nil:
+			return KeyRule{}, errors.New("not a rule: one of serialized and json")
+		default:
+			form, fields = k, n.Content[i+1]
 		}
 	}
-	if len(n.Content) != 2 {
+	if fields == nil {
 		return KeyRule{}, errors.New("not a rule: one of serialized and json")
 	}
-	form := n.Content[0].Value
-	fields := n.Content[1]
 	if fields.Kind != yaml.MappingNode || len(fields.Content) == 0 {
 		return KeyRule{}, fmt.Errorf("%s: no field rules", form)
 	}
@@ -229,7 +272,17 @@ func ruleOf(n *yaml.Node, key bool) (KeyRule, error) {
 			}
 		}
 	}
-	return KeyRule{Fields: out, JSON: form == "json"}, nil
+	var files []addressFile
+	if address != nil {
+		if err := address.Load(&files, yaml.WithKnownFields(), yaml.WithUniqueKeys()); err != nil {
+			return KeyRule{}, fmt.Errorf("%s: address: %w", form, err)
+		}
+	}
+	addrs, err := fieldAddresses(files, out)
+	if err != nil {
+		return KeyRule{}, fmt.Errorf("%s: %w", form, err)
+	}
+	return KeyRule{Fields: out, JSON: form == "json", Addresses: addrs}, nil
 }
 
 // checkPath reports whether a field path is keys joined by ".", each

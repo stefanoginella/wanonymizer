@@ -24,6 +24,7 @@ tables:
       value: meta_value
       rules:
         first_name: first-name
+        nickname: nickname
         session_tokens: remove
         "{prefix}*capabilities": keep
         _transient_*: remove
@@ -86,7 +87,7 @@ func TestLoadRejectsAMalformedKeysWhenOrSerializedBlock(t *testing.T) {
 		{"key column not kept", "      meta_key: keep\n", "      meta_key: empty\n", "meta_key"},
 		{"value column with a column rule", "      umeta_id: keep\n", "      umeta_id: keep\n      meta_value: keep\n", "meta_value"},
 		{"value column not a match column", "[umeta_id, user_id, meta_key, meta_value]", "[umeta_id, user_id, meta_key]", "meta_value"},
-		{"user rule without a user column", "    user: user_id\n", "", "user column"},
+		{"nickname without a user column", "    user: user_id\n", "", "user column"},
 		{"user column not a match column", "user: user_id", "user: owner_id", "owner_id"},
 		{"when without a column", "column: post_type", `column: ""`, "no column"},
 		{"when column not a match column", "column: post_type", "column: post_status", "post_status"},
@@ -207,13 +208,19 @@ func TestRowRuleAppliesTheWhenBlockOfTheRowsValue(t *testing.T) {
 	}
 }
 
-// shopPack is a pack with the additions of M-005 (D-05, D-15) that Load
-// accepts; each case of the rejection test changes one part of it.
+// shopPack is a pack with the additions of M-005 (D-05, D-15, D-20,
+// D-21, D-22) that Load accepts, an address in each of the four
+// WooCommerce carriers: the columns of an address row, the keys of an
+// order post, the fields of a session's serialized customer, and the
+// store options with their one country-and-state value. Each case of
+// the rejection tests changes one part of it.
 const shopPack = `format: 1
 tables:
   - suffix: wc_order_addresses
-    match: [id, order_id, first_name, phone]
+    match: [id, order_id, first_name, phone, country]
     order: order_id
+    address:
+      - {country: Country, state: state, city: city, postcode: postcode}
     columns:
       id: keep
       order_id: keep
@@ -222,8 +229,17 @@ tables:
       company: company
       address_1: street
       city: city
+      state: keep
       postcode: postcode
+      country: keep
       phone: phone
+  - suffix: wc_orders
+    match: [id, customer_id]
+    order: id
+    customer: Customer_ID
+    columns:
+      id: keep
+      customer_id: keep
   - suffix: actionscheduler_actions
     match: [action_id, args]
     columns:
@@ -232,9 +248,18 @@ tables:
         json:
           1.*.customer_note: filler
           1.*.user_email: email
-      session:
+          1.*.first_name: first-name
+  - suffix: woocommerce_sessions
+    match: [session_id, session_value]
+    columns:
+      session_id: keep
+      session_value:
         serialized:
           customer.billing_postcode: postcode
+          customer.billing_city: city
+          customer.billing_country: keep
+        address:
+          - {country: customer.billing_country, city: customer.billing_city, postcode: customer.billing_postcode}
   - suffix: postmeta
     match: [meta_id, post_id, meta_key, meta_value]
     order: post_id
@@ -242,23 +267,47 @@ tables:
     keys:
       key: meta_key
       value: meta_value
+      customer: _Customer_User
+      address:
+        - country: _billing_country
+          state: _billing_state
+          city: _billing_city
+          postcode: _billing_postcode
       rules:
+        _customer_user: keep
         _billing_last_name: last-name
+        _billing_country: keep
+        _billing_state: keep
+        _billing_city: city
+        _billing_postcode: postcode
         _args:
           json:
             order.note: empty-all
+  - suffix: options
+    match: [option_id, option_name, option_value]
+    columns: {option_id: keep, option_name: keep}
+    keys:
+      key: option_name
+      value: option_value
+      address:
+        - {country-state: woocommerce_default_country, city: woocommerce_store_city, postcode: woocommerce_store_postcode}
+      rules:
+        woocommerce_default_country: keep
+        woocommerce_store_city: city
+        woocommerce_store_postcode: postcode
 `
 
-// M-005 D-05, D-15, risk "a pack misses a column or a key": a column or
-// a key takes the rules of the fields of a JSON or serialized value, a
-// table names the column of its rows' order, which lets first-name and
-// last-name go without a user column, and the address rules are rules.
+// M-005 D-05, D-15, D-21, risk "a pack misses a column or a key": a
+// column or a key takes the rules of the fields of a JSON or serialized
+// value, a table names the column of its rows' order, first-name and
+// last-name need neither a user nor an order column, and the address
+// rules are rules.
 func TestLoadReadsJSONFieldsTheOrderColumnAndTheAddressRules(t *testing.T) {
 	p, err := packs.Load([]byte(shopPack))
 	if err != nil {
 		t.Fatalf("Load of the pack: %v", err)
 	}
-	addresses, m := p.Match("wp_wc_order_addresses", "", []string{"id", "order_id", "first_name", "phone"})
+	addresses, m := p.Match("wp_wc_order_addresses", "", []string{"id", "order_id", "first_name", "phone", "country"})
 	if m != packs.Matched || addresses.Order() != "order_id" || addresses.User() != "" {
 		t.Fatalf("Match(wp_wc_order_addresses) = %d with order %q, user %q; want order_id and no user", m, addresses.Order(), addresses.User())
 	}
@@ -272,8 +321,8 @@ func TestLoadReadsJSONFieldsTheOrderColumnAndTheAddressRules(t *testing.T) {
 	}
 
 	actions, _ := p.Match("wp_actionscheduler_actions", "", []string{"action_id", "args"})
-	if actions == nil {
-		t.Fatalf("the pack does not match its actions table")
+	if actions == nil || actions.User() != "" || actions.Order() != "" {
+		t.Fatalf("the pack's actions table: %v, want one with no user or order column", actions)
 	}
 	if rule, ok := actions.Rule("ARGS"); !ok || rule != "" {
 		t.Errorf("Rule(ARGS) = %q, %v; want no rule of its own, as its fields hold them", rule, ok)
@@ -282,8 +331,9 @@ func TestLoadReadsJSONFieldsTheOrderColumnAndTheAddressRules(t *testing.T) {
 		column string
 		want   packs.KeyRule
 	}{
-		{"Args", packs.KeyRule{JSON: true, Fields: []packs.Field{{Path: "1.*.customer_note", Rule: packs.Filler}, {Path: "1.*.user_email", Rule: packs.Email}}}},
-		{"session", packs.KeyRule{Fields: []packs.Field{{Path: "customer.billing_postcode", Rule: packs.Postcode}}}},
+		{"Args", packs.KeyRule{JSON: true, Fields: []packs.Field{
+			{Path: "1.*.customer_note", Rule: packs.Filler}, {Path: "1.*.first_name", Rule: packs.FirstName}, {Path: "1.*.user_email", Rule: packs.Email},
+		}}},
 		{"action_id", packs.KeyRule{Rule: packs.Keep}},
 	} {
 		got, ok := actions.Column(c.column)
@@ -306,7 +356,7 @@ func TestLoadReadsJSONFieldsTheOrderColumnAndTheAddressRules(t *testing.T) {
 // json block, a rule that the order column cannot give, or an order
 // column that a matched table may lack fails the load.
 func TestLoadRejectsAMalformedJSONBlockOrOrderColumn(t *testing.T) {
-	const args = "        json:\n          1.*.customer_note: filler\n          1.*.user_email: email\n"
+	const args = "        json:\n          1.*.customer_note: filler\n          1.*.user_email: email\n          1.*.first_name: first-name\n"
 	for _, c := range []struct {
 		name, old, new, word string // word: what the error names
 	}{
@@ -317,7 +367,6 @@ func TestLoadRejectsAMalformedJSONBlockOrOrderColumn(t *testing.T) {
 		{"remove as a column rule", "      city: city\n", "      city: remove\n", "remove"},
 		{"JSON paths that name one field", "1.*.user_email: email", "1.*.user_email: email\n          \"*.*.customer_note.x\": empty", "*.*.customer_note.x"},
 		{"nickname with an order column only", "      last_name: last-name\n", "      last_name: nickname\n", "nickname"},
-		{"user rule with no user or order column", "    order: post_id\n", "", "user column"},
 		{"order column not a match column", "order: order_id", "order: parent_id", "parent_id"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -336,15 +385,132 @@ func TestLoadRejectsAMalformedJSONBlockOrOrderColumn(t *testing.T) {
 	}
 }
 
+// M-005 D-20, D-22, AC-04, risk "a pack misses a column or a key": each
+// carrier of an address gives the fields of each address in it (a row's
+// columns, an order post's keys, a serialized value's paths, and the
+// store options, whose country and state are one value), and an order
+// row or an order post names the column or key of its customer.
+func TestLoadReadsTheAddressesAndTheCustomerOfATableKeysAndFields(t *testing.T) {
+	p, err := packs.Load([]byte(shopPack))
+	if err != nil {
+		t.Fatalf("Load of the pack: %v", err)
+	}
+	match := func(name string, columns ...string) *packs.Table {
+		t.Helper()
+		table, m := p.Match(name, "", columns)
+		if m != packs.Matched {
+			t.Fatalf("Match(%s) = %d, want Matched", name, m)
+		}
+		return table
+	}
+	rows := match("wp_wc_order_addresses", "id", "order_id", "first_name", "phone", "country")
+	if want := []packs.Address{{Country: "country", State: "state", City: "city", Postcode: "postcode"}}; !slices.Equal(rows.Addresses(), want) {
+		t.Errorf("wc_order_addresses Addresses() = %+v, want %+v", rows.Addresses(), want)
+	}
+	if orders := match("wp_wc_orders", "id", "customer_id"); orders.Customer() != "customer_id" || orders.Addresses() != nil {
+		t.Errorf("wc_orders Customer() = %q, Addresses() = %+v; want customer_id and none", orders.Customer(), orders.Addresses())
+	}
+
+	postmeta := match("wp_postmeta", "meta_id", "post_id", "meta_key", "meta_value").Keys()
+	if want := []packs.Address{{Country: "_billing_country", State: "_billing_state", City: "_billing_city", Postcode: "_billing_postcode"}}; !slices.Equal(postmeta.Addresses(), want) {
+		t.Errorf("postmeta Addresses() = %+v, want %+v", postmeta.Addresses(), want)
+	}
+	if postmeta.Customer() != "_customer_user" {
+		t.Errorf("postmeta Customer() = %q, want _customer_user", postmeta.Customer())
+	}
+
+	options := match("wp_options", "option_id", "option_name", "option_value").Keys()
+	if want := []packs.Address{{Country: "woocommerce_default_country", CountryState: true, City: "woocommerce_store_city", Postcode: "woocommerce_store_postcode"}}; !slices.Equal(options.Addresses(), want) {
+		t.Errorf("options Addresses() = %+v, want %+v", options.Addresses(), want)
+	}
+	if options.Customer() != "" {
+		t.Errorf("options Customer() = %q, want none", options.Customer())
+	}
+
+	session, _ := match("wp_woocommerce_sessions", "session_id", "session_value").Column("session_value")
+	if want := []packs.Address{{Country: "customer.billing_country", City: "customer.billing_city", Postcode: "customer.billing_postcode"}}; !slices.Equal(session.Addresses, want) {
+		t.Errorf("session_value Addresses = %+v, want %+v", session.Addresses, want)
+	}
+}
+
+// M-005 D-20, D-22, AC-04, risk "a pack misses a column or a key": an
+// address that names no country, a field that its place does not rule
+// as its part of an address (a kept country or state, a city ruled city,
+// a postcode ruled postcode), a field of two addresses, a country column
+// that a matched table may lack, a key pattern or a path in another
+// array, a city or postcode rule outside an address, a when block on an
+// address, and a customer without an order column or not kept fail the
+// load, so that no postcode or city is drawn without its country.
+func TestLoadRejectsAnAddressOrCustomerThatLeavesAFieldWithoutItsCountry(t *testing.T) {
+	const session = "{country: customer.billing_country, city: customer.billing_city, postcode: customer.billing_postcode}"
+	for _, c := range []struct {
+		name string
+		edit []string // old and new text, in pairs
+		word string   // what the error names
+	}{
+		{"unknown key of an address", []string{"          postcode: _billing_postcode", "          postcod: _billing_postcode"}, "postcod"},
+		{"unknown key of a value's address", []string{"{country: customer.", "{countri: customer."}, "countri"},
+		{"address without a country", []string{"{country: Country, ", "{"}, "no country"},
+		{"country and country-state at once", []string{"{country-state: woocommerce_default_country, ", "{country-state: woocommerce_default_country, country: woocommerce_default_country, "}, "country-state at once"},
+		{"state beside country-state", []string{"{country-state: woocommerce_default_country, ", "{country-state: woocommerce_default_country, state: woocommerce_store_state, "}, "holds the state"},
+		{"address without a city or postcode", []string{session, "{country: customer.billing_country}"}, "no city or postcode"},
+		{"country not kept", []string{"      country: keep\n", "      country: empty\n"}, "must be keep"},
+		{"state not ruled", []string{"        _billing_state: keep\n", ""}, "_billing_state"},
+		{"postcode key ruled otherwise", []string{"_billing_postcode: postcode", "_billing_postcode: keep"}, "must be postcode"},
+		{"city field ruled otherwise", []string{"customer.billing_city: city", "customer.billing_city: empty"}, "must be city"},
+		{"field of two addresses", []string{"      rules:\n        _customer_user", "        - {country: _billing_country, city: _billing_city}\n      rules:\n        _customer_user"}, "_billing_country"},
+		{"country column not a match column", []string{"[id, order_id, first_name, phone, country]", "[id, order_id, first_name, phone]"}, "match column"},
+		{"address key that is a pattern", []string{"postcode: _billing_postcode\n", "postcode: _billing_post*\n"}, "_billing_post*"},
+		{"address field that is not a field of the value", []string{"city: customer.billing_city,", "city: customer.city,"}, "customer.city"},
+		{"address fields in two arrays", []string{
+			"customer.billing_city: city", "customer.billing_city: keep\n          other.billing_city: city",
+			"city: customer.billing_city,", "city: other.billing_city,",
+		}, "other.billing_city"},
+		{"postcode column outside an address", []string{"      phone: phone\n", "      phone: phone\n      shipping_postcode: postcode\n"}, "shipping_postcode"},
+		{"postcode key outside an address", []string{"        _billing_last_name: last-name\n", "        _billing_last_name: last-name\n        _shipping_postcode: postcode\n"}, "_shipping_postcode"},
+		{"city key pattern", []string{"        _billing_last_name: last-name\n", "        _billing_last_name: last-name\n        _shipping_*: city\n"}, "_shipping_*"},
+		{"postcode field outside an address", []string{"          customer.billing_country: keep\n", "          customer.billing_country: keep\n          customer.shipping_postcode: postcode\n"}, "customer.shipping_postcode"},
+		{"when block on an address column", []string{"    order: order_id\n", "    order: order_id\n    when: [{column: id, value: \"1\", columns: {city: keep}}]\n"}, "field of an address"},
+		{"when block with a postcode rule", []string{"    order: order_id\n", "    order: order_id\n    when: [{column: id, value: \"1\", columns: {company: postcode}}]\n"}, "company"},
+		{"customer column without an order column", []string{"    order: id\n", ""}, "order:"},
+		{"customer column not a match column", []string{"match: [id, customer_id]", "match: [id]"}, "customer column customer_id"},
+		{"customer column not kept", []string{"      customer_id: keep\n", "      customer_id: empty\n"}, "must be keep"},
+		{"customer key without an order column", []string{"    order: post_id\n", ""}, "_Customer_User"},
+		{"customer key not kept", []string{"        _customer_user: keep\n", "        _customer_user: empty\n"}, "_Customer_User"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			data := shopPack
+			for i := 0; i < len(c.edit); i += 2 {
+				changed := strings.Replace(data, c.edit[i], c.edit[i+1], 1)
+				if changed == data {
+					t.Fatalf("edit %q does not change the pack", c.edit[i])
+				}
+				data = changed
+			}
+			_, err := packs.Load([]byte(data))
+			if err == nil {
+				t.Fatalf("Load accepted the pack:\n%s", data)
+			}
+			if !strings.Contains(err.Error(), c.word) {
+				t.Errorf("Load error %q does not name %q", err, c.word)
+			}
+		})
+	}
+}
+
 // mergePack adds to the tables of formatPack, as a second built-in pack
 // adds to the core pack (M-005), and adds a table of its own.
 const mergePack = `format: 1
 tables:
   - suffix: usermeta
     keys:
+      address:
+        - {country: billing_country, postcode: billing_postcode}
       rules:
         billing_phone: phone
         First_Name: first-name
+        billing_country: keep
+        billing_postcode: postcode
   - suffix: posts
     order: ID
     columns:
@@ -359,22 +525,25 @@ tables:
         columns:
           post_excerpt: empty
   - suffix: wc_orders
-    match: [id, customer_note]
+    match: [id, customer_note, customer_id]
     order: id
+    customer: customer_id
     columns:
       id: keep
+      customer_id: keep
       customer_note: filler
 `
 
-// M-005 (plan: the merge of a second pack), risk "a pack misses a
-// column or a key": a later pack's keys, columns, order column, and when
-// blocks join the rules of an earlier pack's table of the same suffix,
-// a rule that both name the same is no conflict, and the earlier rules
-// stay.
+// M-005 (plan: the merge of a second pack; D-20, D-22), risk "a pack
+// misses a column or a key": a later pack's keys, columns, order and
+// customer columns, addresses, and when blocks join the rules of an
+// earlier pack's table of the same suffix, a rule or an address that
+// both name the same is no conflict, and the earlier rules stay.
 func TestLoadMergesALaterPackIntoTheTablesOfAnEarlierOne(t *testing.T) {
-	p, err := packs.Load([]byte(formatPack), []byte(mergePack))
+	const sameAddress = "format: 1\ntables:\n  - suffix: usermeta\n    keys: {address: [{country: BILLING_COUNTRY, postcode: billing_postcode}]}\n"
+	p, err := packs.Load([]byte(formatPack), []byte(mergePack), []byte(sameAddress))
 	if err != nil {
-		t.Fatalf("Load of the two packs: %v", err)
+		t.Fatalf("Load of the three packs: %v", err)
 	}
 	usermeta, _ := p.Match("wp_usermeta", "", []string{"umeta_id", "user_id", "meta_key", "meta_value"})
 	if usermeta == nil {
@@ -386,6 +555,9 @@ func TestLoadMergesALaterPackIntoTheTablesOfAnEarlierOne(t *testing.T) {
 		if got, ok := usermeta.Keys().Rule("wp_usermeta", key); !ok || got.Rule != want {
 			t.Errorf("usermeta Rule(%q) = %+v, %v; want %q", key, got, ok, want)
 		}
+	}
+	if got, want := usermeta.Keys().Addresses(), []packs.Address{{Country: "billing_country", Postcode: "billing_postcode"}}; !slices.Equal(got, want) {
+		t.Errorf("usermeta Addresses() = %+v, want %+v", got, want)
 	}
 
 	posts, _ := p.Match("wp_posts", "", []string{"ID", "post_type", "post_title"})
@@ -407,15 +579,16 @@ func TestLoadMergesALaterPackIntoTheTablesOfAnEarlierOne(t *testing.T) {
 		}
 	}
 
-	if orders, m := p.Match("wp_wc_orders", "", []string{"id", "customer_note"}); m != packs.Matched || orders.Order() != "id" {
-		t.Errorf("Match(wp_wc_orders) = %d, want the later pack's own table", m)
+	if orders, m := p.Match("wp_wc_orders", "", []string{"id", "customer_note", "customer_id"}); m != packs.Matched || orders.Order() != "id" || orders.Customer() != "customer_id" {
+		t.Errorf("Match(wp_wc_orders) = %d, want the later pack's own table with its customer column", m)
 	}
 }
 
 // M-005 (plan: the merge never picks a winner silently), risk "a pack
 // misses a column or a key": a third pack that rules a key, a column, a
-// when value's column, or a table's own columns otherwise than the
-// packs before it fails the load, and the error names the pack.
+// when value's column, a table's own columns, or an address field
+// otherwise than the packs before it fails the load, and the error
+// names the pack.
 func TestLoadRejectsAPackThatRulesAnEarlierPacksTableDifferently(t *testing.T) {
 	for _, c := range []struct {
 		name, table, word string // table: the third pack's table; word: what the error names
@@ -427,6 +600,8 @@ func TestLoadRejectsAPackThatRulesAnEarlierPacksTableDifferently(t *testing.T) {
 		{"a when value's column", "suffix: posts\n    when: [{column: post_type, value: SHOP_ORDER, columns: {post_password: empty}}]", "post_password"},
 		{"a when block on another column", "suffix: posts\n    when: [{column: post_title, value: x, columns: {post_title: keep}}]", "post_title"},
 		{"the order column", "suffix: wc_orders\n    order: customer_note", "customer_note"},
+		{"the customer column", "suffix: wc_orders\n    customer: customer_note", "customer_note"},
+		{"an address with a field of an earlier pack's address", "suffix: usermeta\n    keys: {address: [{country: shipping_country, postcode: billing_postcode}], rules: {shipping_country: keep}}", "billing_postcode"},
 		{"the user column", "suffix: usermeta\n    user: umeta_id", "umeta_id"},
 		{"the key column", "suffix: usermeta\n    keys: {key: umeta_id}", "umeta_id"},
 		{"match columns", "suffix: posts\n    match: [ID]", "match"},
