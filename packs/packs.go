@@ -55,10 +55,16 @@
 //     string under the path, whatever its shape. Beside serialized: or
 //     json:, address: lists the addresses of the value by field path,
 //     as for a table; the paths of one address differ only in their
-//     last part. A row whose key matches no rule has no rule.
+//     last part. Beside them, else: hash gives a value that is no
+//     serialized or JSON text and is a hash whole, 32 or more hex
+//     digits, the hash rule (M-005 D-30): the MD5 that Action Scheduler
+//     keeps in args when the JSON sits in extended_args. Any other value
+//     that cannot be read stays unreadable. A row whose key matches no
+//     rule has no rule.
 //   - when: blocks of a column, a value, and columns, the rules that
 //     replace the table's rules in a row where that column holds that
-//     value. A when block's rules are rules, never fields.
+//     value. A when block's rule of a column is a rule, or serialized:
+//     or json: with their fields, as a table's (M-005 D-30).
 //   - locations: the role of a table whose rows hold a shop's location
 //     rules (tax-rate, tax-rate-location, or zone-location) and the
 //     match columns that the run reads from them: a tax rate's id,
@@ -178,9 +184,9 @@ type Table struct {
 	customer  string             // the customer column in lower case, or ""
 	addresses []Address
 	keys      *Keys
-	when      string                     // the column of the when blocks in lower case, or ""
-	whens     map[string]map[string]Rule // keyed by the value, then the column, in lower case
-	locations *Locations                 // nil for a table whose rows hold no location rules
+	when      string                        // the column of the when blocks in lower case, or ""
+	whens     map[string]map[string]KeyRule // keyed by the value, then the column, in lower case
+	locations *Locations                    // nil for a table whose rows hold no location rules
 }
 
 // Rule returns the rule of a column, compared without case, and false
@@ -234,21 +240,31 @@ func (t *Table) When() string { return t.when }
 
 // RowRule returns the rule of a column in a row whose When column holds
 // value: the rule of the when block of that value when it names the
-// column, else the table's rule.
+// column, else the table's rule. A rule of the fields of the column's
+// value returns "" and true: RowColumn returns its fields.
 func (t *Table) RowRule(value, column string) (Rule, bool) {
+	r, ok := t.RowColumn(value, column)
+	return r.Rule, ok
+}
+
+// RowColumn returns the rule of a column in a row whose When column
+// holds value, as a rule or as the rules of the fields of its value: the
+// when block's of that value when it names the column, else the
+// table's (Column).
+func (t *Table) RowColumn(value, column string) (KeyRule, bool) {
 	if cols, ok := t.whens[lowerASCII(value)]; ok {
 		if r, ok := cols[strings.ToLower(column)]; ok {
 			return r, true
 		}
 	}
-	return t.Rule(column)
+	return t.Column(column)
 }
 
 // WhenRules returns the rules that the when blocks give a column,
-// compared without case, in the order of their values; none when no
-// block names it.
-func (t *Table) WhenRules(column string) []Rule {
-	var out []Rule
+// compared without case, in the order of their values, each a rule or
+// the rules of its value's fields; none when no block names it.
+func (t *Table) WhenRules(column string) []KeyRule {
+	var out []KeyRule
 	key := strings.ToLower(column)
 	for _, value := range slices.Sorted(maps.Keys(t.whens)) {
 		if r, ok := t.whens[value][key]; ok {
@@ -402,9 +418,11 @@ type keysFile struct {
 }
 
 type whenFile struct {
-	Column  string          `yaml:"column"`
-	Value   string          `yaml:"value"`
-	Columns map[string]Rule `yaml:"columns"`
+	Column string `yaml:"column"`
+	Value  string `yaml:"value"`
+	// A rule is a scalar (a rule name) or a mapping (serialized: or
+	// json:), so each is decoded from its node by ruleOf (M-005 D-30).
+	Columns map[string]yaml.Node `yaml:"columns"`
 }
 
 // packDoc is one pack to load: its YAML and the name that its errors
@@ -560,11 +578,8 @@ func mergeTable(base, add tableFile) (tableFile, error) {
 			out.When = append(out.When, w)
 			continue
 		}
-		out.When[at].Columns, err = mergeRules(out.When[at].Columns, w.Columns, strings.ToLower, func(name string, a, b Rule) error {
-			if a != b {
-				return fmt.Errorf("%s: when %s is %s: column %s: an earlier pack rules it differently", s, w.Column, w.Value, name)
-			}
-			return nil
+		out.When[at].Columns, err = mergeRules(out.When[at].Columns, w.Columns, strings.ToLower, func(name string, a, b yaml.Node) error {
+			return sameRule(a, b, false, fmt.Sprintf("%s: when %s is %s: column %s", s, w.Column, w.Value, name))
 		})
 		if err != nil {
 			return tableFile{}, err
@@ -777,7 +792,7 @@ func (t *Table) uses(set map[Rule]bool) bool {
 	}
 	for _, cols := range t.whens {
 		for _, r := range cols {
-			if set[r] {
+			if in(r) {
 				return true
 			}
 		}
@@ -787,7 +802,8 @@ func (t *Table) uses(set map[Rule]bool) bool {
 
 // addWhens adds the when blocks of a table. Every block tests one
 // column, so at most one block applies to a row, and each names columns
-// that the table rules.
+// that the table rules, each with a rule or the rules of its value's
+// fields (M-005 D-30).
 func (t *Table) addWhens(suffix string, blocks []whenFile) error {
 	for i, w := range blocks {
 		if w.Column == "" {
@@ -808,14 +824,15 @@ func (t *Table) addWhens(suffix string, blocks []whenFile) error {
 		if len(w.Columns) == 0 {
 			return fmt.Errorf("%s: when %s is %s: no column rules", suffix, w.Column, w.Value)
 		}
-		cols := make(map[string]Rule, len(w.Columns))
+		cols := make(map[string]KeyRule, len(w.Columns))
 		for _, c := range slices.Sorted(maps.Keys(w.Columns)) {
-			rule := w.Columns[c]
+			node := w.Columns[c]
 			key := strings.ToLower(c)
 			if _, ok := t.rules[key]; !ok {
 				return fmt.Errorf("%s: when %s is %s: column %s has no table rule", suffix, w.Column, w.Value, c)
 			}
-			if err := checkRule(rule); err != nil {
+			rule, err := ruleOf(&node, false)
+			if err != nil {
 				return fmt.Errorf("%s: when %s is %s: column %s: %w", suffix, w.Column, w.Value, c, err)
 			}
 			if _, dup := cols[key]; dup {
@@ -824,7 +841,7 @@ func (t *Table) addWhens(suffix string, blocks []whenFile) error {
 			cols[key] = rule
 		}
 		if t.whens == nil {
-			t.whens = make(map[string]map[string]Rule)
+			t.whens = make(map[string]map[string]KeyRule)
 		}
 		t.whens[value] = cols
 	}

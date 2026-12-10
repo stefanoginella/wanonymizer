@@ -713,3 +713,95 @@ func TestLoadRejectsALocationsKeyThatCannotBeReadOrWouldChangeARow(t *testing.T)
 		}
 	})
 }
+
+// whenFieldsPack rules the fields of a column's JSON value in a when
+// block (M-005 report D-30), with else: hash for the MD5 that a long
+// action keeps in args.
+const whenFieldsPack = `format: 1
+tables:
+  - suffix: actionscheduler_actions
+    match: [action_id, hook, args]
+    columns:
+      action_id: keep
+      hook: keep
+      args: hash
+    when:
+      - column: hook
+        value: woocommerce_send_queued_transactional_email
+        columns:
+          args:
+            json:
+              1.0.customer_note: filler
+            else: hash
+`
+
+// M-005 report D-30, risk "a pack misses a column or a key": a when
+// block gives a column the rules of its JSON fields, with else: hash, in
+// the rows of its value only; every other row keeps the table's rule.
+func TestWhenBlockRulesTheFieldsOfAColumnInItsRowsOnly(t *testing.T) {
+	p, err := packs.Load([]byte(whenFieldsPack))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	actions, m := p.Match("wp_actionscheduler_actions", "", []string{"action_id", "hook", "args"})
+	if m != packs.Matched {
+		t.Fatalf("Match = %d, want Matched", m)
+	}
+	got, ok := actions.RowColumn("WooCommerce_Send_Queued_Transactional_Email", "ARGS")
+	want := []packs.Field{{Path: "1.0.customer_note", Rule: packs.Filler}}
+	if !ok || got.Rule != "" || !got.JSON || got.Else != packs.Hash || !slices.Equal(got.Fields, want) {
+		t.Errorf("RowColumn(queued email, args) = %+v, %v; want the JSON fields %+v with else hash", got, ok, want)
+	}
+	if rule, ok := actions.RowRule("woocommerce_send_queued_transactional_email", "args"); !ok || rule != "" {
+		t.Errorf("RowRule(queued email, args) = %q, %v; want no rule of its own, as its fields hold them", rule, ok)
+	}
+	if got, ok := actions.RowColumn("track_partial_download", "args"); !ok || got.Rule != packs.Hash || got.Fields != nil {
+		t.Errorf("RowColumn(track_partial_download, args) = %+v, %v; want the table's hash", got, ok)
+	}
+}
+
+// M-005 report D-30, risk "a pack misses a column or a key": a mistyped
+// field block in a when block, an else rule other than hash or without
+// fields, or a later pack that rules a when value's fields otherwise
+// fails the load.
+func TestLoadRejectsAMalformedWhenFieldBlockOrElse(t *testing.T) {
+	const fields = "            json:\n              1.0.customer_note: filler\n            else: hash\n"
+	for _, c := range []struct {
+		name, old, new, word string // word: what the error names
+	}{
+		{"when json without fields", fields, "            json: {}\n", "json"},
+		{"remove inside a when JSON value", "customer_note: filler", "customer_note: remove", "remove"},
+		{"postcode field outside an address", "customer_note: filler", "customer_note: postcode", "customer_note"},
+		{"unknown key of a when field block", "            else: hash\n", "            otherwise: hash\n", "otherwise"},
+		{"else other than hash", "else: hash", "else: keep", "else"},
+		{"else without fields", fields, "            else: hash\n", "one of serialized and json"},
+		{"else that is a list", "      args: hash\n", "      args: {json: {a: empty}, else: [hash]}\n", "else"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			data := strings.Replace(whenFieldsPack, c.old, c.new, 1)
+			if data == whenFieldsPack {
+				t.Fatalf("the case does not change the pack")
+			}
+			_, err := packs.Load([]byte(data))
+			if err == nil {
+				t.Fatalf("Load accepted the pack:\n%s", data)
+			}
+			if !strings.Contains(err.Error(), c.word) {
+				t.Errorf("Load error %q does not name %q", err, c.word)
+			}
+		})
+	}
+	later := func(rule string) []byte {
+		return []byte("format: 1\ntables:\n  - suffix: actionscheduler_actions\n    when:\n" +
+			"      - {column: hook, value: woocommerce_send_queued_transactional_email, columns: {args: " + rule + "}}\n")
+	}
+	if _, err := packs.Load([]byte(whenFieldsPack), later("{json: {1.0.customer_note: filler}, else: hash}")); err != nil {
+		t.Errorf("Load of a later pack with the same when fields: %v", err)
+	}
+	for _, rule := range []string{"{json: {1.0.customer_note: empty}, else: hash}", "{json: {1.0.customer_note: filler}}", "filler"} {
+		_, err := packs.Load([]byte(whenFieldsPack), later(rule))
+		if err == nil || !strings.HasPrefix(err.Error(), "pack 2: ") || !strings.Contains(err.Error(), "args") {
+			t.Errorf("Load of a later pack whose when block rules args %s: %v, want an error of pack 2 that names args", rule, err)
+		}
+	}
+}

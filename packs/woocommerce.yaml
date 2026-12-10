@@ -65,29 +65,44 @@ tables:
       last_attempt_gmt: keep
       last_attempt_local: keep
       claim_id: keep
-      # A pending woocommerce_new_customer_note email holds
-      # [filter, [{order_id, customer_note}], locale]: the customer's note
-      # becomes filler of its byte length (D-06, D-15). The rest of the
-      # args is kept and swept. A value that is no JSON array or object,
-      # such as the MD5 in args when the JSON sits in extended_args, or
-      # whose path 1.0 holds a number (the order ID of another queued
-      # email), cannot be read with the rule: it is emptied and counted
-      # as unreadable (M-005 T-04).
-      args:
-        json:
-          1.0.customer_note: filler
-      # A pending woocommerce_created_customer email holds
-      # [filter, [customer_id, {first_name, last_name, source, user_login,
-      # user_email, role}, password_generated], locale] (R-008), over 191
-      # characters: the names get names of their own (D-21), the login
-      # the new login of the same original, and the email the run's
-      # email replacement (D-15). The rest is kept and swept.
-      extended_args:
-        json:
-          1.1.first_name: first-name
-          1.1.last_name: last-name
-          1.1.user_login: login
-          1.1.user_email: email
+      # The args of an action: kept and swept, so an email, a phone
+      # number, or an IP in them (the IP of track_partial_download's
+      # [permission_id, user_id, ip]) is replaced. When the JSON sits in
+      # extended_args, args holds its MD5, which a guess of the args
+      # could confirm: it gets a hash of the run key (D-29).
+      args: hash
+      extended_args: keep
+    when:
+      # woocommerce_send_queued_transactional_email: a queued email, its
+      # args [filter, args, locale] (R-008), and its own rules (D-30).
+      - column: hook
+        value: woocommerce_send_queued_transactional_email
+        columns:
+          # A woocommerce_new_customer_note email holds
+          # [filter, [{order_id, customer_note}], locale] under 191
+          # characters: the customer's note becomes filler of its byte
+          # length (D-06, D-15). The rest is kept and swept. The MD5 of
+          # a longer email gets a hash of the run key (else: hash). A
+          # value whose path 1.0 holds a number (the order or customer ID
+          # of another queued email) cannot be read with the rule: it is
+          # emptied and counted as unreadable (M-005 T-04).
+          args:
+            json:
+              1.0.customer_note: filler
+            else: hash
+          # A woocommerce_created_customer email holds
+          # [filter, [customer_id, {first_name, last_name, source,
+          # user_login, user_email, role}, password_generated], locale]
+          # (R-008), over 191 characters: the names get names of their
+          # own (D-21), the login the new login of the same original, and
+          # the email the run's email replacement (D-15). The rest is
+          # kept and swept.
+          extended_args:
+            json:
+              1.1.first_name: first-name
+              1.1.last_name: last-name
+              1.1.user_login: login
+              1.1.user_email: email
 
   # wp_actionscheduler_claims and wp_actionscheduler_groups: claim IDs,
   # dates, and group slugs. They name no one.

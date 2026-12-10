@@ -644,7 +644,11 @@ type rowState struct {
 	sep     held // the tokens between the row before and this one
 
 	rules []packs.Rule // the rules of the row's columns, when blocks applied
-	user  pseudo.User
+	// fields: in a table with when blocks, the rules of the fields of the
+	// row's columns whose rules they are, when blocks applied (M-005
+	// D-30); else the columns' fields hold them.
+	fields []packs.KeyRule
+	user   pseudo.User
 	// person: the new names of the row's user, from the first pass,
 	// when hasPerson is true (M-003 D-09).
 	person    pseudo.Person
@@ -948,7 +952,9 @@ func (r *run) setSwept() {
 	for i, c := range r.cols {
 		sw := i == r.valueCol || c.fields.Fields != nil || sweepsRule(c.rule, r.strict)
 		if !sw && r.whenCol >= 0 {
-			sw = slices.ContainsFunc(r.table.WhenRules(c.name), func(w packs.Rule) bool { return sweepsRule(w, r.strict) })
+			sw = slices.ContainsFunc(r.table.WhenRules(c.name), func(w packs.KeyRule) bool {
+				return w.Fields != nil || sweepsRule(w.Rule, r.strict)
+			})
 		}
 		r.swept[i] = sw
 		r.anySwept = r.anySwept || sw
@@ -967,6 +973,28 @@ func sweepsRule(rule packs.Rule, strict bool) bool {
 func hasHash(tok dump.Token) bool {
 	_, ok := pseudo.TrailingHash(string(tok.Decode()))
 	return ok
+}
+
+// elseHash reports whether the else rule of kr, the rules of the fields
+// of a value, takes tok: kr's else is hash, and tok is a hash whole, so
+// no serialized or JSON text (M-005 D-30), as the MD5 that Action
+// Scheduler keeps in args when the JSON sits in extended_args.
+func elseHash(kr packs.KeyRule, tok dump.Token) bool {
+	if kr.Else != packs.Hash || tok.Type == dump.TokNull || tok.Empty() {
+		return false
+	}
+	at, ok := pseudo.TrailingHash(string(tok.Decode()))
+	return ok && at == 0
+}
+
+// hashValue writes tok, a value of the column named column of declared
+// length limit that ends in a hash, with the hash rule's replacement.
+func (r *run) hashValue(tok dump.Token, column string, limit int) error {
+	v, err := r.replace(packs.Hash, tok.Decode(), limit, r.stmt.Charset())
+	if err != nil {
+		return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", column, err))
+	}
+	return r.writeValue(v)
 }
 
 // linkUsers sets the people and the user column of an INSERT of the
@@ -1297,7 +1325,11 @@ func columnClass(table *packs.Table, column string, strict bool) report.Class {
 		c = report.Emptied
 	}
 	for _, w := range table.WhenRules(column) {
-		switch classOf(w) {
+		wc := classOf(w.Rule)
+		if w.Fields != nil {
+			wc = report.Replaced
+		}
+		switch wc {
 		case report.Replaced:
 			c = report.Replaced
 		case report.Emptied:
@@ -1597,9 +1629,14 @@ func (r *run) decide() error {
 	}
 	row.rules = row.rules[:len(r.cols)]
 	if r.whenCol >= 0 {
+		if cap(row.fields) < len(r.cols) {
+			row.fields = make([]packs.KeyRule, len(r.cols))
+		}
+		row.fields = row.fields[:len(r.cols)]
 		when := string(r.heldValue(r.whenCol))
 		for i, c := range r.cols {
-			row.rules[i], _ = r.table.RowRule(when, c.name)
+			kr, _ := r.table.RowColumn(when, c.name)
+			row.rules[i], row.fields[i] = kr.Rule, kr
 		}
 	} else {
 		for i, c := range r.cols {
@@ -1779,9 +1816,13 @@ func (r *run) value(tok dump.Token, c int) error {
 		return r.keyValue(tok)
 	}
 	rule := r.row.rules[c]
-	if rule == "" && r.cols[c].fields.Fields != nil {
-		// No when block gave the column a rule of its own in the row.
-		return r.fieldsColumn(tok, c)
+	fields := &r.cols[c].fields
+	if r.whenCol >= 0 {
+		// The row's when block, if any, gave the column its rule.
+		fields = &r.row.fields[c]
+	}
+	if rule == "" && fields.Fields != nil {
+		return r.fieldsColumn(tok, c, *fields)
 	}
 	if rule == "" && r.strict {
 		return r.emptyColumn(tok, c)
@@ -1898,6 +1939,9 @@ func (r *run) keyValue(tok dump.Token) error {
 	// the key's name and no known user, as inside a kept value (M-004
 	// D-01, D-21 withdrawn, D-27).
 	col := r.cols[r.valueCol]
+	if elseHash(kr, tok) {
+		return r.hashValue(tok, col.name, col.length)
+	}
 	counts, read, err := r.fieldsValue(tok, col.name, kr, place{name: string(r.row.keyName), limit: col.length, kept: true},
 		func() { r.rep.Unreadable(r.stmt.Table, r.row.keyName) })
 	r.row.swept.Add(counts)
@@ -1920,13 +1964,17 @@ func (r *run) sweepKeyValue(tok dump.Token) error {
 }
 
 // fieldsColumn writes the value of column c of a decided row, whose
-// rules are those of the fields of its serialized or JSON value
+// rules kr are those of the fields of its serialized or JSON value
 // (fieldsValue): the fields that no rule touches are swept with the
 // column's name and no known user, as inside a kept value, and counted
-// as the column's sweep (M-004 D-01, D-27; M-005 D-15).
-func (r *run) fieldsColumn(tok dump.Token, c int) error {
+// as the column's sweep (M-004 D-01, D-27; M-005 D-15). A hash that
+// kr's else rule takes gets the hash rule's replacement (M-005 D-30).
+func (r *run) fieldsColumn(tok dump.Token, c int, kr packs.KeyRule) error {
 	col := r.cols[c]
-	counts, _, err := r.fieldsValue(tok, col.name, col.fields,
+	if elseHash(kr, tok) {
+		return r.hashValue(tok, col.name, col.length)
+	}
+	counts, _, err := r.fieldsValue(tok, col.name, kr,
 		place{name: col.name, limit: col.length, kept: true, unique: col.unique},
 		func() { r.rep.UnreadableColumn(r.stmt.Table, col.name) })
 	s := &r.sweptCols[c]

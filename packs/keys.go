@@ -44,11 +44,17 @@ type KeyRule struct {
 	// Each address is read in each array or object that holds its
 	// fields, whose paths differ only in their last part.
 	Addresses []Address
+	// Else is the rule of a value that is no serialized or JSON text
+	// (else: beside the fields, M-005 D-30): Hash, which takes a value
+	// that is a hash whole, 32 or more hex digits; or "", so that every
+	// value that cannot be read with Fields is unreadable.
+	Else Rule
 }
 
 // equal reports whether two rules are the same.
 func (r KeyRule) equal(o KeyRule) bool {
-	return r.Rule == o.Rule && r.JSON == o.JSON && slices.Equal(r.Fields, o.Fields) && slices.Equal(r.Addresses, o.Addresses)
+	return r.Rule == o.Rule && r.JSON == o.JSON && r.Else == o.Else &&
+		slices.Equal(r.Fields, o.Fields) && slices.Equal(r.Addresses, o.Addresses)
 }
 
 // Field is the rule of the strings at a path inside a serialized or
@@ -209,8 +215,10 @@ func (p pattern) anyGlob() string {
 
 // ruleOf decodes the rule of a key, or of a column when key is false: a
 // rule name (remove only for a key), or a mapping whose one key
-// serialized or json maps each field path to a rule, and whose key
-// address, if any, lists the addresses of those fields (M-005 D-22).
+// serialized or json maps each field path to a rule, whose key address,
+// if any, lists the addresses of those fields (M-005 D-22), and whose
+// key else, if any, is hash, the rule of a value that is a hash whole
+// and no serialized or JSON text (M-005 D-30).
 func ruleOf(n *yaml.Node, key bool) (KeyRule, error) {
 	switch n.Kind {
 	case yaml.ScalarNode:
@@ -226,13 +234,17 @@ func ruleOf(n *yaml.Node, key bool) (KeyRule, error) {
 		return KeyRule{}, errors.New("not a rule")
 	}
 	var form string
-	var fields, address *yaml.Node
+	var fields, address, other *yaml.Node
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		switch k := n.Content[i].Value; {
 		case k == "address" && address == nil:
 			address = n.Content[i+1]
 		case k == "address":
 			return KeyRule{}, errors.New("address is named twice")
+		case k == "else" && other == nil:
+			other = n.Content[i+1]
+		case k == "else":
+			return KeyRule{}, errors.New("else is named twice")
 		case k != "serialized" && k != "json":
 			return KeyRule{}, fmt.Errorf("unknown key %q", k)
 		case fields != nil:
@@ -282,7 +294,16 @@ func ruleOf(n *yaml.Node, key bool) (KeyRule, error) {
 	if err != nil {
 		return KeyRule{}, fmt.Errorf("%s: %w", form, err)
 	}
-	return KeyRule{Fields: out, JSON: form == "json", Addresses: addrs}, nil
+	var elseRule Rule
+	if other != nil {
+		// Only hash: any other rule would copy or replace a value that
+		// cannot be read, where the fields' rules fail closed.
+		if other.Kind != yaml.ScalarNode || Rule(other.Value) != Hash {
+			return KeyRule{}, fmt.Errorf("else: only %s, the rule of a value that is a hash whole", Hash)
+		}
+		elseRule = Hash
+	}
+	return KeyRule{Fields: out, JSON: form == "json", Addresses: addrs, Else: elseRule}, nil
 }
 
 // checkPath reports whether a field path is keys joined by ".", each

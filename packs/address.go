@@ -205,7 +205,7 @@ func (t *Table) addAddresses(suffix string, files []addressFile) error {
 			if in[c] {
 				return fmt.Errorf("%s: when %s is %s: column %s is a field of an address", suffix, t.when, value, c)
 			}
-			if r := cols[c]; r == City || r == Postcode {
+			if r := cols[c].Rule; r == City || r == Postcode {
 				return fmt.Errorf("%s: when %s is %s: column %s: a %s rule outside an address", suffix, t.when, value, c, r)
 			}
 		}
