@@ -478,7 +478,9 @@ tables:
           city: shipping_city
           postcode: shipping_postcode
       rules:
-        # The names: the user's new first and last name (D-05).
+        # The names: the user's new first and last name where they are the
+        # user's original account name, else names of their own, as a
+        # gift recipient's (D-05).
         billing_first_name: first-name
         billing_last_name: last-name
         shipping_first_name: first-name
@@ -571,7 +573,8 @@ tables:
   # billing address. Analytics rebuilds it.
   - suffix: wc_customer_lookup
     match: [customer_id, user_id, username, first_name, last_name, email, country, postcode, city, state]
-    # A registered customer's names are the user's new names; a guest's
+    # A registered customer's names are the user's new names where they
+    # are the user's account name; a guest's
     # (no user ID) are names of their own, the same as in the guest's
     # orders (D-05).
     user: user_id
@@ -1057,7 +1060,8 @@ tables:
   # both forms are ruled.
   - suffix: woocommerce_sessions
     match: [session_id, session_key, session_value, session_expiry]
-    # A logged-in customer's names are the user's new names (D-05).
+    # A logged-in customer's names are the user's new names where they are
+    # the user's account name, else names of their own (D-05).
     user: session_key
     columns:
       session_id: keep

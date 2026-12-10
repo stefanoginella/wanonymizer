@@ -569,6 +569,11 @@ type run struct {
 	// when link is nil.
 	link    *people
 	userCol int
+	// userNames: in the run, the original account names of the users of
+	// the current INSERT's rows, from the first pass (M-005 D-05), so
+	// that a first or last name takes its user's new name only when it is
+	// the user's account name; nil when the first pass read none.
+	userNames map[uint64]accountName
 	// orderCol is the position of the order column of an INSERT whose
 	// rows take their first and last names from the order's customer
 	// (M-005 D-05), and order what its customers come from; -1 and nil
@@ -651,9 +656,12 @@ type rowState struct {
 	fields []packs.KeyRule
 	user   pseudo.User
 	// person: the new names of the row's user, from the first pass,
-	// when hasPerson is true (M-003 D-09).
-	person    pseudo.Person
-	hasPerson bool
+	// when hasPerson is true (M-003 D-09). account: the user's original
+	// account name, when hasAccount is true (M-005 D-05).
+	person     pseudo.Person
+	hasPerson  bool
+	account    accountName
+	hasAccount bool
 	// customer: the customer of the row's order, whose new names a first
 	// or last name equal to its account name takes (M-005 D-05); nil for
 	// none.
@@ -1028,6 +1036,10 @@ func (r *run) linkUsers(name string, table *packs.Table, names []string) {
 	}
 	if r.link != nil {
 		r.userCol = at
+	}
+	r.userNames = nil
+	if r.link != nil && !r.first {
+		r.userNames = r.shop.namesOf(r.segment, table.Prefix(name))
 	}
 }
 
@@ -1704,9 +1716,15 @@ func (r *run) decide() error {
 		row.sep.reset()
 		return nil
 	}
-	row.hasPerson = false
+	row.hasPerson, row.hasAccount = false, false
 	if r.link != nil {
-		row.person, row.hasPerson = r.link.byID[string(r.heldValue(r.userCol))]
+		uid := r.heldValue(r.userCol)
+		row.person, row.hasPerson = r.link.byID[string(uid)]
+		if u, ok := id(uid); ok && r.userNames != nil {
+			// A user with no account name read has none: every name of
+			// the row is then a name of its own.
+			row.account, row.hasAccount = r.userNames[u], true
+		}
 	}
 	row.customer = nil
 	if r.order != nil {
@@ -2233,18 +2251,23 @@ func allDigits(s string) bool {
 }
 
 // namePerson returns the person whose new names a first name, or a last
-// name with last, takes: the row's user, else the customer of the row's
-// order when orig is the customer's original account name (M-005 D-05);
-// nil for a name of its own.
+// name with last, takes (M-005 D-05): the row's user when orig is the
+// user's original account name, or when the first pass read no account
+// names; else the customer of the row's order when orig is the
+// customer's original account name; nil for a name of its own, such as
+// a gift recipient's.
 func (r *run) namePerson(orig string, last bool) *pseudo.Person {
-	if p := r.row.userPerson(); p != nil {
+	is := func(n accountName) bool {
+		if last {
+			return orig == n.last
+		}
+		return orig == n.first
+	}
+	row := &r.row
+	if p := row.userPerson(); p != nil && (!row.hasAccount || is(row.account)) {
 		return p
 	}
-	c := r.row.customer
-	if c == nil || !c.hasPerson {
-		return nil
-	}
-	if !last && orig == c.name.first || last && orig == c.name.last {
+	if c := row.customer; c != nil && c.hasPerson && is(c.name) {
 		return &c.person
 	}
 	return nil

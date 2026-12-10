@@ -513,7 +513,7 @@ point-of-sale store).
 
 | Field | In the output |
 |---|---|
-| first name, last name | in a customer's own address, the user's new first and last name; in an order, the new name of the order's customer where the name equals that customer's original account name (`first_name` and `last_name` in usermeta), byte for byte; any other name, such as a guest's or a gift's recipient's, a name of its own, the same for the same original everywhere in the run |
+| first name, last name | the new name of the address's user (in a customer's own address, the customer lookup, and a session) or of the order's customer (in an order), where the name equals that person's original account name (`first_name` and `last_name` in usermeta), byte for byte; any other name, such as a guest's or a gift's recipient's, also one saved in a customer's own address, a name of its own, the same for the same original everywhere in the run |
 | company | `Example Company` |
 | street lines (`address_1`, `address_2`) | `1 Example Street` |
 | city | kept when a tax rate of the shop that fits the address names it; else the first of `Example City`, `Sample City`, `Example Town`, `Example City 2`, `Example City 3`, and so on, that no tax rate of the shop names |
