@@ -100,6 +100,13 @@ const kindPostcode = "postcode"
 // them, so a stage never loops a run.
 const maxPostcodeDraws = 64
 
+// maxPostcodeStages bounds the stages of a postcode's redraw (D-36,
+// F-42): more letters and digits than any country's postcode holds, so
+// a real postcode runs every stage it has, and one of any length takes
+// at most maxPostcodeStages times maxPostcodeDraws draws, each as long
+// as the postcode.
+const maxPostcodeStages = 16
+
 // countryPrefixes are the countries whose postcode WooCommerce formats
 // with the country code before it (LV-, DK-, CZ-, SK-), and whose stored
 // postcodes match with and without it (report D-24): a postcode with the
@@ -131,7 +138,9 @@ var countryPrefixes = map[string]bool{"LV": true, "DK": true, "CZ": true, "SK": 
 // that a literal prefix of the country's pattern (LV-, SE-, AX-, JE,
 // D6W, 980, BFPO) stays and the rest is drawn. A stage draws at most
 // maxPostcodeDraws times, and one with no more values than that tries
-// each. The draws come from the HMAC of the kind, the country, and the
+// each; after maxPostcodeStages stages, the first 15 characters kept,
+// the original stays, kept, so the work of one redraw grows only
+// linearly with the postcode's length (F-42). The draws come from the HMAC of the kind, the country, and the
 // normalized postcode under the run key, so the same postcode of the
 // same address gets the same value in a run.
 func (g *Generator) Postcode(a wcloc.Address, rules *wcloc.Rules) (string, bool) {
@@ -172,7 +181,8 @@ func (g *Generator) Postcode(a wcloc.Address, rules *wcloc.Rules) (string, bool)
 		return rules.Match(b).Equal(set)
 	}
 	w := wordStream{seed: g.sum(kindPostcode, country+"\x00"+norm)}
-	for d := newPostcodeDraw(a, keep); len(d.free) > 0; d.free = d.free[1:] {
+	d := newPostcodeDraw(a, keep)
+	for stage := 0; stage < maxPostcodeStages && len(d.free) > 0; stage, d.free = stage+1, d.free[1:] {
 		if v, ok := d.draw(&w, ranges, accept); ok {
 			return v, false
 		}

@@ -563,7 +563,9 @@ it toward a match, so a few more postcodes stay than WooCommerce needs.
   The same postcode in the same country gets the same new postcode in
   a run.
 - An empty postcode stays empty, and one with no letter or digit stays
-  as it is, counted as kept.
+  as it is, counted as kept. So does one that finds no draw with up to
+  its first 15 letters and digits kept, which only a value longer than
+  any country's postcode can.
 
 The report counts the addresses whose postcode or city a rule kept
 (see [The report](#the-report)). On stdin, the addresses that come
