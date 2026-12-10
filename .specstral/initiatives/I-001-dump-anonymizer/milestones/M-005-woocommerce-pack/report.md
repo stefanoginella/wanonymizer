@@ -27,6 +27,7 @@ M-005 builds the built-in WooCommerce pack: `packs/woocommerce.yaml`, the pack f
 - 8e4616b: go test ./cmd/wanonymizer -run TestWooCommerce -count=1 → 15 failing: no WooCommerce pack; the sweep empties postcodes and cities, names, emails, and phones are not linked, secrets, notes, and ruled IPs stay, no address counters in the report
 - 1e210d2: none (manual check) → AC-08 is the uat checklist `cmd/wanonymizer/testdata/uat/M-005.AC-08-import-check.md`, run on DDEV in `uat` (D-04, D-18)
 - fed93ba: go test -short -run 'TestAnonymizeReportsEachCoreTableItsKeysAndItsUnreadableValues|TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGoldenFixture|TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGeneratorMix' ./cmd/wanonymizer/ → 3 failing, all on the not-checked line, which still names only the core pack; the other AC-09 differences already hold (D-28)
+- b28db30: go test -short ./... → 4 failing, all stdin subtests of TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGeneratorMix: the run still prints the FILE advice and counts 120 or 148 addresses replaced before the rules for dumps with no location tables (F-09, D-44); green: the billing_phone part (F-16), the phone values already equal the base
 
 ## Decisions
 
