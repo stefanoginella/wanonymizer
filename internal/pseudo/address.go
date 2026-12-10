@@ -260,7 +260,7 @@ func newPostcodeDraw(a wcloc.Address, keep int) postcodeDraw {
 		if n >= keep {
 			if zero, _, ok := digitZero(r); ok {
 				d.free = append(d.free, freeChar{i, zero})
-			} else if r < utf8.RuneSelf && isLetter(byte(r)) {
+			} else if isLetter(r) {
 				d.free = append(d.free, freeChar{i, 0})
 			}
 		}
@@ -269,7 +269,8 @@ func newPostcodeDraw(a wcloc.Address, keep int) postcodeDraw {
 	return d
 }
 
-func isLetter(c byte) bool { return 'A' <= c && c <= 'Z' || 'a' <= c && c <= 'z' }
+// isLetter reports whether r is an ASCII letter.
+func isLetter(r rune) bool { return 'A' <= r && r <= 'Z' || 'a' <= r && r <= 'z' }
 
 // radix returns the number of values of the free position i: 10 for a
 // digit, 26 for a letter.

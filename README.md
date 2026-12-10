@@ -522,7 +522,7 @@ point-of-sale store).
 | postcode | kept when the shop's rules name it, else drawn again in its shape (see below) |
 | country, state | kept |
 | email | the new address that the same address gets everywhere in the run |
-| phone | the number that the sweep gives the same number: the same shape with other digits (see [What the sweep finds](#what-the-sweep-finds)) |
+| phone | the number that the sweep gives the same number: the same shape with other digits (see [What the sweep finds](#what-the-sweep-finds)); a digit of another script, such as `٤` or `４`, is drawn again in its own script here, which the sweep of other values does not do |
 
 The fixed values are the same in every `--style` and `--locale`, and
 are cut to fit their column. So a business customer still shows a

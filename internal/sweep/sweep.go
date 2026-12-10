@@ -188,7 +188,7 @@ func (s *Sweeper) sweep(value string, f Field, again []span) (string, Counts) {
 		}
 	}
 	if hinted && kind == hintPhone {
-		return s.phoneHinted(value, f.Path, limit, u)
+		return s.phoneHinted(value, f.Path, limit, u, false)
 	}
 	if hinted {
 		return s.hintedCounts(value, f, kind)
@@ -202,7 +202,7 @@ func (s *Sweeper) sweep(value string, f Field, again []span) (string, Counts) {
 	if len(spans) == 0 {
 		return value, Counts{}
 	}
-	return s.replace(value, spans, limit, u)
+	return s.replace(value, spans, limit, u, false)
 }
 
 // withAgain returns spans, sorted by start, with each span of again
@@ -299,11 +299,13 @@ func (s *Sweeper) hintedCounts(value string, f Field, kind hintKind) (string, Co
 // IP address, a phone number), and each other part of it that holds a
 // digit gets a number of D-06, so that a phone written as digits only is
 // replaced too. It counts under the detectors that found something, and
-// as a name hint only when none did (D-23).
-func (s *Sweeper) phoneHinted(value string, path []string, limit int, unique bool) (string, Counts) {
+// as a name hint only when none did (D-23). With anyScript, the phone
+// rule's, a decimal digit of any script is a digit (pseudo.PhoneAnyScript;
+// M-005 D-40); the sweep keeps its ASCII digits (the M-009 base values).
+func (s *Sweeper) phoneHinted(value string, path []string, limit int, unique, anyScript bool) (string, Counts) {
 	spans := s.detect(value, path)
 	if len(spans) == 0 {
-		v := s.phone(value, phoneCountry(value), unique)
+		v := s.phone(value, phoneCountry(value), unique, anyScript)
 		if v == value {
 			return value, Counts{}
 		}
@@ -317,8 +319,8 @@ func (s *Sweeper) phoneHinted(value string, path []string, limit int, unique boo
 	b.Grow(len(value))
 	at := 0
 	gap := func(end int) {
-		if g := value[at:end]; digitCount(g) > 0 {
-			b.WriteString(s.phone(g, phoneCountry(g), unique))
+		if g := value[at:end]; digitCount(g) > 0 || anyScript && strings.IndexFunc(g, unicode.IsDigit) >= 0 {
+			b.WriteString(s.phone(g, phoneCountry(g), unique, anyScript))
 		} else {
 			b.WriteString(g)
 		}
@@ -329,7 +331,7 @@ func (s *Sweeper) phoneHinted(value string, path []string, limit int, unique boo
 		at = sp.end
 	}
 	gap(len(value))
-	return s.replace(b.String(), spans, limit, unique)
+	return s.replace(b.String(), spans, limit, unique, anyScript)
 }
 
 // Phone returns the phone rule's replacement of a value at f (M-005):
@@ -337,13 +339,14 @@ func (s *Sweeper) phoneHinted(value string, path []string, limit int, unique boo
 // matched and nothing counted. A number that the phone detector finds
 // gets the number of D-06 that it gets in any other value, with the
 // calling code that the detector read, and each other part with a digit,
-// a number written as digits only included, gets one too. An empty value
-// stays empty.
+// a number written as digits only included, gets one too. A decimal
+// digit of any script is a digit here, drawn in its own script (M-005
+// D-40). An empty value stays empty.
 func (s *Sweeper) Phone(value string, f Field) string {
 	if value == "" {
 		return value
 	}
-	v, _ := s.phoneHinted(value, f.Path, f.Limit, f.Unique)
+	v, _ := s.phoneHinted(value, f.Path, f.Limit, f.Unique, true)
 	return v
 }
 
@@ -391,7 +394,7 @@ func merge(spans []span) []span {
 // one of D-06 with its calling code kept. Each replacement gets, in
 // characters, what limit leaves after the rest of the value, the tokens
 // cut out first.
-func (s *Sweeper) replace(value string, spans []span, limit int, unique bool) (string, Counts) {
+func (s *Sweeper) replace(value string, spans []span, limit int, unique, anyScript bool) (string, Counts) {
 	var c Counts
 	repl := make([]string, len(spans))
 	total := utf8.RuneCountInString(value)
@@ -427,7 +430,7 @@ func (s *Sweeper) replace(value string, spans []span, limit int, unique bool) (s
 			// A number of D-06 has the length of orig.
 			c.Phone = 1
 			if limit == 0 || utf8.RuneCountInString(orig) <= room {
-				repl[i] = s.phone(orig, sp.country, unique)
+				repl[i] = s.phone(orig, sp.country, unique, anyScript)
 			}
 		}
 		total = rest + utf8.RuneCountInString(repl[i])
@@ -516,14 +519,19 @@ func (s *Sweeper) keep(a netip.Addr) bool {
 }
 
 // phone returns the number of D-06 that replaces orig, read with the
-// calling code country; in a UNIQUE column (D-29), one that another
+// original holds is drawn again. With anyScript, a decimal digit of any
+// script is a digit (the phone rule, M-005 D-40).
 // original holds is drawn again.
-func (s *Sweeper) phone(orig string, country int, unique bool) string {
+func (s *Sweeper) phone(orig string, country int, unique, anyScript bool) string {
+	draw := s.gen.PhoneAgain
+	if anyScript {
+		draw = s.gen.PhoneAnyScript
+	}
 	if !unique {
-		return s.gen.Phone(orig, country)
+		return draw(orig, country, 0)
 	}
 	return s.unique("phone", orig, func(n int) (string, bool) {
-		return s.gen.PhoneAgain(orig, country, n), true
+		return draw(orig, country, n), true
 	})
 }
 
