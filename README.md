@@ -591,6 +591,7 @@ shop had no rule (see [FILE, stdin, and the names](#file-stdin-and-the-names)).
 | the `args` of an action whose JSON sits in `extended_args` | its MD5 becomes a hash drawn from the run key, as a guess of the args could confirm it |
 | the other actions' args, the action logs, and the database log (`woocommerce_log`) | kept, and swept |
 | the tax and shipping tables, order items and their meta, and the lookup and stats tables | kept |
+| WooCommerce's own settings, by name (pages, flags, units, formats, endpoints, stock and tax settings, the HPOS and feature switches, versions), and its user meta of no person (`_woocommerce_tracks_anon_id`, `dismissed_*_notice`, `wc_admin_*`, and the `woocommerce_admin_*` screen settings) | kept, and swept, also with `--strict`; the store's sender and reply-to names, email footer, store notice, and privacy policy texts have no rule, and an extension's option has none either |
 
 #### Keys and secrets
 

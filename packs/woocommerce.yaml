@@ -316,6 +316,160 @@ tables:
         woocommerce_bacs_settings: keep
         woocommerce_cheque_settings: keep
         woocommerce_cod_settings: keep
+        # WooCommerce core's own settings, of its settings pages and of its
+        # install code (WooCommerce 11.3.1), that R-008 classes as neither
+        # personal nor secret: pages, flags, units, formats, endpoints,
+        # stock and tax settings, the HPOS and feature switches, and
+        # versions. Kept (and swept), also with --strict (D-38). Named
+        # exactly, never by a woocommerce_* pattern, so that an
+        # extension's secret option stays without a rule. The store's
+        # contact texts (the sender and reply-to names, the email footer,
+        # the store notice, and the privacy policy texts) have no rule.
+        woocommerce_feature_*_enabled: keep
+        default_product_cat: keep
+        woocommerce_address_autocomplete_enabled: keep
+        woocommerce_address_autocomplete_provider: keep
+        woocommerce_admin_install_timestamp: keep
+        woocommerce_all_except_countries: keep
+        woocommerce_allow_bulk_remove_personal_data: keep
+        woocommerce_allow_tracking: keep
+        woocommerce_allowed_countries: keep
+        woocommerce_analytics_scheduled_import: keep
+        woocommerce_anonymize_completed_orders: keep
+        woocommerce_anonymize_refunded_orders: keep
+        woocommerce_calc_discounts_sequentially: keep
+        woocommerce_cart_page_id: keep
+        woocommerce_cart_redirect_after_add: keep
+        woocommerce_checkout_highlight_required_fields: keep
+        woocommerce_checkout_order_received_endpoint: keep
+        woocommerce_checkout_page_id: keep
+        woocommerce_checkout_pay_endpoint: keep
+        woocommerce_coming_soon: keep
+        woocommerce_currency_pos: keep
+        woocommerce_custom_orders_table_background_sync: keep
+        woocommerce_custom_orders_table_background_sync_interval: keep
+        woocommerce_custom_orders_table_background_sync_mode: keep
+        woocommerce_custom_orders_table_created: keep
+        woocommerce_custom_orders_table_data_sync_enabled: keep
+        woocommerce_custom_orders_table_enabled: keep
+        woocommerce_customer_stock_notifications_allow_signups: keep
+        woocommerce_db_transactions_isolation_level_for_custom_orders_table_data_sync: keep
+        woocommerce_db_version: keep
+        woocommerce_default_customer_address: keep
+        woocommerce_delete_inactive_accounts: keep
+        woocommerce_demo_store: keep
+        woocommerce_dimension_unit: keep
+        woocommerce_downloads_add_hash_to_filename: keep
+        woocommerce_downloads_count_partial: keep
+        woocommerce_downloads_deliver_inline: keep
+        woocommerce_downloads_grant_access_after_payment: keep
+        woocommerce_downloads_redirect_fallback_allowed: keep
+        woocommerce_downloads_require_login: keep
+        woocommerce_email_auto_sync_with_theme: keep
+        woocommerce_email_background_color: keep
+        woocommerce_email_base_color: keep
+        woocommerce_email_body_background_color: keep
+        woocommerce_email_font_family: keep
+        woocommerce_email_footer_text_color: keep
+        woocommerce_email_header_alignment: keep
+        woocommerce_email_header_image: keep
+        woocommerce_email_header_image_width: keep
+        woocommerce_email_improvements_default_enabled: keep
+        woocommerce_email_improvements_enabled_count: keep
+        woocommerce_email_improvements_existing_store_enabled: keep
+        woocommerce_email_improvements_first_enabled_at: keep
+        woocommerce_email_improvements_last_enabled_at: keep
+        woocommerce_email_reply_to_enabled: keep
+        woocommerce_email_text_color: keep
+        woocommerce_enable_ajax_add_to_cart: keep
+        woocommerce_enable_checkout_login_reminder: keep
+        woocommerce_enable_coupons: keep
+        woocommerce_enable_delayed_account_creation: keep
+        woocommerce_enable_guest_checkout: keep
+        woocommerce_enable_myaccount_registration: keep
+        woocommerce_enable_review_rating: keep
+        woocommerce_enable_reviews: keep
+        woocommerce_enable_shipping_calc: keep
+        woocommerce_enable_signup_and_login_from_checkout: keep
+        woocommerce_erasure_request_removes_download_data: keep
+        woocommerce_erasure_request_removes_order_data: keep
+        woocommerce_feature_enabled_changed: keep
+        woocommerce_file_download_method: keep
+        woocommerce_force_ssl_checkout: keep
+        woocommerce_fulfillments_db_tables_created: keep
+        woocommerce_hide_out_of_stock_items: keep
+        woocommerce_hold_stock_minutes: keep
+        woocommerce_hpos_address_fts_index_created: keep
+        woocommerce_hpos_datastore_caching_enabled: keep
+        woocommerce_hpos_fts_index_enabled: keep
+        woocommerce_hpos_legacy_data_cleanup_in_progress: keep
+        woocommerce_hpos_order_item_fts_index_created: keep
+        woocommerce_logout_endpoint: keep
+        woocommerce_manage_stock: keep
+        woocommerce_myaccount_add_payment_method_endpoint: keep
+        woocommerce_myaccount_delete_payment_method_endpoint: keep
+        woocommerce_myaccount_downloads_endpoint: keep
+        woocommerce_myaccount_edit_account_endpoint: keep
+        woocommerce_myaccount_edit_address_endpoint: keep
+        woocommerce_myaccount_lost_password_endpoint: keep
+        woocommerce_myaccount_orders_endpoint: keep
+        woocommerce_myaccount_page_id: keep
+        woocommerce_myaccount_payment_methods_endpoint: keep
+        woocommerce_myaccount_set_default_payment_method_endpoint: keep
+        woocommerce_myaccount_view_order_endpoint: keep
+        woocommerce_notify_backorder: keep
+        woocommerce_notify_low_stock: keep
+        woocommerce_notify_low_stock_amount: keep
+        woocommerce_notify_no_stock: keep
+        woocommerce_notify_no_stock_amount: keep
+        woocommerce_placeholder_image: keep
+        woocommerce_plugins_are_compatible_with_features_by_default: keep
+        woocommerce_pos_refund_returns_policy: keep
+        woocommerce_price_decimal_sep: keep
+        woocommerce_price_display_suffix: keep
+        woocommerce_price_num_decimals: keep
+        woocommerce_price_thousand_sep: keep
+        woocommerce_prices_include_tax: keep
+        woocommerce_refund_returns_page_created: keep
+        woocommerce_refund_returns_page_id: keep
+        woocommerce_registration_generate_password: keep
+        woocommerce_registration_generate_username: keep
+        woocommerce_rest_api_enable_backend_caching: keep
+        woocommerce_rest_api_enable_cache_headers: keep
+        woocommerce_review_rating_required: keep
+        woocommerce_review_rating_verification_label: keep
+        woocommerce_review_rating_verification_required: keep
+        woocommerce_schema_missing_tables: keep
+        woocommerce_schema_version: keep
+        woocommerce_ship_to_countries: keep
+        woocommerce_ship_to_destination: keep
+        woocommerce_shipping_cost_requires_address: keep
+        woocommerce_shipping_debug_mode: keep
+        woocommerce_shipping_hide_rates_when_free: keep
+        woocommerce_shipping_tax_class: keep
+        woocommerce_shop_page_id: keep
+        woocommerce_show_marketplace_suggestions: keep
+        woocommerce_single_image_width: keep
+        woocommerce_specific_allowed_countries: keep
+        woocommerce_specific_ship_to_countries: keep
+        woocommerce_stock_format: keep
+        woocommerce_store_pages_only: keep
+        woocommerce_task_list_completed_lists: keep
+        woocommerce_tax_classes: keep
+        woocommerce_tax_display_cart: keep
+        woocommerce_tax_display_shop: keep
+        woocommerce_tax_round_at_subtotal: keep
+        woocommerce_tax_total_display: keep
+        woocommerce_terms_page_id: keep
+        woocommerce_thumbnail_image_width: keep
+        woocommerce_trash_cancelled_orders: keep
+        woocommerce_trash_failed_orders: keep
+        woocommerce_trash_pending_orders: keep
+        woocommerce_unforce_ssl_checkout: keep
+        woocommerce_use_db_transactions_for_custom_orders_table_data_sync: keep
+        woocommerce_use_legacy_get_variations_price_hash: keep
+        woocommerce_version: keep
+        woocommerce_weight_unit: keep
 
   # wp_posts: a legacy order (shop_order) and a refund
   # (shop_order_refund) are posts. The title (Order and its date),
@@ -551,6 +705,40 @@ tables:
         # browser string emptied.
         _wc_order_attribution_*: keep
         _wc_order_attribution_user_agent: empty
+        # The user meta of no person that R-008 lists (class N): the
+        # store's tracking ID of the admin (pseudonymous, WooCommerce.com
+        # usage tracking), the notices the user dismissed, and the
+        # WooCommerce admin's screen settings, under their old wc_admin_
+        # prefix and their woocommerce_admin_ names (WCAdminUser and the
+        # admin pages that add their fields). Kept (and swept), also with
+        # --strict (D-38).
+        _woocommerce_tracks_anon_id: keep
+        dismissed_*_notice: keep
+        wc_admin_*: keep
+        woocommerce_admin_variable_product_tour_shown: keep
+        woocommerce_admin_launch_your_store_tour_hidden: keep
+        woocommerce_admin_woocommerce_coming_soon_banner_dismissed: keep
+        woocommerce_admin_android_app_banner_dismissed: keep
+        woocommerce_admin_activity_panel_inbox_last_read: keep
+        woocommerce_admin_activity_panel_reviews_last_read: keep
+        woocommerce_admin_categories_report_columns: keep
+        woocommerce_admin_coupons_report_columns: keep
+        woocommerce_admin_customers_report_columns: keep
+        woocommerce_admin_orders_report_columns: keep
+        woocommerce_admin_products_report_columns: keep
+        woocommerce_admin_revenue_report_columns: keep
+        woocommerce_admin_taxes_report_columns: keep
+        woocommerce_admin_variations_report_columns: keep
+        woocommerce_admin_dashboard_sections: keep
+        woocommerce_admin_dashboard_chart_type: keep
+        woocommerce_admin_dashboard_chart_interval: keep
+        woocommerce_admin_dashboard_leaderboard_rows: keep
+        woocommerce_admin_dashboard_performance_tour_shown: keep
+        woocommerce_admin_order_attribution_install_banner_dismissed: keep
+        woocommerce_admin_scheduled_updates_promotion_notice_dismissed: keep
+        woocommerce_admin_homepage_layout: keep
+        woocommerce_admin_homepage_stats: keep
+        woocommerce_admin_task_list_tracked_started_tasks: keep
 
   # --- WooCommerce tables ---------------------------------------------------
 
