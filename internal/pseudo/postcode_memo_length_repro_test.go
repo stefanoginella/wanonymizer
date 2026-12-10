@@ -35,7 +35,8 @@ func TestPostcodeMemoGrowsWithPostcodeLength(t *testing.T) {
 		runtime.ReadMemStats(&m)
 		after := m.HeapAlloc
 		runtime.KeepAlive(&shop)
-		if retained := int64(after) - int64(before); retained > 8<<20 {
+		if after > before && after-before > 8<<20 {
+			retained := after - before
 			t.Errorf("n=%d: %d MB stay resident after one postcode of %d bytes, want memory independent of one field's length", n, retained>>20, n)
 		}
 	}
