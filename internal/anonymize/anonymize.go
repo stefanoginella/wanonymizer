@@ -595,6 +595,9 @@ type run struct {
 	// column is one of them (M-005 D-22).
 	addrCols [][roles]int
 	colAddr  []bool
+	// site is the site whose location rules the addresses of the current
+	// INSERT match (shop.siteOf), nil for none read.
+	site *site
 	// keyAddr are the fields of the addresses of a table of keys, by key
 	// name in ASCII lower case; setCol is the position of the column of
 	// its key sets, the order column, else the user column, -1 for none
@@ -811,7 +814,7 @@ func (r *run) start(st *dump.Statement) error {
 	if l := table.Locations(); l != nil {
 		// The rows of a shop's location rules stay as they are (M-005
 		// D-26); on stdin the run reads them as they come (D-02).
-		r.shop.roles[l.Role] = true
+		r.shop.siteFor(r.segment, table.Prefix(st.Table)).roles[l.Role] = true
 		if !r.first {
 			r.mode = modeKeep
 			if !r.shop.complete {
@@ -952,6 +955,7 @@ func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column, k ki
 	r.linkUsers(st.Table, table, names)
 	r.linkOrders(st.Table, table, names)
 	r.setAddresses(table, names)
+	r.site = r.shop.siteOf(r.segment, table.Prefix(st.Table))
 	if cap(r.row.at) < len(r.cols) {
 		r.row.at = make([]int, len(r.cols))
 	}
@@ -1288,9 +1292,6 @@ func (r *run) createTable(st *dump.Statement) {
 	}
 	r.tables[key] = defs
 	table, match := r.pack.Match(st.Table, r.prefix, namesOf(defs))
-	if match == packs.Matched && table.Locations() != nil {
-		r.shop.roles[table.Locations().Role] = true
-	}
 	switch match {
 	case packs.Matched:
 		switch kindOf(table, namesOf(defs)) {

@@ -89,13 +89,17 @@ func (a *addressRead) location() wcloc.Address {
 // and records whether a rule kept it.
 func (r *run) draw(a *addressRead, role int, limit int) string {
 	loc := a.location()
+	var rules *wcloc.Rules
+	if r.site != nil {
+		rules = &r.site.rules
+	}
 	var v string
 	var kept bool
 	switch role {
 	case roleCity:
-		v, kept = pseudo.City(loc, &r.shop.rules, limit)
+		v, kept = pseudo.City(loc, rules, limit)
 	default:
-		v, kept = r.gen.Postcode(loc, &r.shop.rules)
+		v, kept = r.gen.Postcode(loc, rules)
 	}
 	a.kept = a.kept || kept
 	return v
@@ -108,7 +112,7 @@ func (r *run) count(a *addressRead) {
 		return
 	}
 	a.counted = true
-	r.rep.Address(a.kept, !r.shop.rulesKnown())
+	r.rep.Address(a.kept, !r.shop.rulesKnown(r.site))
 }
 
 // rowAddresses draws the addresses of a decided row of a table: the city

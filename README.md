@@ -562,8 +562,8 @@ it toward a match, so a few more postcodes stay than WooCommerce needs.
 
 The report counts the addresses whose postcode or city a rule kept
 (see [The report](#the-report)). On stdin, the addresses that come
-before the tax and shipping tables are drawn as if the shop had no
-rule (see [FILE, stdin, and the names](#file-stdin-and-the-names)).
+before the rows of the tax and shipping tables are drawn as if the
+shop had no rule (see [FILE, stdin, and the names](#file-stdin-and-the-names)).
 
 #### Orders, notes, sessions, and emails
 
@@ -726,14 +726,21 @@ also reads the shop's tax and shipping rules (the rows of
 user's original `first_name` and `last_name`, so that each postcode
 and city keeps the rules that it matches, and an order's billing and
 shipping names follow its customer. On stdin, the run reads the rules
-when their tables come, and no order's customer: mysqldump writes the
+when their rows come, and no order's customer: mysqldump writes the
 orders and the addresses (`wp_postmeta`, `wp_usermeta`, `wp_wc_*`)
-before the `wp_woocommerce_*` tables, so each address before them gets
-a postcode and a city drawn as if the shop had no tax or shipping rule,
-and can lose its tax rate or shipping zone on the copy, and the names
-of an order get names of their own. The run still succeeds; the
-report counts these addresses and advises a FILE. For a shop, give the
-dump as a FILE.
+before the `wp_woocommerce_*` tables, so each address before their
+rows gets a postcode and a city drawn as if the shop had no tax or
+shipping rule, and can lose its tax rate or shipping zone on the copy,
+and the names of an order get names of their own. A `CREATE TABLE`
+alone reads no rule: in a dump that writes every table's structure
+first, every address before the rows counts, and so does every
+address of a shop whose tax rate, tax rate location, or shipping zone
+location table holds no row. Each site of a network has its own
+rules: an address matches only the rules of its own site's tables
+(`wp_2_` for `wp_2_postmeta`, `wp_` for the shared `wp_usermeta`), and
+counts as before the rules until that site's rows are read. The run
+still succeeds; the report counts these addresses and advises a FILE.
+For a shop, give the dump as a FILE.
 
 ### What a run stops on
 

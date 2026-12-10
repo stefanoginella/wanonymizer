@@ -13,7 +13,7 @@ import (
 )
 
 // shop is what the run knows of a shop's rules and orders (M-005): the
-// location rows of the tables with a locations key, read as one
+// location rows of the tables with a locations key, read per site as one
 // wcloc.Rules (D-26); each order's customer, from a customer column or
 // key (D-20); and each user's original account name, from the first_name
 // and last_name keys of a table of keys with a user column, so that a
@@ -26,23 +26,76 @@ import (
 // each user: the IDs are numbers, which the run keeps as they are, and a
 // name is held only to compare it, never written.
 type shop struct {
-	// rules holds the location rows of every locations table read so far,
-	// their rate and zone IDs prefixed with their database and table
-	// prefix, so that the rows of two sites or databases never join.
-	rules wcloc.Rules
+	// sites: per database (the USE statements before) and per table
+	// prefix of the locations tables, the location rules of that site
+	// (report D-27): the rows of two sites or databases never join, and
+	// an address matches only its own site's rules.
+	sites map[int]map[string]*site
 	// complete: the first pass read every location row of the dump, so
 	// no address of the run comes before them.
 	complete bool
-	// roles are the roles of the locations tables met so far by a CREATE
-	// TABLE or an INSERT: on stdin, an address read before all three is
-	// replaced before the rules (D-02).
-	roles map[packs.LocationRole]bool
-	// links: per database (the USE statements before) and per table
-	// prefix, the customer user ID of each order ID.
+	// links: per database and per table prefix, the customer user ID of
+	// each order ID.
 	links map[int]map[string]map[uint64]uint64
 	// names: per database and per prefix of the table of keys, the
 	// original account name of each user ID.
 	names map[int]map[string]map[uint64]accountName
+}
+
+// site is the location rules of one site of the dump: the rows of its
+// locations tables read so far, and the roles whose rows the run has
+// read, so that on stdin an address of the site read before all three
+// is replaced before the rules (D-02). A role counts once an INSERT of
+// its table was read, not at its CREATE TABLE, which a dump can write
+// long before the rows (F-10).
+type site struct {
+	rules wcloc.Rules
+	roles map[packs.LocationRole]bool
+}
+
+// longestPrefix returns the value of m whose key is the longest that
+// prefix starts with, the first by key of two of one length, as a table
+// takes the people of its users table (linkOf), and false when none is.
+func longestPrefix[V any](m map[string]V, prefix string) (V, bool) {
+	best, found := "", false
+	for p := range m {
+		if strings.HasPrefix(prefix, p) && (!found || len(p) > len(best) || len(p) == len(best) && p < best) {
+			best, found = p, true
+		}
+	}
+	return m[best], found
+}
+
+// siteOf returns the site whose rules an address of a table of prefix
+// in database seg matches: the site of the longest prefix that prefix
+// starts with (wp_2_postmeta takes wp_2_'s rules, the network's
+// wp_usermeta wp_'s), or nil when the run has read no rule of one.
+func (s *shop) siteOf(seg int, prefix string) *site {
+	st, _ := longestPrefix(s.sites[seg], prefix)
+	return st
+}
+
+// rulesKnown reports whether the run has read the location rules of st,
+// the site of an address (siteOf): on a FILE always, as the first pass
+// read them; on stdin once it has read rows of each role of the site.
+func (s *shop) rulesKnown(st *site) bool {
+	return s.complete || st != nil && st.roles[packs.TaxRate] && st.roles[packs.TaxRateLocation] && st.roles[packs.ZoneLocation]
+}
+
+// siteFor returns the site of the locations tables of prefix in database
+// seg, made empty at its first use.
+func (s *shop) siteFor(seg int, prefix string) *site {
+	byPrefix := s.sites[seg]
+	if byPrefix == nil {
+		byPrefix = map[string]*site{}
+		s.sites[seg] = byPrefix
+	}
+	st := byPrefix[prefix]
+	if st == nil {
+		st = &site{roles: map[packs.LocationRole]bool{}}
+		byPrefix[prefix] = st
+	}
+	return st
 }
 
 // accountName is a user's original first_name and last_name.
@@ -59,17 +112,10 @@ const (
 
 func newShop() *shop {
 	return &shop{
-		roles: map[packs.LocationRole]bool{},
+		sites: map[int]map[string]*site{},
 		links: map[int]map[string]map[uint64]uint64{},
 		names: map[int]map[string]map[uint64]accountName{},
 	}
-}
-
-// rulesKnown reports whether the run has read the shop's location rules:
-// on a FILE always, as the first pass read them; on stdin once it has
-// met a table of each role.
-func (s *shop) rulesKnown() bool {
-	return s.complete || s.roles[packs.TaxRate] && s.roles[packs.TaxRateLocation] && s.roles[packs.ZoneLocation]
 }
 
 // link records that order is an order of the customer user ID, in the
@@ -124,30 +170,22 @@ func (s *shop) name(seg int, prefix string, user []byte, last bool, value []byte
 // whose prefix is the longest that prefix starts with, as a table takes
 // the people of its users table (linkOf), or nil when none is.
 func (s *shop) namesOf(seg int, prefix string) map[uint64]accountName {
-	best, found := "", false
-	for p := range s.names[seg] {
-		if strings.HasPrefix(prefix, p) && (!found || len(p) > len(best) || len(p) == len(best) && p < best) {
-			best, found = p, true
-		}
-	}
-	if !found {
-		return nil
-	}
-	return s.names[seg][best]
+	m, _ := longestPrefix(s.names[seg], prefix)
+	return m
 }
 
 // addLocation adds a row of a locations table of prefix of database seg
-// to the rules: vals holds the decoded values of the key's columns by
-// their role's names.
+// to the rules of its site: vals holds the decoded values of the key's
+// columns by their role's names.
 func (s *shop) addLocation(seg int, prefix string, l *packs.Locations, vals map[string]string) {
-	ns := strconv.Itoa(seg) + "\x00" + prefix + "\x00"
+	rules := &s.siteFor(seg, prefix).rules
 	switch l.Role {
 	case packs.TaxRate:
-		s.rules.AddTaxRate(ns+vals[l.ID], vals[l.Country], vals[l.State])
+		rules.AddTaxRate(vals[l.ID], vals[l.Country], vals[l.State])
 	case packs.TaxRateLocation:
-		s.rules.AddTaxRateLocation(ns+vals[l.ID], vals[l.Code], vals[l.Type])
+		rules.AddTaxRateLocation(vals[l.ID], vals[l.Code], vals[l.Type])
 	case packs.ZoneLocation:
-		s.rules.AddZoneLocation(ns+vals[l.ID], vals[l.Code], vals[l.Type])
+		rules.AddZoneLocation(vals[l.ID], vals[l.Code], vals[l.Type])
 	}
 }
 
