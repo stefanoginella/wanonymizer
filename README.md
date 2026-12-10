@@ -2,11 +2,11 @@
 
 > **Work in progress: not ready for real data.** There is no release
 > yet. The current binary changes the tables of WordPress core, on a
-> single site and on a multisite network, and sweeps every other value,
-> the tables of plugins and themes included, for the emails, phone
-> numbers, IP addresses, and keys that it can recognise: the rest of
-> that data stays as it is. Do not use it on real data before the first
-> release.
+> single site and on a multisite network, and those of WooCommerce,
+> and sweeps every other value, the tables of other plugins and themes
+> included, for the emails, phone numbers, IP addresses, and keys that
+> it can recognise: the rest of that data stays as it is. Do not use it
+> on real data before the first release.
 
 wanonymizer is meant to be a command-line filter for WordPress SQL
 dumps: it will read a dump from a file or stdin and write a dump in
@@ -36,9 +36,12 @@ PHP-serialized and JSON values, cuts out the keys and tokens of known
 providers, and keeps every other byte, so names, street addresses, and
 other text without a pattern stay (see [The sweep](#the-sweep)).
 `--strict` removes instead what no rule names. Each password-protected
-post gets the password `wanonymizer-post`. Rules for the tables of
-plugins, such as WooCommerce, and a project config are planned, not
-shipped. See
+post gets the password `wanonymizer-post`. A second pack has rules for
+WooCommerce 11.3.1: its orders, customers, addresses, sessions, keys,
+and settings (see
+[What a run changes in a WooCommerce shop](#what-a-run-changes-in-a-woocommerce-shop)).
+Rules for other plugins, WooCommerce extensions included, and a
+project config are planned, not shipped. See
 [What it does not cover yet](#what-it-does-not-cover-yet).
 
 ## Usage
@@ -109,10 +112,11 @@ Flags:
   `FR`, `fr_FR`, or `de`, is a usage error.
 - `--prefix PREFIX`: apply the rules only to the core tables of
   PREFIX, such as `wp_` or `wp_2_`: the tables named PREFIX plus a core
-  table's name, such as `wp_2_posts`. Without it, the rules apply to
+  table's name, such as `wp_2_posts`, and the same for the tables of
+  WooCommerce, such as `wp_2_wc_orders`. Without it, the rules apply to
   each table whose name ends in a core table's name, such as `users`,
-  `posts`, or `options`, and that has the columns of that WordPress
-  table, for any prefix. So the per-site tables of a network
+  `posts`, or `options`, or in the name of a WooCommerce table, such as
+  `wc_orders`, and that has the columns of that table, for any prefix. So the per-site tables of a network
   (`wp_2_posts`, `wp_2_options`) follow the rules of their single-site
   form. With it, a core table of another prefix is a table without a
   rule: its rows are kept and swept like the rows of a plugin's table,
@@ -346,7 +350,10 @@ the row is removed. The widget settings (`widget_*`, a plugin's
 widgets included) and the theme settings (`theme_mods_*` and
 `customize_stashed_theme_mods`) are core keys: they are kept, and
 swept. An exact key name wins over a pattern, such as
-`_transient_*`.
+`_transient_*`. The WooCommerce pack adds the rules of its own keys,
+options, and order posts to these tables, such as the `billing_*` keys
+of usermeta (see
+[What a run changes in a WooCommerce shop](#what-a-run-changes-in-a-woocommerce-shop)).
 
 #### usermeta: the profiles
 
@@ -381,6 +388,10 @@ column shorter than 15 characters (`255.255.255.255`) gets only those
 that fit it, such as the 16,000 of `240.0.0.0` to `255.9.9.9` in a
 column of 9, and a column shorter than 9 characters (`240.0.0.0`)
 stops the run, whatever the address.
+
+An order note that WooCommerce writes itself keeps its author, agent,
+and body (see
+[What a run changes in a WooCommerce shop](#what-a-run-changes-in-a-woocommerce-shop)).
 
 In commentmeta, the trash and note keys (`_wp_trash_meta_status`,
 `_wp_trash_meta_time`, `_wp_note_status`) are kept, and the rows of
@@ -475,6 +486,157 @@ nulls stay, so its list keeps its elements. A field that is missing,
 and the report counts these values by table and key. WordPress reads
 an empty value as a missing one.
 
+### What a run changes in a WooCommerce shop
+
+The rules for WooCommerce 11.3.1 and the Action Scheduler 4.1.0 that
+it bundles are in [`packs/woocommerce.yaml`](packs/woocommerce.yaml),
+each with a comment that says why. They cover orders stored in HPOS
+(`wp_wc_orders` and its tables), in posts (legacy), or in both, with
+data sync on: both copies of an order get the same replacements. The
+pack rules WooCommerce's own tables, and its keys, options, and
+columns in the core tables (usermeta, postmeta, options, posts,
+comments, and commentmeta). As in the core tables, an empty or NULL
+value stays as it is, a value that a rule keeps is still swept, and a
+table, key, or column that no rule names is swept, or removed or
+emptied with `--strict` (see [The sweep](#the-sweep)).
+
+#### Addresses
+
+These rules apply to each billing and shipping address: of an order
+(`wc_order_addresses`, and the `_billing_*` and `_shipping_*` keys of
+a legacy order), of a customer (the `billing_*` and `shipping_*` keys
+of usermeta), of `wc_customer_lookup`, of the customer inside a cart
+session, and to the store's own address (`woocommerce_store_address`,
+`woocommerce_store_address_2`, `woocommerce_store_city`, and
+`woocommerce_store_postcode`, and the street, email, and phone of the
+point-of-sale store).
+
+| Field | In the output |
+|---|---|
+| first name, last name | in a customer's own address, the user's new first and last name; in an order, the new name of the order's customer where the name equals that customer's original account name (`first_name` and `last_name` in usermeta), byte for byte; any other name, such as a guest's or a gift's recipient's, a name of its own, the same for the same original everywhere in the run |
+| company | `Example Company` |
+| street lines (`address_1`, `address_2`) | `1 Example Street` |
+| city | kept when a tax rate of the shop that fits the address names it; else `Example City`, or `Sample City` when a tax rate of the shop names `Example City`, and emptied when rates name both |
+| postcode | kept when the shop's rules name it, else drawn again in its shape (see below) |
+| country, state | kept |
+| email | the new address that the same address gets everywhere in the run |
+| phone | the number that the sweep gives the same number: the same shape with other digits (see [What the sweep finds](#what-the-sweep-finds)) |
+
+The fixed values are the same in every `--style` and `--locale`, and
+are cut to fit their column. So a business customer still shows a
+company, and a reorder on the copy finds a street and a city.
+
+The postcodes and cities keep the tax rates and the shipping zone that
+WooCommerce picks for their address. The run reads the shop's rules
+from `woocommerce_tax_rates`, `woocommerce_tax_rate_locations`, and
+`woocommerce_shipping_zone_locations`, which it keeps byte for byte,
+and matches each address against them as WooCommerce does: exact
+postcodes, wildcards such as `CB1*`, numeric and letter ranges such as
+`90210...90299`, a US ZIP+4 against its 5-digit form, a tax rate's
+country, state, and cities, and a zone's continent, country, and
+state. Where WooCommerce's matching leaves a case open, the run reads
+it toward a match, so a few more postcodes stay than WooCommerce needs.
+
+- A postcode that a rule names exactly stays as it is. So does one
+  that a wildcard or a range leaves no other value for, and one for
+  which 64 draws find no other value that fits.
+- Every other postcode is drawn again in its shape: the start that a
+  matched wildcard needs, such as `CB1` of `CB1 2AB` under `CB1*`, or
+  the 5-digit ZIP of a ZIP+4, stays; each other letter becomes an
+  upper-case letter and each other digit a digit, inside a matched
+  range; spaces and hyphens stay in place. A draw is taken when it
+  differs from the original, matches the same tax rates and zone, and
+  passes its country's pattern of the `postcode-validator` package,
+  which WooCommerce's checkout uses (when the original passes it; a
+  country without a pattern needs only the shape). The same postcode
+  in the same country gets the same new postcode in a run.
+- An empty postcode stays empty, and one with no ASCII letter or digit
+  stays as it is.
+
+The report counts the addresses whose postcode or city a rule kept
+(see [The report](#the-report)). On stdin, the addresses that come
+before the tax and shipping tables are drawn as if the shop had no
+rule (see [FILE, stdin, and the names](#file-stdin-and-the-names)).
+
+#### Orders, notes, sessions, and emails
+
+| Data | In the output |
+|---|---|
+| an order's IP (`wc_orders.ip_address`, `_customer_ip_address`) and a download's IP (`wc_download_log`) | an address as in the comments, the same for the same original (see [comments and commentmeta](#comments-and-commentmeta)) |
+| an order's browser string (`user_agent`, `_customer_user_agent`), and that of order attribution | emptied |
+| the customer's checkout note (`wc_orders.customer_note`, a legacy order's `post_excerpt`), a refund's reason (`_refund_reason`, an older refund's `post_excerpt`) | ASCII filler words of the original's length in bytes |
+| `_billing_address_index`, `_shipping_address_index` | emptied; WooCommerce rebuilds them on the next save of the order |
+| the payer of a legacy PayPal Standard order (`Payer first name`, `Payer last name`, `Payer PayPal address`) | names as in an order's address, and the new address that the same address gets everywhere in the run |
+| order and refund keys (`_order_key`, `order_key`, and the `post_password` of a legacy order or refund), transaction IDs, the PayPal capture, authorization, and order IDs, dates, totals, statuses, currency, payment method, and the links to the customer and the parent order | kept |
+| order attribution (`_wc_order_attribution_*`): the source, referrer, and UTM values | kept, and swept |
+| an order note that WooCommerce writes itself (author `WooCommerce`) | its author, agent, and body kept, and swept; its email by the core comment rule |
+| an order note that staff write, and a product review | the core comment rules: the body becomes filler and the agent is emptied |
+| a cart session (`woocommerce_sessions`) | inside `session_value`, the customer's fields by the address rules and the checkout note filler; the cart and the rest kept, and swept, so the cart can be replayed on the copy |
+| a saved cart (`_woocommerce_persistent_cart_*`) | kept, and swept |
+| `wc_customer_lookup` | `username` the user's new login; the names, email, phones, city, and postcode by the address rules; the dates kept |
+| the emails of download permissions, back-in-stock sign-ups, a coupon's `customer_email`, `_wc_email_verified_*`, the store's sender, reply-to, and stock alert addresses, and the recipients, CC, and BCC of the admin emails | the new address that the same address gets everywhere in the run, so a download link still checks the order's email |
+| who used a coupon (`_used_by`, `_maybe_used_by_*`, `_coupon_held_*`) | a user ID kept, a guest's email replaced as above; in `_used_by_email`, `<user ID>:<email>`, the ID kept and the email replaced |
+| a rate-limit key that ends in a hash of an IP or an email (`wc_rate_limits`) | the hash drawn again from the run key, in hex of its length, unique in the table; a key that ends in a user ID is kept, and swept |
+| the `args` and `extended_args` of a queued email (`woocommerce_send_queued_transactional_email`) | the customer note filler, and a new customer's first and last name, login, and email by their kinds, cut to fit the room that the column leaves; the rest kept, and swept |
+| the `args` of an action whose JSON sits in `extended_args` | its MD5 becomes a hash drawn from the run key, as a guess of the args could confirm it |
+| the other actions' args, the action logs, and the database log (`woocommerce_log`) | kept, and swept |
+| the tax and shipping tables, order items and their meta, and the lookup and stats tables | kept |
+
+#### Keys and secrets
+
+Each of these is emptied, so that no key of the live shop works on the
+copy:
+
+- REST API keys (`woocommerce_api_keys`): `consumer_key`,
+  `consumer_secret`, `truncated_key`, and `nonces`; the description
+  becomes filler.
+- Webhooks (`wc_webhooks`): `secret`; the name becomes filler, and
+  `delivery_url` becomes `https://example.com`, so the copy never calls
+  the live endpoint.
+- Saved cards (`woocommerce_payment_tokens`): `token`, and the
+  `last4`, `expiry_year`, and `expiry_month` meta; the card type stays.
+- Back-in-stock sign-ups: `verification_action_key` and
+  `unsubscribe_action_key`; and a pending email verification,
+  `_wc_email_verification_key_*`.
+- Options: in `woocommerce_bacs_accounts`, each account's
+  `account_name`, `account_number`, `sort_code`, `iban`, and `bic` (the
+  `bank_name` stays); in `woocommerce_paypal_settings`, the identity
+  token and the live and sandbox API credentials (its `email` and
+  `receiver_email` are replaced); `woocommerce_share_key`; in
+  `woocommerce_helper_data`, the access token and its secret (the
+  account's email is replaced, and its name gets a name of its own);
+  and the MaxMind `license_key` of
+  `woocommerce_maxmind_geolocation_settings`.
+
+#### The risk that stays in a shop
+
+These stay as they are, on purpose, and can still point to a person
+together with other records:
+
+- Order dates and totals: reports, refunds, and scheduled actions need
+  them, but a date and a total can still match a bank statement or a
+  card payment.
+- Transaction IDs and the PayPal IDs: payment debugging needs them, and
+  the order notes that WooCommerce writes quote them; someone with the
+  shop's gateway account can look up the payer by one.
+- The postcodes that the shop's rules name exactly, or so narrowly
+  that no other postcode fits, and the cities that a tax rate names:
+  a customer at such an address keeps their postcode or city. The
+  report counts these addresses. A redrawn postcode keeps the start
+  that a matched wildcard needs, such as `CB1`, and stays inside a
+  matched range, so it still names the area that the rule names.
+- Countries, states, and order keys, and the text of WooCommerce's own
+  order notes, of order attribution, of order item meta, and of the
+  logs, beyond what the sweep finds.
+
+Not covered by this pack: WooCommerce extensions, such as
+Subscriptions, Stripe, PayPal Payments, Memberships, and Bookings, and
+their options, whose tables and keys get the sweep only, or are
+removed with `--strict`, until a pack for them; a plugin's data inside
+order item meta and cart items, such as a product add-on's text, kept
+and swept; and the older Action Scheduler stores
+(`scheduled-action` posts and `action_log` comments), kept and swept.
+
 ### The site domain
 
 The site's domain stays everywhere: in `siteurl` and `home`, in each
@@ -548,6 +710,23 @@ the dump to a file first:
 wp db export dump.sql
 wanonymizer anonymize dump.sql -o out.sql
 ```
+
+A shop's dump needs the first pass too. In a FILE, the first pass
+also reads the shop's tax and shipping rules (the rows of
+`woocommerce_tax_rates`, `woocommerce_tax_rate_locations`, and
+`woocommerce_shipping_zone_locations`), the customer of each order
+(`wc_orders.customer_id`, the legacy `_customer_user`), and each
+user's original `first_name` and `last_name`, so that each postcode
+and city keeps the rules that it matches, and an order's billing and
+shipping names follow its customer. On stdin, the run reads the rules
+when their tables come, and no order's customer: mysqldump writes the
+orders and the addresses (`wp_postmeta`, `wp_usermeta`, `wp_wc_*`)
+before the `wp_woocommerce_*` tables, so each address before them gets
+a postcode and a city drawn as if the shop had no tax or shipping rule,
+and can lose its tax rate or shipping zone on the copy, and the names
+of an order get names of their own. The run still succeeds; the
+report counts these addresses and advises a FILE. For a shop, give the
+dump as a FILE.
 
 ### What a run stops on
 
@@ -675,16 +854,17 @@ A run stops with exit 1 when the input holds:
   `/*M!999999\- enable the sandbox mode */` or, as mariadb-dump 11.4.2
   and 10.11.8 write it, `/*!999999\- enable the sandbox mode */`, is
   fine anywhere but inside another conditional comment;
-- rows of a table named like a core table (a name that ends in
-  `users`, `posts`, `options`, `site`, or the name of another core
-  table) whose columns are unknown:
+- rows of a table named like a core table or a WooCommerce table (a
+  name that ends in `users`, `posts`, `options`, `site`, `wc_orders`,
+  or the name of another table of the core or WooCommerce rules) whose
+  columns are unknown:
   no column list, and no `CREATE TABLE` before them, or an
   `ALTER TABLE` that adds, drops, renames, moves, or changes a column
   (every `MODIFY` and `CHANGE`), an `ALTER TABLE IF EXISTS`, a
   `DROP TABLE`, or a `USE`, since; or a `CREATE TABLE IF NOT EXISTS`
   of a table that the dump did not drop first, or a second
   `CREATE TABLE` of a table, which the server may not use. With
-  `--prefix`, this holds for a core table of any prefix;
+  `--prefix`, this holds for such a table of any prefix;
 - an `INSERT` into a table of keys, such as usermeta or options, whose
   column list names the value column but not the key column: the rule
   of a value comes from its key;
@@ -1118,14 +1298,17 @@ size, but with two things: the users (see
 distinct email address that the sweep replaces, about 600 B to 800 B
 each, which the run keeps so that equal addresses get equal
 replacements and no two get the same one. So a dump with a million
-distinct emails in plugin data needs about 0.6 GB to 0.8 GB more.
+distinct emails in plugin data needs about 0.6 GB to 0.8 GB more. In a
+shop, it also grows with what the first pass reads: the rows of the
+tax and shipping rules, the customer of each order, and each user's
+original first and last name.
 Beyond these, it holds a few batches of the dump of about 256 KiB
 each, read ahead for the cores, and a cache of the phone matches of the
 texts it has seen, so that a post's revisions or a repeated form
 entry cost a look-up instead of a run of the phone matcher. The cache
 is bounded at 64 MiB. The memory tests run dumps larger than 256 MiB
-on 1 core and on 16 or more, and the heap of each run stays under
-256 MiB at its peak.
+on 1 core and on 16 or more, a shop of 1,000,000 orders among them,
+and the heap of each run stays under 256 MiB at its peak.
 
 ### The report
 
@@ -1161,6 +1344,12 @@ failed run prints only its error. The report lists:
   or column (see
   [Values inside PHP-serialized data](#values-inside-php-serialized-data)
   and [Serialized and JSON values](#serialized-and-json-values));
+- in a run that met a WooCommerce address with a postcode or a city,
+  the addresses whose postcode or city a tax or shipping rule kept,
+  each address counted once, and, on stdin, the addresses replaced
+  before the tax and shipping rules were read, with the advice to give
+  the dump as a FILE (see
+  [What a run changes in a WooCommerce shop](#what-a-run-changes-in-a-woocommerce-shop));
 - the lines on what the run did not check: among them, what the sweep
   does not find; with `--strict`, what it removed and emptied without a
   sweep; that the domain was kept, with the `wp search-replace`
@@ -1203,8 +1392,16 @@ table without a rule wp_acme_leads: 0 rows removed
 swept table wp_acme_leads: 2 rows; values changed: 4 email, 3 phone, 2 IP, 0 token, 0 known user, 8 name hint
 unreadable values emptied in wp_acme_leads, column fields: 1 value
 unreadable values emptied in wp_postmeta, key _wp_attachment_metadata: 3 values
+addresses whose postcode or city a tax or shipping rule kept: 2
 not checked by this run:
   - ...
+```
+
+On stdin, the run of a shop's dump also prints a line such as this
+one before `not checked by this run:`:
+
+```text
+addresses replaced before the tax and shipping rules were read: 12; their postcodes and cities were drawn as if the shop had no tax or shipping rule. Give the dump as a FILE so that they keep the tax rates and shipping zones that they match.
 ```
 
 With `--strict`, the same run reports
@@ -1260,7 +1457,11 @@ table of keys swept without a rule in all (`keys_without_rule` and
 - `swept_columns`, each with `table`, `column`, `rows`, and
   `values_changed`: the columns that no rule names and those whose rule
   keeps their values;
-- `not_checked`: the lines on what the run did not check.
+- `not_checked`: the lines on what the run did not check;
+- `addresses_kept_by_rule` and `addresses_replaced_before_rules`: the
+  two address counts of the text report, only in a run that met a
+  WooCommerce address with a postcode or a city, and then both, the
+  second 0 on a FILE.
 
 Each `values_changed` holds the values changed per detector: `email`,
 `phone`, `ip`, `token`, `known_user`, and `name_hint`. With
@@ -1279,22 +1480,26 @@ names, the key names above, and counts.
   of scheduled events (cron), in the theme settings, and in the tables,
   keys, and columns of plugins and themes, names, street addresses, and
   other text without a pattern stay as they are.
-- Rules for the data of plugins and themes, WooCommerce included:
-  their tables, and their keys that no core rule names, get the sweep
-  only, or are removed with `--strict`.
-- Rules for fields inside JSON values. Name hints apply to the JSON
-  and serialized fields inside every swept value, a value that a rule
-  keeps included (post content, kept options, and the `meta` of
-  signups), so a form plugin's merge tag under a hinted field name is
-  emptied or replaced: in a WPForms form, `sender_address`
-  `{admin_email}` is emptied as an address part, and a recipient under
-  an email name gets an email, until the pack of the form plugins
-  names those fields. A setting text nested under a hinted field name
-  takes that hint too: in a Fluent Forms form, the error text in
-  `validation_rules` → `email` → `message` gets an email, until the
-  same pack names those fields.
-- The dates, such as `user_registered`, `post_date`, and
-  `comment_date`: they are kept as they are.
+- Rules for the data of plugins and themes other than WooCommerce,
+  WooCommerce extensions such as Subscriptions, Stripe, PayPal
+  Payments, Memberships, and Bookings included: their tables, and their
+  keys that no rule names, get the sweep only, or are removed with
+  `--strict`.
+- Rules for the JSON fields of plugins other than WooCommerce. Name
+  hints apply to the JSON and serialized fields inside every swept
+  value, a value that a rule keeps included (post content, kept
+  options, and the `meta` of signups), so a form plugin's merge tag
+  under a hinted field name is emptied or replaced: in a WPForms form,
+  `sender_address` `{admin_email}` is emptied as an address part, and a
+  recipient under an email name gets an email, until the pack of the
+  form plugins names those fields. A setting text nested under a
+  hinted field name takes that hint too: in a Fluent Forms form, the
+  error text in `validation_rules` → `email` → `message` gets an email,
+  until the same pack names those fields.
+- The dates, such as `user_registered`, `post_date`, `comment_date`,
+  and the dates of orders, and the order totals: they are kept as they
+  are, on purpose (see
+  [The risk that stays in a shop](#the-risk-that-stays-in-a-shop)).
 - Replacing the site domain: the run keeps it on purpose (see
   [The site domain](#the-site-domain)).
 - A project config, for rules of your own plugins' tables and columns,

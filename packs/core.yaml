@@ -24,10 +24,74 @@
 #
 # The rules: keep, empty, login, slug, email, url, display-name,
 # password, first-name, last-name, nickname, name, ip, filler,
-# post-password, empty-list, for a field of a serialized value only
-# empty-all (every string under the field, whatever its shape), and, for
-# a key only, remove. An empty or NULL value stays as it is under every
-# rule but remove, which drops the row whatever its value (M-002 D-10).
+# post-password, empty-list; for a field of a serialized or JSON value
+# only, empty-all (every string under the field, whatever its shape);
+# and, for a key only, remove. An empty or NULL value stays as it is
+# under every rule but remove, which drops the row whatever its value
+# (M-002 D-10). The WooCommerce pack (M-005) uses these too:
+#   phone        the replacement that the sweep's phone detector gives
+#                the same number, as under a phone hint;
+#   street       the fixed street value, 1 Example Street;
+#   company      the fixed company value, Example Company;
+#   city         kept when a tax rate that fits its address names it,
+#                else Example City, or Sample City when a rate names
+#                Example City (empty when rates name both);
+#   postcode     kept when a tax or shipping rule names it exactly or
+#                leaves it no other value, or when no draw fits, else
+#                drawn again in its shape until it matches the same
+#                rules and passes its country's pattern (D-09, D-10,
+#                D-12);
+#   email-or-id  a value of only digits (a user ID) kept, else the email
+#                rule's replacement;
+#   id-email     a <digits>: prefix kept, the rest the email rule's
+#                replacement;
+#   hash         a trailing run of 32 or more hex digits drawn again
+#                from the run key in hex of its length and case, unique
+#                in the run; any other value kept, as keep keeps it.
+# A city or postcode rule needs its address (address:, below).
+#
+# The keys of a pack (format: 1; architecture.md lists them, and an
+# unknown key fails the load): format and tables; per table suffix,
+# match, columns, keys, when, and:
+#   user       the column of the row's user, whose new names first-name,
+#              last-name, nickname, and name give (M-003 D-09);
+#   order      the column of the row's order ID, whose customer's new
+#              names first-name and last-name give where the name equals
+#              the customer's original account name, else a name of its
+#              own (M-005 D-05); with neither user nor order, those two
+#              give a name of their own, and nickname needs user;
+#   customer   beside order, the kept match column of the user ID of the
+#              order's customer (wc_orders.customer_id);
+#   address    a list of addresses, each with its country (or
+#              country-state, one CC or CC:STATE value), state, city,
+#              and postcode fields: the country and state kept, the city
+#              ruled city and the postcode postcode;
+#   locations  the role of a table of a shop's location rules (tax-rate,
+#              tax-rate-location, or zone-location) and its id, country,
+#              state, code, and type columns: the first pass reads its
+#              rows as the shop's rules, and they are kept byte for
+#              byte, not swept.
+# A keys block holds key, value, rules, and, in a table with order,
+# customer (a key named exactly and kept, such as _customer_user), and
+# address (key names). A column's or key's rule is a rule name,
+# serialized: (a map from a field path inside a PHP-serialized value to
+# a rule), or json: (the same for a JSON value, M-005 D-15), with
+# address: beside either. A path joins keys or property names with ".",
+# with * for each element; a json: path can also be **.<property>, each
+# property of that name at any depth, in arrays too, and a node of
+# another shape there is read on, not emptied (M-005 D-32). Beside
+# serialized: or json:, else: hash gives the hash rule to a value that
+# is no serialized or JSON text and is a hash whole. A when block holds
+# column, value, and columns: in a row whose column holds the value, it
+# rules those columns with a rule, serialized:, or json:; every when
+# block of a table tests one column. A field rule inside a serialized or
+# JSON value fits its replacement into the room that its column leaves.
+#
+# Packs load in order, this one first: a later pack's table with the
+# suffix of one here names no match, and its columns, user, order,
+# customer, keys, addresses, locations, and when blocks merge into this
+# table's. A column, key, field, when value, or table key that two packs
+# rule differently fails the load.
 format: 1
 
 tables:
@@ -78,7 +142,7 @@ tables:
       # The profile link often names the person or their site: an address
       # under example.com, so profile pages keep a link.
       user_url: url
-      # The sign-up date: kept until M-005 decides on dates. With the ID,
+      # The sign-up date: kept, as every date (M-005 D-01). With the ID,
       # it can link the row to the live site's public author data.
       user_registered: keep
       # A password reset key has no use in a copy and can still be live on
@@ -226,7 +290,7 @@ tables:
       # for one gets IPv4 of the pool), the same for the same original
       # (D-07; M-010 D-01).
       comment_author_IP: ip
-      # The dates: kept until M-005 decides on dates.
+      # The dates: kept, as every date (M-005 D-01).
       comment_date: keep
       comment_date_gmt: keep
       # The body is the visitor's free text, where names, emails, and
@@ -498,7 +562,7 @@ tables:
       post_author: keep
       post_parent: keep
       menu_order: keep
-      # The dates: kept until M-005 decides on dates.
+      # The dates: kept, as every date (M-005 D-01).
       post_date: keep
       post_date_gmt: keep
       post_modified: keep
@@ -961,5 +1025,5 @@ tables:
       # M-010 D-01).
       IP: ip
       blog_id: keep
-      # The date: kept until M-005 decides on dates.
+      # The date: kept, as every date (M-005 D-01).
       date_registered: keep
