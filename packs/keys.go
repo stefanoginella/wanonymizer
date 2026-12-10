@@ -25,19 +25,27 @@ type Keys struct {
 	patterns []pattern          // the longest first
 }
 
-// KeyRule is the rule of a key's value: a rule, or the rules of the
-// fields of its PHP-serialized value.
+// KeyRule is the rule of a key's value, or of a column's: a rule, or
+// the rules of the fields of its PHP-serialized or JSON value.
 type KeyRule struct {
-	// Rule is the rule of the value: a column rule or Remove; "" when
-	// Fields holds the rules.
+	// Rule is the rule of the value: a column rule, or Remove for a
+	// key; "" when Fields holds the rules.
 	Rule Rule
-	// Fields are the rules of the fields of a serialized value, sorted
-	// by path; nil when Rule holds the rule.
+	// Fields are the rules of the fields of a serialized or JSON value,
+	// sorted by path; nil when Rule holds the rule.
 	Fields []Field
+	// JSON tells that Fields are of a JSON value (json:), not of a
+	// PHP-serialized one (serialized:) (M-005 D-15).
+	JSON bool
 }
 
-// Field is the rule of the strings at a path inside a serialized value:
-// keys joined by ".", and * for each element.
+// equal reports whether two rules are the same.
+func (r KeyRule) equal(o KeyRule) bool {
+	return r.Rule == o.Rule && r.JSON == o.JSON && slices.Equal(r.Fields, o.Fields)
+}
+
+// Field is the rule of the strings at a path inside a serialized or
+// JSON value: keys joined by ".", and * for each element.
 type Field struct {
 	Path string
 	Rule Rule
@@ -109,7 +117,7 @@ func (t *Table) newKeys(kf keysFile) (*Keys, error) {
 	if k.key == k.value {
 		return nil, fmt.Errorf("key column %s is the value column", kf.Key)
 	}
-	if r, ok := t.rules[k.key]; !ok || r != Keep {
+	if r, ok := t.rules[k.key]; !ok || r.Rule != Keep {
 		return nil, fmt.Errorf("key column %s: its column rule must be keep", kf.Key)
 	}
 	if _, ok := t.rules[k.value]; ok {
@@ -126,7 +134,7 @@ func (t *Table) newKeys(kf keysFile) (*Keys, error) {
 			return nil, fmt.Errorf("key %s is named twice (%s)", name, first)
 		}
 		seen[lower] = name
-		rule, err := keyRuleOf(&node)
+		rule, err := ruleOf(&node, true)
 		if err != nil {
 			return nil, fmt.Errorf("key %s: %w", name, err)
 		}
@@ -166,13 +174,14 @@ func (p pattern) anyGlob() string {
 	return p.glob
 }
 
-// keyRuleOf decodes the rule of a key: a rule name, or a mapping whose
-// one key serialized maps each field path to a rule.
-func keyRuleOf(n *yaml.Node) (KeyRule, error) {
+// ruleOf decodes the rule of a key, or of a column when key is false: a
+// rule name (remove only for a key), or a mapping whose one key,
+// serialized or json, maps each field path to a rule.
+func ruleOf(n *yaml.Node, key bool) (KeyRule, error) {
 	switch n.Kind {
 	case yaml.ScalarNode:
 		rule := Rule(n.Value)
-		if rule != Remove {
+		if !key || rule != Remove {
 			if err := checkRule(rule); err != nil {
 				return KeyRule{}, err
 			}
@@ -182,31 +191,32 @@ func keyRuleOf(n *yaml.Node) (KeyRule, error) {
 	default:
 		return KeyRule{}, errors.New("not a rule")
 	}
-	if len(n.Content) != 2 || n.Content[0].Value != "serialized" {
-		for i := 0; i < len(n.Content); i += 2 {
-			if k := n.Content[i].Value; k != "serialized" {
-				return KeyRule{}, fmt.Errorf("unknown key %q", k)
-			}
+	for i := 0; i < len(n.Content); i += 2 {
+		if k := n.Content[i].Value; k != "serialized" && k != "json" {
+			return KeyRule{}, fmt.Errorf("unknown key %q", k)
 		}
-		return KeyRule{}, errors.New("not a rule")
 	}
+	if len(n.Content) != 2 {
+		return KeyRule{}, errors.New("not a rule: one of serialized and json")
+	}
+	form := n.Content[0].Value
 	fields := n.Content[1]
 	if fields.Kind != yaml.MappingNode || len(fields.Content) == 0 {
-		return KeyRule{}, errors.New("serialized: no field rules")
+		return KeyRule{}, fmt.Errorf("%s: no field rules", form)
 	}
 	var out []Field
 	for i := 0; i+1 < len(fields.Content); i += 2 {
 		path, value := fields.Content[i], fields.Content[i+1]
 		if value.Kind != yaml.ScalarNode {
-			return KeyRule{}, fmt.Errorf("serialized: %s: not a rule", path.Value)
+			return KeyRule{}, fmt.Errorf("%s: %s: not a rule", form, path.Value)
 		}
 		if err := checkPath(path.Value); err != nil {
-			return KeyRule{}, fmt.Errorf("serialized: %w", err)
+			return KeyRule{}, fmt.Errorf("%s: %w", form, err)
 		}
 		rule := Rule(value.Value)
 		if rule != EmptyAll {
 			if err := checkRule(rule); err != nil {
-				return KeyRule{}, fmt.Errorf("serialized: %s: %w", path.Value, err)
+				return KeyRule{}, fmt.Errorf("%s: %s: %w", form, path.Value, err)
 			}
 		}
 		out = append(out, Field{Path: path.Value, Rule: rule})
@@ -215,11 +225,11 @@ func keyRuleOf(n *yaml.Node) (KeyRule, error) {
 	for i, a := range out {
 		for _, b := range out[i+1:] {
 			if pathsMeet(a.Path, b.Path) {
-				return KeyRule{}, fmt.Errorf("serialized: paths %s and %s can name one field", a.Path, b.Path)
+				return KeyRule{}, fmt.Errorf("%s: paths %s and %s can name one field", form, a.Path, b.Path)
 			}
 		}
 	}
-	return KeyRule{Fields: out}, nil
+	return KeyRule{Fields: out, JSON: form == "json"}, nil
 }
 
 // checkPath reports whether a field path is keys joined by ".", each

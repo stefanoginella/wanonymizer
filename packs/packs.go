@@ -16,6 +16,12 @@
 //     take a name from that user (first-name, last-name, nickname, and
 //     name). In a users table it is the ID column, which the run's first
 //     pass keys each user's new names by (M-003 D-09).
+//   - order: the column that holds the row's order ID. In a table that
+//     names one, first-name and last-name take the name of the order's
+//     customer (M-005 D-05), so the table needs no user column for them.
+//   - a column's rule is a rule, or serialized: or json:, the rules of
+//     the fields of its PHP-serialized or JSON value, as for a key's
+//     value below (M-005 D-15).
 //   - keys: a table of keys and values, such as usermeta: the key
 //     column, the value column, and rules, a map from a key name to the
 //     rule of the value in a row with that key. A name matches exactly,
@@ -26,26 +32,36 @@
 //     {prefix} wins over one with fewer; Load rejects two patterns of
 //     the same length that can match one name, so a pack never depends
 //     on the order of its map. A key's rule is a column rule, remove
-//     (the row leaves the output), or serialized: a map from a field
-//     path inside the PHP-serialized value (keys joined by ".", * for
-//     each element) to a column rule. A path part compares with its key
-//     byte for byte, with case, so a key that holds a "." or is "*"
-//     cannot be named on its own. A field's rule can also be empty-all,
-//     which empties every string under the path, whatever its shape.
-//     A row whose key matches no rule has no rule.
+//     (the row leaves the output), serialized: a map from a field path
+//     inside the PHP-serialized value (keys joined by ".", * for each
+//     element) to a column rule, or json: the same map for a JSON value
+//     (M-005 D-15). A path part compares with its key byte for byte,
+//     with case, so a key that holds a "." or is "*" cannot be named on
+//     its own. A field's rule can also be empty-all, which empties every
+//     string under the path, whatever its shape. A row whose key matches
+//     no rule has no rule.
 //   - when: blocks of a column, a value, and columns, the rules that
 //     replace the table's rules in a row where that column holds that
-//     value.
+//     value. A when block's rules are rules, never fields.
 //
 // Key names and when values are compared in ASCII without case, like
 // column names. Unknown keys are rejected, so that a mistyped pack
 // fails to load.
+//
+// Load reads one pack, or several in order (M-005): a table of a later
+// pack whose suffix is the suffix of a table of an earlier one adds its
+// column rules, its user and order columns, its key rules, and its when
+// blocks to that table, and names no match columns, which stay those of
+// the earlier table. A column, a key, a when value's column, or a user,
+// order, key, or value column that two packs rule differently fails the
+// load, so that no pack's rule wins by the order of the packs.
 package packs
 
 import (
-	_ "embed"
+	"embed"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"slices"
 	"strings"
@@ -82,25 +98,39 @@ const (
 	EmptyList    Rule = "empty-list"    // the value becomes [] (report D-21)
 	Remove       Rule = "remove"        // the row leaves the output: a key's rule only
 
+	// The rules of M-005: the address fields of a shop.
+	Phone    Rule = "phone"    // the replacement that the sweep's phone detector gives the original
+	Street   Rule = "street"   // one fixed street value (I-001 D-16)
+	Company  Rule = "company"  // one fixed company value (D-08)
+	City     Rule = "city"     // kept when a tax rate names it, else one fixed city value (D-11)
+	Postcode Rule = "postcode" // kept when a rule names it exactly, else redrawn in its shape (D-09, D-12)
+
 	// EmptyAll empties every string under a field's path, whatever the
 	// shape there, and keeps its keys, numbers, booleans, nulls, and
-	// structure: a rule of a serialized field only (report D-44).
+	// structure: a rule of a serialized or JSON field only (report
+	// D-44).
 	EmptyAll Rule = "empty-all"
 )
 
-// rules are the rules of a column, and of a field of a serialized
-// value. Remove is not one: only a key's rule can remove its row; nor
-// is EmptyAll, which only a serialized field takes.
+// rules are the rules of a column, and of a field of a serialized or
+// JSON value. Remove is not one: only a key's rule can remove its row;
+// nor is EmptyAll, which only a field takes.
 var rules = map[Rule]bool{
 	Keep: true, Empty: true, Login: true, Slug: true,
 	Email: true, URL: true, DisplayName: true, Password: true,
 	FirstName: true, LastName: true, Nickname: true, Name: true,
 	IP: true, Filler: true, PostPassword: true, EmptyList: true,
+	Phone: true, Street: true, Company: true, City: true, Postcode: true,
 }
 
 // userRules take their value from the row's user, so a table that uses
-// one names its user column.
-var userRules = map[Rule]bool{FirstName: true, LastName: true, Nickname: true}
+// one names its user column. In a table that names its order column,
+// first-name and last-name take it from the order's customer instead
+// (D-05), so there only userOnlyRules need the user column.
+var (
+	userRules     = map[Rule]bool{FirstName: true, LastName: true, Nickname: true}
+	userOnlyRules = map[Rule]bool{Nickname: true}
+)
 
 // Pack is a decoded rule pack.
 type Pack struct {
@@ -111,9 +141,10 @@ type Pack struct {
 // of each column it names, and its keys and when blocks.
 type Table struct {
 	suffix string
-	match  []string        // in lower case
-	rules  map[string]Rule // keyed by the column name in lower case
-	user   string          // the user column in lower case, or ""
+	match  []string           // in lower case
+	rules  map[string]KeyRule // keyed by the column name in lower case
+	user   string             // the user column in lower case, or ""
+	order  string             // the order column in lower case, or ""
 	keys   *Keys
 	when   string                     // the column of the when blocks in lower case, or ""
 	whens  map[string]map[string]Rule // keyed by the value, then the column, in lower case
@@ -121,8 +152,18 @@ type Table struct {
 
 // Rule returns the rule of a column, compared without case, and false
 // when the table names no rule for it: the column is not checked
-// (D-09). The value column of the table's keys has no column rule.
+// (D-09). The value column of the table's keys has no column rule. A
+// column whose value's fields hold its rules (serialized: or json:)
+// returns "" and true: Column returns its fields.
 func (t *Table) Rule(column string) (Rule, bool) {
+	r, ok := t.rules[strings.ToLower(column)]
+	return r.Rule, ok
+}
+
+// Column returns the rule of a column, compared without case, as a
+// rule or as the rules of the fields of its value, and false when the
+// table names no rule for it.
+func (t *Table) Column(column string) (KeyRule, bool) {
 	r, ok := t.rules[strings.ToLower(column)]
 	return r, ok
 }
@@ -130,6 +171,10 @@ func (t *Table) Rule(column string) (Rule, bool) {
 // User returns the column that holds the row's user ID, in lower case,
 // or "" when the table names none.
 func (t *Table) User() string { return t.user }
+
+// Order returns the column that holds the row's order ID, in lower
+// case, or "" when the table names none (D-05).
+func (t *Table) Order() string { return t.order }
 
 // Prefix returns the prefix of a dump table of t: its name in ASCII
 // lower case without the table's suffix (wp_2_ of wp_2_comments).
@@ -238,16 +283,47 @@ func (t *Table) holds(columns []string) bool {
 	return true
 }
 
-//go:embed core.yaml
-var coreYAML []byte
+// builtin holds the built-in packs: core.yaml and the packs that merge
+// into it (M-005).
+//
+//go:embed *.yaml
+var builtin embed.FS
+
+// coreFile is the built-in pack that Builtin loads first.
+const coreFile = "core.yaml"
 
 // Core returns the core pack, decoded from the embedded core.yaml.
 func Core() (*Pack, error) {
-	p, err := Load(coreYAML)
-	if err != nil {
-		return nil, fmt.Errorf("core pack: %w", err)
+	data, err := builtin.ReadFile(coreFile)
+	if err == nil {
+		var p *Pack
+		if p, err = Load(data); err == nil {
+			return p, nil
+		}
 	}
-	return p, nil
+	return nil, fmt.Errorf("core pack: %w", err)
+}
+
+// Builtin returns the built-in packs as one pack: core.yaml first, then
+// every other embedded pack in the order of its file name, each loaded
+// after the ones before it as Load loads several packs.
+func Builtin() (*Pack, error) {
+	names, err := fs.Glob(builtin, "*.yaml")
+	if err != nil {
+		return nil, err
+	}
+	docs := []packDoc{{name: coreFile}}
+	for _, name := range names {
+		if name != coreFile {
+			docs = append(docs, packDoc{name: name})
+		}
+	}
+	for i := range docs {
+		if docs[i].data, err = builtin.ReadFile(docs[i].name); err != nil {
+			return nil, fmt.Errorf("pack %s: %w", docs[i].name, err)
+		}
+	}
+	return load(docs)
 }
 
 // packFile, tableFile, keysFile, and whenFile are the YAML form of a
@@ -258,19 +334,23 @@ type packFile struct {
 }
 
 type tableFile struct {
-	Suffix  string          `yaml:"suffix"`
-	Match   []string        `yaml:"match"`
-	User    string          `yaml:"user"`
-	Columns map[string]Rule `yaml:"columns"`
-	Keys    *keysFile       `yaml:"keys"`
-	When    []whenFile      `yaml:"when"`
+	Suffix string   `yaml:"suffix"`
+	Match  []string `yaml:"match"`
+	User   string   `yaml:"user"`
+	Order  string   `yaml:"order"`
+	// A column's rule is a scalar (a rule name) or a mapping
+	// (serialized: or json:), so each is decoded from its node by
+	// ruleOf.
+	Columns map[string]yaml.Node `yaml:"columns"`
+	Keys    *keysFile            `yaml:"keys"`
+	When    []whenFile           `yaml:"when"`
 }
 
 type keysFile struct {
 	Key   string `yaml:"key"`
 	Value string `yaml:"value"`
-	// A rule is a scalar (a rule name) or a mapping (serialized:), so
-	// each is decoded from its node by keyRuleOf.
+	// A rule is a scalar (a rule name) or a mapping (serialized: or
+	// json:), so each is decoded from its node by ruleOf.
 	Rules map[string]yaml.Node `yaml:"rules"`
 }
 
@@ -280,33 +360,211 @@ type whenFile struct {
 	Columns map[string]Rule `yaml:"columns"`
 }
 
-// Load decodes a pack from one YAML document. It rejects a key that the
-// format does not know, a duplicate key, a format other than Format, a
-// rule outside the fixed list, a column named twice in any case, a
-// match column without a rule, a malformed keys or when block, and two
-// key patterns that leave the rule of a name to the order of the map,
-// so that a mistyped pack fails instead of leaving a column or a key
-// without its rule.
-func Load(data []byte) (*Pack, error) {
-	var f packFile
-	if err := yaml.Load(data, &f, yaml.WithKnownFields(), yaml.WithUniqueKeys()); err != nil {
-		return nil, err
+// packDoc is one pack to load: its YAML and the name that its errors
+// start with, "" for none.
+type packDoc struct {
+	name string
+	data []byte
+}
+
+func (d packDoc) wrap(err error) error {
+	if d.name == "" {
+		return err
 	}
-	if f.Format != Format {
-		return nil, fmt.Errorf("format %d: only format %d is known", f.Format, Format)
+	return fmt.Errorf("pack %s: %w", d.name, err)
+}
+
+// Load decodes a pack from one YAML document, or one pack from several,
+// in order: a table of a later document whose suffix is the suffix of a
+// table of an earlier one merges into that table (see the package
+// comment). It rejects a key that the format does not know, a duplicate
+// key, a format other than Format, a rule outside the fixed list, a
+// column named twice in any case, a match column without a rule, a
+// malformed keys or when block, two key patterns that leave the rule of
+// a name to the order of the map, and a column, key, when value, or
+// table column that two documents rule differently, so that a mistyped
+// pack fails instead of leaving a column or a key without its rule.
+func Load(docs ...[]byte) (*Pack, error) {
+	if len(docs) == 0 {
+		return nil, errors.New("no pack")
 	}
-	if len(f.Tables) == 0 {
-		return nil, errors.New("the pack names no table")
-	}
-	p := &Pack{}
-	for i, tf := range f.Tables {
-		t, err := newTable(tf)
-		if err != nil {
-			return nil, fmt.Errorf("table %d: %w", i+1, err)
+	named := make([]packDoc, len(docs))
+	for i, data := range docs {
+		named[i].data = data
+		if len(docs) > 1 {
+			named[i].name = fmt.Sprint(i + 1)
 		}
-		p.tables = append(p.tables, t)
 	}
-	return p, nil
+	return load(named)
+}
+
+func load(docs []packDoc) (*Pack, error) {
+	var files []tableFile          // the tables so far, merged
+	var tables []*Table            // the table of each file
+	bySuffix := map[string][]int{} // the files of earlier packs by suffix in lower case
+	for _, d := range docs {
+		var f packFile
+		if err := yaml.Load(d.data, &f, yaml.WithKnownFields(), yaml.WithUniqueKeys()); err != nil {
+			return nil, d.wrap(err)
+		}
+		if f.Format != Format {
+			return nil, d.wrap(fmt.Errorf("format %d: only format %d is known", f.Format, Format))
+		}
+		if len(f.Tables) == 0 {
+			return nil, d.wrap(errors.New("the pack names no table"))
+		}
+		var added []tableFile
+		for i, tf := range f.Tables {
+			at := bySuffix[strings.ToLower(tf.Suffix)]
+			if len(at) > 1 {
+				return nil, d.wrap(fmt.Errorf("table %d: %s: the suffix of %d tables of earlier packs", i+1, tf.Suffix, len(at)))
+			}
+			if len(at) == 1 {
+				merged, err := mergeTable(files[at[0]], tf)
+				if err == nil {
+					tables[at[0]], err = newTable(merged)
+				}
+				if err != nil {
+					return nil, d.wrap(fmt.Errorf("table %d: %w", i+1, err))
+				}
+				files[at[0]] = merged
+				continue
+			}
+			t, err := newTable(tf)
+			if err != nil {
+				return nil, d.wrap(fmt.Errorf("table %d: %w", i+1, err))
+			}
+			added = append(added, tf)
+			tables = append(tables, t)
+		}
+		for _, tf := range added {
+			suffix := strings.ToLower(tf.Suffix)
+			bySuffix[suffix] = append(bySuffix[suffix], len(files))
+			files = append(files, tf)
+		}
+	}
+	return &Pack{tables: tables}, nil
+}
+
+// mergeTable returns the table base with the rules of add, a table of a
+// later pack with base's suffix, or an error when add names match
+// columns or rules a column, a key, a when value's column, or a table
+// column otherwise than base. The result is checked as any table is.
+func mergeTable(base, add tableFile) (tableFile, error) {
+	s := base.Suffix
+	if len(add.Match) > 0 {
+		return tableFile{}, fmt.Errorf("%s: match: a table of an earlier pack keeps its match columns", s)
+	}
+	out := base
+	var err error
+	if out.User, err = mergeName(s, "user column", base.User, add.User); err != nil {
+		return tableFile{}, err
+	}
+	if out.Order, err = mergeName(s, "order column", base.Order, add.Order); err != nil {
+		return tableFile{}, err
+	}
+	out.Columns, err = mergeRules(base.Columns, add.Columns, strings.ToLower, func(name string, a, b yaml.Node) error {
+		return sameRule(a, b, false, fmt.Sprintf("%s: column %s", s, name))
+	})
+	if err != nil {
+		return tableFile{}, err
+	}
+	if add.Keys != nil {
+		if base.Keys == nil {
+			k := *add.Keys
+			out.Keys = &k
+		} else {
+			k := *base.Keys
+			if k.Key, err = mergeName(s, "key column", base.Keys.Key, add.Keys.Key); err != nil {
+				return tableFile{}, err
+			}
+			if k.Value, err = mergeName(s, "value column", base.Keys.Value, add.Keys.Value); err != nil {
+				return tableFile{}, err
+			}
+			k.Rules, err = mergeRules(base.Keys.Rules, add.Keys.Rules, lowerASCII, func(name string, a, b yaml.Node) error {
+				return sameRule(a, b, true, fmt.Sprintf("%s: key %s", s, name))
+			})
+			if err != nil {
+				return tableFile{}, err
+			}
+			out.Keys = &k
+		}
+	}
+	out.When = slices.Clone(base.When)
+	for _, w := range add.When {
+		at := slices.IndexFunc(out.When, func(b whenFile) bool {
+			return strings.EqualFold(b.Column, w.Column) && lowerASCII(b.Value) == lowerASCII(w.Value)
+		})
+		if at < 0 || w.Value == "" {
+			out.When = append(out.When, w)
+			continue
+		}
+		out.When[at].Columns, err = mergeRules(out.When[at].Columns, w.Columns, strings.ToLower, func(name string, a, b Rule) error {
+			if a != b {
+				return fmt.Errorf("%s: when %s is %s: column %s: an earlier pack rules it differently", s, w.Column, w.Value, name)
+			}
+			return nil
+		})
+		if err != nil {
+			return tableFile{}, err
+		}
+	}
+	return out, nil
+}
+
+// mergeName returns the column that base names, or add when base names
+// none, and an error when both name one and they differ in more than
+// case.
+func mergeName(suffix, what, base, add string) (string, error) {
+	switch {
+	case add == "" || strings.EqualFold(base, add):
+		return base, nil
+	case base == "":
+		return add, nil
+	}
+	return "", fmt.Errorf("%s: %s %s: an earlier pack names %s", suffix, what, add, base)
+}
+
+// mergeRules returns base with the entries of add whose names, compared
+// by fold, base does not have; for a name that both have, same returns
+// the error of a different rule.
+func mergeRules[V any](base, add map[string]V, fold func(string) string, same func(name string, a, b V) error) (map[string]V, error) {
+	out := maps.Clone(base)
+	if out == nil {
+		out = make(map[string]V, len(add))
+	}
+	names := make(map[string]string, len(base))
+	for name := range base {
+		names[fold(name)] = name
+	}
+	for _, name := range slices.Sorted(maps.Keys(add)) {
+		if had, ok := names[fold(name)]; ok {
+			if err := same(name, base[had], add[name]); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		out[name] = add[name]
+	}
+	return out, nil
+}
+
+// sameRule returns an error, which starts with what, when the rules of
+// two nodes differ or one is no rule; key tells a key's rule from a
+// column's.
+func sameRule(a, b yaml.Node, key bool, what string) error {
+	ra, err := ruleOf(&a, key)
+	if err != nil {
+		return fmt.Errorf("%s: %w", what, err)
+	}
+	rb, err := ruleOf(&b, key)
+	if err != nil {
+		return fmt.Errorf("%s: %w", what, err)
+	}
+	if !ra.equal(rb) {
+		return fmt.Errorf("%s: an earlier pack rules it differently", what)
+	}
+	return nil
 }
 
 func newTable(tf tableFile) (*Table, error) {
@@ -315,8 +573,9 @@ func newTable(tf tableFile) (*Table, error) {
 	}
 	t := &Table{
 		suffix: strings.ToLower(tf.Suffix),
-		rules:  make(map[string]Rule, len(tf.Columns)),
+		rules:  make(map[string]KeyRule, len(tf.Columns)),
 		user:   strings.ToLower(tf.User),
+		order:  strings.ToLower(tf.Order),
 	}
 	if len(tf.Columns) == 0 {
 		return nil, fmt.Errorf("%s: no column rules", tf.Suffix)
@@ -324,11 +583,12 @@ func newTable(tf tableFile) (*Table, error) {
 	// In sorted order, so that the error of a column named twice is the
 	// same on every load.
 	for _, column := range slices.Sorted(maps.Keys(tf.Columns)) {
-		rule := tf.Columns[column]
+		node := tf.Columns[column]
 		if column == "" {
 			return nil, fmt.Errorf("%s: a column without a name", tf.Suffix)
 		}
-		if err := checkRule(rule); err != nil {
+		rule, err := ruleOf(&node, false)
+		if err != nil {
 			return nil, fmt.Errorf("%s: column %s: %w", tf.Suffix, column, err)
 		}
 		key := strings.ToLower(column)
@@ -356,7 +616,8 @@ func newTable(tf tableFile) (*Table, error) {
 		t.match = append(t.match, key)
 	}
 	// The columns that the rows' rules read must be in every matched
-	// table: the user column, the keys' columns, and the when column.
+	// table: the user and order columns, the keys' columns, and the when
+	// column.
 	need := func(what, column string) error {
 		if !slices.Contains(t.match, column) {
 			return fmt.Errorf("%s: %s column %s is not a match column", tf.Suffix, what, column)
@@ -379,12 +640,20 @@ func newTable(tf tableFile) (*Table, error) {
 			return nil, err
 		}
 	}
-	if t.user != "" {
+	if t.order != "" {
+		if err := need("order", t.order); err != nil {
+			return nil, err
+		}
+	}
+	switch {
+	case t.user != "":
 		if err := need("user", t.user); err != nil {
 			return nil, err
 		}
-	} else if t.usesUser() {
+	case t.order == "" && t.uses(userRules):
 		return nil, fmt.Errorf("%s: a rule of the row's user (first-name, last-name, nickname) without a user column", tf.Suffix)
+	case t.uses(userOnlyRules):
+		return nil, fmt.Errorf("%s: nickname without a user column: the order column gives first-name and last-name only", tf.Suffix)
 	}
 	return t, nil
 }
@@ -395,7 +664,7 @@ func checkRule(rule Rule) error {
 		return errors.New("remove is a rule of a key only")
 	}
 	if rule == EmptyAll {
-		return errors.New("empty-all is a rule of a serialized field only")
+		return errors.New("empty-all is a rule of a serialized or JSON field only")
 	}
 	if !rules[rule] {
 		return fmt.Errorf("unknown rule %q", rule)
@@ -403,34 +672,25 @@ func checkRule(rule Rule) error {
 	return nil
 }
 
-// usesUser reports whether a rule of the table takes its value from the
-// row's user.
-func (t *Table) usesUser() bool {
-	for _, r := range t.rules {
-		if userRules[r] {
+// uses reports whether a rule of the table, of a column, a field, a when
+// block, or a key, is one of set.
+func (t *Table) uses(set map[Rule]bool) bool {
+	in := func(kr KeyRule) bool {
+		return set[kr.Rule] || slices.ContainsFunc(kr.Fields, func(f Field) bool { return set[f.Rule] })
+	}
+	for _, kr := range t.rules {
+		if in(kr) {
 			return true
 		}
 	}
 	for _, cols := range t.whens {
 		for _, r := range cols {
-			if userRules[r] {
+			if set[r] {
 				return true
 			}
 		}
 	}
-	if t.keys != nil {
-		for _, kr := range t.keys.all() {
-			if userRules[kr.Rule] {
-				return true
-			}
-			for _, f := range kr.Fields {
-				if userRules[f.Rule] {
-					return true
-				}
-			}
-		}
-	}
-	return false
+	return t.keys != nil && slices.ContainsFunc(t.keys.all(), in)
 }
 
 // addWhens adds the when blocks of a table. Every block tests one

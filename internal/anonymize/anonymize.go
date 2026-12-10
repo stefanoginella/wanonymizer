@@ -233,7 +233,7 @@ func Run(opts Options, stdin io.Reader, stdout, stderr io.Writer, random io.Read
 	if err != nil {
 		return o.fail(err)
 	}
-	pack, err := packs.Core()
+	pack, err := packs.Builtin()
 	if err != nil {
 		return o.fail(err)
 	}
