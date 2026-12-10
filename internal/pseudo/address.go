@@ -74,31 +74,45 @@ func City(a wcloc.Address, rules *wcloc.Rules, limit int) (string, bool) {
 // 0x00 || country || 0x00 || normalized postcode.
 const kindPostcode = "postcode"
 
-// maxPostcodeDraws bounds the draws of one postcode (D-12): after them
-// the original stays, kept by a rule, so a narrow rule never loops a run.
+// maxPostcodeDraws bounds the random draws of one stage of a postcode's
+// redraw (D-36): a stage with no more values than that tries each of
+// them, so a stage never loops a run.
 const maxPostcodeDraws = 64
 
+// countryPrefixes are the countries whose postcode WooCommerce formats
+// with the country code before it (LV-, DK-, CZ-, SK-), and whose stored
+// postcodes match with and without it (report D-24): a postcode with the
+// prefix is valid when the rest passes the country's pattern.
+var countryPrefixes = map[string]bool{"LV": true, "DK": true, "CZ": true, "SK": true}
+
 // Postcode returns the postcode rule's value for the postcode of a (D-09,
-// D-10, D-12), and whether a rule kept the original: a postcode that a
-// location of rules names exactly (the whole postcode), one whose rules
+// D-10, D-12, D-36), and whether a rule kept the original: a postcode that
+// a location of rules names exactly (the whole postcode), one whose rules
 // leave no character free or no other postcode inside a range, and one
-// for which no draw fitted in maxPostcodeDraws, stay as they are, kept.
-// An empty postcode stays empty, and one with no ASCII letter or digit to
-// draw and no rule stays as it is, not kept. nil rules hold no row, as
-// on stdin before the rule tables (D-02).
+// whose country's pattern allows no other value of its shape (STHL 1ZZ,
+// GIR 0AA), stay as they are, kept. So does one with no letter or digit
+// to draw. An empty postcode stays empty. nil rules hold no row, as on
+// stdin before the rule tables (D-02).
 //
 // Every other postcode is drawn again in its shape: the letters and
 // digits that a matched wildcard (or the 5-digit ZIP of a ZIP+4) needs at
 // its start stay as they are, every other ASCII letter becomes an
-// upper-case letter and every other digit a digit, and every other byte
-// (spaces, hyphens) stays in place; inside a matched range, the drawn
-// characters stay inside the range. A draw is taken when it differs from
-// the original (without case and separators), passes the country's
-// postcode-validator pattern (when the original passes it), and matches
-// the same rule set as the original, so the address keeps its tax rates
-// and shipping zone. The draws come from the HMAC of the kind, the
-// country, and the normalized postcode under the run key, so the same
-// postcode of the same address gets the same value in a run.
+// upper-case letter and every other decimal digit a digit of its own
+// script (D-40), and every other character (spaces, hyphens) stays in
+// place; inside a matched range, the drawn characters stay inside the
+// range. A draw is taken when it differs from the original (without case
+// and separators), passes the country's postcode-validator pattern (when
+// the original passes it), and matches the same rule set as the
+// original, so the address keeps its tax rates and shipping zone.
+//
+// The redraw goes in stages (D-36): first with every such character
+// free, then with the first one kept, then the first two, and so on, so
+// that a literal prefix of the country's pattern (LV-, SE-, AX-, JE,
+// D6W, 980, BFPO) stays and the rest is drawn. A stage draws at most
+// maxPostcodeDraws times, and one with no more values than that tries
+// each. The draws come from the HMAC of the kind, the country, and the
+// normalized postcode under the run key, so the same postcode of the
+// same address gets the same value in a run.
 func (g *Generator) Postcode(a wcloc.Address, rules *wcloc.Rules) (string, bool) {
 	orig := a.Postcode
 	if orig == "" {
@@ -125,41 +139,73 @@ func (g *Generator) Postcode(a wcloc.Address, rules *wcloc.Rules) (string, bool)
 			ranges = append(ranges, one)
 		}
 	}
-	d := newPostcodeDraw(a, keep)
-	if len(d.free) == 0 {
-		return orig, !set.Empty()
-	}
-	lo, hi, ok := d.bounds(ranges)
-	if ok && lo == hi {
-		return orig, true // a range that holds only the original
-	}
 	country := strings.ToUpper(strings.TrimSpace(a.Country))
 	strict := validPostcode(country, orig)
 	norm := wcloc.Normalize(orig)
-	w := wordStream{seed: g.sum(kindPostcode, country+"\x00"+norm)}
-	for range maxPostcodeDraws {
-		var v string
-		if ok {
-			v = d.render(lo + w.below(hi-lo+1))
-		} else {
-			v = d.drawEach(&w)
-		}
+	accept := func(v string) bool {
 		if wcloc.Normalize(v) == norm || strict && !validPostcode(country, v) {
-			continue
+			return false
 		}
 		b := a
 		b.Postcode = v
-		if rules.Match(b).Equal(set) {
+		return rules.Match(b).Equal(set)
+	}
+	w := wordStream{seed: g.sum(kindPostcode, country+"\x00"+norm)}
+	for d := newPostcodeDraw(a, keep); len(d.free) > 0; d.free = d.free[1:] {
+		if v, ok := d.draw(&w, ranges, accept); ok {
 			return v, false
 		}
 	}
 	return orig, true
 }
 
+// draw returns the first draw of d's free positions that accept takes,
+// and false when none of the stage's draws is: inside ranges when they
+// can be numbered, each value once when they hold maxPostcodeDraws or
+// fewer, else maxPostcodeDraws draws.
+func (d postcodeDraw) draw(w *wordStream, ranges []*wcloc.Rules, accept func(string) bool) (string, bool) {
+	lo, hi, numbered := d.bounds(ranges)
+	if !numbered {
+		for range maxPostcodeDraws {
+			if v := d.drawEach(w); accept(v) {
+				return v, true
+			}
+		}
+		return "", false
+	}
+	n := hi - lo + 1
+	if n <= maxPostcodeDraws {
+		start := w.below(n)
+		for i := range n {
+			if v := d.render(lo + (start+i)%n); accept(v) {
+				return v, true
+			}
+		}
+		return "", false
+	}
+	for range maxPostcodeDraws {
+		if v := d.render(lo + w.below(n)); accept(v) {
+			return v, true
+		}
+	}
+	return "", false
+}
+
 // validPostcode reports whether p passes the country's pattern as it is
-// written or in upper case, as WooCommerce formats it.
+// written or in upper case, as WooCommerce formats it, and for a country
+// of countryPrefixes also with the country code (and a - after it) cut
+// from its start.
 func validPostcode(country, p string) bool {
-	return wcloc.ValidPostcode(country, p) || wcloc.ValidPostcode(country, strings.ToUpper(p))
+	for _, v := range []string{p, strings.ToUpper(p)} {
+		if wcloc.ValidPostcode(country, v) {
+			return true
+		}
+		if rest, ok := strings.CutPrefix(v, country); ok && countryPrefixes[country] &&
+			wcloc.ValidPostcode(country, strings.TrimPrefix(rest, "-")) {
+			return true
+		}
+	}
+	return false
 }
 
 // postcodeDraw is the shape of a postcode to draw again: the original's
@@ -168,12 +214,21 @@ func validPostcode(country, p string) bool {
 type postcodeDraw struct {
 	addr wcloc.Address
 	b    []byte
-	free []int // byte indexes of b
+	free []freeChar
+}
+
+// freeChar is a character of a postcode that a draw replaces: its byte
+// index, and the zero of its script for a decimal digit, 0 for an ASCII
+// letter. A digit is drawn in its own script, whose digits are as long
+// in UTF-8 as each other, so a draw keeps the postcode's bytes in place.
+type freeChar struct {
+	at   int
+	zero rune
 }
 
 // newPostcodeDraw returns the shape of a's postcode with the first keep
 // characters of its normalized form kept: every later ASCII letter and
-// digit is free.
+// decimal digit of any script is free.
 func newPostcodeDraw(a wcloc.Address, keep int) postcodeDraw {
 	d := postcodeDraw{addr: a, b: []byte(a.Postcode)}
 	n := 0 // the bytes of the normalized postcode before i
@@ -181,8 +236,12 @@ func newPostcodeDraw(a wcloc.Address, keep int) postcodeDraw {
 		if unicode.IsSpace(r) || r == '-' {
 			continue
 		}
-		if c := d.b[i]; n >= keep && r < utf8.RuneSelf && (isDigit(c) || isLetter(c)) {
-			d.free = append(d.free, i)
+		if n >= keep {
+			if zero, _, ok := digitZero(r); ok {
+				d.free = append(d.free, freeChar{i, zero})
+			} else if r < utf8.RuneSelf && isLetter(byte(r)) {
+				d.free = append(d.free, freeChar{i, 0})
+			}
 		}
 		n += len(strings.ToUpper(string(r)))
 	}
@@ -194,10 +253,19 @@ func isLetter(c byte) bool { return 'A' <= c && c <= 'Z' || 'a' <= c && c <= 'z'
 // radix returns the number of values of the free position i: 10 for a
 // digit, 26 for a letter.
 func (d postcodeDraw) radix(i int) uint64 {
-	if isDigit(d.b[d.free[i]]) {
+	if d.free[i].zero != 0 {
 		return 10
 	}
 	return 26
+}
+
+// set writes v, a digit's or a letter's value, at the free position f.
+func (d postcodeDraw) set(b []byte, f freeChar, v byte) {
+	if f.zero != 0 {
+		utf8.EncodeRune(b[f.at:], f.zero+rune(v))
+		return
+	}
+	b[f.at] = 'A' + v
 }
 
 // space returns the number of draws of the free positions, and false
@@ -220,11 +288,14 @@ func (d postcodeDraw) space() (uint64, bool) {
 // its normalized postcode, letter by letter.
 func (d postcodeDraw) index() uint64 {
 	x := uint64(0)
-	for i, at := range d.free {
-		c := d.b[at]
-		v := uint64(c - '0')
-		if !isDigit(c) {
-			v = uint64(c|0x20) - 'a'
+	for i, f := range d.free {
+		var v uint64
+		if f.zero != 0 {
+			r, _ := utf8.DecodeRune(d.b[f.at:])
+			_, n, _ := digitZero(r)
+			v = uint64(n) //nolint:gosec // G115: a digit's value, 0 to 9
+		} else {
+			v = uint64(d.b[f.at]|0x20) - 'a'
 		}
 		x = x*d.radix(i) + v
 	}
@@ -239,11 +310,7 @@ func (d postcodeDraw) render(x uint64) string {
 		r := d.radix(i)
 		v := byte(x % r) //nolint:gosec // G115: below 26
 		x /= r
-		if r == 10 {
-			b[d.free[i]] = '0' + v
-		} else {
-			b[d.free[i]] = 'A' + v
-		}
+		d.set(b, d.free[i], v)
 	}
 	return string(b)
 }
@@ -252,11 +319,11 @@ func (d postcodeDraw) render(x uint64) string {
 // postcode with too many of them to number.
 func (d postcodeDraw) drawEach(w *wordStream) string {
 	b := append([]byte(nil), d.b...)
-	for i, at := range d.free {
-		if d.radix(i) == 10 {
-			b[at] = w.digit()
+	for _, f := range d.free {
+		if f.zero != 0 {
+			d.set(b, f, w.digit()-'0')
 		} else {
-			b[at] = w.letter()
+			d.set(b, f, w.letter()-'A')
 		}
 	}
 	return string(b)

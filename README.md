@@ -538,20 +538,27 @@ state. Where WooCommerce's matching leaves a case open, the run reads
 it toward a match, so a few more postcodes stay than WooCommerce needs.
 
 - A postcode that a rule names exactly stays as it is. So does one
-  that a wildcard or a range leaves no other value for, and one for
-  which 64 draws find no other value that fits.
+  that a wildcard or a range leaves no other value for, and one whose
+  country's pattern allows no other value of its shape, such as
+  `STHL 1ZZ` or `GIR 0AA`; the report counts these as kept.
 - Every other postcode is drawn again in its shape: the start that a
   matched wildcard needs, such as `CB1` of `CB1 2AB` under `CB1*`, or
   the 5-digit ZIP of a ZIP+4, stays; each other letter becomes an
-  upper-case letter and each other digit a digit, inside a matched
-  range; spaces and hyphens stay in place. A draw is taken when it
-  differs from the original, matches the same tax rates and zone, and
-  passes its country's pattern of the `postcode-validator` package,
-  which WooCommerce's checkout uses (when the original passes it; a
-  country without a pattern needs only the shape). The same postcode
-  in the same country gets the same new postcode in a run.
-- An empty postcode stays empty, and one with no ASCII letter or digit
-  stays as it is.
+  upper-case letter and each other digit a digit of its own script
+  (`٣` stays an Arabic-Indic digit), inside a matched range; spaces
+  and hyphens stay in place. A draw is taken when it differs from the
+  original, matches the same tax rates and zone, and passes its
+  country's pattern of the `postcode-validator` package, which
+  WooCommerce's checkout uses (when the original passes it; a DK, CZ,
+  or SK postcode may carry its country prefix, such as `DK-`; a
+  country without a pattern needs only the shape). When no draw passes
+  the pattern, the first letter or digit stays and the rest is drawn
+  again, then the first two, and so on, so that a fixed start of the
+  pattern, such as `LV-`, `SE-`, `JE`, `D6W`, `980`, or `BFPO`, stays.
+  The same postcode in the same country gets the same new postcode in
+  a run.
+- An empty postcode stays empty, and one with no letter or digit stays
+  as it is, counted as kept.
 
 The report counts the addresses whose postcode or city a rule kept
 (see [The report](#the-report)). On stdin, the addresses that come
