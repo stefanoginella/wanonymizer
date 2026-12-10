@@ -11,6 +11,7 @@ id: M-005
 - [ ] T-05: `internal/anonymize`: first-pass reads, the order link (D-05), postcode and city rules with the stdin fallback, the two report counters
 - [ ] T-06: `packs/woocommerce.yaml` with every table, column, key, option, and field of `## Scope`
 - [ ] T-07: README and pack docs, `testing.md`, and the `uat` import check of AC-08
+- [ ] T-08: pack format keys `address:` and `customer:` (D-20, D-22), before T-05
 - [ ] review
 - [ ] verify
 
@@ -27,7 +28,4 @@ id: M-005
 | D-19 | Readings the AC tests fix: `woocommerce_bacs_accounts` empties `account_name`, `account_number`, `sort_code`, `iban`, and `bic` and keeps `bank_name`; the PayPal `email` and `receiver_email` get the email replacement, its token and API fields are emptied; a refund's `post_password` is kept like an order key; a hashed rate-limit key gets a unique value with no part of the hash, and a key that holds a user ID stays; the report keys are `addresses_kept_by_rule` and `addresses_replaced_before_rules`, absent from a run with no WooCommerce rows | R-008 names these fields; a bank name or a user ID points to no person, and the M-009 and M-010 base compares need core reports byte for byte | Empty `bank_name` too: B2B debugging loses which bank pays out. Always print the counters: every core-only report changes |
 | D-20 | An order's customer comes from pack keys, beside `order:`: a table-level `customer: <column>` (`wc_orders.customer_id`) and a keys-block `customer: <key>` (postmeta `_customer_user`), each needing `order:`; built in T-05 | Spec `## Scope` allows the keys that link an address row to its order's customer (D-05), and a pack stays data | Both sources hard-coded in `internal/anonymize`: WooCommerce code in the engine, and M-007 could not reuse it |
 | D-21 | `first-name` and `last-name` in a table with neither `user` nor `order` load, and give a name of its own (D-05), for the Action Scheduler args; `nickname` still needs a user column | D-05: a name that matches no customer gets a name of its own, the same for the same original | A new rule kind for unlinked names: a second name rule with the same output |
-
-## Blockers
-
-- Gate 3: the `postcode` and `city` rules need their address's country, state, postcode, and city together (D-09 to D-12), and no pack key ties those fields into one address. Which shape: (a) an `address:` format key naming each address's fields, or (b) a naming convention in the engine (`<prefix>postcode` goes with `<prefix>country`)?
+| D-22 | An `address:` pack key ties the fields of one address: per table, keys block, or serialized or JSON field set, it names the country, state, city, and postcode fields (a `{prefix}` such as `_billing_` for keys); the `postcode` and `city` rules read their address through it; `architecture.md` lists it under `format: 1` | The user's choice (2026-12-10, gate 3): a pack stays data, and project configs (M-006) and Subscriptions (M-007) tie their addresses the same way | A naming convention in the engine (`<prefix>postcode` with `<prefix>country`): a hidden WooCommerce rule in `internal/anonymize`, unusable for other field names |

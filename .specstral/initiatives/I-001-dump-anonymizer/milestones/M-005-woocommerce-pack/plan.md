@@ -18,6 +18,7 @@
 - T-05: `internal/anonymize`: the first-pass reads (location rows, order links, users' first and last names), the order link for D-05, the postcode and city rules with the stdin fallback, and the two report counters.
 - T-06: `packs/woocommerce.yaml` with every table, column, key, option, and field of `spec.md` `## Scope` (R-008), each commented as `core.yaml` is.
 - T-07: The README and pack docs, `testing.md` (the WooCommerce fixture and the risk row's protection), and `cmd/wanonymizer/testdata/uat/M-005.AC-08-import-check.md` with the DDEV steps of AC-08.
+- T-08: Pack format keys found in the build (report D-20, D-22): `address:` (the country, state, city, and postcode fields of one address, per table, keys block, or serialized or JSON field set) and `customer:` (an order row's customer column or key, beside `order:`), with their load checks and format tests; `architecture.md` lists them. Runs before T-05.
 
 ## Test design
 
