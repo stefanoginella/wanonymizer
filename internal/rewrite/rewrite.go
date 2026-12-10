@@ -34,6 +34,8 @@
 // a JSON object or array, to the sweep (M-004) with its field name, and
 // write the value again with only the changed strings rewritten: s:
 // lengths recomputed, or JSON escapes written for the new string.
+// RewriteJSON and RewriteJSONWith apply rules by path inside a JSON
+// object or array the same way (M-005 D-15), before that walk.
 package rewrite
 
 import (
@@ -43,11 +45,14 @@ import (
 	"strings"
 )
 
-// ErrUnreadable reports a value that cannot be read whole. An error of
-// this package never holds a byte of the value.
-var ErrUnreadable = errors.New("unreadable serialized value")
+// ErrUnreadable reports a value that cannot be read whole, or a JSON
+// value where a rule's path meets its data in another shape
+// (RewriteJSON). An error of this package never holds a byte of the
+// value.
+var ErrUnreadable = errors.New("unreadable serialized or JSON value")
 
-// Rule replaces the strings at a path of a serialized value.
+// Rule replaces the strings at a path of a serialized value, or of a JSON
+// value (RewriteJSON).
 type Rule struct {
 	// Path names the strings: keys joined by ".", and * for each
 	// element of a list, whose keys are integers. An integer key
@@ -68,6 +73,13 @@ type Rule struct {
 	// shape there, and keeps every other value; without it, the path
 	// must end at a string.
 	All bool
+	// ASCII, in a JSON value (RewriteJSON), writes a string that Replace
+	// changed with \u for each character from U+0080, as PHP's
+	// json_encode() writes it by default, whatever the style of the old
+	// string: so a name in UTF-8 stays ASCII text, which a latin1 column
+	// holds (M-010 AC-03). A serialized value has no escapes, so Rewrite
+	// does not read it.
+	ASCII bool
 }
 
 // Rewrite reads value whole and returns it with the strings that the

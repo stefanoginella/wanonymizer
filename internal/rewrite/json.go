@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
 )
@@ -46,11 +47,51 @@ func WalkJSON(value []byte, visit visitFunc) ([]byte, error) {
 // when it is not nil, with each property name, which it writes again as
 // a changed string is written.
 func WalkJSONWith(value []byte, v Visitor) ([]byte, error) {
+	return RewriteJSONWith(value, nil, v)
+}
+
+// RewriteJSON reads value whole as WalkJSON does and returns it with the
+// strings that the rules name, or that are under the path of an All
+// rule, replaced, each written as WalkJSON writes a changed string (with
+// \u for each character from U+0080 with the rule's ASCII too), and
+// every other byte as read. With no rule, or when no rule changes a
+// string, it returns a copy of value. A string that two rules name takes
+// the first rule.
+//
+// A rule's path names the strings of a JSON value as it names those of
+// a serialized one (Rule): an object's property by its name, compared
+// byte for byte with its decoded name (each property of that name, when
+// an object holds it twice), an array's element by its index in
+// decimal, and * for each element of an array. As for a serialized
+// value, a path that meets its data in another shape than a string makes
+// the value unreadable, so that no ruled field is copied in a shape that
+// no rule reads: it ends at an object, an array, or a number, goes on
+// through a number or through a string that is not empty, or a * part
+// meets an object. A path that ends at or meets true, false, or null,
+// or that the value does not hold, changes nothing. Under the path of an
+// All rule, every string is replaced and every other value stays.
+//
+// An error comes before any call of a rule's Replace: the error of
+// WalkJSON for text that is not JSON, or ErrUnreadable for a path that
+// meets another shape. An error never holds a byte of the value.
+func RewriteJSON(value []byte, rules []Rule) ([]byte, error) {
+	return RewriteJSONWith(value, rules, Visitor{})
+}
+
+// RewriteJSONWith rewrites value as RewriteJSON does and walks it as
+// WalkJSONWith does, with v, over the strings that no rule names, so
+// that the sweep reads the fields that no rule names (M-004 D-01, M-005
+// D-15): a string that a rule names is no leaf. Its errors are those of
+// RewriteJSON, and come before any call of v.
+func RewriteJSONWith(value []byte, rules []Rule, v Visitor) ([]byte, error) {
 	s := &jsonScan{src: value}
+	s.setRules(rules)
 	if err := s.top(); err != nil {
 		return nil, err
 	}
-	s = &jsonScan{src: value, visit: v.Leaf, visitASCII: v.LeafASCII, key: v.Key, walk: v.Leaf != nil || v.LeafASCII != nil}
+	s = &jsonScan{src: value, visit: v.Leaf, visitASCII: v.LeafASCII, key: v.Key}
+	s.setRules(rules)
+	s.walk = v.Leaf != nil || v.LeafASCII != nil || len(s.rules) > 0
 	if err := s.top(); err != nil {
 		return nil, err // not reached: the first pass read the same text
 	}
@@ -71,17 +112,78 @@ func WalkJSONWith(value []byte, v Visitor) ([]byte, error) {
 	return append(out, value[at:]...), nil
 }
 
-// jsonScan reads JSON text. Without walk it only checks the text.
+// jsonScan reads JSON text. Without walk it only checks the text, and
+// the paths of the rules against it.
 type jsonScan struct {
 	src   []byte
 	pos   int
 	depth int
-	// walk: visit, or visitASCII in its place, takes each leaf.
+	// walk: the rules replace their strings, and visit, or visitASCII in
+	// its place, takes each other leaf.
 	walk       bool
 	visit      func(path []string, old []byte) []byte
 	visitASCII func(path []string, old []byte, style JSONStyle) ([]byte, bool)
 	key        func(old []byte) []byte
 	edits      []jsonEdit
+	// rules are the rules with a Replace, parts their paths split at ".",
+	// and states the state of each at the top: at the first part.
+	rules  []Rule
+	parts  [][]string
+	states []state
+}
+
+// setRules keeps the rules that replace a string.
+func (s *jsonScan) setRules(rules []Rule) {
+	for _, r := range rules {
+		if r.Replace == nil {
+			continue
+		}
+		s.states = append(s.states, state{rule: len(s.rules)})
+		s.rules = append(s.rules, r)
+		s.parts = append(s.parts, strings.Split(r.Path, "."))
+	}
+}
+
+// under reports whether st is an All rule at or under the end of its
+// path, where every string is its and every other value stays.
+func (s *jsonScan) under(st state) bool {
+	return st.part == len(s.parts[st.rule]) && s.rules[st.rule].All
+}
+
+// endsHere reports whether a state of states that is not under an All
+// rule ends at the value: a path that ends at an object, an array, or a
+// number.
+func (s *jsonScan) endsHere(states []state) bool {
+	return slices.ContainsFunc(states, func(st state) bool {
+		return st.part == len(s.parts[st.rule]) && !s.under(st)
+	})
+}
+
+// enterItem returns the states of states that reach an element of an
+// object or array: the one of the property name in an object (array
+// false), else the one of index in an array, and an error when a *
+// part meets a property, which only an array's element has.
+func (s *jsonScan) enterItem(states []state, array bool, name string, index int) ([]state, error) {
+	if len(states) == 0 {
+		return nil, nil
+	}
+	var next []state
+	for _, st := range states {
+		parts := s.parts[st.rule]
+		switch {
+		case st.part >= len(parts):
+			// An All rule: every element is under its path.
+			next = append(next, st)
+		case parts[st.part] == "*":
+			if !array {
+				return nil, unreadable("a ruled list element in an object", s.pos)
+			}
+			next = append(next, state{st.rule, st.part + 1})
+		case array && parts[st.part] == strconv.Itoa(index), !array && parts[st.part] == name:
+			next = append(next, state{st.rule, st.part + 1})
+		}
+	}
+	return next, nil
 }
 
 // jsonEdit is a changed string: the span of the old string, quotes
@@ -107,7 +209,7 @@ func (s *jsonScan) top() error {
 	if s.pos >= len(s.src) || s.src[s.pos] != '{' && s.src[s.pos] != '[' {
 		return notJSON("no object or array", s.pos)
 	}
-	if err := s.value(nil); err != nil {
+	if err := s.value(nil, s.states); err != nil {
 		return err
 	}
 	s.space()
@@ -130,26 +232,23 @@ func (s *jsonScan) space() {
 }
 
 // value reads one value after any whitespace; path is the path of its
-// strings.
-func (s *jsonScan) value(path []string) error {
+// strings, and states the states of the rules that reach it.
+func (s *jsonScan) value(path []string, states []state) error {
 	s.space()
 	if s.pos >= len(s.src) {
 		return notJSON("a cut value", s.pos)
 	}
 	switch c := s.src[s.pos]; {
 	case c == '{':
-		return s.object(path)
+		return s.object(path, states)
 	case c == '[':
-		return s.array(path)
+		return s.array(path, states)
 	case c == '"':
 		str, err := s.str()
 		if err != nil {
 			return err
 		}
-		if s.walk {
-			s.leaf(path, str)
-		}
-		return nil
+		return s.stringValue(path, states, str)
 	case c == 't':
 		return s.word("true")
 	case c == 'f':
@@ -157,9 +256,63 @@ func (s *jsonScan) value(path []string) error {
 	case c == 'n':
 		return s.word("null")
 	case c == '-' || c >= '0' && c <= '9':
-		return s.number()
+		at := s.pos
+		if err := s.number(); err != nil {
+			return err
+		}
+		// A path that ends at a number, or goes on through one, finds its
+		// data in another shape than a string (fails closed, as a
+		// serialized integer does). Under an All rule, a number stays.
+		for _, st := range states {
+			if !s.under(st) {
+				return unreadable("a ruled field that is not a string", at)
+			}
+		}
+		return nil
 	}
 	return notJSON("an unknown token", s.pos)
+}
+
+// stringValue handles string t at path, which states reach: the first
+// rule whose path ends at it replaces it; a path that goes on through it
+// makes the value unreadable unless it is empty, as it holds no field;
+// any other string is a leaf.
+func (s *jsonScan) stringValue(path []string, states []state, t jsonString) error {
+	first, through := -1, false
+	for _, st := range states {
+		if st.part == len(s.parts[st.rule]) {
+			if first < 0 || st.rule < first {
+				first = st.rule
+			}
+		} else {
+			through = true
+		}
+	}
+	switch {
+	case first >= 0:
+		if s.walk {
+			s.replace(t, s.rules[first])
+		}
+		return nil
+	case through && t.end-t.start > 2:
+		return unreadable("a ruled field inside a string", t.start)
+	}
+	if s.walk {
+		s.leaf(path, t)
+	}
+	return nil
+}
+
+// replace keeps the edit of string t that rule r replaces, when it
+// changes: in the style of the old string, with \u for each character
+// from U+0080 with r.ASCII too.
+func (s *jsonScan) replace(t jsonString, r Rule) {
+	old := s.decode(t)
+	nb := r.Replace(old)
+	if bytes.Equal(nb, old) {
+		return
+	}
+	s.edits = append(s.edits, jsonEdit{start: t.start, end: t.end, text: encodeJSONString(nb, t.slash, t.uni || r.ASCII)})
 }
 
 // enter reads the { or [ that opens a level.
@@ -174,8 +327,11 @@ func (s *jsonScan) enter() error {
 }
 
 // object reads {"name": value, …}, whose values take the path of the
-// object and their name.
-func (s *jsonScan) object(path []string) error {
+// object and their name, and the states of states that reach them.
+func (s *jsonScan) object(path []string, states []state) error {
+	if s.endsHere(states) {
+		return unreadable("a ruled field that is not a string", s.pos)
+	}
 	if err := s.enter(); err != nil {
 		return err
 	}
@@ -196,10 +352,10 @@ func (s *jsonScan) object(path []string) error {
 			return err
 		}
 		var name string
-		if s.walk {
+		if s.walk || len(states) > 0 {
 			old := s.decode(key)
 			name = string(old)
-			if s.key != nil {
+			if s.walk && s.key != nil {
 				k, edit := levelKey{old: old}, -1
 				if nk := s.key(old); !bytes.Equal(nk, old) {
 					// Its text comes once the object's keys are settled.
@@ -214,7 +370,11 @@ func (s *jsonScan) object(path []string) error {
 			return notJSON("a missing colon", s.pos)
 		}
 		s.pos++
-		if err := s.value(append(path[:len(path):len(path)], name)); err != nil {
+		next, err := s.enterItem(states, false, name, 0)
+		if err != nil {
+			return err
+		}
+		if err := s.value(append(path[:len(path):len(path)], name), next); err != nil {
 			return err
 		}
 		done, err := s.next('}')
@@ -243,8 +403,12 @@ func (s *jsonScan) settle(keys []levelKey, edits []int) {
 	}
 }
 
-// array reads [value, …], whose values take the path of the array.
-func (s *jsonScan) array(path []string) error {
+// array reads [value, …], whose values take the path of the array, and
+// the states of states that reach each by its index.
+func (s *jsonScan) array(path []string, states []state) error {
+	if s.endsHere(states) {
+		return unreadable("a ruled field that is not a string", s.pos)
+	}
 	if err := s.enter(); err != nil {
 		return err
 	}
@@ -253,8 +417,12 @@ func (s *jsonScan) array(path []string) error {
 		s.depth--
 		return nil
 	}
-	for {
-		if err := s.value(path); err != nil {
+	for i := 0; ; i++ {
+		next, err := s.enterItem(states, true, "", i)
+		if err != nil {
+			return err
+		}
+		if err := s.value(path, next); err != nil {
 			return err
 		}
 		if done, err := s.next(']'); done || err != nil {
@@ -467,6 +635,9 @@ func (s *jsonScan) decode(t jsonString) []byte {
 // when it changes: with \u for each character from U+0080 when the old
 // string has one, or when visitASCII asks for it.
 func (s *jsonScan) leaf(path []string, t jsonString) {
+	if s.visit == nil && s.visitASCII == nil {
+		return // rules only
+	}
 	old := s.decode(t)
 	var nb []byte
 	ascii := false

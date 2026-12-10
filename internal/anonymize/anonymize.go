@@ -57,6 +57,7 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/report"
 	"github.com/stefanoginella/wanonymizer/internal/rewrite"
 	"github.com/stefanoginella/wanonymizer/internal/sweep"
+	"github.com/stefanoginella/wanonymizer/internal/wcloc"
 	"github.com/stefanoginella/wanonymizer/packs"
 )
 
@@ -414,12 +415,16 @@ func styleName(s pseudo.Style) string {
 
 // column is a column of a table: its name and declared length, whether
 // a UNIQUE or PRIMARY KEY of its CREATE TABLE holds it (M-004 D-29),
-// and in an INSERT of a pack table the rule of its values.
+// and in an INSERT of a pack table the rule of its values, or the rules
+// of the fields of its serialized or JSON values (M-005 D-15).
 type column struct {
 	name   string
 	length int
 	unique bool
-	rule   packs.Rule // "" for a column that no rule names (D-09)
+	rule   packs.Rule // "" for a column that no rule names (D-09), or whose fields hold its rules
+	// fields: the rules of the fields of its values, when its rule is
+	// serialized: or json: (Fields not nil).
+	fields packs.KeyRule
 }
 
 // mode is what the run does with the tokens of the current statement.
@@ -786,6 +791,9 @@ func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column, k ki
 		rule, _ := table.Rule(name)
 		lower := strings.ToLower(name)
 		c := column{name: name, length: byName[lower].length, unique: byName[lower].unique, rule: rule}
+		if kr, _ := table.Column(name); kr.Fields != nil {
+			c.fields = kr
+		}
 		r.cols = append(r.cols, c)
 		switch r.kind {
 		case kindUsers:
@@ -852,12 +860,13 @@ func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column, k ki
 // table, as value reads its rules: the value column of a table of keys
 // may be swept, as its rule comes from the row's key; any other column
 // may be when a rule that it can take in a row, its when blocks'
-// included, sweeps it: none without --strict, or keep. A column whose
-// every rule replaces, empties, or fills its value is never swept.
+// included, sweeps it: none without --strict, or keep, or the rules of
+// its fields, which leave the rest of its value to the sweep. A column
+// whose every rule replaces, empties, or fills its value is never swept.
 func (r *run) setSwept() {
 	r.swept, r.anySwept = make([]bool, len(r.cols)), false
 	for i, c := range r.cols {
-		sw := i == r.valueCol || sweepsRule(c.rule, r.strict)
+		sw := i == r.valueCol || c.fields.Fields != nil || sweepsRule(c.rule, r.strict)
 		if !sw && r.whenCol >= 0 {
 			sw = slices.ContainsFunc(r.table.WhenRules(c.name), func(w packs.Rule) bool { return sweepsRule(w, r.strict) })
 		}
@@ -1101,9 +1110,13 @@ func keyColumn(rep *report.Report, name string, table *packs.Table, column strin
 // rule that can apply to it, its when blocks' included: replaced when a
 // rule replaces it, else emptied when a rule empties it, else kept;
 // swept when no rule names it, or with --strict emptied (M-004 D-02).
+// The rules of its fields replace it (M-005 D-15).
 func columnClass(table *packs.Table, column string, strict bool) report.Class {
 	rule, _ := table.Rule(column)
 	c := classOf(rule)
+	if kr, _ := table.Column(column); kr.Fields != nil {
+		c = report.Replaced
+	}
 	if c == report.Swept && strict {
 		c = report.Emptied
 	}
@@ -1542,6 +1555,10 @@ func (r *run) value(tok dump.Token, c int) error {
 		return r.keyValue(tok)
 	}
 	rule := r.row.rules[c]
+	if rule == "" && r.cols[c].fields.Fields != nil {
+		// No when block gave the column a rule of its own in the row.
+		return r.fieldsColumn(tok, c)
+	}
 	if rule == "" && r.strict {
 		return r.emptyColumn(tok, c)
 	}
@@ -1618,9 +1635,8 @@ func (r *run) sweepColumn(tok dump.Token, c int, rule packs.Rule) error {
 // keyValue writes the value of a kept row of a table of keys by its
 // key's rule: swept with the key's name for a key without a rule, and
 // with none and no known user for keep (M-004 D-01, D-15, D-27); as it is for an empty or NULL
-// value (D-10); with the fields of its serialized value replaced; else
-// replaced whole. A serialized value that cannot be read is emptied and
-// counted (M-003 D-05, M-004 D-09).
+// value (D-10); with the fields of its serialized or JSON value replaced
+// (fieldsValue); else replaced whole.
 func (r *run) keyValue(tok dump.Token) error {
 	kr := r.row.key
 	if r.row.noRule || kr.Rule == packs.Keep {
@@ -1636,68 +1652,123 @@ func (r *run) keyValue(tok dump.Token) error {
 	if tok.Type == dump.TokNull || tok.Empty() {
 		return r.out.WriteToken(tok)
 	}
-	orig := tok.Decode()
 	if kr.Fields == nil {
-		v, err := r.replace(kr.Rule, orig, r.cols[r.valueCol].length, r.stmt.Charset())
+		v, err := r.replace(kr.Rule, tok.Decode(), r.cols[r.valueCol].length, r.stmt.Charset())
 		if err != nil {
 			return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", r.cols[r.valueCol].name, err))
 		}
 		return r.out.WriteValue(v)
 	}
+	// The fields that no rule touches are swept after the rewrite, with
+	// the key's name and no known user, as inside a kept value (M-004
+	// D-01, D-21 withdrawn, D-27).
+	col := r.cols[r.valueCol]
+	counts, read, err := r.fieldsValue(tok, col.name, kr, place{name: string(r.row.keyName), limit: col.length, kept: true},
+		func() { r.rep.Unreadable(r.stmt.Table, r.row.keyName) })
+	r.row.swept.Add(counts)
+	r.row.sweptInside = read
+	return err
+}
+
+// fieldsColumn writes the value of column c of a decided row, whose
+// rules are those of the fields of its serialized or JSON value
+// (fieldsValue): the fields that no rule touches are swept with the
+// column's name and no known user, as inside a kept value, and counted
+// as the column's sweep (M-004 D-01, D-27; M-005 D-15).
+func (r *run) fieldsColumn(tok dump.Token, c int) error {
+	col := r.cols[c]
+	counts, _, err := r.fieldsValue(tok, col.name, col.fields,
+		place{name: col.name, limit: col.length, kept: true, unique: col.unique},
+		func() { r.rep.UnreadableColumn(r.stmt.Table, col.name) })
+	s := &r.sweptCols[c]
+	if tok.Type == dump.TokString && !tok.Empty() {
+		s.rows++ // the sweep reads strings only
+	}
+	s.changed.Add(counts)
+	return err
+}
+
+// fieldsValue writes a row value of the column named column whose rule
+// kr rewrites the fields of its PHP-serialized value, or of its JSON
+// value with kr.JSON (M-005 D-15): each string that a field's rule names
+// replaced, then each other string of it swept at p (ruledValue). An
+// empty or NULL value stays as it is (D-10). A value that cannot be read
+// with its rules, as not serialized or not JSON, or as a rule's path
+// meets its data in another shape, is emptied, and unreadable is called
+// (M-003 D-05, M-004 D-09), as it is for each string inside it that
+// looks serialized and cannot be read whole, which is emptied alone. A
+// value that its rules take past the column's declared length, or a
+// rule that cannot give a value, stops the run. It returns what the
+// sweep changed in the value, and read: the value was read with its
+// rules and swept.
+func (r *run) fieldsValue(tok dump.Token, column string, kr packs.KeyRule, p place,
+	unreadable func()) (counts report.Counts, read bool, err error) {
+	if tok.Type == dump.TokNull || tok.Empty() {
+		return report.Counts{}, false, r.out.WriteToken(tok)
+	}
+	orig := tok.Decode()
 	// The rewritten value keeps the token's introducer (WriteValueLike),
 	// so that its names are written in the introducer's charset.
-	cs := tok.Charset(r.stmt.Charset())
+	p.cs = tok.Charset(r.stmt.Charset())
 	var ferr error
-	rules := make([]rewrite.Rule, len(kr.Fields))
-	// A name in cp1252 bytes counts its UTF-8 bytes in its s: (M-010
-	// D-22).
-	var nameCount func([]byte) int
-	if cs == dump.CharsetLatin1 {
-		nameCount = cp1252Len
+	v, did, err := ruledValue(r.sw, orig, r.fieldRules(kr, p.cs, &ferr), kr.JSON, p)
+	if err != nil && !errors.Is(err, errNoRoom) {
+		// The rewrite's errors all mean a value that cannot be read with
+		// its rules; any other would be read the same way, so that
+		// nothing unread is copied (D-05).
+		unreadable()
+		return report.Counts{}, false, r.out.WriteValue(nil)
 	}
+	if ferr == nil {
+		ferr = err
+	}
+	if ferr != nil {
+		return report.Counts{}, false, r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", column, ferr))
+	}
+	for range did.unreadable {
+		unreadable()
+	}
+	if bytes.Equal(v, orig) {
+		// Nothing changed: the value keeps its bytes as written.
+		return countsOf(did.counts), true, r.out.WriteToken(tok)
+	}
+	// The value keeps the original's other bytes: in the original
+	// token's form, so that they keep its character set.
+	return countsOf(did.counts), true, r.out.WriteValueLike(tok, v)
+}
+
+// fieldRules returns the rewrite rules of the fields of kr, in a value
+// that the server reads in cs; the first error of a replacement goes to
+// ferr, and its string stays as it is. In a serialized value, a name is
+// written as cs holds it, and in cp1252 bytes under latin1 its s: counts
+// its UTF-8 bytes (M-010 D-22). In a JSON value, a name stays in UTF-8
+// under latin1 and is written with \u for each character from U+0080,
+// as PHP's json_encode() writes it by default, so that the JSON text
+// stays ASCII, which latin1 holds (M-010 AC-03).
+func (r *run) fieldRules(kr packs.KeyRule, cs dump.Charset, ferr *error) []rewrite.Rule {
+	rules := make([]rewrite.Rule, len(kr.Fields))
 	for i, f := range kr.Fields {
-		rule := f.Rule
-		var count func([]byte) int
-		if nameRule(rule) {
-			count = nameCount
+		rule, rcs := f.Rule, cs
+		rr := rewrite.Rule{Path: f.Path, All: rule == packs.EmptyAll}
+		switch {
+		case kr.JSON && cs == dump.CharsetLatin1:
+			rcs, rr.ASCII = dump.CharsetUTF8, true
+		case !kr.JSON && cs == dump.CharsetLatin1 && nameRule(rule):
+			rr.Count = cp1252Len[[]byte]
 		}
-		rules[i] = rewrite.Rule{Path: f.Path, All: rule == packs.EmptyAll, Count: count, Replace: func(old []byte) []byte {
-			v, err := r.replace(rule, old, 0, cs)
+		rr.Replace = func(old []byte) []byte {
+			v, err := r.replace(rule, old, 0, rcs)
 			if err != nil {
-				if ferr == nil {
-					ferr = err
+				if *ferr == nil {
+					*ferr = err
 				}
 				return old
 			}
 			return v
-		}}
+		}
+		rules[i] = rr
 	}
-	// The fields that no rule touches are swept after the rewrite, with
-	// the key's name and no known user, as inside a kept value (M-004
-	// D-01, D-21 withdrawn, D-27).
-	sw := valueSweep{sw: r.sw, kept: true, cs: cs}
-	v, err := rewrite.RewriteWith(orig, rules, sw.visitor([]string{string(r.row.keyName)}, 0, false))
-	if err != nil {
-		// Rewrite's one error is ErrUnreadable; any other would be read
-		// the same way, so that nothing unread is copied (D-05).
-		r.rep.Unreadable(r.stmt.Table, r.row.keyName)
-		return r.out.WriteValue(nil)
-	}
-	if ferr != nil {
-		return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", r.cols[r.valueCol].name, ferr))
-	}
-	for range sw.leaves {
-		r.rep.Unreadable(r.stmt.Table, r.row.keyName)
-	}
-	r.row.swept.Add(countsOf(sw.counts))
-	r.row.sweptInside = true
-	if bytes.Equal(v, orig) {
-		// Nothing changed: the value keeps its bytes as written.
-		return r.out.WriteToken(tok)
-	}
-	// The value keeps the original's other bytes: in the original
-	// token's form, so that they keep its character set.
-	return r.out.WriteValueLike(tok, v)
+	return rules
 }
 
 // replace returns the replacement of a decoded value under a rule, outside
@@ -1751,6 +1822,14 @@ func (r *run) replace(rule packs.Rule, orig []byte, limit int, cs dump.Charset) 
 		v = r.gen.Filler(s, limit)
 	case packs.PostPassword:
 		v, err = fixed(pseudo.PostPassword, limit, true)
+	case packs.Phone:
+		v = r.sw.Phone(s, sweep.Field{Limit: limit})
+	case packs.Street:
+		v = pseudo.Street(s, limit)
+	case packs.Company:
+		v = pseudo.Company(s, limit)
+	case packs.City, packs.Postcode:
+		v = r.addressValue(rule, s, limit)
 	default:
 		// A rule that the run does not know: stop rather than copy the
 		// value.
@@ -1763,6 +1842,20 @@ func (r *run) replace(rule packs.Rule, orig []byte, limit int, cs dump.Charset) 
 		v = nameIn(v, cs, limit)
 	}
 	return []byte(v), nil
+}
+
+// addressValue returns the value of the city or postcode rule for orig,
+// a city or a postcode (D-09 to D-12): the one place where both rules
+// read their address and the shop's location rules. The run reads
+// neither yet, so each value is drawn as on stdin before the rule tables
+// (D-02): with no country, against no rule.
+func (r *run) addressValue(rule packs.Rule, orig string, limit int) string {
+	if rule == packs.City {
+		v, _ := pseudo.City(wcloc.Address{City: orig}, nil, limit)
+		return v
+	}
+	v, _ := r.gen.Postcode(wcloc.Address{Postcode: orig}, nil)
+	return v
 }
 
 // nameRule reports whether rule gives a realistic display, first, or

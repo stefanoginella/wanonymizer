@@ -2,6 +2,7 @@ package anonymize
 
 import (
 	"bytes"
+	"errors"
 	"strings"
 	"unicode/utf8"
 
@@ -103,6 +104,58 @@ func sweepValue(sw *sweep.Sweeper, v []byte, p place) (out []byte, did swept, ok
 		}
 	}
 	return out, swept{counts: s.counts, unreadable: s.leaves}, true
+}
+
+// errNoRoom is the error of a value that its field rules alone take past
+// its column's declared length: no sweep can make room for them, and a
+// cut value would no longer read whole. It names no value.
+var errNoRoom = errors.New("the column declares too few characters for the replacements of the value's fields")
+
+// ruledValue returns v, a decoded PHP-serialized value, or a JSON value
+// with json, with each string that rules name replaced, and each other
+// string of it, and each key, swept at p as sweepValue sweeps those of a
+// value that it reads whole (M-004 D-01; M-005 D-15). When p has a limit
+// and the result is longer than both it and v, the rest is swept again
+// with fit, in the characters that the rules leave in the column (M-002
+// D-31); errNoRoom when the result still does not fit.
+//
+// It returns the new value, every byte that neither a rule nor a
+// detector changed as it is, and what the sweep did in it, as
+// sweepValue. err is the rewrite's error, of a value that cannot be read
+// with its rules, which comes before any rule's Replace, or errNoRoom.
+func ruledValue(sw *sweep.Sweeper, v []byte, rules []rewrite.Rule, json bool, p place) (out []byte, did swept, err error) {
+	path := []string{p.name}
+	rewriteWith := func(s *valueSweep) ([]byte, error) {
+		if json {
+			if s == nil {
+				return rewrite.RewriteJSON(v, rules)
+			}
+			return rewrite.RewriteJSONWith(v, rules, s.jsonVisitor(path, 0))
+		}
+		if s == nil {
+			return rewrite.Rewrite(v, rules)
+		}
+		return rewrite.RewriteWith(v, rules, s.visitor(path, 0, false))
+	}
+	s := &valueSweep{sw: sw, kept: p.kept, unique: p.unique, cs: p.cs}
+	if out, err = rewriteWith(s); err != nil {
+		return nil, swept{}, err
+	}
+	if n := writtenLen(out, p.cs); p.limit > 0 && n > p.limit && n > writtenLen(v, p.cs) {
+		ruled, err := rewriteWith(nil)
+		if err != nil {
+			return nil, swept{}, err // not reached: the same value read with the same rules
+		}
+		s = &valueSweep{sw: sw, kept: p.kept, unique: p.unique, cs: p.cs, fit: true}
+		s.top = max(0, p.limit-writtenLen(ruled, p.cs))
+		if out, err = rewriteWith(s); err != nil {
+			return nil, swept{}, err
+		}
+		if n := writtenLen(out, p.cs); n > p.limit && n > writtenLen(v, p.cs) {
+			return nil, swept{}, errNoRoom
+		}
+	}
+	return out, swept{counts: s.counts, unreadable: s.leaves}, nil
 }
 
 // writtenLen returns the characters of v as the server reads it in cs:
