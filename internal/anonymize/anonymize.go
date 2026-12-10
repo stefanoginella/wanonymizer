@@ -605,7 +605,7 @@ type run struct {
 	// keyAddr are the fields of the addresses of a table of keys, by key
 	// name in ASCII lower case; setCol is the position of the column of
 	// its key sets, the order column, else the user column, -1 for none
-	// (every row of the INSERT is one set); set is the current key set,
+	// (every row of the table is one set); set is the current key set,
 	// and pend the output held for it (address.go).
 	keyAddr map[string]keyAddress
 	setCol  int
@@ -724,6 +724,10 @@ func (r *run) stream() error {
 	for {
 		tok, err := r.next()
 		if errors.Is(err, io.EOF) {
+			// The end of the input ends the last key set.
+			if err := r.endSet(); err != nil {
+				return err
+			}
 			for _, name := range r.unlisted {
 				if !r.rep.Listed(name) {
 					r.rep.TableWithoutRule(name)
@@ -772,6 +776,14 @@ func (r *run) next() (dump.Token, error) {
 // start begins the statement st, or the tokens between statements when
 // st is nil.
 func (r *run) start(st *dump.Statement) error {
+	if r.set.open && st != nil && !r.set.continues(st, r.segment) {
+		// A key set goes on through the INSERTs of its table that follow
+		// one another, as mysqldump splits a table's rows (F-20); any
+		// other statement ends it, before it writes anything.
+		if err := r.endSet(); err != nil {
+			return err
+		}
+	}
 	r.stmt, r.mode, r.rows, r.reading = st, modeCopy, 0, nil
 	if st == nil || st.Class != dump.ClassInsert {
 		return nil
@@ -1132,10 +1144,10 @@ func (r *run) linkOrders(name string, table *packs.Table, names []string) {
 // the value columns names (D-22, D-25): the positions of the columns of
 // each address of a row, and the address fields of the keys of a table
 // of keys, whose key sets are the rows of one order, else of one user,
-// else of the whole INSERT.
+// else of the whole table, in its INSERTs that follow one another: an
+// open key set goes on in this INSERT (start ended any other).
 func (r *run) setAddresses(table *packs.Table, names []string) {
 	r.addrCols, r.colAddr, r.keyAddr, r.setCol = r.addrCols[:0], nil, nil, -1
-	r.set.open = false
 	if r.first {
 		return
 	}
@@ -1444,12 +1456,6 @@ func (r *run) token(tok dump.Token) error {
 	case modeRules:
 		if tok.Row >= 0 {
 			return r.rowToken(tok)
-		}
-		if tok.Type == dump.TokDelimiter {
-			// The INSERT ends its key set, before its last tokens.
-			if err := r.endSet(); err != nil {
-				return err
-			}
 		}
 		if r.removable {
 			return r.outside(tok)

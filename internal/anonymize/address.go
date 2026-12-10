@@ -19,12 +19,13 @@ import (
 //   - a row of a table: the run holds the row until it has read every
 //     column of its addresses (ready), then draws them;
 //   - a key set of a table of keys: the rows of one order, else of one
-//     user, else every row of the INSERT (the store options). A key set
-//     writes its keys in any order, a postcode before its country, so
-//     from a city or postcode whose country or state is not read yet the
-//     run holds its output (pending) until they are, or until the key set
-//     ends: at a row of another order or user, or at the end of the
-//     INSERT;
+//     user, else every row of the table (the store options), in its
+//     INSERTs that follow one another. A key set writes its keys in any
+//     order, a postcode before its country, so from a city or postcode
+//     whose country or state is not read yet the run holds its output
+//     (pending) until they are, or until the key set ends: at a row of
+//     another order or user, at a statement other than an INSERT into
+//     the same table, or at the end of the input;
 //   - a serialized or JSON value: the run reads the fields of each
 //     address in it first, then draws them as the rules rewrite it.
 //
@@ -143,13 +144,24 @@ func (r *run) rowAddresses() {
 	}
 }
 
-// keySet is the current key set of an INSERT of a table of keys with
-// addresses: the rows of one order or user, or every row of the INSERT.
+// keySet is the current key set of a table of keys with addresses: the
+// rows of one order or user, or every row of the table, in its INSERTs
+// that follow one another (mysqldump splits a table's rows into several,
+// F-20).
 type keySet struct {
 	open   bool
 	id     string
+	table  string // the dump table's name, and its database, segment
+	seg    int
 	addrs  []addressRead
 	forced bool // the output held for it outgrew its bound: no more holding
+}
+
+// continues reports whether st, the statement after the set's rows,
+// goes on with the set: an INSERT into the same table of the same
+// database.
+func (s *keySet) continues(st *dump.Statement, seg int) bool {
+	return st.Class == dump.ClassInsert && seg == s.seg && strings.EqualFold(st.Table, s.table)
 }
 
 // keyAddress is the address and the role of a key of a key set.
@@ -161,6 +173,7 @@ type keyAddress struct {
 func (r *run) startSet(id string) {
 	s := &r.set
 	s.open, s.id, s.forced = true, id, false
+	s.table, s.seg = r.stmt.Table, r.segment
 	addrs := r.table.Keys().Addresses()
 	s.addrs = s.addrs[:0]
 	for _, a := range addrs {
