@@ -55,7 +55,8 @@ type site struct {
 
 // longestPrefix returns the value of m whose key is the longest that
 // prefix starts with, the first by key of two of one length, as a table
-// takes the people of its users table (linkOf), and false when none is.
+// takes the people of its users table (linkOf), and false when none is:
+// the account names of a table of keys (namesOf).
 func longestPrefix[V any](m map[string]V, prefix string) (V, bool) {
 	best, found := "", false
 	for p := range m {
@@ -67,12 +68,13 @@ func longestPrefix[V any](m map[string]V, prefix string) (V, bool) {
 }
 
 // siteOf returns the site whose rules an address of a table of prefix
-// in database seg matches: the site of the longest prefix that prefix
-// starts with (wp_2_postmeta takes wp_2_'s rules, the network's
-// wp_usermeta wp_'s), or nil when the run has read no rule of one.
+// in database seg matches: the site of that very prefix (wp_2_postmeta
+// takes wp_2_'s rules, the network's wp_usermeta wp_'s), or nil when the
+// run has read no rule of one. A site's rules are its own: a prefix
+// without location rows matches no rule, never those of a shorter
+// prefix that it starts with (F-39).
 func (s *shop) siteOf(seg int, prefix string) *site {
-	st, _ := longestPrefix(s.sites[seg], prefix)
-	return st
+	return s.sites[seg][prefix]
 }
 
 // rulesKnown reports whether the run has read the location rules of st,
