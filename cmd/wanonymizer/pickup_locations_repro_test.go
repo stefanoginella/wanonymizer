@@ -39,11 +39,14 @@ func TestF12PickupLocationGetsTheStoreAddressRules(t *testing.T) {
 	if got["address_1"] != exampleStreet {
 		t.Errorf("pickup address_1 = %q, want the fixed street %q (D-14)", got["address_1"], exampleStreet)
 	}
-	if got["postcode"] == "" {
-		t.Errorf("pickup postcode emptied, want the postcode rule (D-14)")
+	// No rule of the fixture names CB2 1TN exactly or Rcnry-Shopton, so
+	// the postcode is drawn again in its GB shape and the city takes a
+	// fixed value (F-44).
+	if why := testutil.PostcodeRedrawError("GB", "CB2 1TN", got["postcode"]); why != "" {
+		t.Errorf("pickup postcode %q is not CB2 1TN drawn again (D-14): %s", got["postcode"], why)
 	}
-	if got["city"] == "" {
-		t.Errorf("pickup city emptied, want the city rule (D-14)")
+	if got["city"] == "" || got["city"] == "Rcnry-Shopton" {
+		t.Errorf("pickup city = %q, want the city rule's value, not empty or kept (D-14)", got["city"])
 	}
 	if got["country"] != "GB" {
 		t.Errorf("pickup country = %q, want GB kept (D-14)", got["country"])
