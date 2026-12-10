@@ -511,7 +511,8 @@ of usermeta), of `wc_customer_lookup`, of the customer inside a cart
 session, and to the store's own address (`woocommerce_store_address`,
 `woocommerce_store_address_2`, `woocommerce_store_city`, and
 `woocommerce_store_postcode`, and the street, email, and phone of the
-point-of-sale store).
+point-of-sale store) and to the address of each local pickup location
+(`pickup_location_pickup_locations`).
 
 | Field | In the output |
 |---|---|

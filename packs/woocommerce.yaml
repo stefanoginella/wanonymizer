@@ -204,6 +204,24 @@ tables:
         woocommerce_store_city: city
         woocommerce_store_postcode: postcode
         woocommerce_default_country: keep
+        # The local pickup locations (WooCommerce 11.3.1
+        # ShippingController), a list of {name, address, details,
+        # enabled}: each location's address gets the store address
+        # rules, its street line the fixed street value, its city and
+        # postcode the address rules, its country and state kept (D-14).
+        # The name and details are kept and swept.
+        pickup_location_pickup_locations:
+          serialized:
+            "*.address.address_1": street
+            "*.address.city": city
+            "*.address.postcode": postcode
+            "*.address.state": keep
+            "*.address.country": keep
+          address:
+            - country: "*.address.country"
+              state: "*.address.state"
+              city: "*.address.city"
+              postcode: "*.address.postcode"
         # The point-of-sale store's address, email, and phone: the store
         # address rules; its name is the shop's own.
         woocommerce_pos_store_address: street
