@@ -82,6 +82,13 @@ type Rule struct {
 	// holds (M-010 AC-03). A serialized value has no escapes, so Rewrite
 	// does not read it.
 	ASCII bool
+	// Keys, when it is not nil, is called before Replace with the keys
+	// of the levels that hold the string, the outermost first: each
+	// array key or object property, an integer key and a JSON array's
+	// index in decimal. So the strings of one element of a * path can be
+	// told from another element's (M-005 F-26). It must not keep or
+	// change keys.
+	Keys func(keys []string)
 }
 
 // Rewrite reads value whole and returns it with the strings that the
@@ -138,6 +145,7 @@ func applyRules(d *doc, rules []Rule) error {
 		states = append(states, state{rule: len(w.rules)})
 		w.rules = append(w.rules, r)
 		w.parts = append(w.parts, strings.Split(r.Path, "."))
+		w.wantKeys = w.wantKeys || r.Keys != nil
 	}
 	if len(states) == 0 {
 		return nil
@@ -166,6 +174,10 @@ type walker struct {
 	rules []Rule
 	parts [][]string
 	seen  map[seen]struct{} // nil when no value holds a reference
+	// keys holds the key of each level above the node being visited,
+	// when a rule wants them (wantKeys; Rule.Keys).
+	keys     []string
+	wantKeys bool
 }
 
 // visit applies the states that have reached n.
@@ -230,7 +242,14 @@ func (w *walker) visit(n *node, states []state) error {
 				}
 			}
 			if len(next) > 0 {
-				if err := w.visit(it.val, next); err != nil {
+				if w.wantKeys {
+					w.keys = append(w.keys, string(it.name))
+				}
+				err := w.visit(it.val, next)
+				if w.wantKeys {
+					w.keys = w.keys[:len(w.keys)-1]
+				}
+				if err != nil {
 					return err
 				}
 			}
@@ -262,6 +281,9 @@ func (w *walker) visitString(n *node, states []state) error {
 	}
 	if first >= 0 {
 		r := w.rules[first]
+		if r.Keys != nil {
+			r.Keys(w.keys)
+		}
 		n.newStr = r.Replace(n.str)
 		n.replaced = true
 		if r.Count != nil {

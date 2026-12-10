@@ -141,6 +141,11 @@ type jsonScan struct {
 	parts  [][]string
 	states []state
 	recs   []int
+	// keys holds the key of each level above the value being read, a
+	// property's name or an array's index, when a rule wants them
+	// (wantKeys; Rule.Keys).
+	keys     []string
+	wantKeys bool
 }
 
 // setRules keeps the rules that replace a string.
@@ -157,6 +162,7 @@ func (s *jsonScan) setRules(rules []Rule) {
 		}
 		s.rules = append(s.rules, r)
 		s.parts = append(s.parts, parts)
+		s.wantKeys = s.wantKeys || r.Keys != nil
 	}
 }
 
@@ -347,6 +353,9 @@ func (s *jsonScan) stringValue(path []string, states []state, t jsonString) erro
 // from U+0080 with r.ASCII too.
 func (s *jsonScan) replace(t jsonString, r Rule) {
 	old := s.decode(t)
+	if r.Keys != nil {
+		r.Keys(s.keys)
+	}
 	nb := r.Replace(old)
 	if bytes.Equal(nb, old) {
 		return
@@ -415,7 +424,7 @@ func (s *jsonScan) object(path []string, states []state) error {
 			return err
 		}
 		next = s.recursive(next, old)
-		if err := s.value(append(path[:len(path):len(path)], name), next); err != nil {
+		if err := s.itemValue(append(path[:len(path):len(path)], name), next, name); err != nil {
 			return err
 		}
 		done, err := s.next('}')
@@ -444,6 +453,19 @@ func (s *jsonScan) settle(keys []levelKey, edits []int) {
 	}
 }
 
+// itemValue reads the value of an element of an object or array, whose
+// key is key, as value reads it, with key on s.keys while a rule wants
+// them.
+func (s *jsonScan) itemValue(path []string, states []state, key string) error {
+	if !s.wantKeys {
+		return s.value(path, states)
+	}
+	s.keys = append(s.keys, key)
+	err := s.value(path, states)
+	s.keys = s.keys[:len(s.keys)-1]
+	return err
+}
+
 // array reads [value, …], whose values take the path of the array, and
 // the states of states that reach each by its index.
 func (s *jsonScan) array(path []string, states []state) error {
@@ -463,7 +485,11 @@ func (s *jsonScan) array(path []string, states []state) error {
 		if err != nil {
 			return err
 		}
-		if err := s.value(path, next); err != nil {
+		key := ""
+		if s.wantKeys {
+			key = strconv.Itoa(i)
+		}
+		if err := s.itemValue(path, next, key); err != nil {
 			return err
 		}
 		if done, err := s.next(']'); done || err != nil {

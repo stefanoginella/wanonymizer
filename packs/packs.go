@@ -65,7 +65,10 @@
 //     every string under the path, whatever its shape. Beside
 //     serialized: or json:, address: lists the addresses of the value
 //     by field path, as for a table; the paths of one address differ
-//     only in their last part. Beside them, else: hash gives a value that is no
+//     only in their last part, and an address under * is read in each
+//     element on its own: a field that an element lacks, or holds as no
+//     string, leaves that element's address without it, never with
+//     another element's. Beside them, else: hash gives a value that is no
 //     serialized or JSON text and is a hash whole, 32 or more hex
 //     digits, the hash rule (M-005 D-30): the MD5 that Action Scheduler
 //     keeps in args when the JSON sits in extended_args. Any other value

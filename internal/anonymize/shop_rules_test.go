@@ -62,7 +62,13 @@ func zoneLocationRows(prefix, rows string) string {
 // its output, its text report, and its JSON report.
 func shopRun(t *testing.T, dump string, file bool) (out, text string, rep map[string]any) {
 	t.Helper()
-	p, err := packs.Load([]byte(rulesPack))
+	return packRun(t, rulesPack, dump, file)
+}
+
+// packRun runs dump with the pack, as shopRun does.
+func packRun(t *testing.T, pack, dump string, file bool) (out, text string, rep map[string]any) {
+	t.Helper()
+	p, err := packs.Load([]byte(pack))
 	if err != nil {
 		t.Fatal(err)
 	}

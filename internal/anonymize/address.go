@@ -446,25 +446,32 @@ type valueAddresses struct {
 // value whose rules are kr, and draws each city and postcode in it. It
 // reads them with a rewrite that changes nothing and meets each field's
 // strings in the order that the run's rewrite will: an address is the
-// fields met since the last one that met the same field (the paths of
-// one address differ only in their last part). It returns nil when v
-// cannot be read: the run's rewrite then finds it unreadable too.
+// fields of one array or object (the paths of one address differ only
+// in their last part), told apart by the keys that hold them, so the
+// fields of one element of a * path never join another element's
+// (F-26); a field that an element lacks, or holds as no string, such as
+// a null country, is not read. It returns nil when v cannot be read: the
+// run's rewrite then finds it unreadable too.
 func (r *run) readValueAddresses(v []byte, kr packs.KeyRule) *valueAddresses {
 	type met struct {
 		addr, role int
 		value      string
+		parent     string // the keys of the array or object that holds it
 	}
 	var seen []met
 	var rules []rewrite.Rule
+	var parent string
 	for i, a := range kr.Addresses {
 		for role, f := range [roles]string{a.Country, a.State, a.City, a.Postcode} {
 			if f == "" {
 				continue
 			}
-			rules = append(rules, rewrite.Rule{Path: f, Replace: func(old []byte) []byte {
-				seen = append(seen, met{i, role, string(old)})
-				return old
-			}})
+			rules = append(rules, rewrite.Rule{Path: f,
+				Keys: func(keys []string) { parent = strings.Join(keys[:max(0, len(keys)-1)], "\x00") },
+				Replace: func(old []byte) []byte {
+					seen = append(seen, met{i, role, string(old), parent})
+					return old
+				}})
 		}
 	}
 	var err error
@@ -477,22 +484,24 @@ func (r *run) readValueAddresses(v []byte, kr packs.KeyRule) *valueAddresses {
 		return nil
 	}
 	va := &valueAddresses{drawn: map[string][]string{}, next: map[string]int{}}
-	open := make([]int, len(kr.Addresses)) // per address, its index in found, -1 for none
-	for i := range open {
-		open[i] = -1
+	type group struct {
+		addr   int
+		parent string
 	}
+	at := map[group]int{} // per address and its array or object, its index in found
 	// Group the fields met into addresses, then draw each address's city
 	// and postcode once all of its fields are known.
 	var order []met
 	for _, m := range seen {
-		at := open[m.addr]
-		if at < 0 || va.found[at].read[m.role] {
+		g := group{m.addr, m.parent}
+		i, ok := at[g]
+		if !ok {
 			va.found = append(va.found, addressRead{addr: kr.Addresses[m.addr]})
-			at = len(va.found) - 1
-			open[m.addr] = at
+			i = len(va.found) - 1
+			at[g] = i
 		}
-		va.found[at].set(m.role, []byte(m.value))
-		order = append(order, met{at, m.role, m.value})
+		va.found[i].set(m.role, []byte(m.value))
+		order = append(order, met{addr: i, role: m.role, value: m.value})
 	}
 	for _, m := range order {
 		if m.role != roleCity && m.role != rolePostcode {
