@@ -584,8 +584,8 @@ shop had no rule (see [FILE, stdin, and the names](#file-stdin-and-the-names)).
 | the payer of a legacy PayPal Standard order (`Payer first name`, `Payer last name`, `Payer PayPal address`) | names as in an order's address, and the new address that the same address gets everywhere in the run |
 | order and refund keys (`_order_key`, `order_key`, and the `post_password` of a legacy order or refund), transaction IDs, the PayPal capture, authorization, and order IDs, dates, totals, statuses, currency, payment method, and the links to the customer and the parent order | kept |
 | order attribution (`_wc_order_attribution_*`): the source, referrer, and UTM values | kept, and swept |
-| an order note that WooCommerce writes itself (author `WooCommerce`) | its author, agent, and body kept, and swept; its email by the core comment rule |
-| an order note that staff write, and a product review | the core comment rules: the body becomes filler and the agent is emptied |
+| an order note that WooCommerce writes itself (comment type `order_note` and author `WooCommerce`) | its author, agent, and body kept, and swept; its email by the core comment rule |
+| an order note that staff write, and a product review or a comment, also one whose author is named `WooCommerce` | the core comment rules: the body becomes filler and the agent is emptied |
 | a cart session (`woocommerce_sessions`) | inside `session_value`, the customer's fields by the address rules (the billing fields under the names that WooCommerce 11.3.1 writes, `first_name`, `company`, `address_1`, `city`, `postcode`, and so on, and under the `billing_` names of older stores) and the checkout note filler; the cart and the rest kept, and swept, so the cart can be replayed on the copy |
 | a saved cart (`_woocommerce_persistent_cart_*`) | kept, and swept |
 | `wc_customer_lookup` | `username` the user's new login; the names, email, phones, city, and postcode by the address rules; the dates kept |

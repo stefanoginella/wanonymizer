@@ -33,7 +33,7 @@
 // read as they come, and the report says so.
 //
 // It holds in memory the head of the current row (up to the values that
-// its rules need: its when column, its key, its user ID, and the login,
+// its rules need: its when columns, its key, its user ID, and the login,
 // email, display name, and URL of a users row), the tokens of an
 // INSERT of keys before its first kept row and between two rows, the
 // column names and lengths of each CREATE TABLE, the new display name
@@ -552,7 +552,13 @@ type run struct {
 	cols     []column // by value position
 	keyCol   int      // the position of the key column of a table of keys, or -1
 	valueCol int      // the position of its value column, or -1
-	whenCol  int      // the position of the column of the when blocks, or -1
+	// whenCols: by the table's WhenColumns, the position of each column
+	// that its when blocks test, -1 for one that the INSERT leaves out;
+	// hasWhen: whether it gives any (M-005 D-47). whenVals holds a row's
+	// values of them.
+	whenCols []int
+	hasWhen  bool
+	whenVals []string
 	// swept: by value position, whether the run may sweep a value of the
 	// column, so that the workers detect in it (ahead.go); anySwept:
 	// whether it may sweep any. A new slice for each INSERT, since the
@@ -655,7 +661,7 @@ func (h *held) token(i int) dump.Token {
 }
 
 // rowState is a row of the current INSERT. Its tokens are held until
-// the values that its rules need are read: the when column, the key,
+// the values that its rules need are read: the when columns, the key,
 // and the login, email, and display name of a row that takes a
 // users-row replacement. Then the row is decided: it stays or leaves
 // the output, and the rules of its values are fixed.
@@ -901,7 +907,11 @@ func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column, k ki
 	}
 	r.table, r.kind = table, k
 	r.cols = r.cols[:0]
-	r.keyCol, r.valueCol, r.whenCol = -1, -1, -1
+	r.keyCol, r.valueCol, r.hasWhen = -1, -1, false
+	r.whenCols = r.whenCols[:0]
+	for range table.WhenColumns() {
+		r.whenCols = append(r.whenCols, -1)
+	}
 	r.identity, r.idCols, r.urlCol, r.lengths = false, r.idCols[:0], -1, pseudo.Lengths{}
 	r.password = []byte(pseudo.Password)
 	r.removable = r.kind == kindKeys
@@ -940,8 +950,8 @@ func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column, k ki
 		if keys != nil && lower == keys.Value() && r.valueCol < 0 {
 			r.valueCol = i
 		}
-		if lower == table.When() && r.whenCol < 0 {
-			r.whenCol = i
+		if w := slices.Index(table.WhenColumns(), lower); w >= 0 && r.whenCols[w] < 0 {
+			r.whenCols[w], r.hasWhen = i, true
 		}
 		switch rule {
 		case packs.Login:
@@ -1002,7 +1012,7 @@ func (r *run) setSwept() {
 	r.swept, r.anySwept = make([]bool, len(r.cols)), false
 	for i, c := range r.cols {
 		sw := i == r.valueCol || c.fields.Fields != nil || sweepsRule(c.rule, r.strict)
-		if !sw && r.whenCol >= 0 {
+		if !sw && r.hasWhen {
 			sw = slices.ContainsFunc(r.table.WhenRules(c.name), func(w packs.KeyRule) bool {
 				return w.Fields != nil || sweepsRule(w.Rule, r.strict)
 			})
@@ -1628,18 +1638,23 @@ func (r *run) hold(tok dump.Token) error {
 }
 
 // ready reports whether the row holds the values that its rules need:
-// the when column, the key, the user ID of a row that takes its names
+// the when columns, the key, the user ID of a row that takes its names
 // from its user, and the login, email, display name, and URL of a row
 // that takes a users-row replacement.
 func (r *run) ready() bool {
 	at := r.row.at
-	if r.whenCol >= 0 && at[r.whenCol] < 0 || r.keyCol >= 0 && at[r.keyCol] < 0 ||
+	if r.keyCol >= 0 && at[r.keyCol] < 0 ||
 		r.userCol >= 0 && at[r.userCol] < 0 || r.urlCol >= 0 && at[r.urlCol] < 0 ||
 		r.orderCol >= 0 && at[r.orderCol] < 0 || r.setCol >= 0 && at[r.setCol] < 0 {
 		return false
 	}
 	for _, c := range r.idCols {
 		if at[c] < 0 {
+			return false
+		}
+	}
+	for _, c := range r.whenCols {
+		if c >= 0 && at[c] < 0 {
 			return false
 		}
 	}
@@ -1663,7 +1678,7 @@ func (r *run) heldValue(c int) []byte {
 	return r.row.toks.token(i).Decode()
 }
 
-// decide fixes the row's rules from its when column, decides from its
+// decide fixes the row's rules from its when columns, decides from its
 // key whether it stays, gets its users-row replacement and its user's
 // names, and writes the tokens held so far: after the INSERT's head for
 // its first kept row, else after its separator. In the first pass, it
@@ -1675,14 +1690,23 @@ func (r *run) decide() error {
 		row.rules = make([]packs.Rule, len(r.cols))
 	}
 	row.rules = row.rules[:len(r.cols)]
-	if r.whenCol >= 0 {
+	if r.hasWhen {
 		if cap(row.fields) < len(r.cols) {
 			row.fields = make([]packs.KeyRule, len(r.cols))
 		}
 		row.fields = row.fields[:len(r.cols)]
-		when := string(r.heldValue(r.whenCol))
+		// The values of the columns that the when blocks test, "" for
+		// one that the INSERT leaves out, which no block's value is.
+		r.whenVals = r.whenVals[:0]
+		for _, c := range r.whenCols {
+			v := ""
+			if c >= 0 {
+				v = string(r.heldValue(c))
+			}
+			r.whenVals = append(r.whenVals, v)
+		}
 		for i, c := range r.cols {
-			kr, _ := r.table.RowColumn(when, c.name)
+			kr, _ := r.table.RowColumn(r.whenVals, c.name)
 			row.rules[i], row.fields[i] = kr.Rule, kr
 		}
 	} else {
@@ -1883,8 +1907,8 @@ func (r *run) value(tok dump.Token, c int) error {
 	}
 	rule := r.row.rules[c]
 	fields := &r.cols[c].fields
-	if r.whenCol >= 0 {
-		// The row's when block, if any, gave the column its rule.
+	if r.hasWhen {
+		// The row's when blocks, if any, gave the column its rule.
 		fields = &r.row.fields[c]
 	}
 	if rule == "" && fields.Fields != nil {

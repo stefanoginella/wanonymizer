@@ -152,14 +152,17 @@ tables:
   # reviews (review) sit here beside the comments.
   - suffix: comments
     when:
-      # A note that WooCommerce wrote itself, with author WooCommerce, is
-      # the order's debugging trail: its author, agent, and body are kept
-      # and swept (D-03), so a payer's email in it is replaced. Its email,
-      # woocommerce@ and the shop's host, gets the core comment rule. A
-      # note that staff wrote, and a product review (D-16), keep the core
-      # comment rules: the body becomes filler and the agent is emptied.
-      - column: comment_author
-        value: WooCommerce
+      # A note that WooCommerce wrote itself, an order note with author
+      # WooCommerce, is the order's debugging trail: its author, agent,
+      # and body are kept and swept (D-03), so a payer's email in it is
+      # replaced. Its email, woocommerce@ and the shop's host, gets the
+      # core comment rule. A note that staff wrote, and a product review
+      # or a comment, also one whose author calls itself WooCommerce
+      # (D-16, D-47), keep the core comment rules: the body becomes
+      # filler and the agent is emptied.
+      - match:
+          comment_type: order_note
+          comment_author: WooCommerce
         columns:
           comment_author: keep
           comment_content: keep

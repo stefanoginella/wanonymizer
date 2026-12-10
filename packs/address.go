@@ -206,14 +206,13 @@ func (t *Table) addAddresses(suffix string, files []addressFile) error {
 		}
 	}
 	in := fields(addrs)
-	for _, value := range slices.Sorted(maps.Keys(t.whens)) {
-		cols := t.whens[value]
-		for _, c := range slices.Sorted(maps.Keys(cols)) {
+	for _, b := range t.whens {
+		for _, c := range slices.Sorted(maps.Keys(b.cols)) {
 			if in[c] {
-				return fmt.Errorf("%s: when %s is %s: column %s is a field of an address", suffix, t.when, value, c)
+				return fmt.Errorf("%s: %s: column %s is a field of an address", suffix, b.label, c)
 			}
-			if r := cols[c].Rule; r == City || r == Postcode {
-				return fmt.Errorf("%s: when %s is %s: column %s: a %s rule outside an address", suffix, t.when, value, c, r)
+			if r := b.cols[c].Rule; r == City || r == Postcode {
+				return fmt.Errorf("%s: %s: column %s: a %s rule outside an address", suffix, b.label, c, r)
 			}
 		}
 	}

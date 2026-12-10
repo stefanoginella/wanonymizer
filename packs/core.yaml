@@ -99,11 +99,13 @@
 # another shape there is read on, not emptied (M-005 D-32). Beside
 # serialized: or json:, else: hash gives the hash rule to a value that
 # is no serialized or JSON text and is a hash whole. A when block holds
-# column, value, and columns: in a row whose column holds the value, it
-# rules those columns with a rule, serialized:, or json:; every when
-# block of a table tests one column, and the first pack that names a
-# when column for the table owns it: a later pack or project config
-# whose when blocks test another column fails to load. A field rule
+# column and value, or match (a map of several columns to their values,
+# M-005 D-47), and columns: in a row whose column holds the value, or
+# whose every column of match holds its value (compared without case),
+# it rules those columns with a rule, serialized:, or json:. One row can
+# meet several blocks: two blocks that one row can meet (no column that
+# both test holds two values there) and that rule a column differently
+# fail to load, in one pack or across packs. A field rule
 # inside a serialized or JSON value fits its replacement into the room
 # that its column leaves.
 #

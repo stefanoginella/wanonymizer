@@ -96,7 +96,12 @@ func TestLoadRejectsAMalformedKeysWhenOrSerializedBlock(t *testing.T) {
 		{"when column without a table rule", "post_title: email", "post_excerpt: email", "post_excerpt"},
 		{"unknown when rule", "post_password: empty", "post_password: wipe", "wipe"},
 		{"when value named twice", whenColumns, whenColumns + "      - column: post_type\n        value: User_Request\n" + whenColumns, "User_Request"},
-		{"when blocks on two columns", whenColumns, whenColumns + "      - column: ID\n        value: \"1\"\n" + whenColumns, "ID"},
+		{"when blocks that one row can meet, ruling a column differently", whenColumns, whenColumns + "      - column: ID\n        value: \"1\"\n        columns:\n          post_title: keep\n", "post_title"},
+		{"when match beside a column", "        value: user_request\n", "        value: user_request\n        match: {ID: \"1\"}\n", "match"},
+		{"when match without a value", "- column: post_type\n        value: user_request", "- match: {post_type: user_request, ID: \"\"}", "no value"},
+		{"when match column not a match column", "- column: post_type\n        value: user_request", "- match: {post_type: user_request, post_status: x}", "post_status"},
+		{"when match column named twice", "- column: post_type\n        value: user_request", "- match: {post_type: user_request, POST_TYPE: x}", "named twice"},
+		{"when match of the tests of a column block", whenColumns, whenColumns + "      - match: {POST_TYPE: User_Request}\n" + whenColumns, "named twice"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			data := strings.Replace(formatPack, c.old, c.new, 1)
@@ -186,8 +191,8 @@ func TestKeysRuleOfAKey(t *testing.T) {
 func TestRowRuleAppliesTheWhenBlockOfTheRowsValue(t *testing.T) {
 	p := loadFormatPack(t)
 	posts, m := p.Match("wp_posts", "", []string{"ID", "post_type", "post_title"})
-	if m != packs.Matched || posts.When() != "post_type" {
-		t.Fatalf("Match(wp_posts) = %d with when %q, want post_type", m, posts.When())
+	if m != packs.Matched || !slices.Equal(posts.WhenColumns(), []string{"post_type"}) {
+		t.Fatalf("Match(wp_posts) = %d with when columns %q, want post_type", m, posts.WhenColumns())
 	}
 	for _, c := range []struct {
 		value, column string
@@ -199,12 +204,55 @@ func TestRowRuleAppliesTheWhenBlockOfTheRowsValue(t *testing.T) {
 		{"post", "post_title", packs.Keep},
 		{"post", "post_password", packs.PostPassword},
 	} {
-		if got, ok := posts.RowRule(c.value, c.column); !ok || got != c.want {
+		if got, ok := posts.RowRule([]string{c.value}, c.column); !ok || got != c.want {
 			t.Errorf("RowRule(%q, %q) = %q, %v; want %q", c.value, c.column, got, ok, c.want)
 		}
 	}
-	if got, ok := posts.RowRule("user_request", "post_excerpt"); ok {
+	if got, ok := posts.RowRule([]string{"user_request"}, "post_excerpt"); ok {
 		t.Errorf("RowRule(user_request, post_excerpt) = %q, want no rule", got)
+	}
+}
+
+// M-005 D-47, risk "a pack misses a column": a when block that tests
+// several columns (match) rules a row only when the row holds each of
+// its values, in any case; a later pack's block of several columns joins
+// an earlier pack's block of one column on the same table when no row
+// can meet both, or when they rule their shared columns alike, and fails
+// the load, naming its pack and the column, when one row can meet both
+// and they rule a column differently.
+func TestWhenBlockOfSeveralColumnsRulesOnlyRowsThatHoldEachValue(t *testing.T) {
+	later := func(blocks string) []byte {
+		return []byte("format: 1\ntables:\n  - suffix: posts\n    when:\n" + blocks)
+	}
+	p, err := packs.Load([]byte(formatPack), later(
+		"      - match: {post_type: page, ID: \"7\"}\n        columns: {post_title: empty}\n"+
+			"      - match: {post_type: user_request, post_title: x}\n        columns: {post_password: empty}\n"))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	posts, _ := p.Match("wp_posts", "", []string{"ID", "post_type", "post_title"})
+	if got, want := posts.WhenColumns(), []string{"id", "post_title", "post_type"}; !slices.Equal(got, want) {
+		t.Fatalf("WhenColumns() = %q, want %q", got, want)
+	}
+	for _, c := range []struct {
+		id, title, typ, column string
+		want                   packs.Rule
+	}{
+		{"7", "a", "page", "post_title", packs.Empty},
+		{"7", "a", "PAGE", "post_title", packs.Empty},
+		{"8", "a", "page", "post_title", packs.Keep},
+		{"7", "a", "post", "post_title", packs.Keep},
+		{"7", "a", "page", "post_password", packs.PostPassword},
+		{"1", "x", "user_request", "post_title", packs.Email},
+		{"1", "x", "user_request", "post_password", packs.Empty},
+	} {
+		if got, ok := posts.RowRule([]string{c.id, c.title, c.typ}, c.column); !ok || got != c.want {
+			t.Errorf("RowRule(ID %s, title %s, type %s, %s) = %q, %v; want %q", c.id, c.title, c.typ, c.column, got, ok, c.want)
+		}
+	}
+	_, err = packs.Load([]byte(formatPack), later("      - match: {post_type: user_request, ID: \"1\"}\n        columns: {post_title: keep}\n"))
+	if err == nil || !strings.HasPrefix(err.Error(), "pack 2: ") || !strings.Contains(err.Error(), "post_title") {
+		t.Errorf("Load of a block that a user_request row can meet and that rules post_title otherwise: %v, want an error of pack 2 that names post_title", err)
 	}
 }
 
@@ -573,7 +621,7 @@ func TestLoadMergesALaterPackIntoTheTablesOfAnEarlierOne(t *testing.T) {
 		{"user_request", "post_title", packs.Email},
 		{"post", "post_password", packs.PostPassword},
 	} {
-		if got, ok := posts.RowRule(c.value, c.column); !ok || got != c.want {
+		if got, ok := posts.RowRule([]string{c.value}, c.column); !ok || got != c.want {
 			t.Errorf("posts RowRule(%q, %q) = %q, %v; want %q", c.value, c.column, got, ok, c.want)
 		}
 	}
@@ -746,15 +794,15 @@ func TestWhenBlockRulesTheFieldsOfAColumnInItsRowsOnly(t *testing.T) {
 	if m != packs.Matched {
 		t.Fatalf("Match = %d, want Matched", m)
 	}
-	got, ok := actions.RowColumn("WooCommerce_Send_Queued_Transactional_Email", "ARGS")
+	got, ok := actions.RowColumn([]string{"WooCommerce_Send_Queued_Transactional_Email"}, "ARGS")
 	want := []packs.Field{{Path: "1.0.customer_note", Rule: packs.Filler}}
 	if !ok || got.Rule != "" || !got.JSON || got.Else != packs.Hash || !slices.Equal(got.Fields, want) {
 		t.Errorf("RowColumn(queued email, args) = %+v, %v; want the JSON fields %+v with else hash", got, ok, want)
 	}
-	if rule, ok := actions.RowRule("woocommerce_send_queued_transactional_email", "args"); !ok || rule != "" {
+	if rule, ok := actions.RowRule([]string{"woocommerce_send_queued_transactional_email"}, "args"); !ok || rule != "" {
 		t.Errorf("RowRule(queued email, args) = %q, %v; want no rule of its own, as its fields hold them", rule, ok)
 	}
-	if got, ok := actions.RowColumn("track_partial_download", "args"); !ok || got.Rule != packs.Hash || got.Fields != nil {
+	if got, ok := actions.RowColumn([]string{"track_partial_download"}, "args"); !ok || got.Rule != packs.Hash || got.Fields != nil {
 		t.Errorf("RowColumn(track_partial_download, args) = %+v, %v; want the table's hash", got, ok)
 	}
 }

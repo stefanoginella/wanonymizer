@@ -74,10 +74,14 @@
 //     keeps in args when the JSON sits in extended_args. Any other value
 //     that cannot be read stays unreadable. A row whose key matches no
 //     rule has no rule.
-//   - when: blocks of a column, a value, and columns, the rules that
-//     replace the table's rules in a row where that column holds that
-//     value. A when block's rule of a column is a rule, or serialized:
-//     or json: with their fields, as a table's (M-005 D-30).
+//   - when: blocks of a column and a value, or of match, several columns
+//     and their values (M-005 D-47), and columns, the rules that replace
+//     the table's rules in a row where that column holds that value, or
+//     each column of match its value. A when block's rule of a column is
+//     a rule, or serialized: or json: with their fields, as a table's
+//     (M-005 D-30). Two blocks that one row can meet, as no column that
+//     both test holds two values there, never rule a column differently,
+//     in one pack or across packs, so no block wins by its order.
 //   - locations: the role of a table whose rows hold a shop's location
 //     rules (tax-rate, tax-rate-location, or zone-location) and the
 //     match columns that the run reads from them: a tax rate's id,
@@ -103,6 +107,7 @@
 package packs
 
 import (
+	"cmp"
 	"embed"
 	"errors"
 	"fmt"
@@ -198,9 +203,68 @@ type Table struct {
 	customer  string             // the customer column in lower case, or ""
 	addresses []Address
 	keys      *Keys
-	when      string                        // the column of the when blocks in lower case, or ""
-	whens     map[string]map[string]KeyRule // keyed by the value, then the column, in lower case
-	locations *Locations                    // nil for a table whose rows hold no location rules
+	whenCols  []string    // the columns that the when blocks test, in lower case, sorted
+	whens     []whenBlock // sorted by their tests
+	locations *Locations  // nil for a table whose rows hold no location rules
+}
+
+// whenBlock is a when block of a table (M-005 D-47): the values that its
+// columns must all hold in a row, and the rules that it gives columns
+// there.
+type whenBlock struct {
+	tests []whenTest         // sorted by column
+	cols  map[string]KeyRule // keyed by the column in lower case
+	label string             // "when <column> is <value> and ...", as written
+}
+
+// whenTest is a column that a when block tests and the value that it
+// must hold, compared in ASCII without case.
+type whenTest struct {
+	at     int    // the column's index in Table.whenCols
+	column string // in lower case
+	value  string // in ASCII lower case
+}
+
+// holds reports whether a row whose when columns hold values, in the
+// order of Table.WhenColumns, meets every test of the block.
+func (b *whenBlock) holds(values []string) bool {
+	for _, w := range b.tests {
+		if w.at >= len(values) || !equalFoldASCII(values[w.at], w.value) {
+			return false
+		}
+	}
+	return true
+}
+
+// meets reports whether a row can meet both blocks: no column that both
+// test must hold two values.
+func (b *whenBlock) meets(o *whenBlock) bool {
+	for _, w := range b.tests {
+		for _, v := range o.tests {
+			if w.column == v.column && w.value != v.value {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// equalFoldASCII reports whether s, as written, is lower (in ASCII lower
+// case) with A to Z in any case, as LowerASCII compares.
+func equalFoldASCII(s, lower string) bool {
+	if len(s) != len(lower) {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if 'A' <= c && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		if c != lower[i] {
+			return false
+		}
+	}
+	return true
 }
 
 // Rule returns the rule of a column, compared without case, and false
@@ -248,26 +312,31 @@ func (t *Table) Prefix(name string) string {
 // keys.
 func (t *Table) Keys() *Keys { return t.keys }
 
-// When returns the column that the table's when blocks test, in lower
-// case, or "" when it has none.
-func (t *Table) When() string { return t.when }
+// WhenColumns returns the columns that the table's when blocks test, in
+// lower case and sorted, or none when it has no when block.
+func (t *Table) WhenColumns() []string { return t.whenCols }
 
-// RowRule returns the rule of a column in a row whose When column holds
-// value: the rule of the when block of that value when it names the
-// column, else the table's rule. A rule of the fields of the column's
-// value returns "" and true: RowColumn returns its fields.
-func (t *Table) RowRule(value, column string) (Rule, bool) {
-	r, ok := t.RowColumn(value, column)
+// RowRule returns the rule of a column in a row whose when columns hold
+// values, in the order of WhenColumns: the rule of a when block whose
+// tests the row meets when it names the column, else the table's rule.
+// A rule of the fields of the column's value returns "" and true:
+// RowColumn returns its fields.
+func (t *Table) RowRule(values []string, column string) (Rule, bool) {
+	r, ok := t.RowColumn(values, column)
 	return r.Rule, ok
 }
 
-// RowColumn returns the rule of a column in a row whose When column
-// holds value, as a rule or as the rules of the fields of its value: the
-// when block's of that value when it names the column, else the
-// table's (Column).
-func (t *Table) RowColumn(value, column string) (KeyRule, bool) {
-	if cols, ok := t.whens[LowerASCII(value)]; ok {
-		if r, ok := cols[strings.ToLower(column)]; ok {
+// RowColumn returns the rule of a column in a row whose when columns
+// hold values, in the order of WhenColumns, as a rule or as the rules of
+// the fields of its value: the rule of a when block whose tests the row
+// meets when it names the column, else the table's (Column). Two blocks
+// that one row can meet never rule a column differently (Load), so the
+// rule is the same whichever block gives it.
+func (t *Table) RowColumn(values []string, column string) (KeyRule, bool) {
+	key := strings.ToLower(column)
+	for i := range t.whens {
+		b := &t.whens[i]
+		if r, ok := b.cols[key]; ok && b.holds(values) {
 			return r, true
 		}
 	}
@@ -275,13 +344,13 @@ func (t *Table) RowColumn(value, column string) (KeyRule, bool) {
 }
 
 // WhenRules returns the rules that the when blocks give a column,
-// compared without case, in the order of their values, each a rule or
-// the rules of its value's fields; none when no block names it.
+// compared without case, in the order of their tests, each a rule or the
+// rules of its value's fields; none when no block names it.
 func (t *Table) WhenRules(column string) []KeyRule {
 	var out []KeyRule
 	key := strings.ToLower(column)
-	for _, value := range slices.Sorted(maps.Keys(t.whens)) {
-		if r, ok := t.whens[value][key]; ok {
+	for _, b := range t.whens {
+		if r, ok := b.cols[key]; ok {
 			out = append(out, r)
 		}
 	}
@@ -432,11 +501,52 @@ type keysFile struct {
 }
 
 type whenFile struct {
-	Column string `yaml:"column"`
-	Value  string `yaml:"value"`
+	// One column and its value, or match: several columns and their
+	// values, each of which a row must hold (M-005 D-47).
+	Column string            `yaml:"column"`
+	Value  string            `yaml:"value"`
+	Match  map[string]string `yaml:"match"`
 	// A rule is a scalar (a rule name) or a mapping (serialized: or
 	// json:), so each is decoded from its node by ruleOf (M-005 D-30).
 	Columns map[string]yaml.Node `yaml:"columns"`
+}
+
+// tests returns the columns and values that the block tests, as written:
+// its column and value, or its match sorted by column.
+func (w whenFile) tests() [][2]string {
+	if len(w.Match) == 0 {
+		return [][2]string{{w.Column, w.Value}}
+	}
+	var out [][2]string
+	for _, c := range slices.Sorted(maps.Keys(w.Match)) {
+		out = append(out, [2]string{c, w.Match[c]})
+	}
+	return out
+}
+
+// label names the block in an error: when <column> is <value>, and each
+// other test after "and".
+func (w whenFile) label() string {
+	var parts []string
+	for _, t := range w.tests() {
+		parts = append(parts, t[0]+" is "+t[1])
+	}
+	return "when " + strings.Join(parts, " and ")
+}
+
+// sameTests reports whether two blocks test the same columns for the
+// same values, the columns compared without case and the values in
+// ASCII without case.
+func (w whenFile) sameTests(o whenFile) bool {
+	key := func(f whenFile) []string {
+		var out []string
+		for _, t := range f.tests() {
+			out = append(out, strings.ToLower(t[0])+"\x00"+LowerASCII(t[1]))
+		}
+		slices.Sort(out)
+		return out
+	}
+	return slices.Equal(key(w), key(o))
 }
 
 // packDoc is one pack to load: its YAML and the name that its errors
@@ -583,17 +693,18 @@ func mergeTable(base, add tableFile) (tableFile, error) {
 			out.Keys = &k
 		}
 	}
+	// A block of add that tests what a block of base tests adds its
+	// columns to it; any other is a block of its own, which newTable
+	// checks against the others (M-005 D-47).
 	out.When = slices.Clone(base.When)
 	for _, w := range add.When {
-		at := slices.IndexFunc(out.When, func(b whenFile) bool {
-			return strings.EqualFold(b.Column, w.Column) && LowerASCII(b.Value) == LowerASCII(w.Value)
-		})
-		if at < 0 || w.Value == "" {
+		at := slices.IndexFunc(out.When, w.sameTests)
+		if at < 0 || w.checkTests(0) != nil {
 			out.When = append(out.When, w)
 			continue
 		}
 		out.When[at].Columns, err = mergeRules(out.When[at].Columns, w.Columns, strings.ToLower, func(name string, a, b yaml.Node) error {
-			return sameRule(a, b, false, fmt.Sprintf("%s: when %s is %s: column %s", s, w.Column, w.Value, name))
+			return sameRule(a, b, false, fmt.Sprintf("%s: %s: column %s", s, w.label(), name))
 		})
 		if err != nil {
 			return tableFile{}, err
@@ -716,8 +827,8 @@ func newTable(tf tableFile) (*Table, error) {
 		t.match = append(t.match, key)
 	}
 	// The columns that the rows' rules read must be in every matched
-	// table: the user and order columns, the keys' columns, and the when
-	// column.
+	// table: the user and order columns, the keys' columns, and each
+	// column that a when block tests.
 	need := func(what, column string) error {
 		if !slices.Contains(t.match, column) {
 			return fmt.Errorf("%s: %s column %s is not a match column", tf.Suffix, what, column)
@@ -735,8 +846,8 @@ func newTable(tf tableFile) (*Table, error) {
 	if err := t.addWhens(tf.Suffix, tf.When); err != nil {
 		return nil, err
 	}
-	if t.when != "" {
-		if err := need("when", t.when); err != nil {
+	for _, c := range t.whenCols {
+		if err := need("when", c); err != nil {
 			return nil, err
 		}
 	}
@@ -804,8 +915,8 @@ func (t *Table) uses(set map[Rule]bool) bool {
 			return true
 		}
 	}
-	for _, cols := range t.whens {
-		for _, r := range cols {
+	for _, b := range t.whens {
+		for _, r := range b.cols {
 			if in(r) {
 				return true
 			}
@@ -814,50 +925,104 @@ func (t *Table) uses(set map[Rule]bool) bool {
 	return t.keys != nil && slices.ContainsFunc(t.keys.all(), in)
 }
 
-// addWhens adds the when blocks of a table. Every block tests one
-// column, so at most one block applies to a row, and each names columns
-// that the table rules, each with a rule or the rules of its value's
-// fields (M-005 D-30).
+// addWhens adds the when blocks of a table (M-005 D-47). A block tests
+// one column for a value, or several (match), each of which a row must
+// hold, and names columns that the table rules, each with a rule or the
+// rules of its value's fields (M-005 D-30). One row can meet several
+// blocks, so two blocks that one row can meet (no column that both test
+// holds two values) must not rule a column differently: no rule wins by
+// the order of the blocks or of the packs.
 func (t *Table) addWhens(suffix string, blocks []whenFile) error {
+	tested := map[string]bool{}
 	for i, w := range blocks {
-		if w.Column == "" {
-			return fmt.Errorf("%s: when %d: no column", suffix, i+1)
+		if err := w.checkTests(i + 1); err != nil {
+			return fmt.Errorf("%s: %w", suffix, err)
 		}
-		column := strings.ToLower(w.Column)
-		if t.when != "" && column != t.when {
-			return fmt.Errorf("%s: when %d: column %s: every when block of a table tests one column", suffix, i+1, w.Column)
+		for _, wt := range w.tests() {
+			tested[strings.ToLower(wt[0])] = true
 		}
-		t.when = column
-		if w.Value == "" {
-			return fmt.Errorf("%s: when %s: no value", suffix, w.Column)
-		}
-		value := LowerASCII(w.Value)
-		if _, dup := t.whens[value]; dup {
-			return fmt.Errorf("%s: when %s is %s: named twice", suffix, w.Column, w.Value)
+	}
+	t.whenCols = slices.Sorted(maps.Keys(tested))
+	for i, w := range blocks {
+		label := w.label()
+		if slices.ContainsFunc(blocks[:i], w.sameTests) {
+			return fmt.Errorf("%s: %s: named twice", suffix, label)
 		}
 		if len(w.Columns) == 0 {
-			return fmt.Errorf("%s: when %s is %s: no column rules", suffix, w.Column, w.Value)
+			return fmt.Errorf("%s: %s: no column rules", suffix, label)
 		}
-		cols := make(map[string]KeyRule, len(w.Columns))
+		b := whenBlock{cols: make(map[string]KeyRule, len(w.Columns)), label: label}
+		for _, wt := range w.tests() {
+			column := strings.ToLower(wt[0])
+			b.tests = append(b.tests, whenTest{at: slices.Index(t.whenCols, column), column: column, value: LowerASCII(wt[1])})
+		}
+		slices.SortFunc(b.tests, func(x, y whenTest) int { return strings.Compare(x.column, y.column) })
 		for _, c := range slices.Sorted(maps.Keys(w.Columns)) {
 			node := w.Columns[c]
 			key := strings.ToLower(c)
 			if _, ok := t.rules[key]; !ok {
-				return fmt.Errorf("%s: when %s is %s: column %s has no table rule", suffix, w.Column, w.Value, c)
+				return fmt.Errorf("%s: %s: column %s has no table rule", suffix, label, c)
 			}
 			rule, err := ruleOf(&node, false)
 			if err != nil {
-				return fmt.Errorf("%s: when %s is %s: column %s: %w", suffix, w.Column, w.Value, c, err)
+				return fmt.Errorf("%s: %s: column %s: %w", suffix, label, c, err)
 			}
-			if _, dup := cols[key]; dup {
-				return fmt.Errorf("%s: when %s is %s: column %s is named twice", suffix, w.Column, w.Value, c)
+			if _, dup := b.cols[key]; dup {
+				return fmt.Errorf("%s: %s: column %s is named twice", suffix, label, c)
 			}
-			cols[key] = rule
+			b.cols[key] = rule
 		}
-		if t.whens == nil {
-			t.whens = make(map[string]map[string]KeyRule)
+		t.whens = append(t.whens, b)
+	}
+	slices.SortFunc(t.whens, func(x, y whenBlock) int {
+		return slices.CompareFunc(x.tests, y.tests, func(a, b whenTest) int {
+			return cmp.Or(strings.Compare(a.column, b.column), strings.Compare(a.value, b.value))
+		})
+	})
+	for i := range t.whens {
+		for j := i + 1; j < len(t.whens); j++ {
+			a, b := &t.whens[i], &t.whens[j]
+			if !a.meets(b) {
+				continue
+			}
+			for _, c := range slices.Sorted(maps.Keys(a.cols)) {
+				if r, ok := b.cols[c]; ok && !r.equal(a.cols[c]) {
+					return fmt.Errorf("%s: %s and %s: column %s: one row can meet both blocks, which rule it differently", suffix, a.label, b.label, c)
+				}
+			}
 		}
-		t.whens[value] = cols
+	}
+	return nil
+}
+
+// checkTests returns an error, which starts with the block's number i,
+// when the block tests no column or no value, or gives column and value
+// beside match, or match names a column twice in another case.
+func (w whenFile) checkTests(i int) error {
+	if len(w.Match) == 0 {
+		switch {
+		case w.Column == "":
+			return fmt.Errorf("when %d: no column", i)
+		case w.Value == "":
+			return fmt.Errorf("when %s: no value", w.Column)
+		}
+		return nil
+	}
+	if w.Column != "" || w.Value != "" {
+		return fmt.Errorf("when %d: column and value beside match: a block tests one column, or several in match", i)
+	}
+	seen := map[string]bool{}
+	for _, wt := range w.tests() {
+		switch c := strings.ToLower(wt[0]); {
+		case c == "":
+			return fmt.Errorf("when %d: match: no column", i)
+		case wt[1] == "":
+			return fmt.Errorf("when %d: match: column %s: no value", i, wt[0])
+		case seen[c]:
+			return fmt.Errorf("when %d: match: column %s is named twice", i, wt[0])
+		default:
+			seen[c] = true
+		}
 	}
 	return nil
 }

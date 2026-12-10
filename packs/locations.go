@@ -135,7 +135,7 @@ func (t *Table) checkLocations(suffix string) error {
 		what string
 		has  bool
 	}{
-		{"keys", t.keys != nil}, {"when blocks", t.when != ""}, {"address", len(t.addresses) > 0},
+		{"keys", t.keys != nil}, {"when blocks", len(t.whens) > 0}, {"address", len(t.addresses) > 0},
 		{"user column", t.user != ""}, {"order column", t.order != ""}, {"customer column", t.customer != ""},
 	} {
 		if other.has {
