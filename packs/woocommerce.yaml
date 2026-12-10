@@ -24,7 +24,9 @@
 # The rules whose replacement depends on the value (D-29): email-or-id
 # (a value of only digits, a user ID, kept, else the run's email
 # replacement), id-email (a <digits>: prefix kept, the email after it
-# the run's email replacement), and hash (a trailing hash of 32 or more
+# the run's email replacement), email-list (each address of a list
+# separated by commas the run's email replacement, the commas and
+# spaces kept, D-45), and hash (a trailing hash of 32 or more
 # hex digits drawn again from the run key in hex of its length, unique
 # in the run; any other value kept and swept, as keep keeps it).
 #
@@ -238,34 +240,36 @@ tables:
         woocommerce_onboarding_profile:
           serialized:
             store_email: email
-        # The admin emails' recipients, CC, and BCC: the run's email
-        # replacement (R-008). The other settings of each email (subject,
-        # heading, type) are kept and swept.
+        # The admin emails' recipients, CC, and BCC, each a list of
+        # addresses separated by commas: each address gets the run's
+        # email replacement, the commas and spaces kept (R-008, D-45).
+        # The other settings of each email (subject, heading, type) are
+        # kept and swept.
         woocommerce_new_order_settings:
           serialized:
-            recipient: email
-            cc: email
-            bcc: email
+            recipient: email-list
+            cc: email-list
+            bcc: email-list
         woocommerce_cancelled_order_settings:
           serialized:
-            recipient: email
-            cc: email
-            bcc: email
+            recipient: email-list
+            cc: email-list
+            bcc: email-list
         woocommerce_failed_order_settings:
           serialized:
-            recipient: email
-            cc: email
-            bcc: email
+            recipient: email-list
+            cc: email-list
+            bcc: email-list
         woocommerce_admin_payment_gateway_enabled_settings:
           serialized:
-            recipient: email
-            cc: email
-            bcc: email
+            recipient: email-list
+            cc: email-list
+            bcc: email-list
         woocommerce_order_withdrawal_requested_settings:
           serialized:
-            recipient: email
-            cc: email
-            bcc: email
+            recipient: email-list
+            cc: email-list
+            bcc: email-list
         # The bank accounts that BACS shows to customers: the holder,
         # number, sort code, IBAN, and BIC are emptied; the bank's name
         # stays, as it names no person (report D-19).

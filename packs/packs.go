@@ -154,6 +154,7 @@ const (
 	// D-29), for the values that hold a user ID, an email, or a hash.
 	EmailOrID Rule = "email-or-id" // a value of only digits kept, else the email rule's replacement
 	IDEmail   Rule = "id-email"    // a <digits>: prefix kept, the rest the email rule's replacement
+	EmailList Rule = "email-list"  // each address of a list separated by commas the email rule's replacement, the commas and spaces kept (D-45)
 	Hash      Rule = "hash"        // a trailing hash of 32 or more hex digits redrawn in hex of its length, unique in the run; any other value as keep keeps it
 
 	// EmptyAll empties every string under a field's path, whatever the
@@ -172,7 +173,7 @@ var rules = map[Rule]bool{
 	FirstName: true, LastName: true, Nickname: true, Name: true,
 	IP: true, Filler: true, PostPassword: true, EmptyList: true,
 	Phone: true, Street: true, Company: true, City: true, Postcode: true,
-	EmailOrID: true, IDEmail: true, Hash: true,
+	EmailOrID: true, IDEmail: true, EmailList: true, Hash: true,
 }
 
 // userOnlyRules take their value from the row's user only, so a table

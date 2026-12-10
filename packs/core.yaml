@@ -47,6 +47,9 @@
 #                rule's replacement;
 #   id-email     a <digits>: prefix kept, the rest the email rule's
 #                replacement;
+#   email-list   a list of addresses separated by commas: each address
+#                the email rule's replacement, the commas and the spaces
+#                around them kept (D-45);
 #   hash         a trailing run of 32 or more hex digits drawn again
 #                from the run key in hex of its length and case, unique
 #                in the run; any other value kept, as keep keeps it.

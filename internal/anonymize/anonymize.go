@@ -2214,6 +2214,8 @@ func (r *run) replace(rule packs.Rule, orig []byte, limit int, cs dump.Charset) 
 		v, err = r.email(s, limit)
 	case packs.IDEmail:
 		v, err = r.idEmail(s, limit)
+	case packs.EmailList:
+		v, err = r.emailList(s, limit)
 	case packs.Hash:
 		v, err = r.gen.Hash(s)
 	case packs.URL:
@@ -2291,6 +2293,58 @@ func (r *run) idEmail(orig string, limit int) (string, error) {
 		return "", err
 	}
 	return id + ":" + v, nil
+}
+
+// emailList returns the email-list rule's replacement of orig, a list of
+// addresses separated by commas, as a WooCommerce email's recipients
+// (M-005 D-45): each address, without the spaces around it, gets the
+// email rule's replacement, the one that it gets everywhere in the run,
+// and the commas and spaces stay; a part with no address stays as it
+// is. When the full replacements take more than limit characters (zero
+// for none), each address gets an even share of the room that the
+// commas and spaces leave.
+func (r *run) emailList(orig string, limit int) (string, error) {
+	parts := strings.Split(orig, ",")
+	n, around := 0, len(parts)-1 // the addresses, and the characters around them
+	for _, p := range parts {
+		addr := strings.TrimSpace(p)
+		if addr != "" {
+			n++
+		}
+		around += utf8.RuneCountInString(p) - utf8.RuneCountInString(addr)
+	}
+	if n == 0 {
+		return orig, nil
+	}
+	build := func(room int) (string, error) {
+		var b strings.Builder
+		for i, p := range parts {
+			if i > 0 {
+				b.WriteByte(',')
+			}
+			addr := strings.TrimSpace(p)
+			if addr == "" {
+				b.WriteString(p)
+				continue
+			}
+			v, err := r.email(addr, room)
+			if err != nil {
+				return "", err
+			}
+			at := strings.Index(p, addr)
+			b.WriteString(p[:at] + v + p[at+len(addr):])
+		}
+		return b.String(), nil
+	}
+	v, err := build(0)
+	if err != nil || limit == 0 || utf8.RuneCountInString(v) <= limit {
+		return v, err
+	}
+	room := (limit - around) / n
+	if room < 1 {
+		return "", fmt.Errorf("the column declares %d characters, too few for a replacement", limit)
+	}
+	return build(room)
 }
 
 // namePerson returns the person whose new names a first name, or a last
