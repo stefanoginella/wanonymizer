@@ -131,6 +131,12 @@ const (
 	City     Rule = "city"     // kept when a tax rate names it, else one fixed city value (D-11)
 	Postcode Rule = "postcode" // kept when a rule names it exactly, else redrawn in its shape (D-09, D-12)
 
+	// The rules of M-005 whose replacement depends on the value (report
+	// D-29), for the values that hold a user ID, an email, or a hash.
+	EmailOrID Rule = "email-or-id" // a value of only digits kept, else the email rule's replacement
+	IDEmail   Rule = "id-email"    // a <digits>: prefix kept, the rest the email rule's replacement
+	Hash      Rule = "hash"        // a trailing hash of 32 or more hex digits redrawn in hex of its length, unique in the run; any other value as keep keeps it
+
 	// EmptyAll empties every string under a field's path, whatever the
 	// shape there, and keeps its keys, numbers, booleans, nulls, and
 	// structure: a rule of a serialized or JSON field only (report
@@ -147,6 +153,7 @@ var rules = map[Rule]bool{
 	FirstName: true, LastName: true, Nickname: true, Name: true,
 	IP: true, Filler: true, PostPassword: true, EmptyList: true,
 	Phone: true, Street: true, Company: true, City: true, Postcode: true,
+	EmailOrID: true, IDEmail: true, Hash: true,
 }
 
 // userOnlyRules take their value from the row's user only, so a table

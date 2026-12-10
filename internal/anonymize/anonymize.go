@@ -956,9 +956,17 @@ func (r *run) setSwept() {
 }
 
 // sweepsRule reports whether value sweeps a column value under rule: no
-// rule without --strict, or keep.
+// rule without --strict, keep, or hash, which keeps a value with no hash
+// as keep does.
 func sweepsRule(rule packs.Rule, strict bool) bool {
-	return rule == "" && !strict || rule == packs.Keep
+	return rule == "" && !strict || rule == packs.Keep || rule == packs.Hash
+}
+
+// hasHash reports whether tok, a value that is not empty, ends in a hash
+// that the hash rule replaces.
+func hasHash(tok dump.Token) bool {
+	_, ok := pseudo.TrailingHash(string(tok.Decode()))
+	return ok
 }
 
 // linkUsers sets the people and the user column of an INSERT of the
@@ -1784,6 +1792,11 @@ func (r *run) value(tok dump.Token, c int) error {
 	if tok.Type == dump.TokNull || tok.Empty() {
 		return r.writeToken(tok)
 	}
+	if rule == packs.Hash && !hasHash(tok) {
+		// A value with no hash is kept, as keep keeps it (M-005 report
+		// D-29).
+		return r.sweepColumn(tok, c, packs.Keep)
+	}
 	if r.colAddr != nil && r.colAddr[c] && (rule == packs.City || rule == packs.Postcode) {
 		// Drawn with its address when the row was decided (D-22).
 		return r.writeValue([]byte(r.row.addrOut[c]))
@@ -1867,6 +1880,12 @@ func (r *run) keyValue(tok dump.Token) error {
 	}
 	if tok.Type == dump.TokNull || tok.Empty() {
 		return r.writeToken(tok)
+	}
+	if kr.Rule == packs.Hash && !hasHash(tok) {
+		// A value with no hash is kept, as keep keeps it (M-005 report
+		// D-29), and its sweep is counted with the key's table.
+		r.row.sweptInside = true
+		return r.sweepKeyValue(tok)
 	}
 	if kr.Fields == nil {
 		v, err := r.replace(kr.Rule, tok.Decode(), r.cols[r.valueCol].length, r.stmt.Charset())
@@ -2045,9 +2064,18 @@ func (r *run) replace(rule packs.Rule, orig []byte, limit int, cs dump.Charset) 
 		u, err = r.gen.User(pseudo.Original{Login: s}, pseudo.Lengths{Slug: limit})
 		v = u.Slug
 	case packs.Email:
-		var u pseudo.User
-		u, err = r.gen.User(pseudo.Original{Email: s}, pseudo.Lengths{Email: limit})
-		v = u.Email
+		v, err = r.email(s, limit)
+	case packs.EmailOrID:
+		// A user ID stays; a guest's email gets the email rule's
+		// replacement (M-005 report D-29).
+		if allDigits(s) {
+			return orig, nil
+		}
+		v, err = r.email(s, limit)
+	case packs.IDEmail:
+		v, err = r.idEmail(s, limit)
+	case packs.Hash:
+		v, _, err = r.gen.Hash(s)
 	case packs.URL:
 		v, err = fixed(siteURL, limit, false)
 	case packs.DisplayName:
@@ -2088,6 +2116,54 @@ func (r *run) replace(rule packs.Rule, orig []byte, limit int, cs dump.Charset) 
 		v = nameIn(v, cs, limit)
 	}
 	return []byte(v), nil
+}
+
+// email returns the email rule's replacement of orig, an email or any
+// other text: one per original email in ASCII lower case across the run,
+// as a users row gets it, fitted to limit characters (zero for none).
+func (r *run) email(orig string, limit int) (string, error) {
+	u, err := r.gen.User(pseudo.Original{Email: orig}, pseudo.Lengths{Email: limit})
+	return u.Email, err
+}
+
+// idEmail returns the id-email rule's replacement of orig, a user ID and
+// an email as <digits>:<email>, the form of a coupon's _used_by_email
+// (M-005 report D-29): the prefix stays, and the email after it gets the
+// email rule's replacement, fitted to what limit leaves; a value with no
+// such prefix is an email whole, and a prefix with nothing after it
+// stays as it is.
+func (r *run) idEmail(orig string, limit int) (string, error) {
+	id, email, ok := strings.Cut(orig, ":")
+	if !ok || !allDigits(id) {
+		return r.email(orig, limit)
+	}
+	if email == "" {
+		return orig, nil
+	}
+	room := 0
+	if limit > 0 {
+		if room = limit - len(id) - 1; room < 1 {
+			return "", fmt.Errorf("the column declares %d characters, too few for a replacement", limit)
+		}
+	}
+	v, err := r.email(email, room)
+	if err != nil {
+		return "", err
+	}
+	return id + ":" + v, nil
+}
+
+// allDigits reports whether s is one or more ASCII digits.
+func allDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // namePerson returns the person whose new names a first name, or a last

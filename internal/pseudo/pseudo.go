@@ -105,6 +105,9 @@ type Generator struct {
 	logins map[digest]identity // by the digest of the original login
 	emails map[digest]string   // by the digest of the lowered original email
 	issued map[string]digest   // each issued login and email, to the digest of its original
+
+	hashes map[digest]uint8    // the draw of each hash by the digest of the original (hash.go)
+	hashOf map[digest]struct{} // the digest of each issued hash
 }
 
 // digest is the first 16 bytes of the HMAC of an original: the key of
@@ -141,6 +144,8 @@ func New(random io.Reader, style Style, locale Locale) (*Generator, error) {
 		logins: map[digest]identity{},
 		emails: map[digest]string{},
 		issued: map[string]digest{},
+		hashes: map[digest]uint8{},
+		hashOf: map[digest]struct{}{},
 	}, nil
 }
 

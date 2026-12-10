@@ -21,6 +21,13 @@
 # country and state of its own address (address:), which are kept. The
 # README names the fixed values.
 #
+# The rules whose replacement depends on the value (D-29): email-or-id
+# (a value of only digits, a user ID, kept, else the run's email
+# replacement), id-email (a <digits>: prefix kept, the email after it
+# the run's email replacement), and hash (a trailing hash of 32 or more
+# hex digits drawn again from the run key in hex of its length, unique
+# in the run; any other value kept and swept, as keep keeps it).
+#
 # Names follow the order's customer (D-05): a first or last name equal to
 # the original account name of the order's customer gets that customer's
 # new name; any other gets a name of its own, the same for the same
@@ -416,13 +423,16 @@ tables:
         customer_email:
           serialized:
             "*": email
-        # Who used a coupon, as <user ID>:<billing email>: kept and
-        # swept, so the user ID stays and an email in it is replaced
-        # (but one at a reserved domain). _used_by, a user ID or a lower
-        # case billing email, has no rule: it is swept with its name, so
-        # the email of a known user is replaced too. No rule of the
-        # format replaces only the email of either yet.
-        _used_by_email: keep
+        # Who used a coupon (D-29): _used_by, and while an order holds
+        # the coupon _maybe_used_by_<time>_<random> and
+        # _coupon_held_<time>_<random>, a user ID, kept, or a guest's
+        # lower-case billing email, which gets the run's email
+        # replacement; _used_by_email, <user ID>:<billing email>, keeps
+        # the user ID and gives the email the run's replacement.
+        _used_by: email-or-id
+        _maybe_used_by_*: email-or-id
+        _coupon_held_*: email-or-id
+        _used_by_email: id-email
 
   # wp_usermeta: each customer's saved billing and shipping address,
   # cart, email verification, and order counters.
@@ -810,6 +820,21 @@ tables:
       url_id: keep
       url: keep
       enabled: keep
+
+  # wp_wc_rate_limits: the Store API, payment method, and back-in-stock
+  # rate limits. A key that ends in the MD5 or SHA-256 of an IP address
+  # or an email (store_api_request_, stock_notifications_signup_ip_ and
+  # _email_) gets a hash of the run key in its place, unique in the
+  # table, as a bare MD5 of an IPv4 address can be reversed; a key that
+  # ends in a user ID is kept and swept. The expiry and the count left
+  # are kept.
+  - suffix: wc_rate_limits
+    match: [rate_limit_id, rate_limit_key, rate_limit_expiry]
+    columns:
+      rate_limit_id: keep
+      rate_limit_key: hash
+      rate_limit_expiry: keep
+      rate_limit_remaining: keep
 
   # wp_wc_reserved_stock: stock held for an order at checkout.
   - suffix: wc_reserved_stock

@@ -57,8 +57,8 @@ const otherKey = "(a key that the report does not name)"
 
 // The lines on what a run did not check. They are fixed text.
 const (
-	lineOtherTables = "Only the tables of the core pack have rules: every other table, " +
-		"the tables of plugins and themes included, is a table without a rule."
+	lineOtherTables = "Only the tables of the core and WooCommerce packs have rules: every other table, " +
+		"the tables of other plugins and themes included, is a table without a rule."
 	// M-004 D-02: with --strict, what no rule names leaves unread.
 	lineStrict = "With --strict, the rows of the tables and keys without a rule were removed, " +
 		"and the strings, hex, and bit values of the columns that no rule names were emptied, without a sweep; " +
