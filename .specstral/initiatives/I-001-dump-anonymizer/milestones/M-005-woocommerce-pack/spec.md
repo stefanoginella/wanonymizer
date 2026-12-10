@@ -5,7 +5,7 @@ type: feature
 rigor: strict
 uat: yes
 status: building
-spec_hash: 6f3b55bdf211e250f2a313a00261a3c6100b07154dc6cc146d1b4bfae6086b07
+spec_hash: 0f08d1e6a8df3e41d794bbc7e6053b3b0258662ecebd1fed4ebc6c3b2c89fd4b
 ac_test_commits:
   - 8e4616be09b8316c8b29e12bd45d6b1af845b980 aa73297675ce
   - 1e210d2fc7d44f68bc4715a6d7edf2977baad472 83382ae35f5a
@@ -77,3 +77,4 @@ A built-in WooCommerce pack for WooCommerce 11.3.1 core ([R-008](../../../../res
 
 - D-18: The uat checklist of AC-08, `cmd/wanonymizer/testdata/uat/M-005.AC-08-import-check.md`, comes in a second AC-test commit before any production code; no AC changes. The user's choice (2026-12-10): the first AC-test commit left it out, and `specstral check` traces AC-08 only through it.
 - D-28: AC-09 added: the WooCommerce pack changes output that the M-010.AC-06 base compares and the M-004.AC-07 core report pin, only where `## Scope` rules a value; the new AC-test commit changes those tests for exactly these differences and re-tags them. The user's choice (2026-12-10, gate 3), over an engine change that counts a later pack's `when` rule only once a matching row is read: it fixes only the `post_excerpt` class, and the generator dumps hold real `billing_*` user meta.
+- D-44: AC-09's tests change in a new AC-test commit, the AC text unchanged: the base compare no longer expects the stdin FILE advice for a dump that holds no tax or shipping tables (F-09: the run prints the count and the advice only when it met an address before a site's location rows, and that site's location tables come later), and `billing_phone` leaves the allowance in default mode, so the compare pins it to the base's sweep value (F-16). The user's choice (2026-12-10, gate 3).
