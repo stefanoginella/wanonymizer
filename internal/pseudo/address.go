@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"math"
 	"math/bits"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -23,8 +24,11 @@ const (
 	FixedCompany = "Example Company"  // every non-empty company (D-08)
 	FixedCity    = "Example City"     // every non-empty city that no tax rate names (D-11)
 	// SecondCity replaces FixedCity when a tax rate of the shop names
-	// FixedCity, so that no replaced city matches a rate.
+	// FixedCity, and ThirdCity both, so that no replaced city matches a
+	// rate; when rates name all three, FixedCity and a number follow
+	// (D-37).
 	SecondCity = "Sample City"
+	ThirdCity  = "Example Town"
 )
 
 // Street returns the street rule's value: FixedStreet cut to limit
@@ -47,11 +51,12 @@ func Company(orig string, limit int) string {
 
 // City returns the city rule's value for the city of a (D-11), and
 // whether a rule kept it. A city that a tax rate fitting a names stays as
-// it is, kept. Any other non-empty city becomes FixedCity, or SecondCity
-// when a tax rate of the shop names FixedCity, each cut to limit
-// characters (zero is no limit); when rates name both, it becomes "", so
-// that no replaced city matches a rate. An empty city stays empty. nil
-// rules hold no row, as on stdin before the rule tables (D-02).
+// it is, kept. Any other non-empty city becomes the first of FixedCity,
+// SecondCity, ThirdCity, then FixedCity and 2, 3, and so on ("Example
+// City 2"), that no tax rate of the shop names (D-37), each cut to limit
+// characters (zero is no limit), so that no replaced city matches a rate.
+// An empty city stays empty. nil rules hold no row, as on stdin before
+// the rule tables (D-02).
 func City(a wcloc.Address, rules *wcloc.Rules, limit int) (string, bool) {
 	if a.City == "" {
 		return "", false
@@ -62,12 +67,28 @@ func City(a wcloc.Address, rules *wcloc.Rules, limit int) (string, bool) {
 	if rules.CityRule(a) {
 		return a.City, true
 	}
-	for _, v := range [...]string{FixedCity, SecondCity} {
+	for _, v := range [...]string{FixedCity, SecondCity, ThirdCity} {
 		if v = cutChars(v, limit); !rules.NamesCity(v) {
 			return v, false
 		}
 	}
-	return "", false
+	// The shop's rates name finitely many cities, so a number is found;
+	// a column too short for the whole value takes its end, the number's
+	// digits last, and one too short for the number gives up empty rather
+	// than match a rate.
+	for n := 2; ; n++ {
+		num := strconv.Itoa(n)
+		if limit > 0 && len(num) > limit {
+			return "", false
+		}
+		v := FixedCity + " " + num
+		if limit > 0 && len(v) > limit {
+			v = v[len(v)-limit:]
+		}
+		if !rules.NamesCity(v) {
+			return v, false
+		}
+	}
 }
 
 // kindPostcode is the rule kind of a postcode, in the HMAC input kind ||

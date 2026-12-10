@@ -516,7 +516,7 @@ point-of-sale store).
 | first name, last name | in a customer's own address, the user's new first and last name; in an order, the new name of the order's customer where the name equals that customer's original account name (`first_name` and `last_name` in usermeta), byte for byte; any other name, such as a guest's or a gift's recipient's, a name of its own, the same for the same original everywhere in the run |
 | company | `Example Company` |
 | street lines (`address_1`, `address_2`) | `1 Example Street` |
-| city | kept when a tax rate of the shop that fits the address names it; else `Example City`, or `Sample City` when a tax rate of the shop names `Example City`, and emptied when rates name both |
+| city | kept when a tax rate of the shop that fits the address names it; else the first of `Example City`, `Sample City`, `Example Town`, `Example City 2`, `Example City 3`, and so on, that no tax rate of the shop names |
 | postcode | kept when the shop's rules name it, else drawn again in its shape (see below) |
 | country, state | kept |
 | email | the new address that the same address gets everywhere in the run |
