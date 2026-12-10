@@ -51,11 +51,18 @@
 //     element) to a column rule, or json: the same map for a JSON value
 //     (M-005 D-15). A path part compares with its key byte for byte,
 //     with case, so a key that holds a "." or is "*" cannot be named on
-//     its own. A field's rule can also be empty-all, which empties every
-//     string under the path, whatever its shape. Beside serialized: or
-//     json:, address: lists the addresses of the value by field path,
-//     as for a table; the paths of one address differ only in their
-//     last part. Beside them, else: hash gives a value that is no
+//     its own. A json: path can also be recursive, **.<property>, a
+//     property name that is not digits only: it names the string of each
+//     property of that name in the value, at any depth, in objects
+//     inside arrays too, and a value of another shape there does not
+//     match, so nothing is unreadable for it (M-005 D-32). It is never
+//     empty-all or an address field, and it meets a path of the same
+//     value that holds its property as a part, or whose rule is
+//     empty-all. A field's rule can also be empty-all, which empties
+//     every string under the path, whatever its shape. Beside
+//     serialized: or json:, address: lists the addresses of the value
+//     by field path, as for a table; the paths of one address differ
+//     only in their last part. Beside them, else: hash gives a value that is no
 //     serialized or JSON text and is a hash whole, 32 or more hex
 //     digits, the hash rule (M-005 D-30): the MD5 that Action Scheduler
 //     keeps in args when the JSON sits in extended_args. Any other value

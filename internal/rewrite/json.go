@@ -71,6 +71,13 @@ func WalkJSONWith(value []byte, v Visitor) ([]byte, error) {
 // or that the value does not hold, changes nothing. Under the path of an
 // All rule, every string is replaced and every other value stays.
 //
+// A recursive path, **.name (M-005 D-32), names the value of each
+// property name of each object, at any depth, in objects inside arrays
+// too, and under another rule's path: a string there is the rule's, and
+// any other value does not match, so it changes nothing and is read on
+// as any value is. It never makes the value unreadable, and All does
+// not apply to it.
+//
 // An error comes before any call of a rule's Replace: the error of
 // WalkJSON for text that is not JSON, or ErrUnreadable for a path that
 // meets another shape. An error never holds a byte of the value.
@@ -126,10 +133,14 @@ type jsonScan struct {
 	key        func(old []byte) []byte
 	edits      []jsonEdit
 	// rules are the rules with a Replace, parts their paths split at ".",
-	// and states the state of each at the top: at the first part.
+	// and states the state of each at the top: at the first part. A
+	// recursive rule (**.name) has no state at the top: recs are their
+	// indexes in rules, and each property of their name starts one at
+	// the end of its path.
 	rules  []Rule
 	parts  [][]string
 	states []state
+	recs   []int
 }
 
 // setRules keeps the rules that replace a string.
@@ -138,25 +149,48 @@ func (s *jsonScan) setRules(rules []Rule) {
 		if r.Replace == nil {
 			continue
 		}
-		s.states = append(s.states, state{rule: len(s.rules)})
+		parts := strings.Split(r.Path, ".")
+		if isRecursive(parts) {
+			s.recs = append(s.recs, len(s.rules))
+		} else {
+			s.states = append(s.states, state{rule: len(s.rules)})
+		}
 		s.rules = append(s.rules, r)
-		s.parts = append(s.parts, strings.Split(r.Path, "."))
+		s.parts = append(s.parts, parts)
 	}
 }
 
-// under reports whether st is an All rule at or under the end of its
-// path, where every string is its and every other value stays.
-func (s *jsonScan) under(st state) bool {
-	return st.part == len(s.parts[st.rule]) && s.rules[st.rule].All
+// isRecursive reports whether a path's parts are those of a recursive
+// path, **.name.
+func isRecursive(parts []string) bool {
+	return len(parts) == 2 && parts[0] == "**"
 }
 
-// endsHere reports whether a state of states that is not under an All
-// rule ends at the value: a path that ends at an object, an array, or a
-// number.
+// loose reports whether st is a state whose value may hold another
+// shape than a string, which then changes nothing: an All rule at or
+// under the end of its path, where every string is its and every other
+// value stays, or a recursive rule.
+func (s *jsonScan) loose(st state) bool {
+	return st.part == len(s.parts[st.rule]) && (s.rules[st.rule].All || isRecursive(s.parts[st.rule]))
+}
+
+// endsHere reports whether a state of states that is not loose ends at
+// the value: a path that ends at an object, an array, or a number.
 func (s *jsonScan) endsHere(states []state) bool {
 	return slices.ContainsFunc(states, func(st state) bool {
-		return st.part == len(s.parts[st.rule]) && !s.under(st)
+		return st.part == len(s.parts[st.rule]) && !s.loose(st)
 	})
+}
+
+// recursive returns next with a state, at the end of its path, of each
+// recursive rule of the property name.
+func (s *jsonScan) recursive(next []state, name []byte) []state {
+	for _, r := range s.recs {
+		if string(name) == s.parts[r][1] {
+			next = append(next, state{r, len(s.parts[r])})
+		}
+	}
+	return next
 }
 
 // enterItem returns the states of states that reach an element of an
@@ -172,8 +206,12 @@ func (s *jsonScan) enterItem(states []state, array bool, name string, index int)
 		parts := s.parts[st.rule]
 		switch {
 		case st.part >= len(parts):
-			// An All rule: every element is under its path.
-			next = append(next, st)
+			// An All rule: every element is under its path. A recursive
+			// rule's value that is no string does not match: each
+			// property of its name inside starts its own state.
+			if !isRecursive(parts) {
+				next = append(next, st)
+			}
 		case parts[st.part] == "*":
 			if !array {
 				return nil, unreadable("a ruled list element in an object", s.pos)
@@ -262,9 +300,10 @@ func (s *jsonScan) value(path []string, states []state) error {
 		}
 		// A path that ends at a number, or goes on through one, finds its
 		// data in another shape than a string (fails closed, as a
-		// serialized integer does). Under an All rule, a number stays.
+		// serialized integer does). Under an All rule, a number stays, and
+		// a recursive rule's number does not match.
 		for _, st := range states {
-			if !s.under(st) {
+			if !s.loose(st) {
 				return unreadable("a ruled field that is not a string", at)
 			}
 		}
@@ -352,8 +391,9 @@ func (s *jsonScan) object(path []string, states []state) error {
 			return err
 		}
 		var name string
-		if s.walk || len(states) > 0 {
-			old := s.decode(key)
+		var old []byte
+		if s.walk || len(states) > 0 || len(s.recs) > 0 {
+			old = s.decode(key)
 			name = string(old)
 			if s.walk && s.key != nil {
 				k, edit := levelKey{old: old}, -1
@@ -374,6 +414,7 @@ func (s *jsonScan) object(path []string, states []state) error {
 		if err != nil {
 			return err
 		}
+		next = s.recursive(next, old)
 		if err := s.value(append(path[:len(path):len(path)], name), next); err != nil {
 			return err
 		}

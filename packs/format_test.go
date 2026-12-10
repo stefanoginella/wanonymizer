@@ -805,3 +805,67 @@ func TestLoadRejectsAMalformedWhenFieldBlockOrElse(t *testing.T) {
 		}
 	}
 }
+
+// recursivePack rules a JSON property wherever it sits (M-005 report
+// D-32), beside a fixed path that it cannot meet.
+const recursivePack = `format: 1
+tables:
+  - suffix: actionscheduler_actions
+    match: [action_id, args]
+    columns:
+      action_id: keep
+      args:
+        json:
+          '**.customer_note': filler
+          0.order_id: keep
+`
+
+// M-005 report D-32, risks "a pack misses a column or a key" and "a
+// rewritten value breaks the dump": a recursive path **.<property> loads
+// in a json: block only, in that one form, with a string rule, never as
+// an address field, and never beside a path that can name its strings.
+func TestLoadReadsARecursiveJSONPathAndRejectsItElsewhere(t *testing.T) {
+	p, err := packs.Load([]byte(recursivePack))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	actions, _ := p.Match("wp_actionscheduler_actions", "", []string{"action_id", "args"})
+	got, ok := actions.Column("args")
+	want := []packs.Field{{Path: "**.customer_note", Rule: packs.Filler}, {Path: "0.order_id", Rule: packs.Keep}}
+	if !ok || !got.JSON || !slices.Equal(got.Fields, want) {
+		t.Errorf("Column(args) = %+v, %v; want the JSON fields %+v", got, ok, want)
+	}
+	const field = "'**.customer_note': filler"
+	for _, c := range []struct {
+		name, old, new, word string // word: what the error names
+	}{
+		{"in a serialized value", "json:", "serialized:", "only in a json: path"},
+		{"not first", field, "'a.**.customer_note': filler", "**.<property>"},
+		{"two parts after it", field, "'**.a.customer_note': filler", "**.<property>"},
+		{"alone", field, "'**': filler", "**.<property>"},
+		{"a * property", field, "'**.*': filler", "**.<property>"},
+		{"an index", field, "'**.12': filler", "index"},
+		{"empty-all", field, "'**.customer_note': empty-all", "empty-all"},
+		{"a fixed path through its property", "0.order_id", "0.customer_note.x", "can name one field"},
+		{"a fixed path ending at its property", "0.order_id", "0.customer_note", "can name one field"},
+		{"an empty-all path", "0.order_id: keep", "0.order_id: empty-all", "can name one field"},
+		{"twice", "0.order_id: keep", "'**.customer_note': empty", "can name one field"},
+		{"an address field", "          0.order_id: keep\n",
+			"          '**.country': keep\n          '**.city': city\n        address:\n          - {country: '**.country', city: '**.city'}\n",
+			"recursive"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			data := strings.Replace(recursivePack, c.old, c.new, 1)
+			if data == recursivePack {
+				t.Fatalf("the case does not change the pack")
+			}
+			_, err := packs.Load([]byte(data))
+			if err == nil {
+				t.Fatalf("Load accepted the pack:\n%s", data)
+			}
+			if !strings.Contains(err.Error(), c.word) {
+				t.Errorf("Load error %q does not name %q", err, c.word)
+			}
+		})
+	}
+}

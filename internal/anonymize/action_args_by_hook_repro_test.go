@@ -92,3 +92,87 @@ func TestActionArgsOfOtherHooksAndLongActionsAreSweptOrHashedNotEmptied(t *testi
 		t.Errorf("action 3: extended_args %q, want [\"acme\"] kept", out["3"][1])
 	}
 }
+
+// M-005 report D-32, the bug of T-10's pack: every deferred email shares
+// the queued-email hook, and a fixed path 1.0.customer_note met the
+// order ID of a pending order-status email's [filter, [101, {…}],
+// locale], so its args were emptied as unreadable; a created-customer
+// email short enough for args was emptied too, and a customer note long
+// enough for extended_args kept its text. The recursive paths rule the
+// note wherever it sits, in args and extended_args alike, and leave
+// every other shape kept and swept: the order-status email keeps its
+// IDs, and the created customer's names and email in args are swept
+// into the room that the column leaves.
+func TestQueuedEmailArgsRuleTheirFieldsWhereverTheySitAndKeepOtherEmails(t *testing.T) {
+	const md5 = "0d9f8e7c6b5a49382716f5e4d3c2b1a0"
+	const filter = "woocommerce_order_status_pending_to_processing_notification"
+	const note = "Please leave the parcel with Margaret Hollis at the blue door of 14 Quarry Lane, " +
+		"behind the bakery; if nobody answers, ring twice and wait, then try the side gate by the garden shed"
+	escape := strings.NewReplacer(`"`, `\"`)
+	schedule := `'O:28:\"ActionScheduler_NullSchedule\":0:{}'`
+	status := `["` + filter + `",[101,{"__woocommerce_deferred_email_object":{"type":"order","id":101}}],"en_US"]`
+	created := `["woocommerce_created_customer",[24,{"first_name":"Bo","last_name":"Li","source":"checkout",` +
+		`"user_login":"bo_li","user_email":"bo.li@mail.test","role":"customer"},false],"en_US"]`
+	long := `["woocommerce_new_customer_note",[{"order_id":102,"customer_note":"` + note + `"}],"en_US"]`
+	if len(created) > 191 || len(long) <= 191 {
+		t.Fatalf("created-customer args %d, long note args %d: want the first under 191, the second over", len(created), len(long))
+	}
+	hook := "woocommerce_send_queued_transactional_email"
+	out := actionArgsRun(t, strings.Join([]string{
+		`(4,'` + hook + `','pending','` + escape.Replace(status) + `',` + schedule + `,NULL)`,
+		`(5,'` + hook + `','pending','` + escape.Replace(created) + `',` + schedule + `,NULL)`,
+		`(6,'` + hook + `','pending','` + md5 + `',` + schedule + `,'` + escape.Replace(long) + `')`,
+	}, ","))
+
+	var order struct {
+		Filter string
+		Order  float64
+		Object struct {
+			ID float64 `json:"id"`
+		} `json:"__woocommerce_deferred_email_object"`
+		Locale string
+	}
+	if err := unmarshalArgs(out["4"][0], &order.Filter, &[]any{&order.Order, &struct {
+		Object any `json:"__woocommerce_deferred_email_object"`
+	}{&order.Object}}, &order.Locale); err != nil {
+		t.Errorf("order-status email args %q: want [filter, [101, {deferred order 101}], locale] (%v)", out["4"][0], err)
+	} else if order.Filter != filter || order.Order != 101 || order.Object.ID != 101 || order.Locale != "en_US" {
+		t.Errorf("order-status email args %q: the filter, the order IDs, or the locale changed", out["4"][0])
+	}
+
+	var customerID float64
+	var customer map[string]string
+	var generated bool
+	var locale string
+	var cfilter string
+	err := unmarshalArgs(out["5"][0], &cfilter, &[]any{&customerID, &customer, &generated}, &locale)
+	if err != nil || customerID != 24 || generated || customer["source"] != "checkout" || customer["role"] != "customer" {
+		t.Errorf("created-customer args %q: want [filter, [24, {…, checkout, customer}, false], locale] (%v)", out["5"][0], err)
+	}
+	for field, orig := range map[string]string{"first_name": "Bo", "last_name": "Li", "user_email": "bo.li@mail.test"} {
+		if got := customer[field]; got == orig {
+			t.Errorf("created-customer args %q: %s keeps %q, want it swept", out["5"][0], field, orig)
+		}
+	}
+
+	if got := out["6"][0]; !regexp.MustCompile(`^[0-9a-f]{32}$`).MatchString(got) || got == md5 {
+		t.Errorf("long note args %q, want a 32-digit hex hash other than the original", got)
+	}
+	var lfilter, llocale string
+	var notes []struct {
+		OrderID      float64 `json:"order_id"`
+		CustomerNote string  `json:"customer_note"`
+	}
+	if err := unmarshalArgs(out["6"][1], &lfilter, &notes, &llocale); err != nil || len(notes) != 1 || notes[0].OrderID != 102 {
+		t.Fatalf("long note extended_args %q: want [filter, [{order_id 102, customer_note}], locale] (%v)", out["6"][1], err)
+	}
+	if got := notes[0].CustomerNote; len(got) != len(note) || got == note || strings.Contains(got, "Hollis") {
+		t.Errorf("long note extended_args: customer_note %q, want filler of %d bytes", got, len(note))
+	}
+}
+
+// unmarshalArgs reads the JSON array of a queued email's args, exactly
+// its three elements, into filter, args, and locale.
+func unmarshalArgs(text string, filter, args, locale any) error {
+	return json.Unmarshal([]byte(text), &[]any{filter, args, locale})
+}

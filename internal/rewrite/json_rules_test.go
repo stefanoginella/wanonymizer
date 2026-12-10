@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stefanoginella/wanonymizer/internal/rewrite"
@@ -100,6 +101,42 @@ func TestRewriteJSONReportsAPathThatMeetsAnotherShapeAsUnreadable(t *testing.T) 
 	}
 }
 
+// M-005 report D-32 (risk: a rule pack misses a key; a rewritten value
+// breaks the dump): a recursive path **.name replaces the string of
+// each property of that name at any depth, at the top, in objects
+// inside arrays, and inside a value of that name that is no string; a
+// value of another shape does not match, so nothing is unreadable or
+// emptied; the visitor sees every other string; and a fixed rule before
+// it in the list takes a string that both name.
+func TestRewriteJSONRecursivePathRulesAPropertyAtAnyDepthAndSkipsOtherShapes(t *testing.T) {
+	to := func(v string) func([]byte) []byte { return func([]byte) []byte { return []byte(v) } }
+	in := `{"n":"top","a":[101,{"n":"deep","m":"keep"},[{"x":{"n":"deeper"}}]],` +
+		`"b":{"n":7},"c":{"n":null},"d":{"n":["in-list"]},"e":{"n":{"n":"inner"}},"f":"n","g":{"N":"case"}}`
+	var leaves []string
+	got, err := rewrite.RewriteJSONWith([]byte(in), []rewrite.Rule{
+		{Path: "a.1.n", Replace: to("fixed")},
+		{Path: "**.n", Replace: to("R")},
+	}, rewrite.Visitor{Leaf: func(_ []string, old []byte) []byte {
+		leaves = append(leaves, string(old))
+		return old
+	}})
+	want := `{"n":"R","a":[101,{"n":"fixed","m":"keep"},[{"x":{"n":"R"}}]],` +
+		`"b":{"n":7},"c":{"n":null},"d":{"n":["in-list"]},"e":{"n":{"n":"R"}},"f":"n","g":{"N":"case"}}`
+	if err != nil || string(got) != want {
+		t.Errorf("RewriteJSONWith = %s, %v;\nwant %s", got, err, want)
+	}
+	if wantLeaves := []string{"keep", "in-list", "n", "case"}; !slices.Equal(leaves, wantLeaves) {
+		t.Errorf("the visitor saw %q, want only the strings that no rule names %q", leaves, wantLeaves)
+	}
+
+	for _, in := range []string{`[101,{}]`, `{"n":{"m":1}}`, `["n",[1,2]]`} {
+		got, err := rewrite.RewriteJSON([]byte(in), []rewrite.Rule{{Path: "**.n", Replace: to("R")}})
+		if err != nil || string(got) != in {
+			t.Errorf("RewriteJSON(%s) with **.n = %s, %v; want the input", in, got, err)
+		}
+	}
+}
+
 // jsonNew is what FuzzRewriteJSONReadsBackAReplacedString puts before
 // each replaced string: a quote, an escaped slash's slash, a backslash, a
 // control character, and characters from U+0080 and beyond U+FFFF.
@@ -107,7 +144,7 @@ const jsonNew = "new\"/\\\x01é😀"
 
 // M-005.AC-06 property (risk: a rewritten value breaks the dump): in any
 // JSON array that WalkJSON reads, each string that an All rule on * or
-// an index replaces reads back from the output as its new bytes,
+// an index, or a recursive rule (M-005 D-32), replaces reads back from the output as its new bytes,
 // whatever bytes they hold, in either style; the output reads as JSON
 // again; and a rule whose Replace changes nothing gives the input byte
 // for byte.
@@ -116,12 +153,15 @@ func FuzzRewriteJSONReadsBackAReplacedString(f *testing.F) {
 	f.Add([]byte(`["woocommerce_new_customer_note",[{"order_id":101,"customer_note":"ring \u00e9 twice"}],"en_US"]`), true)
 	f.Add([]byte(` [ "a" , {"b": ["c\/d", 1.5e-3, null]}, "\ud83d\ude00" ] `), false)
 	f.Add([]byte(`[[[]],{},"",true,false]`), true)
+	f.Add([]byte(`["woocommerce_order_status_pending_to_processing_notification",[101,{"customer_note":7,`+
+		`"x":[{"customer_note":"ring"},{"customer_note":{"customer_note":"tw\u00efce"}}]}],"en_US"]`), false)
 	f.Fuzz(func(t *testing.T, in []byte, ascii bool) {
 		if _, err := rewrite.WalkJSON(in, func(_ string, old []byte) []byte { return old }); err != nil {
 			return
 		}
-		for _, path := range []string{"*", "1"} {
-			keep, err := rewrite.RewriteJSON(in, []rewrite.Rule{{Path: path, All: true, Replace: func(old []byte) []byte { return old }}})
+		for _, path := range []string{"*", "1", "**.customer_note"} {
+			all := !strings.HasPrefix(path, "**")
+			keep, err := rewrite.RewriteJSON(in, []rewrite.Rule{{Path: path, All: all, Replace: func(old []byte) []byte { return old }}})
 			if err != nil {
 				continue // an object at the top: no element for *
 			}
@@ -129,7 +169,7 @@ func FuzzRewriteJSONReadsBackAReplacedString(f *testing.F) {
 				t.Fatalf("a rule that changes nothing gave %q for %q", keep, in)
 			}
 			var replaced int
-			out, err := rewrite.RewriteJSON(in, []rewrite.Rule{{Path: path, All: true, ASCII: ascii, Replace: func(old []byte) []byte {
+			out, err := rewrite.RewriteJSON(in, []rewrite.Rule{{Path: path, All: all, ASCII: ascii, Replace: func(old []byte) []byte {
 				replaced++
 				return append([]byte(jsonNew), old...)
 			}}})
@@ -137,7 +177,7 @@ func FuzzRewriteJSONReadsBackAReplacedString(f *testing.F) {
 				t.Fatalf("RewriteJSON with path %s: %v, after the same rule read it", path, err)
 			}
 			var back int
-			if _, err := rewrite.RewriteJSON(out, []rewrite.Rule{{Path: path, All: true, Replace: func(old []byte) []byte {
+			if _, err := rewrite.RewriteJSON(out, []rewrite.Rule{{Path: path, All: all, Replace: func(old []byte) []byte {
 				if !bytes.HasPrefix(old, []byte(jsonNew)) {
 					t.Errorf("a replaced string reads back as %q", old)
 				}

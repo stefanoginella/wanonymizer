@@ -163,6 +163,13 @@ func fieldAddresses(files []addressFile, set []Field) ([]Address, error) {
 		return nil, err
 	}
 	for _, a := range addrs {
+		for _, f := range []string{a.Country, a.State, a.City, a.Postcode} {
+			if recursive(f) {
+				// A recursive path names fields in many objects, so it
+				// tells no one address's (M-005 D-32).
+				return nil, fmt.Errorf("address %s: %s is a recursive path, which names no one address", a.Country, f)
+			}
+		}
 		parent := parentPath(a.Country)
 		for _, f := range []string{a.State, a.City, a.Postcode} {
 			if f != "" && parentPath(f) != parent {

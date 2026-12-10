@@ -75,34 +75,40 @@ tables:
     when:
       # woocommerce_send_queued_transactional_email: a queued email, its
       # args [filter, args, locale] (R-008), and its own rules (D-30).
+      # Every deferred email shares the hook, and the email's kind sits
+      # in the args, so its fields are ruled by recursive paths, wherever
+      # they sit (D-32). Another email's args, such as an order-status
+      # email's [filter, [order_id, {…}], locale], match no field and are
+      # kept and swept.
       - column: hook
         value: woocommerce_send_queued_transactional_email
         columns:
           # A woocommerce_new_customer_note email holds
-          # [filter, [{order_id, customer_note}], locale] under 191
-          # characters: the customer's note becomes filler of its byte
-          # length (D-06, D-15). The rest is kept and swept. The MD5 of
-          # a longer email gets a hash of the run key (else: hash). A
-          # value whose path 1.0 holds a number (the order or customer ID
-          # of another queued email) cannot be read with the rule: it is
-          # emptied and counted as unreadable (M-005 T-04).
+          # [filter, [{order_id, customer_note}], locale]: the customer's
+          # note becomes filler of its byte length (D-06, D-15). The rest
+          # is kept and swept. The MD5 in args of an email over 191
+          # characters gets a hash of the run key (else: hash). A
+          # created customer's fields in args are only swept: the
+          # replacements of their rules would take the value past its
+          # 191 characters, which stops the run.
           args:
             json:
-              1.0.customer_note: filler
+              '**.customer_note': filler
             else: hash
-          # A woocommerce_created_customer email holds
-          # [filter, [customer_id, {first_name, last_name, source,
+          # extended_args holds the JSON of an email over 191 characters:
+          # the note as in args, and a woocommerce_created_customer
+          # email's [filter, [customer_id, {first_name, last_name, source,
           # user_login, user_email, role}, password_generated], locale]
-          # (R-008), over 191 characters: the names get names of their
-          # own (D-21), the login the new login of the same original, and
-          # the email the run's email replacement (D-15). The rest is
-          # kept and swept.
+          # (R-008): the names get names of their own (D-21), the login
+          # the new login of the same original, and the email the run's
+          # email replacement (D-15). The rest is kept and swept.
           extended_args:
             json:
-              1.1.first_name: first-name
-              1.1.last_name: last-name
-              1.1.user_login: login
-              1.1.user_email: email
+              '**.customer_note': filler
+              '**.first_name': first-name
+              '**.last_name': last-name
+              '**.user_login': login
+              '**.user_email': email
 
   # wp_actionscheduler_claims and wp_actionscheduler_groups: claim IDs,
   # dates, and group slugs. They name no one.

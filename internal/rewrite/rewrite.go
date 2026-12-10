@@ -57,7 +57,9 @@ type Rule struct {
 	// Path names the strings: keys joined by ".", and * for each
 	// element of a list, whose keys are integers. An integer key
 	// matches its decimal form; an object property matches its name
-	// without its class.
+	// without its class. In a JSON value only (RewriteJSON), **.name
+	// names the property name of each object at any depth (M-005 D-32);
+	// Rewrite reads ** as a key's name.
 	Path string
 	// Replace returns the new bytes of a string from its decoded old
 	// bytes. It must not change old.
