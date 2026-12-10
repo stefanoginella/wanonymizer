@@ -618,3 +618,98 @@ func TestLoadRejectsAPackThatRulesAnEarlierPacksTableDifferently(t *testing.T) {
 		})
 	}
 }
+
+// locationsPack holds a table of each role of M-005 D-26: tax rates, tax
+// rate locations, and shipping zone locations.
+const locationsPack = `format: 1
+tables:
+  - suffix: woocommerce_tax_rates
+    match: [tax_rate_id, tax_rate_country, tax_rate_state]
+    locations: {role: tax-rate, id: Tax_Rate_ID, country: tax_rate_country, state: tax_rate_state}
+    columns:
+      tax_rate: keep
+  - suffix: woocommerce_tax_rate_locations
+    match: [tax_rate_id, location_code, location_type]
+    locations: {role: tax-rate-location, id: tax_rate_id, code: location_code, type: location_type}
+  - suffix: woocommerce_shipping_zone_locations
+    match: [zone_id, location_code, location_type]
+    locations: {role: zone-location, id: zone_id, code: location_code, type: location_type}
+`
+
+// M-005 D-26, AC-04 (risk: tax or shipping rules stop matching): a table
+// names the role of its location rows and the columns the run reads from
+// them, in lower case; its match columns need no rule, and a table
+// without the key has none.
+func TestLoadReadsTheLocationsOfATable(t *testing.T) {
+	p, err := packs.Load([]byte(locationsPack), []byte(shopPack))
+	if err != nil {
+		t.Fatalf("Load of the packs: %v", err)
+	}
+	for _, c := range []struct {
+		name    string
+		columns []string
+		want    packs.Locations
+	}{
+		{"wp_woocommerce_tax_rates", []string{"tax_rate_id", "tax_rate_country", "tax_rate_state", "tax_rate"},
+			packs.Locations{Role: packs.TaxRate, ID: "tax_rate_id", Country: "tax_rate_country", State: "tax_rate_state"}},
+		{"wp_woocommerce_tax_rate_locations", []string{"location_id", "location_code", "tax_rate_id", "location_type"},
+			packs.Locations{Role: packs.TaxRateLocation, ID: "tax_rate_id", Code: "location_code", Type: "location_type"}},
+		{"wp_woocommerce_shipping_zone_locations", []string{"location_id", "zone_id", "location_code", "location_type"},
+			packs.Locations{Role: packs.ZoneLocation, ID: "zone_id", Code: "location_code", Type: "location_type"}},
+	} {
+		table, m := p.Match(c.name, "", c.columns)
+		if m != packs.Matched || table.Locations() == nil || *table.Locations() != c.want {
+			t.Errorf("Match(%s) = %d with locations %+v, want %+v", c.name, m, table.Locations(), c.want)
+		}
+	}
+	if orders, _ := p.Match("wp_wc_orders", "", []string{"id", "customer_id"}); orders == nil || orders.Locations() != nil {
+		t.Errorf("wc_orders Locations() = %+v, want none", orders.Locations())
+	}
+}
+
+// M-005 D-26 (risk: tax or shipping rules stop matching, or a pack
+// misses a column): a locations key with an unknown or missing role, a
+// column that its role does not read or that it leaves out, a column
+// that a matched table may lack, a rule that would change a row, a rule
+// of another kind on the table, or a second pack that names other
+// locations fails the load.
+func TestLoadRejectsALocationsKeyThatCannotBeReadOrWouldChangeARow(t *testing.T) {
+	const zone = "{role: zone-location, id: zone_id, code: location_code, type: location_type}"
+	for _, c := range []struct {
+		name, old, new, word string // word: what the error names
+	}{
+		{"unknown key", "{role: tax-rate, id:", "{role: tax-rate, rate:", "rate"},
+		{"unknown role", "role: tax-rate,", "role: tax_rate,", "tax_rate"},
+		{"no role", zone, "{id: zone_id, code: location_code, type: location_type}", "no role"},
+		{"a column the role does not read", zone, "{role: zone-location, id: zone_id, code: location_code, type: location_type, country: zone_id}", "country"},
+		{"a column the role reads left out", zone, "{role: zone-location, id: zone_id, code: location_code}", "type"},
+		{"one column in two roles", zone, "{role: zone-location, id: zone_id, code: zone_id, type: location_type}", "zone_id"},
+		{"a column that is not a match column", "match: [zone_id, location_code, location_type]", "match: [zone_id, location_code]", "location_type"},
+		{"a rule other than keep", "      tax_rate: keep\n", "      tax_rate: empty\n", "tax_rate"},
+		{"keys", zone + "\n", zone + "\n    columns: {location_code: keep}\n    keys: {key: location_code, value: location_type}\n", "no keys"},
+		{"an order column", zone + "\n", zone + "\n    order: zone_id\n", "no order column"},
+		{"a when block", zone + "\n", zone + "\n    columns: {zone_id: keep}\n    when: [{column: zone_id, value: \"1\", columns: {zone_id: keep}}]\n", "no when"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			data := strings.Replace(locationsPack, c.old, c.new, 1)
+			if data == locationsPack {
+				t.Fatalf("edit %q does not change the pack", c.old)
+			}
+			_, err := packs.Load([]byte(data))
+			if err == nil {
+				t.Fatalf("Load accepted the pack:\n%s", data)
+			}
+			if !strings.Contains(err.Error(), c.word) {
+				t.Errorf("Load error %q does not name %q", err, c.word)
+			}
+		})
+	}
+	t.Run("a later pack with other locations", func(t *testing.T) {
+		later := "format: 1\ntables:\n  - suffix: woocommerce_tax_rate_locations\n" +
+			"    locations: {role: zone-location, id: tax_rate_id, code: location_code, type: location_type}\n"
+		_, err := packs.Load([]byte(locationsPack), []byte(later))
+		if err == nil || !strings.HasPrefix(err.Error(), "pack 2: ") || !strings.Contains(err.Error(), "locations") {
+			t.Errorf("Load error %v, want one of pack 2 that names the locations", err)
+		}
+	})
+}

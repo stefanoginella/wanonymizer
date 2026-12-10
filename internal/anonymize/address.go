@@ -1,0 +1,439 @@
+package anonymize
+
+import (
+	"strings"
+
+	"github.com/stefanoginella/wanonymizer/internal/dump"
+	"github.com/stefanoginella/wanonymizer/internal/pseudo"
+	"github.com/stefanoginella/wanonymizer/internal/rewrite"
+	"github.com/stefanoginella/wanonymizer/internal/wcloc"
+	"github.com/stefanoginella/wanonymizer/packs"
+)
+
+// The city and postcode rules read their address (M-005 D-22, D-25): its
+// country and state, which a pack keeps, and its city and postcode, so
+// that a postcode keeps the shop's tax rates and shipping zone that it
+// matches (D-09, D-12) and a city that a tax rate names stays (D-11). An
+// address is read in four places:
+//
+//   - a row of a table: the run holds the row until it has read every
+//     column of its addresses (ready), then draws them;
+//   - a key set of a table of keys: the rows of one order, else of one
+//     user, else every row of the INSERT (the store options). A key set
+//     writes its keys in any order, a postcode before its country, so
+//     from a city or postcode whose country or state is not read yet the
+//     run holds its output (pending) until they are, or until the key set
+//     ends: at a row of another order or user, or at the end of the
+//     INSERT;
+//   - a serialized or JSON value: the run reads the fields of each
+//     address in it first, then draws them as the rules rewrite it.
+//
+// Any of them can hold the country and the state in one value, as the
+// store's options do (country-state).
+// Each address with a postcode or a city is counted once in the report:
+// as kept when a rule kept its postcode or city, and as replaced before
+// the rules when the run had not read the shop's rules yet (D-02).
+
+// The roles of an address's fields.
+const (
+	roleCountry = iota
+	roleState
+	roleCity
+	rolePostcode
+	roles
+)
+
+// addressRead is the fields of one address as read so far.
+type addressRead struct {
+	addr    packs.Address
+	vals    [roles]string
+	read    [roles]bool
+	kept    bool // a rule kept the postcode or the city drawn so far
+	counted bool // the report counts it
+}
+
+// set records the value of a field of the address.
+func (a *addressRead) set(role int, v []byte) {
+	a.vals[role], a.read[role] = string(v), true
+}
+
+// located reports whether the country, and the state when the address
+// names one, are read: a city or postcode can be drawn.
+func (a *addressRead) located() bool {
+	return a.read[roleCountry] && (a.addr.State == "" || a.read[roleState])
+}
+
+// complete reports whether every field that the address names is read.
+func (a *addressRead) complete() bool {
+	for role, f := range [roles]string{a.addr.Country, a.addr.State, a.addr.City, a.addr.Postcode} {
+		if f != "" && !a.read[role] {
+			return false
+		}
+	}
+	return true
+}
+
+// location returns the address as wcloc reads it: the country and the
+// state of one country-state value split at its first ':'.
+func (a *addressRead) location() wcloc.Address {
+	l := wcloc.Address{Country: a.vals[roleCountry], State: a.vals[roleState], City: a.vals[roleCity],
+		Postcode: a.vals[rolePostcode]}
+	if a.addr.CountryState {
+		l.Country, l.State, _ = strings.Cut(l.Country, ":")
+	}
+	return l
+}
+
+// draw returns the value of the city or the postcode of the address, by
+// role, from the fields read so far, in limit characters (zero for none),
+// and records whether a rule kept it.
+func (r *run) draw(a *addressRead, role int, limit int) string {
+	loc := a.location()
+	var v string
+	var kept bool
+	switch role {
+	case roleCity:
+		v, kept = pseudo.City(loc, &r.shop.rules, limit)
+	default:
+		v, kept = r.gen.Postcode(loc, &r.shop.rules)
+	}
+	a.kept = a.kept || kept
+	return v
+}
+
+// count counts the address in the report once, when it has a city or a
+// postcode.
+func (r *run) count(a *addressRead) {
+	if a.counted || a.vals[roleCity] == "" && a.vals[rolePostcode] == "" {
+		return
+	}
+	a.counted = true
+	r.rep.Address(a.kept, !r.shop.rulesKnown())
+}
+
+// rowAddresses draws the addresses of a decided row of a table: the city
+// and postcode of each, from the values that the row holds, into
+// row.addrOut by column, and counts them (ready holds the row until it
+// has every one of their columns).
+func (r *run) rowAddresses() {
+	row := &r.row
+	if cap(row.addrOut) < len(r.cols) {
+		row.addrOut = make([]string, len(r.cols))
+	}
+	row.addrOut = row.addrOut[:len(r.cols)]
+	for i, a := range r.table.Addresses() {
+		ar := addressRead{addr: a}
+		for role, c := range r.addrCols[i] {
+			if c >= 0 {
+				ar.set(role, r.heldValue(c))
+			} else {
+				ar.read[role] = true // not in the INSERT: empty
+			}
+		}
+		for _, role := range []int{roleCity, rolePostcode} {
+			if c := r.addrCols[i][role]; c >= 0 {
+				row.addrOut[c] = r.draw(&ar, role, r.cols[c].length)
+			}
+		}
+		r.count(&ar)
+	}
+}
+
+// keySet is the current key set of an INSERT of a table of keys with
+// addresses: the rows of one order or user, or every row of the INSERT.
+type keySet struct {
+	open   bool
+	id     string
+	addrs  []addressRead
+	forced bool // the output held for it outgrew its bound: no more holding
+}
+
+// keyAddress is the address and the role of a key of a key set.
+type keyAddress struct {
+	addr, role int
+}
+
+// startSet begins the key set of the order or user id.
+func (r *run) startSet(id string) {
+	s := &r.set
+	s.open, s.id, s.forced = true, id, false
+	addrs := r.table.Keys().Addresses()
+	s.addrs = s.addrs[:0]
+	for _, a := range addrs {
+		s.addrs = append(s.addrs, addressRead{addr: a})
+	}
+}
+
+// endSet ends the current key set: it draws each city and postcode held
+// with what its address has read, counts each address that it has not
+// counted, and writes the output held.
+func (r *run) endSet() error {
+	s := &r.set
+	if !s.open {
+		return nil
+	}
+	for i := range s.addrs {
+		r.resolve(i)
+		r.count(&s.addrs[i])
+	}
+	s.open = false
+	return r.pend.flush(r.out)
+}
+
+// resolve draws the held city and postcode of the address i of the key
+// set with what it has read.
+func (r *run) resolve(i int) {
+	for j := range r.pend.ops {
+		op := &r.pend.ops[j]
+		if op.kind == opAddress && !op.done && op.addr == i {
+			op.value, op.done = []byte(r.draw(&r.set.addrs[i], op.role, op.limit)), true
+		}
+	}
+}
+
+// keyAddressValue writes the value of a row of a key set whose key is a
+// field of an address, and records it: a country or a state kept and
+// swept (keep), a city or a postcode drawn once its address is located,
+// else held until it is. When the address is complete, it is counted,
+// and the output held is written once no other address holds it.
+func (r *run) keyAddressValue(tok dump.Token, ka keyAddress) error {
+	a := &r.set.addrs[ka.addr]
+	switch ka.role {
+	case roleCountry, roleState:
+		if err := r.sweepKeyValue(tok); err != nil {
+			return err
+		}
+		a.set(ka.role, tok.Decode())
+		if a.located() {
+			r.resolve(ka.addr)
+		}
+	default:
+		a.set(ka.role, tok.Decode())
+		limit := r.cols[r.valueCol].length
+		switch {
+		case tok.Type == dump.TokNull || tok.Empty():
+			if err := r.writeToken(tok); err != nil {
+				return err
+			}
+		case a.located() || r.set.forced:
+			if err := r.writeValue([]byte(r.draw(a, ka.role, limit))); err != nil {
+				return err
+			}
+		default:
+			r.pend.add(pendOp{kind: opAddress, addr: ka.addr, role: ka.role, limit: limit})
+		}
+	}
+	if a.complete() {
+		r.count(a)
+	}
+	if !r.pend.waiting() {
+		return r.pend.flush(r.out)
+	}
+	return r.bound()
+}
+
+// bound draws and writes the output held once it takes more than
+// maxHeld bytes: each held city and postcode with what its address has
+// read, and the key set holds no more, so that memory stays bounded.
+func (r *run) bound() error {
+	if r.pend.size <= maxHeld {
+		return nil
+	}
+	for i := range r.set.addrs {
+		r.resolve(i)
+	}
+	r.set.forced = true
+	return r.pend.flush(r.out)
+}
+
+// pending is the output that the run holds while a city or a postcode of
+// a key set waits for its country or state: every write goes to it, in
+// order, until the drawn values are known.
+type pending struct {
+	ops  []pendOp
+	size int // the bytes held
+}
+
+// The kinds of a held write.
+const (
+	opToken     = iota // a token as it is
+	opValue            // a value, as WriteValue writes it
+	opValueLike        // a value in the form of a token, as WriteValueLike writes it
+	opAddress          // a city or postcode drawn later, as WriteValue writes it
+)
+
+// pendOp is a held write.
+type pendOp struct {
+	kind  int
+	tok   dump.Token // opToken and opValueLike, its bytes copied
+	value []byte     // opValue and opValueLike; opAddress once drawn
+	// opAddress: the address of the key set, the role, the declared
+	// length of the value column, and whether it is drawn.
+	addr, role, limit int
+	done              bool
+}
+
+// active reports whether the run holds its output.
+func (p *pending) active() bool { return len(p.ops) > 0 }
+
+// waiting reports whether a held city or postcode is not drawn yet.
+func (p *pending) waiting() bool {
+	for _, op := range p.ops {
+		if op.kind == opAddress && !op.done {
+			return true
+		}
+	}
+	return false
+}
+
+func (p *pending) add(op pendOp) {
+	p.size += len(op.tok.Raw) + len(op.value)
+	p.ops = append(p.ops, op)
+}
+
+// flush writes the held output to out, each city and postcode drawn, and
+// empties it.
+func (p *pending) flush(out *dump.Output) error {
+	for _, op := range p.ops {
+		var err error
+		switch op.kind {
+		case opToken:
+			err = out.WriteToken(op.tok)
+		case opValue, opAddress:
+			err = out.WriteValue(op.value)
+		case opValueLike:
+			err = out.WriteValueLike(op.tok, op.value)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	clear(p.ops)
+	p.ops, p.size = p.ops[:0], 0
+	return nil
+}
+
+// copyToken returns tok with its own copy of its bytes.
+func copyToken(tok dump.Token) dump.Token {
+	tok.Raw = append([]byte(nil), tok.Raw...)
+	return tok
+}
+
+// writeToken writes a token as it is, or holds it while a key set waits.
+func (r *run) writeToken(tok dump.Token) error {
+	if r.pend.active() {
+		r.pend.add(pendOp{kind: opToken, tok: copyToken(tok)})
+		return r.bound()
+	}
+	return r.out.WriteToken(tok)
+}
+
+// writeValue writes a replaced value, or holds it while a key set waits.
+func (r *run) writeValue(v []byte) error {
+	if r.pend.active() {
+		r.pend.add(pendOp{kind: opValue, value: append([]byte(nil), v...)})
+		return r.bound()
+	}
+	return r.out.WriteValue(v)
+}
+
+// writeValueLike writes a value in the form of tok, or holds it while a
+// key set waits.
+func (r *run) writeValueLike(tok dump.Token, v []byte) error {
+	if r.pend.active() {
+		r.pend.add(pendOp{kind: opValueLike, tok: copyToken(tok), value: append([]byte(nil), v...)})
+		return r.bound()
+	}
+	return r.out.WriteValueLike(tok, v)
+}
+
+// valueAddresses is the addresses of a serialized or JSON value (D-25):
+// the city and postcode of each, drawn from the fields of its address,
+// in the order that the rewrite meets them, per field.
+type valueAddresses struct {
+	// drawn holds, by field path, the values of the field's strings in
+	// the order the rewrite meets them; next, how many it took so far.
+	drawn map[string][]string
+	next  map[string]int
+	found []addressRead // each address of the value, to count
+}
+
+// readValueAddresses reads the fields of the addresses of v, a decoded
+// value whose rules are kr, and draws each city and postcode in it. It
+// reads them with a rewrite that changes nothing and meets each field's
+// strings in the order that the run's rewrite will: an address is the
+// fields met since the last one that met the same field (the paths of
+// one address differ only in their last part). It returns nil when v
+// cannot be read: the run's rewrite then finds it unreadable too.
+func (r *run) readValueAddresses(v []byte, kr packs.KeyRule) *valueAddresses {
+	type met struct {
+		addr, role int
+		value      string
+	}
+	var seen []met
+	var rules []rewrite.Rule
+	for i, a := range kr.Addresses {
+		for role, f := range [roles]string{a.Country, a.State, a.City, a.Postcode} {
+			if f == "" {
+				continue
+			}
+			rules = append(rules, rewrite.Rule{Path: f, Replace: func(old []byte) []byte {
+				seen = append(seen, met{i, role, string(old)})
+				return old
+			}})
+		}
+	}
+	var err error
+	if kr.JSON {
+		_, err = rewrite.RewriteJSON(v, rules)
+	} else {
+		_, err = rewrite.Rewrite(v, rules)
+	}
+	if err != nil {
+		return nil
+	}
+	va := &valueAddresses{drawn: map[string][]string{}, next: map[string]int{}}
+	open := make([]int, len(kr.Addresses)) // per address, its index in found, -1 for none
+	for i := range open {
+		open[i] = -1
+	}
+	// Group the fields met into addresses, then draw each address's city
+	// and postcode once all of its fields are known.
+	var order []met
+	for _, m := range seen {
+		at := open[m.addr]
+		if at < 0 || va.found[at].read[m.role] {
+			va.found = append(va.found, addressRead{addr: kr.Addresses[m.addr]})
+			at = len(va.found) - 1
+			open[m.addr] = at
+		}
+		va.found[at].set(m.role, []byte(m.value))
+		order = append(order, met{at, m.role, m.value})
+	}
+	for _, m := range order {
+		if m.role != roleCity && m.role != rolePostcode {
+			continue
+		}
+		a := &va.found[m.addr]
+		path := a.addr.City
+		if m.role == rolePostcode {
+			path = a.addr.Postcode
+		}
+		va.drawn[path] = append(va.drawn[path], r.draw(a, m.role, 0))
+	}
+	return va
+}
+
+// value returns the drawn value of the next string of the field path,
+// and false when the read met none: the rewrite meets each field's
+// strings in the read's order, once per rewrite, so the values repeat
+// when the run rewrites the value again.
+func (va *valueAddresses) value(path string) (string, bool) {
+	if va == nil || len(va.drawn[path]) == 0 {
+		return "", false
+	}
+	vs := va.drawn[path]
+	i := va.next[path] % len(vs)
+	va.next[path]++
+	return vs[i], true
+}

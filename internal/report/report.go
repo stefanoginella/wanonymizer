@@ -95,6 +95,10 @@ const (
 	lineOnePassKnown = "The sweep knew only the users whose rows came before a value, as the dump was read once: " +
 		"a value before its users table that equals a user's login, display name, or URL was kept as it is " +
 		"(an email in it is still replaced as an email)."
+	// M-005 D-02: the advice after the count of the addresses replaced
+	// before the rules.
+	lineBeforeRules = "their postcodes and cities were drawn as if the shop had no tax or shipping rule. " +
+		"Give the dump as a FILE so that they keep the tax rates and shipping zones that they match."
 	// M-003 D-04: the last line.
 	lineLogin = "No password of the dump works: after the import, set one with " +
 		"wp user update <ID> --user_pass=<new> to log in."
@@ -159,6 +163,11 @@ type Report struct {
 	emptiedCols  []*emptiedColumn
 	emptiedColOf map[[2]string]*emptiedColumn
 	emptiedByTab map[string][]*emptiedColumn // the same, by table
+
+	// The addresses that the run met (M-005): how many, those whose
+	// postcode or city a tax or shipping rule kept (D-12), and those that
+	// it replaced before it read the shop's location rules (D-02).
+	addresses, addrKept, addrBefore int
 }
 
 // emptiedColumn is a column of a table of the pack that no rule names,
@@ -333,6 +342,21 @@ func (r *Report) OwnNames() {
 // users whose rows came before each value (M-004 D-03).
 func (r *Report) OnePass() {
 	r.onePass = true
+}
+
+// Address counts an address that the run met (M-005): one billing or
+// shipping address of one owner, such as an order, a user, or the store,
+// with a postcode or a city. kept tells that a tax or shipping rule kept
+// its postcode or city (D-12); before, that the run replaced it before it
+// read the shop's location rules, on stdin (D-02).
+func (r *Report) Address(kept, before bool) {
+	r.addresses++
+	if kept {
+		r.addrKept++
+	}
+	if before {
+		r.addrBefore++
+	}
 }
 
 // KeyTable lists a table of keys, once per name.
@@ -715,6 +739,10 @@ type jsonReport struct {
 	SweptTables       []jsonSweptTable       `json:"swept_tables"`
 	SweptColumns      []jsonSweptColumn      `json:"swept_columns"`
 	NotChecked        []string               `json:"not_checked"`
+	// The address counters of M-005 (D-12, D-02), only when the run met
+	// an address, so that a report of a dump without one keeps its keys.
+	AddressesKeptByRule          *int `json:"addresses_kept_by_rule,omitempty"`
+	AddressesReplacedBeforeRules *int `json:"addresses_replaced_before_rules,omitempty"`
 }
 
 // jsonCounts are the values that the sweep changed, per detector.
@@ -799,6 +827,10 @@ func (r *Report) WriteJSON(w io.Writer) error {
 		SweptTables:       []jsonSweptTable{},
 		SweptColumns:      []jsonSweptColumn{},
 		NotChecked:        r.notChecked(),
+	}
+	if r.addresses > 0 {
+		kept, before := r.addrKept, r.addrBefore
+		j.AddressesKeptByRule, j.AddressesReplacedBeforeRules = &kept, &before
 	}
 	for _, u := range r.users {
 		j.UsersTables = append(j.UsersTables, u.json())
@@ -908,6 +940,13 @@ func (r *Report) WriteText(w io.Writer) error {
 		}
 		b.WriteString("unreadable values emptied in " + printable(u.table) + where + ": " +
 			count(u.values, "value", "values") + "\n")
+	}
+	if r.addresses > 0 {
+		b.WriteString("addresses whose postcode or city a tax or shipping rule kept: " + strconv.Itoa(r.addrKept) + "\n")
+	}
+	if r.addrBefore > 0 {
+		b.WriteString("addresses replaced before the tax and shipping rules were read: " + strconv.Itoa(r.addrBefore) +
+			"; " + lineBeforeRules + "\n")
 	}
 	b.WriteString("not checked by this run:\n")
 	for _, l := range r.notChecked() {

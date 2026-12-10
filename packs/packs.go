@@ -59,6 +59,14 @@
 //   - when: blocks of a column, a value, and columns, the rules that
 //     replace the table's rules in a row where that column holds that
 //     value. A when block's rules are rules, never fields.
+//   - locations: the role of a table whose rows hold a shop's location
+//     rules (tax-rate, tax-rate-location, or zone-location) and the
+//     match columns that the run reads from them: a tax rate's id,
+//     country, and state, a location's id, code, and type (M-005 D-26).
+//     The run reads its rows as the rules that a city or a postcode
+//     keeps matching and keeps them byte for byte: its column rules, if
+//     any, are keep, its match columns need none, and it has no keys,
+//     when blocks, addresses, or user, order, or customer column.
 //
 // Key names and when values are compared in ASCII without case, like
 // column names. Unknown keys are rejected, so that a mistyped pack
@@ -67,11 +75,12 @@
 // Load reads one pack, or several in order (M-005): a table of a later
 // pack whose suffix is the suffix of a table of an earlier one adds its
 // column rules, its user, order, and customer columns, its key rules,
-// its addresses, and its when blocks to that table, and names no match
-// columns, which stay those of the earlier table. A column, a key, a
-// when value's column, a user, order, customer, key, or value column, a
-// customer key, or an address field that two packs rule differently
-// fails the load, so that no pack's rule wins by the order of the packs.
+// its addresses, its locations key, and its when blocks to that table,
+// and names no match columns, which stay those of the earlier table. A
+// column, a key, a when value's column, a user, order, customer, key, or
+// value column, a customer key, an address field, or a locations key
+// that two packs rule differently fails the load, so that no pack's rule
+// wins by the order of the packs.
 package packs
 
 import (
@@ -164,6 +173,7 @@ type Table struct {
 	keys      *Keys
 	when      string                     // the column of the when blocks in lower case, or ""
 	whens     map[string]map[string]Rule // keyed by the value, then the column, in lower case
+	locations *Locations                 // nil for a table whose rows hold no location rules
 }
 
 // Rule returns the rule of a column, compared without case, and false
@@ -368,9 +378,10 @@ type tableFile struct {
 	// A column's rule is a scalar (a rule name) or a mapping
 	// (serialized: or json:), so each is decoded from its node by
 	// ruleOf.
-	Columns map[string]yaml.Node `yaml:"columns"`
-	Keys    *keysFile            `yaml:"keys"`
-	When    []whenFile           `yaml:"when"`
+	Columns   map[string]yaml.Node `yaml:"columns"`
+	Keys      *keysFile            `yaml:"keys"`
+	When      []whenFile           `yaml:"when"`
+	Locations *locationsFile       `yaml:"locations"`
 }
 
 type keysFile struct {
@@ -410,11 +421,12 @@ func (d packDoc) wrap(err error) error {
 // key, a format other than Format, a rule outside the fixed list, a
 // column named twice in any case, a match column without a rule, a
 // malformed keys or when block, two key patterns that leave the rule of
-// a name to the order of the map, a customer or an address that breaks
-// the checks of the package comment, a city or postcode rule outside an
-// address, and a column, key, when value, table column, or address
-// field that two documents rule differently, so that a mistyped
-// pack fails instead of leaving a column or a key without its rule.
+// a name to the order of the map, a customer, an address, or a locations
+// key that breaks the checks of the package comment, a city or postcode
+// rule outside an address, and a column, key, when value, table column,
+// address field, or locations key that two documents rule differently,
+// so that a mistyped pack fails instead of leaving a column or a key
+// without its rule.
 func Load(docs ...[]byte) (*Pack, error) {
 	if len(docs) == 0 {
 		return nil, errors.New("no pack")
@@ -495,6 +507,9 @@ func mergeTable(base, add tableFile) (tableFile, error) {
 		return tableFile{}, err
 	}
 	if out.Customer, err = mergeName(s, "customer column", base.Customer, add.Customer, strings.ToLower); err != nil {
+		return tableFile{}, err
+	}
+	if out.Locations, err = mergeLocations(s, base.Locations, add.Locations); err != nil {
 		return tableFile{}, err
 	}
 	out.Address = mergeAddresses(base.Address, add.Address, strings.ToLower)
@@ -617,7 +632,16 @@ func newTable(tf tableFile) (*Table, error) {
 		order:    strings.ToLower(tf.Order),
 		customer: strings.ToLower(tf.Customer),
 	}
-	if len(tf.Columns) == 0 {
+	if tf.Locations != nil {
+		l, err := newLocations(*tf.Locations)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", tf.Suffix, err)
+		}
+		t.locations = l
+	}
+	// A table of location rules keeps every row as it is, so it needs no
+	// column rule (M-005 D-26).
+	if len(tf.Columns) == 0 && t.locations == nil {
 		return nil, fmt.Errorf("%s: no column rules", tf.Suffix)
 	}
 	// In sorted order, so that the error of a column named twice is the
@@ -650,7 +674,7 @@ func newTable(tf tableFile) (*Table, error) {
 	for _, m := range tf.Match {
 		key := strings.ToLower(m)
 		_, ok := t.rules[key]
-		if !ok && (t.keys == nil || key != t.keys.value) {
+		if !ok && (t.keys == nil || key != t.keys.value) && (t.locations == nil || !slices.Contains(t.locations.columns(), key)) {
 			return nil, fmt.Errorf("%s: match column %s has no rule", tf.Suffix, m)
 		}
 		t.match = append(t.match, key)
@@ -710,6 +734,11 @@ func newTable(tf tableFile) (*Table, error) {
 		}
 	case t.uses(userOnlyRules):
 		return nil, fmt.Errorf("%s: nickname without a user column", tf.Suffix)
+	}
+	if t.locations != nil {
+		if err := t.checkLocations(tf.Suffix); err != nil {
+			return nil, err
+		}
 	}
 	return t, nil
 }

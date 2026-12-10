@@ -23,8 +23,14 @@
 // display name and login of each user ID, so that the first and last
 // names, nicknames, and names of a row whose table names its user column
 // follow that user's new names, also when the dump writes them before
-// the users table. On stdin, a pipe, or a FIFO there is no first pass:
-// those names are drawn on their own, and the report says so.
+// the users table. It also reads the shop's location rules (the rows of
+// the tables with a locations key), each order's customer, and each
+// user's original account name (M-005, shop.go), so that the city and
+// postcode rules match the shop's tax and shipping rules (address.go)
+// and a billing or shipping name equal to the customer's account name
+// takes the customer's new name. On stdin, a pipe, or a FIFO there is no
+// first pass: those names are drawn on their own, the location rules are
+// read as they come, and the report says so.
 //
 // It holds in memory the head of the current row (up to the values that
 // its rules need: its when column, its key, its user ID, and the login,
@@ -32,10 +38,12 @@
 // INSERT of keys before its first kept row and between two rows, the
 // column names and lengths of each CREATE TABLE, the new display name
 // and login of each user of the first pass, the values of the known
-// users of the sweep and their replacements, the tokens of an INSERT
-// that it reads ahead for the sweep's workers, bounded in bytes
-// (ahead.go), and the report's names and counts, never a statement or a
-// whole table.
+// users of the sweep and their replacements, the location rows, order
+// links, and account names of the shop, the output of a key set whose
+// city or postcode waits for its country, bounded in bytes (address.go),
+// the tokens of an INSERT that it reads ahead for the sweep's workers,
+// bounded in bytes (ahead.go), and the report's names and counts, never
+// a statement or a whole table.
 package anonymize
 
 import (
@@ -75,6 +83,9 @@ type Options struct {
 	// of the columns that no rule names are emptied. The values with a
 	// rule are still swept.
 	Strict bool
+	// Pack is the rules of the run; nil for the built-in packs
+	// (packs.Builtin).
+	Pack *packs.Pack
 
 	// Stop, when it is not nil, delivers the signals that end the run
 	// (D-28, D-39). On one, the temporary files go at once, also while
@@ -234,16 +245,19 @@ func Run(opts Options, stdin io.Reader, stdout, stderr io.Writer, random io.Read
 	if err != nil {
 		return o.fail(err)
 	}
-	pack, err := packs.Builtin()
-	if err != nil {
-		return o.fail(err)
+	pack := opts.Pack
+	if pack == nil {
+		if pack, err = packs.Builtin(); err != nil {
+			return o.fail(err)
+		}
 	}
 
 	sw := sweep.New(gen)
 	var users userTables
 	var firstErr error
+	sh := newShop()
 	if regularFile(opts.Input) {
-		users, firstErr = firstPass(opts, gen, sw, pack)
+		users, firstErr = firstPass(opts, gen, sw, pack, sh)
 	}
 	rep := report.New(opts.Version, styleName(opts.Style))
 	if opts.Strict {
@@ -253,7 +267,7 @@ func Run(opts Options, stdin io.Reader, stdout, stderr io.Writer, random io.Read
 		rep.OnePass()
 	}
 	r := newRun(opts, in, out, gen, sw, pack, rep)
-	r.users = users
+	r.users, r.shop = users, sh
 	if err := r.stream(); err != nil {
 		return o.fail(err)
 	}
@@ -331,11 +345,13 @@ func descriptorPath(path string) bool {
 // gen for the replacement of each users row in dump order, as the run
 // will, so that the run gets the same replacements from gen's memo, and
 // keeps per users table the new display name and login of each user ID,
-// and gives sw the values of each user (D-03). It writes nothing and its
+// and gives sw the values of each user (D-03). It also reads into sh the
+// rows of the locations tables, each order's customer, and each user's
+// account name (M-005), and marks sh complete. It writes nothing and its
 // report is dropped. On an error it returns
 // the users so far with it: the run, which reads the same statements,
 // stops at that error or before it. The file is only read.
-func firstPass(opts Options, gen *pseudo.Generator, sw *sweep.Sweeper, pack *packs.Pack) (userTables, error) {
+func firstPass(opts Options, gen *pseudo.Generator, sw *sweep.Sweeper, pack *packs.Pack, sh *shop) (userTables, error) {
 	in, err := dump.OpenInput(opts.Input, nil)
 	if err != nil {
 		return userTables{}, err
@@ -343,8 +359,9 @@ func firstPass(opts Options, gen *pseudo.Generator, sw *sweep.Sweeper, pack *pac
 	defer func() { _ = in.Close() }()
 	r := newRun(opts, in, nil, gen, sw, pack, report.New(opts.Version, styleName(opts.Style)))
 	r.first = true
-	r.users = userTables{}
+	r.users, r.shop = userTables{}, sh
 	err = r.stream()
+	sh.complete = true
 	return r.users, err
 }
 
@@ -435,6 +452,8 @@ const (
 	modeDrop              // no token: an INSERT that the first pass does not read, or with --strict one of a table without a rule (M-004 D-02)
 	modeSweep             // the INSERT of a table without a rule: its rows swept (M-004 D-01)
 	modeRules             // the INSERT of a table of the pack: its rows by their rules
+	modeKeep              // the INSERT of a locations table: every token as it is, its rows read (M-005 D-26)
+	modeRead              // in the first pass, an INSERT whose rows give the shop's rules, links, or names: read, not written
 )
 
 // kind is the kind of a table of the pack, as the report lists it.
@@ -484,6 +503,13 @@ type run struct {
 	first   bool
 	users   userTables
 	segment int
+	// shop is what the run knows of the shop's location rules, orders,
+	// and account names (M-005): the first pass fills it from a FILE, the
+	// run reads the location rows on stdin.
+	shop *shop
+	// reading is what the run reads from the rows of the current INSERT,
+	// in modeRead and modeKeep; nil for nothing.
+	reading *reading
 
 	// What the run knows of the tables of the current database (D-37),
 	// by name in lower case: the columns of each CREATE TABLE so far,
@@ -542,6 +568,27 @@ type run struct {
 	// when link is nil.
 	link    *people
 	userCol int
+	// orderCol is the position of the order column of an INSERT whose
+	// rows take their first and last names from the order's customer
+	// (M-005 D-05), and order what its customers come from; -1 and nil
+	// for none.
+	orderCol int
+	order    *orderLink
+	// addrCols are, per address of a table, the positions of its country,
+	// state, city, and postcode columns, -1 for a field that it does not
+	// name or the INSERT leaves out; colAddr, by position, whether a
+	// column is one of them (M-005 D-22).
+	addrCols [][roles]int
+	colAddr  []bool
+	// keyAddr are the fields of the addresses of a table of keys, by key
+	// name in ASCII lower case; setCol is the position of the column of
+	// its key sets, the order column, else the user column, -1 for none
+	// (every row of the INSERT is one set); set is the current key set,
+	// and pend the output held for it (address.go).
+	keyAddr map[string]keyAddress
+	setCol  int
+	set     keySet
+	pend    pending
 	// removable: a row can leave the output, so the tokens before the
 	// first kept row (head) and after the last row so far (between)
 	// are held until a kept row or the delimiter (M-003 plan).
@@ -602,6 +649,16 @@ type rowState struct {
 	// when hasPerson is true (M-003 D-09).
 	person    pseudo.Person
 	hasPerson bool
+	// customer: the customer of the row's order, whose new names a first
+	// or last name equal to its account name takes (M-005 D-05); nil for
+	// none.
+	customer *customer
+	// addrOut: by column, the drawn city or postcode of each address
+	// column of the row (rowAddresses); addrKey: the address field of the
+	// row's key in a key set, and isAddrKey whether it is one.
+	addrOut   []string
+	addrKey   keyAddress
+	isAddrKey bool
 	key       packs.KeyRule
 	keyName   []byte // the decoded key, for the report's unreadable count
 	// noRule: the row's key has no rule, so its value is swept with the
@@ -686,7 +743,7 @@ func (r *run) next() (dump.Token, error) {
 // start begins the statement st, or the tokens between statements when
 // st is nil.
 func (r *run) start(st *dump.Statement) error {
-	r.stmt, r.mode, r.rows = st, modeCopy, 0
+	r.stmt, r.mode, r.rows, r.reading = st, modeCopy, 0, nil
 	if st == nil || st.Class != dump.ClassInsert {
 		return nil
 	}
@@ -725,9 +782,30 @@ func (r *run) start(st *dump.Statement) error {
 		// copy or guess (D-05 fails closed the same way).
 		return r.stop(reasonKeylessValue, nil)
 	}
+	values := st.Columns
+	if values == nil {
+		values = namesOf(defs)
+	}
+	if l := table.Locations(); l != nil {
+		// The rows of a shop's location rules stay as they are (M-005
+		// D-26); on stdin the run reads them as they come (D-02).
+		r.shop.roles[l.Role] = true
+		if !r.first {
+			r.mode = modeKeep
+			if !r.shop.complete {
+				r.reading = newReading(table, st.Table, values, false)
+			}
+			return nil
+		}
+	}
 	if r.first && r.kind != kindUsers {
-		// The first pass reads the rows of the users tables only.
+		// The first pass reads the rows of the users tables, and those that
+		// give the shop's location rules, its orders' customers, and its
+		// users' account names (M-005).
 		r.mode = modeDrop
+		if r.reading = newReading(table, st.Table, values, true); r.reading != nil {
+			r.mode = modeRead
+		}
 	}
 	return nil
 }
@@ -850,6 +928,8 @@ func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column, k ki
 	clear(r.sweptCols)
 	r.setSwept()
 	r.linkUsers(st.Table, table, names)
+	r.linkOrders(st.Table, table, names)
+	r.setAddresses(table, names)
 	if cap(r.row.at) < len(r.cols) {
 		r.row.at = make([]int, len(r.cols))
 	}
@@ -947,6 +1027,87 @@ func (r *run) linkOf(prefix string) *people {
 	return best
 }
 
+// linkOrders sets the order column and the customers of an INSERT of
+// the pack table into the dump table name, with its value columns names
+// (M-005 D-05): in the run, the rows of a table with an order column take
+// a first or last name equal to the account name of their order's
+// customer from that customer's new names. The links and account names
+// are those the first pass read for the table's prefix, and the people
+// those of its users table (linkUsers); with no first pass, the names are
+// drawn on their own, and the report says so.
+func (r *run) linkOrders(name string, table *packs.Table, names []string) {
+	r.orderCol, r.order = -1, nil
+	if table.Order() == "" || r.first {
+		return
+	}
+	if r.users == nil {
+		r.rep.OwnNames()
+		return
+	}
+	at := slices.IndexFunc(names, func(n string) bool { return strings.ToLower(n) == table.Order() })
+	prefix := table.Prefix(name)
+	links := r.shop.links[r.segment][prefix]
+	if at < 0 || links == nil {
+		return
+	}
+	r.orderCol = at
+	r.order = &orderLink{links: links, names: r.shop.namesOf(r.segment, prefix), people: r.linkOf(prefix)}
+}
+
+// setAddresses sets the addresses of an INSERT of the pack table with
+// the value columns names (D-22, D-25): the positions of the columns of
+// each address of a row, and the address fields of the keys of a table
+// of keys, whose key sets are the rows of one order, else of one user,
+// else of the whole INSERT.
+func (r *run) setAddresses(table *packs.Table, names []string) {
+	r.addrCols, r.colAddr, r.keyAddr, r.setCol = r.addrCols[:0], nil, nil, -1
+	r.set.open = false
+	if r.first {
+		return
+	}
+	at := func(column string) int {
+		if column == "" {
+			return -1
+		}
+		return slices.IndexFunc(names, func(n string) bool { return strings.ToLower(n) == column })
+	}
+	for _, a := range table.Addresses() {
+		var cols [roles]int
+		for role, f := range [roles]string{a.Country, a.State, a.City, a.Postcode} {
+			cols[role] = at(f)
+		}
+		r.addrCols = append(r.addrCols, cols)
+	}
+	if len(r.addrCols) > 0 {
+		r.colAddr = make([]bool, len(names))
+		for _, cols := range r.addrCols {
+			for _, c := range cols {
+				if c >= 0 {
+					r.colAddr[c] = true
+				}
+			}
+		}
+	}
+	keys := table.Keys()
+	if keys == nil || len(keys.Addresses()) == 0 {
+		return
+	}
+	r.keyAddr = map[string]keyAddress{}
+	for i, a := range keys.Addresses() {
+		for role, f := range [roles]string{a.Country, a.State, a.City, a.Postcode} {
+			if f != "" {
+				r.keyAddr[f] = keyAddress{addr: i, role: role}
+			}
+		}
+	}
+	switch {
+	case table.Order() != "":
+		r.setCol = at(table.Order())
+	case table.User() != "":
+		r.setCol = at(table.User())
+	}
+}
+
 // end ends the statement st at its delimiter.
 func (r *run) end(st *dump.Statement) {
 	switch {
@@ -958,7 +1119,7 @@ func (r *run) end(st *dump.Statement) {
 		r.rep.RowsSwept(st.Table, r.rows, r.sweptRows)
 	case r.mode == modeRules && r.kind == kindUsers:
 		r.rep.Rows(st.Table, r.rows)
-	case r.mode == modeRules && r.kind == kindRuled:
+	case r.mode == modeRules && r.kind == kindRuled, r.mode == modeKeep:
 		r.rep.RuledRows(st.Table, r.rows)
 	}
 	if r.mode == modeRules {
@@ -1068,6 +1229,9 @@ func (r *run) createTable(st *dump.Statement) {
 	}
 	r.tables[key] = defs
 	table, match := r.pack.Match(st.Table, r.prefix, namesOf(defs))
+	if match == packs.Matched && table.Locations() != nil {
+		r.shop.roles[table.Locations().Role] = true
+	}
 	switch match {
 	case packs.Matched:
 		switch kindOf(table, namesOf(defs)) {
@@ -1112,6 +1276,10 @@ func keyColumn(rep *report.Report, name string, table *packs.Table, column strin
 // swept when no rule names it, or with --strict emptied (M-004 D-02).
 // The rules of its fields replace it (M-005 D-15).
 func columnClass(table *packs.Table, column string, strict bool) report.Class {
+	if table.Locations() != nil {
+		// Its rows stay as they are, not swept (M-005 D-26).
+		return report.Kept
+	}
 	rule, _ := table.Rule(column)
 	c := classOf(rule)
 	if kr, _ := table.Column(column); kr.Fields != nil {
@@ -1175,9 +1343,13 @@ func namesOf(cols []column) []string {
 // token handles one token of the current statement.
 func (r *run) token(tok dump.Token) error {
 	if r.first {
-		// The first pass writes nothing: it reads the users rows.
-		if r.mode == modeRules && tok.Row >= 0 {
+		// The first pass writes nothing: it reads the users rows, and the
+		// rows that give the shop's rules, links, and names (M-005).
+		switch {
+		case r.mode == modeRules && tok.Row >= 0:
 			return r.rowToken(tok)
+		case r.mode == modeRead && tok.Row >= 0:
+			r.reading.token(tok, r.shop, r.segment)
 		}
 		return nil
 	}
@@ -1198,11 +1370,24 @@ func (r *run) token(tok dump.Token) error {
 		if tok.Row >= 0 {
 			return r.rowToken(tok)
 		}
+		if tok.Type == dump.TokDelimiter {
+			// The INSERT ends its key set, before its last tokens.
+			if err := r.endSet(); err != nil {
+				return err
+			}
+		}
 		if r.removable {
 			return r.outside(tok)
 		}
+	case modeKeep:
+		if tok.Type == dump.TokRowClose {
+			r.rows++
+		}
+		if r.reading != nil && tok.Row >= 0 {
+			r.reading.token(tok, r.shop, r.segment)
+		}
 	}
-	return r.out.WriteToken(tok)
+	return r.writeToken(tok)
 }
 
 // sweepRowValue writes a value of a row of a table without a rule after
@@ -1240,7 +1425,7 @@ func (r *run) outside(tok dump.Token) error {
 		if err := r.flush(&r.between); err != nil {
 			return err
 		}
-		return r.out.WriteToken(tok)
+		return r.writeToken(tok)
 	}
 	h := &r.head
 	if r.sawRow {
@@ -1256,7 +1441,7 @@ func (r *run) outside(tok dump.Token) error {
 // flush writes the held tokens of h and empties it.
 func (r *run) flush(h *held) error {
 	for i := range h.toks {
-		if err := r.out.WriteToken(h.token(i)); err != nil {
+		if err := r.writeToken(h.token(i)); err != nil {
 			return err
 		}
 	}
@@ -1325,7 +1510,7 @@ func (r *run) rowToken(tok dump.Token) error {
 	if tok.Type == dump.TokRowClose {
 		r.endKeyRow()
 	}
-	return r.out.WriteToken(tok)
+	return r.writeToken(tok)
 }
 
 // endKeyRow counts in the report what the sweep changed in a kept row of
@@ -1362,12 +1547,20 @@ func (r *run) hold(tok dump.Token) error {
 func (r *run) ready() bool {
 	at := r.row.at
 	if r.whenCol >= 0 && at[r.whenCol] < 0 || r.keyCol >= 0 && at[r.keyCol] < 0 ||
-		r.userCol >= 0 && at[r.userCol] < 0 || r.urlCol >= 0 && at[r.urlCol] < 0 {
+		r.userCol >= 0 && at[r.userCol] < 0 || r.urlCol >= 0 && at[r.urlCol] < 0 ||
+		r.orderCol >= 0 && at[r.orderCol] < 0 || r.setCol >= 0 && at[r.setCol] < 0 {
 		return false
 	}
 	for _, c := range r.idCols {
 		if at[c] < 0 {
 			return false
+		}
+	}
+	for _, cols := range r.addrCols {
+		for _, c := range cols {
+			if c >= 0 && at[c] < 0 {
+				return false
+			}
 		}
 	}
 	return true
@@ -1469,6 +1662,29 @@ func (r *run) decide() error {
 	if r.link != nil {
 		row.person, row.hasPerson = r.link.byID[string(r.heldValue(r.userCol))]
 	}
+	row.customer = nil
+	if r.order != nil {
+		row.customer = r.order.customerOf(r.heldValue(r.orderCol))
+	}
+	if len(r.addrCols) > 0 {
+		r.rowAddresses()
+	}
+	row.isAddrKey = false
+	if r.keyAddr != nil && r.keyCol >= 0 {
+		// A row of another order or user ends the key set before it, and
+		// writes what that set held, before this row writes anything.
+		id := ""
+		if r.setCol >= 0 {
+			id = string(r.heldValue(r.setCol))
+		}
+		if !r.set.open || r.set.id != id {
+			if err := r.endSet(); err != nil {
+				return err
+			}
+			r.startSet(id)
+		}
+		row.addrKey, row.isAddrKey = r.keyAddr[asciiLower(string(row.keyName))]
+	}
 	if r.removable {
 		before := &row.sep
 		if r.written == 0 {
@@ -1486,7 +1702,7 @@ func (r *run) decide() error {
 		if h.col >= 0 {
 			err = r.value(tok, h.col)
 		} else {
-			err = r.out.WriteToken(tok)
+			err = r.writeToken(tok)
 		}
 		if err != nil {
 			return err
@@ -1566,23 +1782,27 @@ func (r *run) value(tok dump.Token, c int) error {
 		return r.sweepColumn(tok, c, rule)
 	}
 	if tok.Type == dump.TokNull || tok.Empty() {
-		return r.out.WriteToken(tok)
+		return r.writeToken(tok)
+	}
+	if r.colAddr != nil && r.colAddr[c] && (rule == packs.City || rule == packs.Postcode) {
+		// Drawn with its address when the row was decided (D-22).
+		return r.writeValue([]byte(r.row.addrOut[c]))
 	}
 	if r.identity {
 		u := &r.row.user
 		switch rule {
 		case packs.Login:
-			return r.out.WriteValue([]byte(u.Login))
+			return r.writeValue([]byte(u.Login))
 		case packs.Slug:
-			return r.out.WriteValue([]byte(u.Slug))
+			return r.writeValue([]byte(u.Slug))
 		case packs.Email:
-			return r.out.WriteValue([]byte(u.Email))
+			return r.writeValue([]byte(u.Email))
 		case packs.URL:
-			return r.out.WriteValue([]byte(u.URL))
+			return r.writeValue([]byte(u.URL))
 		case packs.DisplayName:
-			return r.out.WriteValue([]byte(nameIn(u.DisplayName, r.stmt.Charset(), r.cols[c].length)))
+			return r.writeValue([]byte(nameIn(u.DisplayName, r.stmt.Charset(), r.cols[c].length)))
 		case packs.Password:
-			return r.out.WriteValue(r.password)
+			return r.writeValue(r.password)
 		}
 	}
 	// WriteValue drops an introducer: the value is read in the
@@ -1591,7 +1811,7 @@ func (r *run) value(tok dump.Token, c int) error {
 	if err != nil {
 		return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", r.cols[c].name, err))
 	}
-	return r.out.WriteValue(v)
+	return r.writeValue(v)
 }
 
 // emptyColumn writes, with --strict, the value of column c of a decided
@@ -1604,13 +1824,13 @@ func (r *run) emptyColumn(tok dump.Token, c int) error {
 	switch tok.Type {
 	case dump.TokString, dump.TokHex, dump.TokBit:
 	default:
-		return r.out.WriteToken(tok)
+		return r.writeToken(tok)
 	}
 	if tok.Empty() {
-		return r.out.WriteToken(tok)
+		return r.writeToken(tok)
 	}
 	s.empties++
-	return r.out.WriteValue(nil)
+	return r.writeValue(nil)
 }
 
 // sweepColumn writes the value of column c of a decided row, whose rule
@@ -1638,26 +1858,22 @@ func (r *run) sweepColumn(tok dump.Token, c int, rule packs.Rule) error {
 // value (D-10); with the fields of its serialized or JSON value replaced
 // (fieldsValue); else replaced whole.
 func (r *run) keyValue(tok dump.Token) error {
+	if r.row.isAddrKey {
+		return r.keyAddressValue(tok, r.row.addrKey)
+	}
 	kr := r.row.key
 	if r.row.noRule || kr.Rule == packs.Keep {
-		p := place{limit: r.cols[r.valueCol].length, kept: !r.row.noRule, unique: r.cols[r.valueCol].unique}
-		if r.row.noRule {
-			p.name = string(r.row.keyName)
-		}
-		counts, err := r.sweepToken(tok, p,
-			func() { r.rep.Unreadable(r.stmt.Table, r.row.keyName) })
-		r.row.swept.Add(counts)
-		return err
+		return r.sweepKeyValue(tok)
 	}
 	if tok.Type == dump.TokNull || tok.Empty() {
-		return r.out.WriteToken(tok)
+		return r.writeToken(tok)
 	}
 	if kr.Fields == nil {
 		v, err := r.replace(kr.Rule, tok.Decode(), r.cols[r.valueCol].length, r.stmt.Charset())
 		if err != nil {
 			return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", r.cols[r.valueCol].name, err))
 		}
-		return r.out.WriteValue(v)
+		return r.writeValue(v)
 	}
 	// The fields that no rule touches are swept after the rewrite, with
 	// the key's name and no known user, as inside a kept value (M-004
@@ -1667,6 +1883,20 @@ func (r *run) keyValue(tok dump.Token) error {
 		func() { r.rep.Unreadable(r.stmt.Table, r.row.keyName) })
 	r.row.swept.Add(counts)
 	r.row.sweptInside = read
+	return err
+}
+
+// sweepKeyValue writes the value of a kept row of a table of keys whose
+// key has no rule, swept with the key's name, or whose rule keeps it,
+// swept with none and no known user (M-004 D-01, D-15, D-27).
+func (r *run) sweepKeyValue(tok dump.Token) error {
+	p := place{limit: r.cols[r.valueCol].length, kept: !r.row.noRule, unique: r.cols[r.valueCol].unique}
+	if r.row.noRule {
+		p.name = string(r.row.keyName)
+	}
+	counts, err := r.sweepToken(tok, p,
+		func() { r.rep.Unreadable(r.stmt.Table, r.row.keyName) })
+	r.row.swept.Add(counts)
 	return err
 }
 
@@ -1704,20 +1934,24 @@ func (r *run) fieldsColumn(tok dump.Token, c int) error {
 func (r *run) fieldsValue(tok dump.Token, column string, kr packs.KeyRule, p place,
 	unreadable func()) (counts report.Counts, read bool, err error) {
 	if tok.Type == dump.TokNull || tok.Empty() {
-		return report.Counts{}, false, r.out.WriteToken(tok)
+		return report.Counts{}, false, r.writeToken(tok)
 	}
 	orig := tok.Decode()
 	// The rewritten value keeps the token's introducer (WriteValueLike),
 	// so that its names are written in the introducer's charset.
 	p.cs = tok.Charset(r.stmt.Charset())
 	var ferr error
-	v, did, err := ruledValue(r.sw, orig, r.fieldRules(kr, p.cs, &ferr), kr.JSON, p)
+	var addrs *valueAddresses
+	if len(kr.Addresses) > 0 {
+		addrs = r.readValueAddresses(orig, kr)
+	}
+	v, did, err := ruledValue(r.sw, orig, r.fieldRules(kr, p.cs, addrs, &ferr), kr.JSON, p)
 	if err != nil && !errors.Is(err, errNoRoom) {
 		// The rewrite's errors all mean a value that cannot be read with
 		// its rules; any other would be read the same way, so that
 		// nothing unread is copied (D-05).
 		unreadable()
-		return report.Counts{}, false, r.out.WriteValue(nil)
+		return report.Counts{}, false, r.writeValue(nil)
 	}
 	if ferr == nil {
 		ferr = err
@@ -1728,24 +1962,30 @@ func (r *run) fieldsValue(tok dump.Token, column string, kr packs.KeyRule, p pla
 	for range did.unreadable {
 		unreadable()
 	}
+	if addrs != nil {
+		for i := range addrs.found {
+			r.count(&addrs.found[i])
+		}
+	}
 	if bytes.Equal(v, orig) {
 		// Nothing changed: the value keeps its bytes as written.
-		return countsOf(did.counts), true, r.out.WriteToken(tok)
+		return countsOf(did.counts), true, r.writeToken(tok)
 	}
 	// The value keeps the original's other bytes: in the original
 	// token's form, so that they keep its character set.
-	return countsOf(did.counts), true, r.out.WriteValueLike(tok, v)
+	return countsOf(did.counts), true, r.writeValueLike(tok, v)
 }
 
 // fieldRules returns the rewrite rules of the fields of kr, in a value
 // that the server reads in cs; the first error of a replacement goes to
-// ferr, and its string stays as it is. In a serialized value, a name is
+// ferr, and its string stays as it is. A city or postcode of an address
+// takes its value from addrs, drawn with its address (D-25). In a serialized value, a name is
 // written as cs holds it, and in cp1252 bytes under latin1 its s: counts
 // its UTF-8 bytes (M-010 D-22). In a JSON value, a name stays in UTF-8
 // under latin1 and is written with \u for each character from U+0080,
 // as PHP's json_encode() writes it by default, so that the JSON text
 // stays ASCII, which latin1 holds (M-010 AC-03).
-func (r *run) fieldRules(kr packs.KeyRule, cs dump.Charset, ferr *error) []rewrite.Rule {
+func (r *run) fieldRules(kr packs.KeyRule, cs dump.Charset, addrs *valueAddresses, ferr *error) []rewrite.Rule {
 	rules := make([]rewrite.Rule, len(kr.Fields))
 	for i, f := range kr.Fields {
 		rule, rcs := f.Rule, cs
@@ -1756,7 +1996,13 @@ func (r *run) fieldRules(kr packs.KeyRule, cs dump.Charset, ferr *error) []rewri
 		case !kr.JSON && cs == dump.CharsetLatin1 && nameRule(rule):
 			rr.Count = cp1252Len[[]byte]
 		}
+		path := f.Path
 		rr.Replace = func(old []byte) []byte {
+			if rule == packs.City || rule == packs.Postcode {
+				if v, ok := addrs.value(path); ok {
+					return []byte(v)
+				}
+			}
 			v, err := r.replace(rule, old, 0, rcs)
 			if err != nil {
 				if *ferr == nil {
@@ -1811,9 +2057,9 @@ func (r *run) replace(rule packs.Rule, orig []byte, limit int, cs dump.Charset) 
 	case packs.Password:
 		v, err = fixed(pseudo.Password, limit, true)
 	case packs.FirstName:
-		v, err = r.gen.FirstName(s, r.row.userPerson(), limit)
+		v, err = r.gen.FirstName(s, r.namePerson(s, false), limit)
 	case packs.LastName:
-		v, err = r.gen.LastName(s, r.row.userPerson(), limit)
+		v, err = r.gen.LastName(s, r.namePerson(s, true), limit)
 	case packs.Nickname:
 		v, err = r.gen.Nickname(s, r.row.userPerson(), limit)
 	case packs.IP:
@@ -1844,11 +2090,29 @@ func (r *run) replace(rule packs.Rule, orig []byte, limit int, cs dump.Charset) 
 	return []byte(v), nil
 }
 
+// namePerson returns the person whose new names a first name, or a last
+// name with last, takes: the row's user, else the customer of the row's
+// order when orig is the customer's original account name (M-005 D-05);
+// nil for a name of its own.
+func (r *run) namePerson(orig string, last bool) *pseudo.Person {
+	if p := r.row.userPerson(); p != nil {
+		return p
+	}
+	c := r.row.customer
+	if c == nil || !c.hasPerson {
+		return nil
+	}
+	if !last && orig == c.name.first || last && orig == c.name.last {
+		return &c.person
+	}
+	return nil
+}
+
 // addressValue returns the value of the city or postcode rule for orig,
-// a city or a postcode (D-09 to D-12): the one place where both rules
-// read their address and the shop's location rules. The run reads
-// neither yet, so each value is drawn as on stdin before the rule tables
-// (D-02): with no country, against no rule.
+// a city or a postcode, outside an address: a pack cannot rule one so
+// (D-22), and a serialized or JSON value whose addresses cannot be read
+// is unreadable, so it is only a guard, drawn with no country, against
+// no rule.
 func (r *run) addressValue(rule packs.Rule, orig string, limit int) string {
 	if rule == packs.City {
 		v, _ := pseudo.City(wcloc.Address{City: orig}, nil, limit)

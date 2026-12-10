@@ -45,7 +45,7 @@ type place struct {
 // what the sweep changed in the value: 0 or 1 per detector.
 func (r *run) sweepToken(tok dump.Token, p place, unreadable func()) (report.Counts, error) {
 	if tok.Type != dump.TokString || tok.Empty() {
-		return report.Counts{}, r.out.WriteToken(tok)
+		return report.Counts{}, r.writeToken(tok)
 	}
 	orig := tok.Decode()
 	// The swept value keeps the token's introducer (WriteValueLike), so
@@ -54,18 +54,18 @@ func (r *run) sweepToken(tok dump.Token, p place, unreadable func()) (report.Cou
 	v, did, ok := sweepValue(r.sw, orig, p)
 	if !ok {
 		unreadable()
-		return report.Counts{}, r.out.WriteValue(nil)
+		return report.Counts{}, r.writeValue(nil)
 	}
 	for range did.unreadable {
 		unreadable()
 	}
 	if bytes.Equal(v, orig) {
 		// Nothing changed: the value keeps its bytes as written.
-		return report.Counts{}, r.out.WriteToken(tok)
+		return report.Counts{}, r.writeToken(tok)
 	}
 	// The kept bytes stay in the token's form, so that they keep its
 	// character set.
-	return countsOf(did.counts), r.out.WriteValueLike(tok, v)
+	return countsOf(did.counts), r.writeValueLike(tok, v)
 }
 
 // sweepValue sweeps a decoded string value at p. A value that
