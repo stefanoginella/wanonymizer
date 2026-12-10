@@ -10,7 +10,7 @@ id: M-005
 - [x] T-04: `internal/rewrite` and `internal/anonymize`: JSON field rules by path before the sweep of the rest
 - [x] T-05: `internal/anonymize`: first-pass reads, the order link (D-05), postcode and city rules with the stdin fallback, the two report counters
 - [x] T-06: `packs/woocommerce.yaml` (dcd2349); its open AC tests wait on T-09 and T-10
-- [ ] T-07: README and pack docs, `testing.md`, and the `uat` import check of AC-08
+- [x] T-07: README and pack docs, `testing.md`, and the `uat` import check of AC-08
 - [x] T-08: pack format keys `address:` and `customer:` (D-20, D-22), before T-05
 - [x] T-09: value-dependent rules (D-29), and the not-checked line of AC-09
 - [x] T-10: `when` blocks with JSON field rules by hook (D-30) (10c0d22; the queued-email paths move to T-11)
