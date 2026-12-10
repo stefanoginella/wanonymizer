@@ -2070,7 +2070,10 @@ func (r *run) fieldsValue(tok dump.Token, column string, kr packs.KeyRule, p pla
 	}
 	r.valueUser = r.readValueUser(orig, kr)
 	defer func() { r.valueUser = nil }()
-	v, did, err := ruledValue(r.sw, orig, r.fieldRules(kr, p.cs, addrs, &ferr), kr.JSON, p)
+	var kept keptFields
+	v, did, err := ruledValue(r.sw, orig, r.fieldRules(kr, p.cs, addrs, &kept, &ferr), kr.JSON, p)
+	did.counts = either(did.counts, kept.counts)
+	did.unreadable += len(kept.unreadable)
 	if err != nil && !errors.Is(err, errNoRoom) {
 		// The rewrite's errors all mean a value that cannot be read with
 		// its rules; any other would be read the same way, so that
@@ -2111,8 +2114,9 @@ func (r *run) fieldsValue(tok dump.Token, column string, kr packs.KeyRule, p pla
 // as PHP's json_encode() writes it by default, so that the JSON text
 // stays ASCII, which latin1 holds (M-010 AC-03). Each rule's draw gives
 // its replacement in fewer characters too, for a value that the full
-// replacements take past its column (M-005 D-33).
-func (r *run) fieldRules(kr packs.KeyRule, cs dump.Charset, addrs *valueAddresses, ferr *error) []fieldRule {
+// replacements take past its column (M-005 D-33). A kept field is still
+// swept, as a kept column is, into kept (F-22).
+func (r *run) fieldRules(kr packs.KeyRule, cs dump.Charset, addrs *valueAddresses, kept *keptFields, ferr *error) []fieldRule {
 	rules := make([]fieldRule, len(kr.Fields))
 	for i, f := range kr.Fields {
 		rule, rcs := f.Rule, cs
@@ -2125,6 +2129,9 @@ func (r *run) fieldRules(kr packs.KeyRule, cs dump.Charset, addrs *valueAddresse
 		}
 		path := f.Path
 		draw := func(old []byte, limit int) ([]byte, error) {
+			if rule == packs.Keep {
+				return kept.sweep(r.sw, old, limit, rcs), nil
+			}
 			if rule == packs.City || rule == packs.Postcode {
 				if v, ok := addrs.value(path); ok && (limit == 0 || utf8.RuneCountInString(v) <= limit) {
 					return []byte(v), nil

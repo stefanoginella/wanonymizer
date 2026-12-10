@@ -108,6 +108,35 @@ func sweepValue(sw *sweep.Sweeper, v []byte, p place) (out []byte, did swept, ok
 	return out, swept{counts: s.counts, unreadable: s.leaves}, true
 }
 
+// keptFields is the sweep of the fields that a rule keeps inside a
+// serialized or JSON value (F-22): each string swept as a kept column's
+// value is, with no name hint and no known user (M-004 D-01, D-27), so
+// that free text in a kept field, such as a session's state, still has
+// its emails and phone numbers replaced, and a kept type such as
+// "order" stays. counts is what the sweep changed in them, per detector
+// 0 or 1; unreadable, the strings among them that look serialized and
+// cannot be read whole, each emptied alone (D-09), counted once each,
+// however many times a fit rewrites the value.
+type keptFields struct {
+	counts     sweep.Counts
+	unreadable map[string]bool
+}
+
+// sweep returns old, a kept field's string, swept in limit characters
+// (0 for none), its names written in cs.
+func (k *keptFields) sweep(sw *sweep.Sweeper, old []byte, limit int, cs dump.Charset) []byte {
+	v, did, ok := sweepValue(sw, old, place{limit: limit, kept: true, cs: cs})
+	if !ok {
+		if k.unreadable == nil {
+			k.unreadable = map[string]bool{}
+		}
+		k.unreadable[string(old)] = true
+		return []byte{}
+	}
+	k.counts = either(k.counts, did.counts)
+	return v
+}
+
 // errNoRoom is the error of a value that its field rules alone take past
 // its column's declared length, with each replacement fitted too (M-005
 // D-33): no sweep can make room for them, and a cut value would no

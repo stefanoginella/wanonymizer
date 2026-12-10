@@ -496,7 +496,9 @@ data sync on: both copies of an order get the same replacements. The
 pack rules WooCommerce's own tables, and its keys, options, and
 columns in the core tables (usermeta, postmeta, options, posts,
 comments, and commentmeta). As in the core tables, an empty or NULL
-value stays as it is, a value that a rule keeps is still swept, and a
+value stays as it is, a value that a rule keeps is still swept (a
+kept field inside a serialized or JSON value too, with no name hint,
+as a kept column is), and a
 table, key, or column that no rule names is swept, or removed or
 emptied with `--strict` (see [The sweep](#the-sweep)).
 
