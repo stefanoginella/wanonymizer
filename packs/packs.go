@@ -18,8 +18,11 @@
 //     pass keys each user's new names by (M-003 D-09). nickname needs it.
 //   - order: the column that holds the row's order ID. In a table that
 //     names one, first-name and last-name take the name of the order's
-//     customer (M-005 D-05); in a table with neither a user nor an order
-//     column, they give a name of their own (M-005 D-21).
+//     customer where it is the customer's account name (M-005 D-05); in
+//     a table with neither a user nor an order column, they give a name
+//     of their own (M-005 D-21), but inside a serialized or JSON value
+//     whose ruled login or email names a user, that user's where it is
+//     the user's account name (M-005 D-35).
 //   - customer: in a table that names its order column, the column that
 //     holds the user ID of the order's customer, kept (M-005 D-20).
 //   - address: a list of addresses, each the country (or country-state,

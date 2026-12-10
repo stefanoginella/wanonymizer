@@ -367,13 +367,18 @@ func firstPass(opts Options, gen *pseudo.Generator, sw *sweep.Sweeper, pack *pac
 }
 
 // people are the users of one users table of the dump, from the first
-// pass (M-003 D-09): the new display name and login of each user ID.
-// They hold no original value: an ID is a number of the dump that the
-// run keeps as it is.
+// pass (M-003 D-09): the new display name and login of each user ID, and
+// the ID of each original login and email (in ASCII lower case), so that
+// a name inside a serialized or JSON value that names its user by login
+// or email follows that user (M-005 D-35). The run holds those originals
+// only to compare them, as the sweep holds its known users; an ID is a
+// number of the dump that the run keeps as it is.
 type people struct {
-	name   string // the users table's name in lower case
-	prefix string // its prefix, in lower case
-	byID   map[string]pseudo.Person
+	name    string // the users table's name in lower case
+	prefix  string // its prefix, in lower case
+	byID    map[string]pseudo.Person
+	byLogin map[string]string
+	byEmail map[string]string
 }
 
 // userTables are the users tables of the first pass: per database of
@@ -574,6 +579,10 @@ type run struct {
 	// that a first or last name takes its user's new name only when it is
 	// the user's account name; nil when the first pass read none.
 	userNames map[uint64]accountName
+	// valueUser: while the run rewrites a serialized or JSON value, the
+	// user whom its ruled login or email names (M-005 D-35); nil for
+	// none.
+	valueUser *customer
 	// orderCol is the position of the order column of an INSERT whose
 	// rows take their first and last names from the order's customer
 	// (M-005 D-05), and order what its customers come from; -1 and nil
@@ -1054,7 +1063,8 @@ func (r *run) peopleOf(name string, table *packs.Table) *people {
 	key := strings.ToLower(name)
 	p := seg[key]
 	if p == nil {
-		p = &people{name: key, prefix: table.Prefix(name), byID: map[string]pseudo.Person{}}
+		p = &people{name: key, prefix: table.Prefix(name), byID: map[string]pseudo.Person{},
+			byLogin: map[string]string{}, byEmail: map[string]string{}}
 		seg[key] = p
 	}
 	return p
@@ -1794,7 +1804,8 @@ func (r *run) knowUser(orig pseudo.Original, u pseudo.User) {
 // ID keeps no names, and the rows of that user draw names of their own.
 // A display name or login that the row holds empty (or NULL, or not at
 // all) stays so in the output, so the ID keeps none of it, and the names
-// that would follow it are drawn on their own.
+// that would follow it are drawn on their own. It also keeps the ID of
+// the row's original login and email (M-005 D-35).
 func (r *run) keepPerson(orig pseudo.Original, u pseudo.User) {
 	if r.link == nil || orig.Login == "" && orig.Email == "" {
 		return
@@ -1802,6 +1813,12 @@ func (r *run) keepPerson(orig pseudo.Original, u pseudo.User) {
 	id := r.heldValue(r.userCol)
 	if len(id) == 0 {
 		return
+	}
+	if orig.Login != "" {
+		r.link.byLogin[orig.Login] = string(id)
+	}
+	if orig.Email != "" {
+		r.link.byEmail[asciiLower(orig.Email)] = string(id)
 	}
 	var p pseudo.Person
 	if orig.DisplayName != "" {
@@ -2033,6 +2050,8 @@ func (r *run) fieldsValue(tok dump.Token, column string, kr packs.KeyRule, p pla
 	if len(kr.Addresses) > 0 {
 		addrs = r.readValueAddresses(orig, kr)
 	}
+	r.valueUser = r.readValueUser(orig, kr)
+	defer func() { r.valueUser = nil }()
 	v, did, err := ruledValue(r.sw, orig, r.fieldRules(kr, p.cs, addrs, &ferr), kr.JSON, p)
 	if err != nil && !errors.Is(err, errNoRoom) {
 		// The rewrite's errors all mean a value that cannot be read with
@@ -2253,7 +2272,9 @@ func allDigits(s string) bool {
 // namePerson returns the person whose new names a first name, or a last
 // name with last, takes (M-005 D-05): the row's user when orig is the
 // user's original account name, or when the first pass read no account
-// names; else the customer of the row's order when orig is the
+// names; else, inside a serialized or JSON value, the user whom the
+// value's login or email names when orig is that user's account name
+// (D-35); else the customer of the row's order when orig is the
 // customer's original account name; nil for a name of its own, such as
 // a gift recipient's.
 func (r *run) namePerson(orig string, last bool) *pseudo.Person {
@@ -2266,6 +2287,9 @@ func (r *run) namePerson(orig string, last bool) *pseudo.Person {
 	row := &r.row
 	if p := row.userPerson(); p != nil && (!row.hasAccount || is(row.account)) {
 		return p
+	}
+	if v := r.valueUser; v != nil && v.hasPerson && is(v.name) {
+		return &v.person
 	}
 	if c := row.customer; c != nil && c.hasPerson && is(c.name) {
 		return &c.person

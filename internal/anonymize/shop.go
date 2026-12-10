@@ -1,11 +1,13 @@
 package anonymize
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/stefanoginella/wanonymizer/internal/dump"
 	"github.com/stefanoginella/wanonymizer/internal/pseudo"
+	"github.com/stefanoginella/wanonymizer/internal/rewrite"
 	"github.com/stefanoginella/wanonymizer/internal/wcloc"
 	"github.com/stefanoginella/wanonymizer/packs"
 )
@@ -164,6 +166,68 @@ type customer struct {
 	person    pseudo.Person
 	hasPerson bool
 	name      accountName
+}
+
+// readValueUser returns the user whom v, a decoded serialized or JSON
+// value whose rules are kr, names by its ruled login, else by its ruled
+// email (M-005 D-35): a first or last name of v equal to that user's
+// original account name takes the user's new name, as in the queued
+// email of a created customer. It returns nil when kr rules no first or
+// last name, or no login or email, when there was no first pass, or when
+// no user of the table's users table has that login or email.
+func (r *run) readValueUser(v []byte, kr packs.KeyRule) *customer {
+	if r.users == nil || !slices.ContainsFunc(kr.Fields, func(f packs.Field) bool {
+		return f.Rule == packs.FirstName || f.Rule == packs.LastName
+	}) {
+		return nil
+	}
+	var login, email string
+	var rules []rewrite.Rule
+	for _, f := range kr.Fields {
+		var to *string
+		switch f.Rule {
+		case packs.Login:
+			to = &login
+		case packs.Email:
+			to = &email
+		default:
+			continue
+		}
+		rules = append(rules, rewrite.Rule{Path: f.Path, Replace: func(old []byte) []byte {
+			if *to == "" {
+				*to = string(old)
+			}
+			return old
+		}})
+	}
+	if len(rules) == 0 {
+		return nil
+	}
+	var err error
+	if kr.JSON {
+		_, err = rewrite.RewriteJSON(v, rules)
+	} else {
+		_, err = rewrite.Rewrite(v, rules)
+	}
+	prefix := r.table.Prefix(r.stmt.Table)
+	p := r.linkOf(prefix)
+	if err != nil || p == nil {
+		return nil
+	}
+	uid, ok := p.byLogin[login]
+	if !ok || login == "" {
+		uid, ok = p.byEmail[asciiLower(email)]
+		ok = ok && email != ""
+	}
+	if !ok {
+		return nil
+	}
+	c := &customer{}
+	c.person, c.hasPerson = p.byID[uid]
+	if n, ok := id([]byte(uid)); ok {
+		c.name = r.shop.namesOf(r.segment, prefix)[n]
+	}
+	return c
 }
 
 // orderLink is what the current INSERT of a table with an order column

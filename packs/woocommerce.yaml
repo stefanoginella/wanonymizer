@@ -89,7 +89,9 @@ tables:
           # woocommerce_created_customer email holds [filter,
           # [customer_id, {first_name, last_name, source, user_login,
           # user_email, role}, password_generated], locale] (R-008): the
-          # names get names of their own (D-21), the login the new login
+          # names get the new names of the user whom user_login or
+          # user_email names where they are that user's account name,
+          # else names of their own (D-35), the login the new login
           # of the same original, and the email the run's email
           # replacement (D-15), each fitted into the room that the
           # column leaves (D-33). A deferred email object's type, such

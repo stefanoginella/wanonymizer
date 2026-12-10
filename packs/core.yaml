@@ -55,13 +55,19 @@
 # The keys of a pack (format: 1; architecture.md lists them, and an
 # unknown key fails the load): format and tables; per table suffix,
 # match, columns, keys, when, and:
-#   user       the column of the row's user, whose new names first-name,
-#              last-name, nickname, and name give (M-003 D-09);
+#   user       the column of the row's user, whose new names nickname and
+#              name give (M-003 D-09), and first-name and last-name where
+#              the name equals the user's original account name
+#              (first_name and last_name in usermeta), else a name of
+#              its own (M-005 D-05);
 #   order      the column of the row's order ID, whose customer's new
 #              names first-name and last-name give where the name equals
 #              the customer's original account name, else a name of its
 #              own (M-005 D-05); with neither user nor order, those two
-#              give a name of their own, and nickname needs user;
+#              give a name of their own, but inside a serialized or JSON
+#              value whose ruled login or email names a user, that
+#              user's new name where the name is the user's account name
+#              (M-005 D-35); nickname needs user;
 #   customer   beside order, the kept match column of the user ID of the
 #              order's customer (wc_orders.customer_id);
 #   address    a list of addresses, each with its country (or
