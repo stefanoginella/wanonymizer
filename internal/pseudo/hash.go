@@ -34,23 +34,23 @@ func TrailingHash(value string) (int, bool) {
 
 // Hash returns value with its trailing hash (TrailingHash) replaced by
 // hex digits of the same length and case, from the HMAC of the run key
-// and the hash in lower case, and false with value as it is when value
-// ends in no hash. Equal hashes, compared without case, get equal
+// and the hash in lower case, and value as it is when value ends in no
+// hash. Equal hashes, compared without case, get equal
 // digits in the run, also after other text, and different hashes get
 // different digits, so that a value stays unique where its originals
 // are: a value is the text before its hash, which ends in no hex digit,
 // and its hash. The tables of the issued digits hold digests and draw
 // numbers, about 40 bytes per distinct hash of the run. The error comes only
 // when every draw is taken, which no run meets.
-func (g *Generator) Hash(value string) (string, bool, error) {
+func (g *Generator) Hash(value string) (string, error) {
 	at, ok := TrailingHash(value)
 	if !ok {
-		return value, false, nil
+		return value, nil
 	}
 	orig := strings.ToLower(value[at:])
 	owner := digestOf(g.sum(kindHash, orig))
 	if n, seen := g.hashes[owner]; seen {
-		return value[:at] + inCase(g.hashDraw(orig, int(n)), value[at:]), true, nil
+		return value[:at] + inCase(g.hashDraw(orig, int(n)), value[at:]), nil
 	}
 	for n := range maxDraws {
 		v := g.hashDraw(orig, n)
@@ -60,9 +60,9 @@ func (g *Generator) Hash(value string) (string, bool, error) {
 		}
 		g.hashOf[key] = struct{}{}
 		g.hashes[owner] = uint8(n)
-		return value[:at] + inCase(v, value[at:]), true, nil
+		return value[:at] + inCase(v, value[at:]), nil
 	}
-	return "", false, errors.New("pseudo: hash: no unique replacement left")
+	return "", errors.New("pseudo: hash: no unique replacement left")
 }
 
 // hashDraw returns the n-th draw of lower-case hex digits as long as

@@ -254,7 +254,7 @@ func (r *run) readValueUser(v []byte, kr packs.KeyRule) *customer {
 	}
 	uid, ok := p.byLogin[login]
 	if !ok || login == "" {
-		uid, ok = p.byEmail[asciiLower(email)]
+		uid, ok = p.byEmail[packs.LowerASCII(email)]
 		ok = ok && email != ""
 	}
 	if !ok {
@@ -375,7 +375,7 @@ func accountKeys(table *packs.Table) bool {
 // accountKey returns whether key is an account-name key of the table,
 // and whether it is the last name.
 func (rd *reading) accountKey(key []byte) (ok, last bool) {
-	k := asciiLower(string(key))
+	k := packs.LowerASCII(string(key))
 	switch k {
 	case keyFirstName, keyLastName:
 	default:
@@ -391,18 +391,15 @@ func (rd *reading) accountKey(key []byte) (ok, last bool) {
 	return r.Rule == packs.LastName, true
 }
 
-// wants reports whether the value at position c is read, given the
-// values of the row so far: a table of keys reads its value column only
-// in a row whose key it reads, once that key is known.
+// wants reports whether the value at position c, never negative, is
+// read, given the values of the row so far: a table of keys reads its
+// value column only in a row whose key it reads, once that key is known.
 func (rd *reading) wants(c int) bool {
 	switch c {
 	case rd.orderCol, rd.customerCol, rd.userCol, rd.keyCol:
-		return c >= 0
+		return true
 	case rd.valueCol:
-		if rd.keyCol >= 0 && rd.got[rd.keyCol] {
-			return rd.keyFits(rd.vals[rd.keyCol])
-		}
-		return c >= 0
+		return rd.keyCol < 0 || !rd.got[rd.keyCol] || rd.keyFits(rd.vals[rd.keyCol])
 	}
 	for _, at := range rd.locCols {
 		if at == c {
@@ -415,7 +412,7 @@ func (rd *reading) wants(c int) bool {
 // keyFits reports whether the run reads the value of a row with key.
 func (rd *reading) keyFits(key []byte) bool {
 	if rd.table.Customer() == "" && rd.table.Order() != "" && rd.table.Keys().Customer() != "" {
-		return asciiLower(string(key)) == rd.table.Keys().Customer()
+		return packs.LowerASCII(string(key)) == rd.table.Keys().Customer()
 	}
 	ok, _ := rd.accountKey(key)
 	return ok
@@ -465,16 +462,4 @@ func (rd *reading) row(s *shop, seg int) {
 			s.name(seg, rd.prefix, val(rd.userCol), last, val(rd.valueCol))
 		}
 	}
-}
-
-// asciiLower maps A to Z to a to z and keeps every other byte, as packs
-// compares key names.
-func asciiLower(s string) string {
-	b := []byte(s)
-	for i, c := range b {
-		if 'A' <= c && c <= 'Z' {
-			b[i] = c + 'a' - 'A'
-		}
-	}
-	return string(b)
 }

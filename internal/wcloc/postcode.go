@@ -83,7 +83,7 @@ type postcode struct {
 func newPostcode(country, p string) postcode {
 	n := Normalize(p)
 	pc := postcode{norm: n, forms: formats(country, n)}
-	if (country == "US" || country == "PR" || country == "MN") && len(n) == 9 && digits(n) {
+	if (country == "US" || country == "PR" || country == "MN") && len(n) == 9 && Digits(n) {
 		pc.zip = n[:5]
 	}
 	return pc
@@ -132,8 +132,8 @@ func (p postcode) inRange(lo, hi string) bool {
 	if p.zip != "" {
 		v = p.zip
 	}
-	if digits(lo) && digits(hi) {
-		if !digits(v) {
+	if Digits(lo) && Digits(hi) {
+		if !Digits(v) {
 			return v >= lo && v <= hi
 		}
 		return numCompare(v, lo) >= 0 && numCompare(v, hi) <= 0
@@ -178,8 +178,8 @@ func numCompare(a, b string) int {
 	return strings.Compare(a, b)
 }
 
-// digits reports whether s is one or more ASCII digits.
-func digits(s string) bool {
+// Digits reports whether s is one or more ASCII digits.
+func Digits(s string) bool {
 	if s == "" {
 		return false
 	}

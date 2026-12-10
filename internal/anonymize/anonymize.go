@@ -914,10 +914,11 @@ func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column, k ki
 	}
 	keys := table.Keys()
 	for i, name := range names {
-		rule, _ := table.Rule(name)
+		kr, _ := table.Column(name)
+		rule := kr.Rule
 		lower := strings.ToLower(name)
 		c := column{name: name, length: byName[lower].length, unique: byName[lower].unique, rule: rule}
-		if kr, _ := table.Column(name); kr.Fields != nil {
+		if kr.Fields != nil {
 			c.fields = kr
 		}
 		r.cols = append(r.cols, c)
@@ -1363,9 +1364,9 @@ func columnClass(table *packs.Table, column string, strict bool) report.Class {
 		// Its rows stay as they are, not swept (M-005 D-26).
 		return report.Kept
 	}
-	rule, _ := table.Rule(column)
-	c := classOf(rule)
-	if kr, _ := table.Column(column); kr.Fields != nil {
+	kr, _ := table.Column(column)
+	c := classOf(kr.Rule)
+	if kr.Fields != nil {
 		c = report.Replaced
 	}
 	if c == report.Swept && strict {
@@ -1759,7 +1760,7 @@ func (r *run) decide() error {
 		row.customer = r.order.customerOf(r.heldValue(r.orderCol))
 	}
 	if r.table.Customer() != "" || r.keyCol >= 0 && r.table.Keys().Customer() != "" &&
-		asciiLower(string(row.keyName)) == r.table.Keys().Customer() {
+		packs.LowerASCII(string(row.keyName)) == r.table.Keys().Customer() {
 		// A row of an order: of a table with a customer column (HPOS), or
 		// a legacy order's customer key (M-005 D-41).
 		r.rep.Order()
@@ -1781,7 +1782,7 @@ func (r *run) decide() error {
 			}
 			r.startSet(id)
 		}
-		row.addrKey, row.isAddrKey = r.keyAddr[asciiLower(string(row.keyName))]
+		row.addrKey, row.isAddrKey = r.keyAddr[packs.LowerASCII(string(row.keyName))]
 	}
 	if r.removable {
 		before := &row.sep
@@ -1842,7 +1843,7 @@ func (r *run) keepPerson(orig pseudo.Original, u pseudo.User) {
 		r.link.byLogin[orig.Login] = string(id)
 	}
 	if orig.Email != "" {
-		r.link.byEmail[asciiLower(orig.Email)] = string(id)
+		r.link.byEmail[packs.LowerASCII(orig.Email)] = string(id)
 	}
 	var p pseudo.Person
 	if orig.DisplayName != "" {
@@ -2202,14 +2203,14 @@ func (r *run) replace(rule packs.Rule, orig []byte, limit int, cs dump.Charset) 
 	case packs.EmailOrID:
 		// A user ID stays; a guest's email gets the email rule's
 		// replacement (M-005 report D-29).
-		if allDigits(s) {
+		if wcloc.Digits(s) {
 			return orig, nil
 		}
 		v, err = r.email(s, limit)
 	case packs.IDEmail:
 		v, err = r.idEmail(s, limit)
 	case packs.Hash:
-		v, _, err = r.gen.Hash(s)
+		v, err = r.gen.Hash(s)
 	case packs.URL:
 		v, err = fixed(siteURL, limit, false)
 	case packs.DisplayName:
@@ -2268,7 +2269,7 @@ func (r *run) email(orig string, limit int) (string, error) {
 // stays as it is.
 func (r *run) idEmail(orig string, limit int) (string, error) {
 	id, email, ok := strings.Cut(orig, ":")
-	if !ok || !allDigits(id) {
+	if !ok || !wcloc.Digits(id) {
 		return r.email(orig, limit)
 	}
 	if email == "" {
@@ -2285,19 +2286,6 @@ func (r *run) idEmail(orig string, limit int) (string, error) {
 		return "", err
 	}
 	return id + ":" + v, nil
-}
-
-// allDigits reports whether s is one or more ASCII digits.
-func allDigits(s string) bool {
-	if s == "" {
-		return false
-	}
-	for i := 0; i < len(s); i++ {
-		if s[i] < '0' || s[i] > '9' {
-			return false
-		}
-	}
-	return true
 }
 
 // namePerson returns the person whose new names a first name, or a last

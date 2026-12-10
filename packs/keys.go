@@ -98,11 +98,11 @@ func (k *Keys) Addresses() []Address { return k.addresses }
 // exact name wins over a pattern, and a longer pattern over a shorter
 // one; {prefix} is the table's name without the pack table's suffix.
 func (k *Keys) Rule(table, key string) (KeyRule, bool) {
-	key = lowerASCII(key)
+	key = LowerASCII(key)
 	if r, ok := k.exact[key]; ok {
 		return r, true
 	}
-	table = lowerASCII(table)
+	table = LowerASCII(table)
 	prefix := strings.TrimSuffix(table, k.suffix)
 	for _, p := range k.patterns {
 		rest := key
@@ -156,7 +156,7 @@ func (t *Table) newKeys(kf keysFile) (*Keys, error) {
 		if name == "" {
 			return nil, errors.New("a key without a name")
 		}
-		lower := lowerASCII(name)
+		lower := LowerASCII(name)
 		if first, dup := seen[lower]; dup {
 			return nil, fmt.Errorf("key %s is named twice (%s)", name, first)
 		}
@@ -192,7 +192,7 @@ func (t *Table) newKeys(kf keysFile) (*Keys, error) {
 	if kf.Customer != "" {
 		// The run reads the original user ID, and the output keeps it, so
 		// the key is named exactly and kept.
-		k.customer = lowerASCII(kf.Customer)
+		k.customer = LowerASCII(kf.Customer)
 		switch {
 		case t.order == "":
 			return nil, fmt.Errorf("customer key %s: %w", kf.Customer, errNoOrder)

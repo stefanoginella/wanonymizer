@@ -32,9 +32,9 @@ func TestHashRedrawsEveryDigitOfATrailingHashAndKeepsDistinctKeysDistinct(t *tes
 		{"short_" + md5[:31], "short_" + md5[:31], false},
 		{md5 + "_x", md5 + "_x", false},
 	} {
-		got, ok, err := g.Hash(c.value)
-		if err != nil || ok != c.hashed {
-			t.Errorf("Hash(%q) = %q, %v, %v; want hashed %v", c.value, got, ok, err, c.hashed)
+		got, err := g.Hash(c.value)
+		if err != nil {
+			t.Errorf("Hash(%q) = %q, %v", c.value, got, err)
 			continue
 		}
 		if !c.hashed {
@@ -59,8 +59,8 @@ func TestHashRedrawsEveryDigitOfATrailingHashAndKeepsDistinctKeysDistinct(t *tes
 		}
 	}
 
-	a, _, _ := g.Hash("store_api_request_" + md5)
-	b, _, _ := g.Hash("other_" + md5)
+	a, _ := g.Hash("store_api_request_" + md5)
+	b, _ := g.Hash("other_" + md5)
 	if strings.TrimPrefix(a, "store_api_request_") != strings.TrimPrefix(b, "other_") {
 		t.Errorf("one hash after two texts got %q and %q, want one value", a, b)
 	}
@@ -68,7 +68,7 @@ func TestHashRedrawsEveryDigitOfATrailingHashAndKeepsDistinctKeysDistinct(t *tes
 	seen := make(map[string]string, n)
 	for i := range n {
 		orig := fmt.Sprintf("store_api_request_%032x", i)
-		v, _, err := g.Hash(orig)
+		v, err := g.Hash(orig)
 		if err != nil {
 			t.Fatalf("Hash(%q): %v", orig, err)
 		}

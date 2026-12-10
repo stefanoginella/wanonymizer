@@ -28,9 +28,9 @@ func TestHashChangesWithTheRunKey(t *testing.T) {
 		var out []string
 		for i := range 20 {
 			for _, orig := range []string{fmt.Sprintf("store_api_request_%032x", i), fmt.Sprintf("signup_ip_%064x", i)} {
-				v, ok, err := g.Hash(orig)
-				if err != nil || !ok {
-					t.Fatalf("Hash: %v, %v", ok, err)
+				v, err := g.Hash(orig)
+				if err != nil {
+					t.Fatalf("Hash: %v", err)
 				}
 				prefix := orig[:strings.LastIndexByte(orig, '_')+1]
 				drawn, old := strings.TrimPrefix(v, prefix), strings.TrimPrefix(orig, prefix)

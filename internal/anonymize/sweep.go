@@ -92,13 +92,13 @@ func (r *run) sweepToken(tok dump.Token, p place, unreadable func()) (report.Cou
 // and cannot be read whole, which is emptied whole.
 func sweepValue(sw *sweep.Sweeper, v []byte, p place) (out []byte, did swept, ok bool) {
 	path := []string{p.name}
-	s := valueSweep{sw: sw, kept: p.kept, unique: p.unique, cs: p.cs}
+	s := newValueSweep(sw, p, false)
 	out, nested := s.value(v, path, p.limit, 0, false)
 	if s.unreadable {
 		return nil, swept{}, false
 	}
 	if nested && p.limit > 0 && writtenLen(out, p.cs) > p.limit {
-		s = valueSweep{sw: sw, kept: p.kept, unique: p.unique, cs: p.cs, fit: true}
+		s = newValueSweep(sw, p, true)
 		s.top = max(0, p.limit-writtenLen(v, p.cs))
 		out, _ = s.value(v, path, p.limit, 0, false)
 		if s.unreadable {
@@ -184,7 +184,7 @@ func ruledValue(sw *sweep.Sweeper, v []byte, fields []fieldRule, json bool, p pl
 		}
 		return max(0, n-p.limit)
 	}
-	s := &valueSweep{sw: sw, kept: p.kept, unique: p.unique, cs: p.cs}
+	s := newValueSweep(sw, p, false)
 	if out, err = rewriteWith(s, rules); err != nil {
 		return nil, swept{}, err
 	}
@@ -193,7 +193,7 @@ func ruledValue(sw *sweep.Sweeper, v []byte, fields []fieldRule, json bool, p pl
 		if err != nil {
 			return nil, swept{}, err // not reached: the same value read with the same rules
 		}
-		s = &valueSweep{sw: sw, kept: p.kept, unique: p.unique, cs: p.cs, fit: true}
+		s = newValueSweep(sw, p, true)
 		s.top = max(0, p.limit-writtenLen(ruled, p.cs))
 		if out, err = rewriteWith(s, rules); err != nil {
 			return nil, swept{}, err
@@ -220,7 +220,7 @@ func ruledValue(sw *sweep.Sweeper, v []byte, fields []fieldRule, json bool, p pl
 			return nil, swept{}, errNoRoom
 		}
 		fitted = true
-		s = &valueSweep{sw: sw, kept: p.kept, unique: p.unique, cs: p.cs, fit: true}
+		s = newValueSweep(sw, p, true)
 		s.top = room
 		if out, err = rewriteWith(s, s.fitRules(fields, json, ruled)); err != nil {
 			return nil, swept{}, err
@@ -353,6 +353,11 @@ type valueSweep struct {
 	// leaves: the strings inside it that do, each emptied alone.
 	unreadable bool
 	leaves     int
+}
+
+// newValueSweep returns the sweep of a value at p, with fit or not.
+func newValueSweep(sw *sweep.Sweeper, p place, fit bool) *valueSweep {
+	return &valueSweep{sw: sw, kept: p.kept, unique: p.unique, cs: p.cs, fit: fit}
 }
 
 // value sweeps v, a value or a string inside one at the depth whose

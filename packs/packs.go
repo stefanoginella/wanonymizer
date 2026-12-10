@@ -240,7 +240,7 @@ func (t *Table) Addresses() []Address { return t.addresses }
 // Prefix returns the prefix of a dump table of t: its name in ASCII
 // lower case without the table's suffix (wp_2_ of wp_2_comments).
 func (t *Table) Prefix(name string) string {
-	return strings.TrimSuffix(lowerASCII(name), t.suffix)
+	return strings.TrimSuffix(LowerASCII(name), t.suffix)
 }
 
 // Keys returns the keys of the table, or nil when it is not a table of
@@ -265,7 +265,7 @@ func (t *Table) RowRule(value, column string) (Rule, bool) {
 // when block's of that value when it names the column, else the
 // table's (Column).
 func (t *Table) RowColumn(value, column string) (KeyRule, bool) {
-	if cols, ok := t.whens[lowerASCII(value)]; ok {
+	if cols, ok := t.whens[LowerASCII(value)]; ok {
 		if r, ok := cols[strings.ToLower(column)]; ok {
 			return r, true
 		}
@@ -569,11 +569,11 @@ func mergeTable(base, add tableFile) (tableFile, error) {
 			if k.Value, err = mergeName(s, "value column", base.Keys.Value, add.Keys.Value, strings.ToLower); err != nil {
 				return tableFile{}, err
 			}
-			if k.Customer, err = mergeName(s, "customer key", base.Keys.Customer, add.Keys.Customer, lowerASCII); err != nil {
+			if k.Customer, err = mergeName(s, "customer key", base.Keys.Customer, add.Keys.Customer, LowerASCII); err != nil {
 				return tableFile{}, err
 			}
-			k.Address = mergeAddresses(base.Keys.Address, add.Keys.Address, lowerASCII)
-			k.Rules, err = mergeRules(base.Keys.Rules, add.Keys.Rules, lowerASCII, func(name string, a, b yaml.Node) error {
+			k.Address = mergeAddresses(base.Keys.Address, add.Keys.Address, LowerASCII)
+			k.Rules, err = mergeRules(base.Keys.Rules, add.Keys.Rules, LowerASCII, func(name string, a, b yaml.Node) error {
 				return sameRule(a, b, true, fmt.Sprintf("%s: key %s", s, name))
 			})
 			if err != nil {
@@ -585,7 +585,7 @@ func mergeTable(base, add tableFile) (tableFile, error) {
 	out.When = slices.Clone(base.When)
 	for _, w := range add.When {
 		at := slices.IndexFunc(out.When, func(b whenFile) bool {
-			return strings.EqualFold(b.Column, w.Column) && lowerASCII(b.Value) == lowerASCII(w.Value)
+			return strings.EqualFold(b.Column, w.Column) && LowerASCII(b.Value) == LowerASCII(w.Value)
 		})
 		if at < 0 || w.Value == "" {
 			out.When = append(out.When, w)
@@ -830,7 +830,7 @@ func (t *Table) addWhens(suffix string, blocks []whenFile) error {
 		if w.Value == "" {
 			return fmt.Errorf("%s: when %s: no value", suffix, w.Column)
 		}
-		value := lowerASCII(w.Value)
+		value := LowerASCII(w.Value)
 		if _, dup := t.whens[value]; dup {
 			return fmt.Errorf("%s: when %s is %s: named twice", suffix, w.Column, w.Value)
 		}
@@ -861,9 +861,9 @@ func (t *Table) addWhens(suffix string, blocks []whenFile) error {
 	return nil
 }
 
-// lowerASCII maps A to Z to a to z and keeps every other byte, so that
+// LowerASCII maps A to Z to a to z and keeps every other byte, so that
 // a name that is not UTF-8 is never changed into another.
-func lowerASCII(s string) string {
+func LowerASCII(s string) string {
 	for i := 0; i < len(s); i++ {
 		if c := s[i]; 'A' <= c && c <= 'Z' {
 			b := []byte(s)

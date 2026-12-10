@@ -240,7 +240,7 @@ func (k *Keys) addAddresses(files []addressFile) error {
 			}
 		}
 	}
-	addrs, err := newAddresses(files, lowerASCII, func(key string) Rule { return k.exact[key].Rule })
+	addrs, err := newAddresses(files, LowerASCII, func(key string) Rule { return k.exact[key].Rule })
 	if err != nil {
 		return err
 	}
