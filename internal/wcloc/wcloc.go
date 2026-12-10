@@ -63,9 +63,10 @@ type Rules struct {
 	// code is one postcode, by code; loose, the indexes of the others
 	// (wildcards and ranges), ascending; byCountry, per country in upper
 	// case, the rows of loose whose rate or zone can fit an address of
-	// that country, made on first need; and memo, the rule sets of the
-	// addresses matched so far, at most maxMemo. A row added drops
-	// byCountry and memo.
+	// that country, made on first need, at most maxCountries countries
+	// of maxCountryKey bytes; and memo, the rule sets of the addresses
+	// matched so far, at most maxMemo, each of fields of maxMemoKey bytes
+	// at most (F-43). A row added drops byCountry and memo.
 	exact     map[string][]int
 	loose     []int
 	byCountry map[string][]int
@@ -79,6 +80,21 @@ type memoKey struct{ country, state, postcode string }
 // maxMemo bounds the rule sets that Match keeps; it starts again once
 // it holds that many.
 const maxMemo = 1 << 14
+
+// maxCountryKey and maxCountries bound the countries whose rows Match
+// keeps (byCountry): a country code of at most that many bytes, at most
+// that many countries, more than the world has; it starts again once
+// it holds that many.
+const (
+	maxCountryKey = 8
+	maxCountries  = 512
+)
+
+// maxMemoKey bounds the bytes of the country, state, and postcode of an
+// address whose rule set Match keeps: an address with longer fields,
+// which no real address has, is matched each time, so that the memo
+// never holds memory that grows with one field's length (F-43).
+const maxMemoKey = 128
 
 // changed drops what Match made from the rows so far.
 func (r *Rules) changed() {
@@ -218,8 +234,11 @@ func (s RuleSet) Empty() bool { return len(s.rows) == 0 }
 func (r *Rules) Match(a Address) RuleSet {
 	country, state := upper(a.Country), upper(a.State)
 	key := memoKey{country, state, a.Postcode}
-	if s, ok := r.memo[key]; ok {
-		return s
+	memo := len(country)+len(state)+len(a.Postcode) <= maxMemoKey
+	if memo {
+		if s, ok := r.memo[key]; ok {
+			return s
+		}
 	}
 	var s RuleSet
 	pc := newPostcode(country, a.Postcode)
@@ -241,6 +260,9 @@ func (r *Rules) Match(a Address) RuleSet {
 			s.Rules = append(s.Rules, m)
 		}
 	}
+	if !memo {
+		return s
+	}
 	if r.memo == nil || len(r.memo) >= maxMemo {
 		r.memo = map[memoKey]RuleSet{}
 	}
@@ -261,7 +283,10 @@ func (r *Rules) looseOf(country string) []int {
 			rows = append(rows, i)
 		}
 	}
-	if r.byCountry == nil {
+	if len(country) > maxCountryKey {
+		return rows
+	}
+	if r.byCountry == nil || len(r.byCountry) >= maxCountries {
 		r.byCountry = map[string][]int{}
 	}
 	r.byCountry[country] = rows
