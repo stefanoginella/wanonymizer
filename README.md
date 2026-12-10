@@ -605,6 +605,9 @@ copy:
   the live endpoint.
 - Saved cards (`woocommerce_payment_tokens`): `token`, and the
   `last4`, `expiry_year`, and `expiry_month` meta; the card type stays.
+- Shipments (`wc_order_fulfillment_meta`): `_tracking_number` and
+  `_tracking_url`, which lead to the delivery address at the carrier;
+  the fulfillment's order, status, items, provider, and dates stay.
 - Back-in-stock sign-ups: `verification_action_key` and
   `unsubscribe_action_key`; and a pending email verification,
   `_wc_email_verification_key_*`.

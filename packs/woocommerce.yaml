@@ -691,6 +691,44 @@ tables:
       email: email
       phone: phone
 
+  # wp_wc_order_fulfillments and wp_wc_order_fulfillment_meta: the
+  # shipments of an order, when the fulfillments feature is on
+  # (FulfillmentsController). The tracking number and the tracking URL
+  # lead to the delivery address at the carrier: emptied. The rest, the
+  # order link, status, items, provider, and dates, is kept (D-39).
+  - suffix: wc_order_fulfillments
+    match: [fulfillment_id, entity_type, entity_id, status, is_fulfilled, date_updated]
+    columns:
+      fulfillment_id: keep
+      entity_type: keep
+      entity_id: keep
+      status: keep
+      is_fulfilled: keep
+      date_updated: keep
+      date_deleted: keep
+  - suffix: wc_order_fulfillment_meta
+    match: [meta_id, fulfillment_id, meta_key, meta_value, date_updated]
+    columns:
+      meta_id: keep
+      fulfillment_id: keep
+      meta_key: keep
+      date_updated: keep
+      date_deleted: keep
+    keys:
+      key: meta_key
+      value: meta_value
+      rules:
+        _tracking_number: empty
+        _tracking_url: empty
+        _items: keep
+        _shipment_provider: keep
+        _provider_name: keep
+        _shipping_option: keep
+        _date_fulfilled: keep
+        _fulfillment_status: keep
+        _is_locked: keep
+        _lock_message: keep
+
   # HPOS: wp_wc_order_operational_data, the order key, cart hash, flags,
   # and paid and completed dates of each order: kept (D-01, D-13).
   - suffix: wc_order_operational_data
