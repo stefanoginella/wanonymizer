@@ -1758,6 +1758,12 @@ func (r *run) decide() error {
 	if r.order != nil {
 		row.customer = r.order.customerOf(r.heldValue(r.orderCol))
 	}
+	if r.table.Customer() != "" || r.keyCol >= 0 && r.table.Keys().Customer() != "" &&
+		asciiLower(string(row.keyName)) == r.table.Keys().Customer() {
+		// A row of an order: of a table with a customer column (HPOS), or
+		// a legacy order's customer key (M-005 D-41).
+		r.rep.Order()
+	}
 	if len(r.addrCols) > 0 {
 		r.rowAddresses()
 	}

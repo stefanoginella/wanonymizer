@@ -629,7 +629,7 @@ together with other records:
 
 - Order dates and totals: reports, refunds, and scheduled actions need
   them, but a date and a total can still match a bank statement or a
-  card payment.
+  card payment; the report says so in a run that met orders.
 - Transaction IDs and the PayPal IDs: payment debugging needs them, and
   the order notes that WooCommerce writes quote them; someone with the
   shop's gateway account can look up the payer by one.
@@ -1380,7 +1380,9 @@ failed run prints only its error. The report lists:
 - the lines on what the run did not check: among them, what the sweep
   does not find; with `--strict`, what it removed and emptied without a
   sweep; that the domain was kept, with the `wp search-replace`
-  command; on stdin, that the profile and comment names do not match
+  command; in a run that met a shop's orders, that order dates, totals,
+  and transaction IDs were kept and can match a payment record;
+  on stdin, that the profile and comment names do not match
   the users, and that the sweep knew only the users whose rows came
   before a value; and, last, how to set a password with
   `wp user update`.

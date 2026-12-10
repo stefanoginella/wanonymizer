@@ -86,6 +86,9 @@ const (
 	lineDomain = "The site domain was kept everywhere: in siteurl and home, in guid, in the links inside content " +
 		"and settings, and in the domains of a multisite network. For a local copy, change it after the import " +
 		"with wp search-replace <old-url> <new-url>."
+	// M-005 D-01, D-13, D-41: what a shop's orders keep.
+	lineOrders = "Order dates, totals, and transaction IDs were kept: together they can match a bank statement, " +
+		"a card payment, or a record of the payment gateway, which names the payer."
 	// M-003 D-09: a run without the first pass.
 	lineOwnNames = "The dump was read once, from stdin, a pipe, a path under /dev, or another input that is not a regular file, " +
 		"so first and last names, nicknames, and comment authors were drawn on their own: " +
@@ -150,6 +153,7 @@ type Report struct {
 	ownNames bool // names of users were drawn on their own (M-003 D-09)
 	onePass  bool // the dump was read once, with no first pass (M-003 D-09)
 	strict   bool // the run has --strict (M-004 D-02)
+	orders   bool // the run met an order row of a shop (M-005 D-41)
 
 	// What the sweep checked (M-004): the swept columns of the users
 	// tables, the ruled tables, and the tables of keys, in the order of
@@ -342,6 +346,13 @@ func (r *Report) OwnNames() {
 // users whose rows came before each value (M-004 D-03).
 func (r *Report) OnePass() {
 	r.onePass = true
+}
+
+// Order records that the run met an order row of a shop (M-005 D-41),
+// so that the report says that order dates, totals, and transaction IDs
+// stay.
+func (r *Report) Order() {
+	r.orders = true
 }
 
 // Address counts an address that the run met (M-005): one billing or
@@ -677,6 +688,9 @@ func (r *Report) notChecked() []string {
 	site := len(r.ruled) > 0 || len(r.keys) > 0
 	if site {
 		lines = append(lines, lineDomain)
+	}
+	if r.orders {
+		lines = append(lines, lineOrders)
 	}
 	lines = append(lines, lineSweepNames, lineSweepWords, lineSweepForms)
 	if !r.strict {
