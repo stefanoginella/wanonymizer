@@ -138,7 +138,7 @@ func newShop() *shop {
 		sites:   map[int]map[string]*site{},
 		waiting: map[siteKey]int{},
 		links:   map[int]map[string]map[uint64]uint64{},
-		names: map[int]map[string]map[uint64]accountName{},
+		names:   map[int]map[string]map[uint64]accountName{},
 	}
 }
 
