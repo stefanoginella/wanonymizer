@@ -13,7 +13,8 @@ id: M-005
 - [ ] T-07: README and pack docs, `testing.md`, and the `uat` import check of AC-08
 - [x] T-08: pack format keys `address:` and `customer:` (D-20, D-22), before T-05
 - [x] T-09: value-dependent rules (D-29), and the not-checked line of AC-09
-- [ ] T-10: `when` blocks with JSON field rules by hook (D-30)
+- [x] T-10: `when` blocks with JSON field rules by hook (D-30) (10c0d22; the queued-email paths move to T-11)
+- [ ] T-11: recursive JSON path for the queued-email args (D-32)
 - [ ] review
 - [ ] verify
 
@@ -40,7 +41,4 @@ id: M-005
 | D-29 | Three value-dependent rules join the fixed list, each in `architecture.md` under `format: 1`: email or user ID (digits stay, else the `email` rule; `_used_by` and its kin), email after an ID (a `<digits>:` prefix stays, the rest gets the `email` rule; `_used_by_email`), and hash (a trailing 32- or 64-hex hash becomes a run-key value of the same length, unique in its table, any other value kept; the hashed `rate_limit_key`, a long action's `args`); `email` keeps its meaning | The user's choice (2026-12-10, gate 3): spec `## Scope` asks for these values, and a core rule must not change meaning for core and project configs | A wider `email` rule (digits and an `<id>:` prefix stay) plus a hash rule: `email` changes meaning everywhere |
 | D-30 | `when` blocks may carry `json:` (and `serialized:`) field rules, so the Action Scheduler pack rules each hook's own paths in `args` and `extended_args`; other hooks are only swept, and a path that meets another shape is still unreadable (fail-closed) | The user's choice (2026-12-10, gate 3), extending D-15: with paths for every hook, every queued order email and download-tracking action was emptied as unreadable | A lenient path that changes nothing on another shape: a customer note in an unexpected shape gets only the sweep, which D-15 rejected. Accepting it: pending emails break on the copy |
 | D-31 | The rules are `email-or-id`, `id-email`, and `hash`; `hash` replaces the whole trailing hex run of 32 digits or more (a 40-digit SHA-1 too), same length and case, one value per hash in the run, distinct values for distinct hashes; a `hash`-ruled value with no hash stays and is swept, as `keep` | Part of a hash left in place can still confirm an IP by a guess; the sweep still catches an IP in a key with no hash | Only runs of exactly 32 or 64: a SHA-1 or a hash after a hex character stays whole. A byte-for-byte keep: an IP in such a key is not swept |
-
-## Blockers
-
-- Gate 3: every deferred email has the hook `woocommerce_send_queued_transactional_email`; the email kind is element 0 of the args JSON, so D-30's `when` on `hook` cannot tell an order-status email (`[filter,[101,{…}],"en_US"]`, emptied as unreadable today) from a customer-note or created-customer one. Which shape: (a) per-alternative field rules selected by a JSON value (`if: {"0": <filter>}`), (b) a recursive JSON path (`**.customer_note`) that rules a property wherever it sits, or (c) only sweep queued emails?
+| D-32 | A recursive JSON path (`**.<property>`) rules a property wherever it sits in a JSON value; a node of another shape does not match and nothing is emptied; the queued-email `when` block rules `**.customer_note` and the created-customer fields this way in `args` and `extended_args`, with `else: hash` for a long action's `args` (T-10); `architecture.md` lists the form | The user's choice (2026-12-10, gate 3), refining D-30: every deferred email shares one hook, and the email kind is element 0 of the args, so a fixed path emptied every pending order-status email | A selector by JSON value (`if: {"0": <filter>}`): a new key and an entry per email filter. Only sweep queued emails: the customer note and the created customer's names stay |

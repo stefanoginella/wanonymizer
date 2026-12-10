@@ -21,6 +21,7 @@
 - T-08: Pack format keys found in the build (report D-20, D-22): `address:` (the country, state, city, and postcode fields of one address, per table, keys block, or serialized or JSON field set) and `customer:` (an order row's customer column or key, beside `order:`), with their load checks and format tests; `architecture.md` lists them. Runs before T-05.
 - T-09: The value-dependent rules of report D-29 (packs and engine, format tests, `architecture.md`), and their use in `packs/woocommerce.yaml` for `_used_by` and its kin, `_used_by_email`, the rate-limit key, and a long action's `args` hash. Also the report's not-checked line that names the core and WooCommerce packs (AC-09, D-28).
 - T-10: `when` blocks with `json:` and `serialized:` field rules (report D-30), and the Action Scheduler rules of `packs/woocommerce.yaml` by hook.
+- T-11: The recursive JSON path of report D-32 (`internal/rewrite`, packs load checks, format tests, `architecture.md`), and the queued-email rules of `packs/woocommerce.yaml` on it, with the reproduction test of the order-status email args.
 
 ## Test design
 
