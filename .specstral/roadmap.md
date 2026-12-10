@@ -28,6 +28,11 @@
 - B-012: The macOS and Windows CI jobs run none of the memory tests that skip under -race (swept table, phone cache, users first); one more step costs about 40 s per runner (M-009 T-07) (added 2026-12-07)
 - B-013: The tokenizer, the rules, and the writer still run on one goroutine, which caps the speed-up at about 3.8 times where few values hold digits (the no-plugin mix measured 3.35); M-009 left them out of scope (M-009 T-06) (added 2026-12-07)
 - B-014: Switch the record line of our extension-regex check in `internal/phonenumbers/UPSTREAM.md` from `ours` to https://github.com/nyaruka/phonenumbers/pull/291, with the AC-05 test of `scripts/phonenumbers_copy_test.go` that requires an `ours` line, so the weekly watch follows the PR (M-009 D-10) (added 2026-12-07)
+- B-017: The sweep's phone replacement draws only ASCII digits, so a phone in Arabic-Indic or full-width digits under a phone hint stays whole; the `phone` rule already draws any script (M-005 D-40, D-46); extending the sweep changes the M-009 base values it pins (M-005 fix round 1) (added 2026-12-10)
+- B-018: The sweep's email pattern is ASCII-only: an address with an IDN domain, or a local part with `&` or `'` (which WordPress accepts), stays whole or in part wherever no email rule applies (M-005 review, F-49) (added 2026-12-10)
+- B-019: R-008:23 lists the session `customer` keys with the `billing_` prefix that WooCommerce strips before it stores them, and R-009:24 says a ZIP+4 always compares by its ZIP; both were wrong against WooCommerce 11.3.1 (M-005 F-01, F-41); correct the research files, and the AC-04 reference matcher in `cmd/wanonymizer/woo_matching_test.go` still copies the old ZIP+4 reading (an AC-test change) (added 2026-12-10)
+- B-020: With several packs, a later pack's table whose suffix ends in an earlier one (`acme_postmeta` after core `postmeta`) never matches without `--prefix`, though the package comment says no pack wins by order; settle it before the project config of M-006 (M-005 F-07) (added 2026-12-10)
+- B-021: A city that a tax rate names is kept only where that rate's country and state fit the address; D-11 and AC-05 read it as kept wherever a rate names it (M-005 F-37) (added 2026-12-10)
 
 ## Deferred
 
