@@ -9,9 +9,11 @@ id: M-005
 - [x] T-03: `internal/pseudo`: the postcode redraw, the fixed street, company, and city values, and the `phone` rule's replacement
 - [x] T-04: `internal/rewrite` and `internal/anonymize`: JSON field rules by path before the sweep of the rest
 - [x] T-05: `internal/anonymize`: first-pass reads, the order link (D-05), postcode and city rules with the stdin fallback, the two report counters
-- [ ] T-06: `packs/woocommerce.yaml` with every table, column, key, option, and field of `## Scope`
+- [x] T-06: `packs/woocommerce.yaml` (dcd2349); its open AC tests wait on T-09 and T-10
 - [ ] T-07: README and pack docs, `testing.md`, and the `uat` import check of AC-08
 - [x] T-08: pack format keys `address:` and `customer:` (D-20, D-22), before T-05
+- [ ] T-09: value-dependent rules (D-29), and the not-checked line of AC-09
+- [ ] T-10: `when` blocks with JSON field rules by hook (D-30)
 - [ ] review
 - [ ] verify
 
@@ -19,6 +21,7 @@ id: M-005
 
 - 8e4616b: go test ./cmd/wanonymizer -run TestWooCommerce -count=1 → 15 failing: no WooCommerce pack; the sweep empties postcodes and cities, names, emails, and phones are not linked, secrets, notes, and ruled IPs stay, no address counters in the report
 - 1e210d2: none (manual check) → AC-08 is the uat checklist `cmd/wanonymizer/testdata/uat/M-005.AC-08-import-check.md`, run on DDEV in `uat` (D-04, D-18)
+- fed93ba: go test -short -run 'TestAnonymizeReportsEachCoreTableItsKeysAndItsUnreadableValues|TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGoldenFixture|TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGeneratorMix' ./cmd/wanonymizer/ → 3 failing, all on the not-checked line, which still names only the core pack; the other AC-09 differences already hold (D-28)
 
 ## Decisions
 
@@ -34,9 +37,5 @@ id: M-005
 | D-25 | `address:` names each field exactly (`country` or `country-state` for a `CC:STATE` value, `state`, `city`, `postcode`), in a table, a keys block, or beside `serialized:` or `json:`; a keys block reads one address per order, else per user, else per table (options); the country and state of an address must be ruled `keep`, and a `postcode` or `city` rule outside an address is a load error | Refines D-22's example of a `{prefix}`: the store options share no prefix, and one form covers all four carriers; no field is drawn without its country | A `{prefix}` form: cannot describe the store options, so a second form would be needed |
 | D-26 | A `locations:` table key names a table's role (tax rate, tax rate location, shipping zone location) and its columns; the first pass reads those rows as the shop's rules for `internal/wcloc`, and they are kept byte for byte, not swept; `architecture.md` lists it under `format: 1`; built in T-05 | The user's choice (2026-12-10, gate 3): the rows hold the shop's rules, not people, AC-03 keeps them byte for byte, and a pack stays data | The three WooCommerce tables hard-coded in the engine: WooCommerce code in `internal/anonymize` |
 | D-27 | Engine readings of T-05: a user's original account name comes from the keys `first_name` and `last_name` of a keys table with a user column, when the pack rules them `first-name` and `last-name`; a key set's output waits until its country and state are read (the set ends at another order or user, or the INSERT's end; at most 64 MiB held, then drawn with what was read); rate and zone IDs carry their database and table prefix, so two sites never mix rules | Keys come in any order in a dump; two sites in one dump must keep their own rules | A pack key that marks the account-name keys: a format key for the two names WordPress core fixes |
-
-## Blockers
-
-- Gate 3: the WooCommerce pack changes the output that M-010.AC-06's base compares and M-003's core report test pin (usermeta `billing_*` ruled, `post_excerpt` replaced for `shop_order`, the address report lines). A new M-005 AC that supersedes them for these differences, or an engine change?
-- Gate 3: `_used_by`, `_used_by_email`, and the hashed `rate_limit_key` need value-dependent rules (a user ID stays, an `<id>:` prefix stays, a trailing hash is replaced): new rules in the fixed list, or a wider `email` rule?
-- Gate 3: Action Scheduler JSON rules apply to every hook, so the args of other hooks (a queued order email, download tracking) are emptied as unreadable: `when` blocks with `json:` rules by hook, a lenient JSON path, or accept?
+| D-29 | Three value-dependent rules join the fixed list, each in `architecture.md` under `format: 1`: email or user ID (digits stay, else the `email` rule; `_used_by` and its kin), email after an ID (a `<digits>:` prefix stays, the rest gets the `email` rule; `_used_by_email`), and hash (a trailing 32- or 64-hex hash becomes a run-key value of the same length, unique in its table, any other value kept; the hashed `rate_limit_key`, a long action's `args`); `email` keeps its meaning | The user's choice (2026-12-10, gate 3): spec `## Scope` asks for these values, and a core rule must not change meaning for core and project configs | A wider `email` rule (digits and an `<id>:` prefix stay) plus a hash rule: `email` changes meaning everywhere |
+| D-30 | `when` blocks may carry `json:` (and `serialized:`) field rules, so the Action Scheduler pack rules each hook's own paths in `args` and `extended_args`; other hooks are only swept, and a path that meets another shape is still unreadable (fail-closed) | The user's choice (2026-12-10, gate 3), extending D-15: with paths for every hook, every queued order email and download-tracking action was emptied as unreadable | A lenient path that changes nothing on another shape: a customer note in an unexpected shape gets only the sweep, which D-15 rejected. Accepting it: pending emails break on the copy |

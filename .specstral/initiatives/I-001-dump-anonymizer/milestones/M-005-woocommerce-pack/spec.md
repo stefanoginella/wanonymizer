@@ -5,10 +5,11 @@ type: feature
 rigor: strict
 uat: yes
 status: building
-spec_hash: 83382ae35f5a264d509a956f7364d5d7055430b964cf7b5c7721cd2918d04955
+spec_hash: 6f3b55bdf211e250f2a313a00261a3c6100b07154dc6cc146d1b4bfae6086b07
 ac_test_commits:
   - 8e4616be09b8316c8b29e12bd45d6b1af845b980 aa73297675ce
   - 1e210d2fc7d44f68bc4715a6d7edf2977baad472 83382ae35f5a
+  - fed93ba10491dbc11f6a6f261c789e1d7d987469 6f3b55bdf211
 ---
 
 ## Goal
@@ -49,6 +50,7 @@ A built-in WooCommerce pack for WooCommerce 11.3.1 core ([R-008](../../../../res
 - AC-06: Every session value, serialized meta value, and Action Scheduler JSON that a rule rewrites inside unserializes (or decodes) to the same structure with only its ruled and swept strings changed, with each `s:` length equal to its new byte count, when the fixture holds sessions with carts and pending `woocommerce_send_queued_transactional_email` actions with args under and over 191 characters.
 - AC-07: An address read before the tax and shipping tables gets the replacement of a postcode and a city that no rule names, the run exits 0, and the report counts those addresses and advises a FILE, when the fixture comes on stdin in mysqldump order.
 - AC-08: The output of the `uat` fixture imports into an empty WordPress with WooCommerce 11.3 on DDEV, and the orders list, an HPOS and a legacy order edit screen, "Recalculate" on an order (the same tax and shipping totals as on the import of the original), a customer's checkout prefill and cart, a download link, and the store's tax by base address work on the copy.
+- AC-09: The base compares of M-010.AC-06 (golden fixtures and generator mixes, default and `--strict`, FILE and stdin) and the core report of M-004.AC-07 match their base as before, except where the WooCommerce pack rules a value by `## Scope` (the `billing_*` user meta keys and a `shop_order`'s `post_excerpt`, with their report classes and counts), the address lines of the report, and the not-checked line that names the packs with rules, when the fixtures and mixes run with the built-in packs (supersedes M-010.AC-06, M-004.AC-07).
 
 ## Decisions
 
@@ -74,3 +76,4 @@ A built-in WooCommerce pack for WooCommerce 11.3.1 core ([R-008](../../../../res
 ## Amendments
 
 - D-18: The uat checklist of AC-08, `cmd/wanonymizer/testdata/uat/M-005.AC-08-import-check.md`, comes in a second AC-test commit before any production code; no AC changes. The user's choice (2026-12-10): the first AC-test commit left it out, and `specstral check` traces AC-08 only through it.
+- D-28: AC-09 added: the WooCommerce pack changes output that the M-010.AC-06 base compares and the M-004.AC-07 core report pin, only where `## Scope` rules a value; the new AC-test commit changes those tests for exactly these differences and re-tags them. The user's choice (2026-12-10, gate 3), over an engine change that counts a later pack's `when` rule only once a matching row is read: it fixes only the `post_excerpt` class, and the generator dumps hold real `billing_*` user meta.
