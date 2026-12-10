@@ -42,14 +42,16 @@ tidy:
 	@echo '==> go mod tidy -diff'
 	@go mod tidy -diff
 
-# The swept-table, the phone-cache, and the users-first memory tests skip
-# themselves under -race, where they are about 20 times slower, so they
-# run on their own without it (M-004 review F-39, M-009 D-02).
+# The swept-table, the phone-cache, the users-first, the shop, and the
+# held-options memory tests skip themselves under -race, where they are
+# 10 to 20 times slower (the shop and options tests kept the -race run
+# past go test's 10-minute limit on the macOS CI runner), so they run on
+# their own without it (M-004 review F-39, M-009 D-02, M-005).
 test:
 	@echo '==> go test -race ./...'
 	@go test -race ./...
-	@echo '==> go test (the swept-table, phone-cache, and users-first memory tests, without -race)'
-	@go test -count=1 -run '^(TestAnonymizeSweepsALargePluginTableInBoundedMemory|TestAnonymizeSweepsRepeatedTextsPastTheCacheBoundInBoundedMemory|TestAnonymizeSweepsALargeTableAfter50000UsersInBoundedMemory)$$' ./cmd/wanonymizer/
+	@echo '==> go test (the swept-table, phone-cache, users-first, shop, and held-options memory tests, without -race)'
+	@go test -count=1 -run '^(TestAnonymizeSweepsALargePluginTableInBoundedMemory|TestAnonymizeSweepsRepeatedTextsPastTheCacheBoundInBoundedMemory|TestAnonymizeSweepsALargeTableAfter50000UsersInBoundedMemory|TestAnonymizeFirstPassReadsTheShopsRulesAndOrderLinksInBoundedMemory|TestOptionsHeldOutputStaysUnderTheHeapLimit)$$' ./cmd/wanonymizer/
 
 build:
 	@echo '==> go build -o /dev/null ./...'

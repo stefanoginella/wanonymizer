@@ -45,9 +45,15 @@ func optionsDump(n int, cityFirst bool) []byte {
 // F-18 (risk: memory growth on a multi-GB dump): the output held while
 // the options key set waits for its country is bounded by what it takes
 // in memory (64 MiB), not by its raw bytes alone.
+// Skipped under -short, and under the race detector, as the shop memory
+// test: about 2 s without it, 26 s with it; make check runs it on its
+// own without -race.
 func TestOptionsHeldOutputStaysUnderTheHeapLimit(t *testing.T) {
 	if testing.Short() {
 		t.Skip("holds 400,000 option rows; runs without -short")
+	}
+	if raceEnabled {
+		t.Skip("about 13 times slower under the race detector; runs without -race")
 	}
 	const n = 400000
 	for _, cityFirst := range []bool{false, true} {

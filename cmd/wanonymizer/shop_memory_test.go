@@ -145,9 +145,16 @@ func shopPack(t *testing.T) *packs.Pack {
 // peak; the addresses take their customers' new first names (D-05) and
 // keep a postcode that a rate names exactly, counted in the report
 // (D-12), so the run read the links and the rules.
+// Skipped under -short, and under the race detector, as the swept-table
+// test: about 80 s there on 16 cores, it pushed the -race run of this
+// package past go test's 10-minute limit on the macOS CI runner; make
+// check runs it on its own without -race.
 func TestAnonymizeFirstPassReadsTheShopsRulesAndOrderLinksInBoundedMemory(t *testing.T) {
 	if testing.Short() {
 		t.Skip("streams 330 MB twice per run; runs without -short")
+	}
+	if raceEnabled {
+		t.Skip("about 80 s under the race detector; runs without -race")
 	}
 	dir := t.TempDir()
 	in := filepath.Join(dir, "shop.sql")
