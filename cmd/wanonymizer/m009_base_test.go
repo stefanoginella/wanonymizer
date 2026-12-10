@@ -136,7 +136,7 @@ func TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGoldenFixture(t *testing.T) 
 	for _, c := range baseCases() {
 		t.Run(c.name(), func(t *testing.T) {
 			got := runBaseCase(t, c)
-			strict, stdin := c.mode == strictMode, c.input == testutil.StdinInput
+			strict := c.mode == strictMode
 			for _, part := range []struct {
 				entry string
 				got   []byte
@@ -157,7 +157,7 @@ func TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGoldenFixture(t *testing.T) 
 					continue
 				}
 				text := part.entry == "stderr.txt"
-				assertBaseReport(t, entry+" against the base tree", wooBaseReport(t, entry, w, text, strict, stdin), part.got, text)
+				assertBaseReport(t, entry+" against the base tree", wooBaseReport(t, entry, w, text, strict), part.got, text)
 			}
 		})
 	}

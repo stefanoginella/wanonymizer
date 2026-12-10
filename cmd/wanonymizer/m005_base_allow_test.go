@@ -15,17 +15,19 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
 )
 
-// The differences that M-005.AC-09 (D-28) allows between a run with the
-// built-in packs and the M-009 base of M-010.AC-06 and the core report
-// of M-004.AC-07, and nothing more: the billing_* user meta keys that
-// the WooCommerce pack rules (spec Scope), checked by their kind in the
-// dump (wooUserMetaKinds) and moved from the keys without a rule to the
-// rewritten rows in the report, with their sweep counts; post_excerpt of
-// a posts table, which the pack replaces in a shop_order (D-06), in the
-// replaced class of the report (the base fixtures and mixes hold no
-// shop_order, so no excerpt value may change); the address lines of the
-// report (AC-05, AC-07); and the not-checked line that names the packs
-// with rules (wooBaseReport).
+// The differences that M-005.AC-09 (D-28, D-44) allows between a run
+// with the built-in packs and the M-009 base of M-010.AC-06 and the core
+// report of M-004.AC-07, and nothing more: the billing_* user meta keys
+// that the WooCommerce pack rules (spec Scope), checked by their kind in
+// the dump (wooUserMetaKinds; billing_phone in the default mode is the
+// base's own sweep value, D-44) and moved from the keys without a rule
+// to the rewritten rows in the report, with their sweep counts;
+// post_excerpt of a posts table, which the pack replaces in a shop_order
+// (D-06), in the replaced class of the report (the base fixtures and
+// mixes hold no shop_order, so no excerpt value may change); the line of
+// the addresses kept by a rule (AC-05; the base dumps hold no tax or
+// shipping table, so no stdin advice, D-44); and the not-checked line
+// that names the packs with rules (wooBaseReport).
 
 // The not-checked line on the tables with rules: the base's, and the one
 // of AC-09, which names the core and WooCommerce packs, word for word.
@@ -36,16 +38,13 @@ const (
 		"the tables of other plugins and themes included, is a table without a rule."
 )
 
-// The address lines of the report (AC-05, AC-07; D-12, D-02): the
-// addresses whose postcode or city a tax or shipping rule kept, and on
-// stdin those replaced before the rules were read, with the advice of a
-// FILE.
-const (
-	wooLineAddrKept   = "addresses whose postcode or city a tax or shipping rule kept: "
-	wooLineAddrBefore = "addresses replaced before the tax and shipping rules were read: "
-	wooAdviceFile     = "their postcodes and cities were drawn as if the shop had no tax or shipping rule. " +
-		"Give the dump as a FILE so that they keep the tax rates and shipping zones that they match."
-)
+// wooLineAddrKept is the address line of the report on the addresses
+// whose postcode or city a tax or shipping rule kept (AC-05; D-12). The
+// line of the addresses replaced before the rules were read, with the
+// advice of a FILE (AC-07), is only for a dump whose location rows come
+// after its addresses; the base dumps hold no tax or shipping table, so
+// it is not in their reports, on stdin too (D-44, F-09).
+const wooLineAddrKept = "addresses whose postcode or city a tax or shipping rule kept: "
 
 // wooFixedCity is the fixed city of D-11 and report D-17: Example City,
 // as no tax rate of the base fixtures and mixes names it (they hold no
@@ -146,9 +145,12 @@ func dumpRows(toks []baseToken, suffix string, layout []string) []dumpRow {
 // of the same umeta_id with its value replaced by its kind
 // (checkWooUserMeta). A row that the base holds too (the default mode,
 // which swept it) keeps its place, and only its meta_value is exempt
-// from the compare with the base; a row that the base does not hold is
-// one that --strict removed as a key without a rule, and leaves the
-// compare with its comma, with --strict only.
+// from the compare with the base, but for billing_phone: the base holds
+// the sweep's replacement of the same number under the same seeded run
+// key, and the compare pins it (D-44, F-16); a row that the base does
+// not hold is one that --strict removed as a key without a rule, and
+// leaves the compare with its comma, with --strict only, where the phone
+// is checked by its shape (wooPhoneError).
 func allowWooUserMeta(t *testing.T, what string, base, got []baseToken, input []byte, strict bool) []baseToken {
 	t.Helper()
 	var ruled []dumpRow
@@ -169,6 +171,8 @@ func allowWooUserMeta(t *testing.T, what string, base, got []baseToken, input []
 	for _, r := range ruled {
 		id := r.table + "/" + r.text(got, "umeta_id")
 		switch {
+		case inBase[id] && wooUserMetaKinds[r.text(got, "meta_key")] == wooKindPhone:
+			// Pinned to the base's sweep value by the compare (D-44).
 		case inBase[id]:
 			got[r.vals["meta_value"]].allowed = true
 		case !strict:
@@ -342,15 +346,17 @@ func wooPhoneError(got, orig string) string {
 // replaced; the keys of wooUserMetaKinds out of each usermeta table's
 // keys without a rule, their rows rewritten, and their sweep counts out
 // of the table's; and, when the dump holds addresses (a billing_city
-// row each), the address counters: none kept by a rule (the base dumps
-// hold no tax or shipping rule), and on stdin each replaced before the
-// rules were read.
-func wooBaseReport(t *testing.T, what string, base []byte, text, strict, stdin bool) []byte {
+// row each), the address counters: none kept by a rule and none replaced
+// before the rules were read, as a FILE and on stdin alike, since the
+// base dumps hold no tax or shipping table (D-44, F-09): the text report
+// holds no line on the addresses replaced before the rules and no advice
+// of a FILE.
+func wooBaseReport(t *testing.T, what string, base []byte, text, strict bool) []byte {
 	t.Helper()
 	if text {
-		return wooBaseText(t, what, string(base), strict, stdin)
+		return wooBaseText(t, what, string(base), strict)
 	}
-	return wooBaseJSON(t, what, base, strict, stdin)
+	return wooBaseJSON(t, what, base, strict)
 }
 
 // movePostExcerpt returns the kept and replaced lists of a posts table
@@ -414,7 +420,7 @@ var (
 )
 
 // wooBaseText applies the differences of AC-09 to a base text report.
-func wooBaseText(t *testing.T, what, base string, strict, stdin bool) []byte {
+func wooBaseText(t *testing.T, what, base string, strict bool) []byte {
 	t.Helper()
 	old := "  - " + baseLineOtherTables + "\n"
 	if strings.Count(base, old) != 1 {
@@ -443,11 +449,7 @@ func wooBaseText(t *testing.T, what, base string, strict, stdin bool) []byte {
 			out = append(out, rest...)
 			i = j - 1
 		case l == "not checked by this run:" && addresses > 0:
-			out = append(out, wooLineAddrKept+"0")
-			if stdin {
-				out = append(out, wooLineAddrBefore+strconv.Itoa(addresses)+"; "+wooAdviceFile)
-			}
-			out = append(out, l)
+			out = append(out, wooLineAddrKept+"0", l)
 		default:
 			out = append(out, l)
 		}
@@ -658,7 +660,7 @@ func strNodes(ss []string) []*jsonNode {
 var jsonCountKeys = []string{"email", "phone", "ip", "token", "known_user", "name_hint"}
 
 // wooBaseJSON applies the differences of AC-09 to a base --report JSON.
-func wooBaseJSON(t *testing.T, what string, base []byte, strict, stdin bool) []byte {
+func wooBaseJSON(t *testing.T, what string, base []byte, strict bool) []byte {
 	t.Helper()
 	d := json.NewDecoder(bytes.NewReader(base))
 	d.UseNumber()
@@ -741,12 +743,8 @@ func wooBaseJSON(t *testing.T, what string, base []byte, strict, stdin bool) []b
 		}
 	}
 	if addresses > 0 {
-		before := 0
-		if stdin {
-			before = addresses
-		}
 		root.keys = append(root.keys, "addresses_kept_by_rule", "addresses_replaced_before_rules")
-		root.vals = append(root.vals, numNode(0), numNode(before))
+		root.vals = append(root.vals, numNode(0), numNode(0))
 	}
 	b, err := json.MarshalIndent(root, "", "  ")
 	if err != nil {

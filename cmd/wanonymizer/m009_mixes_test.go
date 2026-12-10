@@ -132,11 +132,11 @@ func readMixOutputs(t *testing.T) map[string][]byte {
 	}
 }
 
-// M-005.AC-09 (supersedes M-010.AC-06; M-005 D-28, M-010 D-04, M-009
-// D-04; risk: the patched phone library, the cache, or the parallel
-// sweep finds other numbers, P×I 6; risk: the sweep misses personal
-// data, 9): for each mix of the generator (M-009.AC-07), a 1 MiB dump of
-// seed 9, with the built-in packs, in the default mode and with
+// M-005.AC-09 (supersedes M-010.AC-06; M-005 D-28, D-44, M-010 D-04,
+// M-009 D-04; risk: the patched phone library, the cache, or the
+// parallel sweep finds other numbers, P×I 6; risk: the sweep misses
+// personal data, 9): for each mix of the generator (M-009.AC-07), a 1 MiB
+// dump of seed 9, with the built-in packs, in the default mode and with
 // --strict, as a FILE and on stdin, gives the output dump of the tree
 // before M-009's anonymizer changes under the same seeded run key, value
 // by value, but for realistic names with the logins, slugs, emails,
@@ -144,17 +144,18 @@ func readMixOutputs(t *testing.T) map[string][]byte {
 // and for the billing_* user meta that the WooCommerce pack rules
 // (assertBaseDump): each the input's row with its value by its kind (the
 // user's new first and last name, the user's new email, a phone of the
-// original's shape, the fixed city), kept in place in the default mode
-// and kept with --strict where the base removed it; and its text report
-// on stderr and --report JSON byte for byte, but for the IP and
-// name-hint counts that an IPv4 replacement changes (assertBaseReport)
-// and the differences of the WooCommerce pack that AC-09 allows
-// (wooBaseReport): post_excerpt replaced in the posts table, the
-// billing_* keys out of the keys without a rule with their rows
-// rewritten and their sweep counts, the address lines (none kept by a
-// rule; on stdin each replaced before the rules, with the advice of a
-// FILE), and the not-checked line that names the core and WooCommerce
-// packs.
+// original's shape, the fixed city), kept in place in the default mode,
+// where billing_phone is the base's own sweep value (D-44), and kept
+// with --strict where the base removed it; and its text report on stderr
+// and --report JSON byte for byte, but for the IP and name-hint counts
+// that an IPv4 replacement changes (assertBaseReport) and the
+// differences of the WooCommerce pack that AC-09 allows (wooBaseReport):
+// post_excerpt replaced in the posts table, the billing_* keys out of
+// the keys without a rule with their rows rewritten and their sweep
+// counts, the address counts (none kept by a rule, and none replaced
+// before the rules, on stdin too: the mixes hold no tax or shipping
+// table, so no advice of a FILE, D-44), and the not-checked line that
+// names the core and WooCommerce packs.
 func TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGeneratorMix(t *testing.T) {
 	want := readMixOutputs(t)
 	inputs := map[string][]byte{}
@@ -165,7 +166,7 @@ func TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGeneratorMix(t *testing.T) {
 	for _, c := range mixCases() {
 		t.Run(c.name(), func(t *testing.T) {
 			got := runMixCase(t, c, inputs[c.in.mix])
-			strict, stdin := c.mode == strictMode, c.input == testutil.StdinInput
+			strict := c.mode == strictMode
 			for _, part := range []struct {
 				entry string
 				got   []byte
@@ -186,7 +187,7 @@ func TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGeneratorMix(t *testing.T) {
 					continue
 				}
 				text := part.entry == "stderr.txt"
-				assertBaseReport(t, entry+" against the base tree", wooBaseReport(t, entry, w, text, strict, stdin), part.got, text)
+				assertBaseReport(t, entry+" against the base tree", wooBaseReport(t, entry, w, text, strict), part.got, text)
 			}
 		})
 	}
