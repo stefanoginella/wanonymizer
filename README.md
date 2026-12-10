@@ -765,6 +765,12 @@ A run stops with exit 1 when the input holds:
   core table;
 - a hex or bit literal that is not well formed, such as `X'abc'`, or a
   column list or `CREATE TABLE` of more than 4096 columns;
+- an `INSERT` into a table of a shop's tax or shipping rules
+  (`woocommerce_tax_rates`, `woocommerce_tax_rate_locations`,
+  `woocommerce_shipping_zone_locations`) whose column list leaves out a
+  column that the rules read, such as `tax_rate_id`: its rows could not
+  be linked to their rate or zone; the error names the table and the
+  column;
 - a charset, declared by `SET NAMES` or the like, in which a
   backslash byte can sit inside a character (`big5`, `cp932`,
   `gb18030`, `gbk`, `sjis`), or that is not byte-based (`ucs2`,

@@ -117,6 +117,10 @@ const (
 
 	// F-81: a value maps to its rule through its column's name.
 	reasonTwiceColumn = "an INSERT into a table of the rules whose column list, or CREATE TABLE when it has none, names one column twice"
+
+	// M-005 D-42: the rows of a shop's location rules link by their
+	// columns.
+	reasonLocationColumn = "an INSERT into a table of a shop's tax or shipping rules whose column list leaves out a column that the rules read"
 )
 
 // stopWait is how long a signal waits for the output to come free, so
@@ -813,7 +817,14 @@ func (r *run) start(st *dump.Statement) error {
 	}
 	if l := table.Locations(); l != nil {
 		// The rows of a shop's location rules stay as they are (M-005
-		// D-26); on stdin the run reads them as they come (D-02).
+		// D-26); on stdin the run reads them as they come (D-02). A row
+		// without a column that the rules read cannot be linked to its
+		// rate or zone, which would then fit every address (D-42).
+		for _, c := range []string{l.ID, l.Country, l.State, l.Code, l.Type} {
+			if c != "" && !slices.ContainsFunc(values, func(n string) bool { return strings.EqualFold(n, c) }) {
+				return r.stop(reasonLocationColumn, fmt.Errorf("table %s: column %s", st.Table, c))
+			}
+		}
 		r.shop.siteFor(r.segment, table.Prefix(st.Table)).roles[l.Role] = true
 		if !r.first {
 			r.mode = modeKeep
