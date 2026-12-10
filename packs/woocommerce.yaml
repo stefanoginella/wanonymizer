@@ -1,0 +1,1094 @@
+# The WooCommerce pack: the rules for the tables, keys, and options of
+# WooCommerce 11.3.1 core and its bundled Action Scheduler 4.1.0 (M-005,
+# R-008), for orders stored in HPOS, in posts (legacy), or in both (data
+# sync on).
+#
+# It loads after core.yaml. A table here whose suffix is the suffix of a
+# core table (comments, commentmeta, options, posts, postmeta, usermeta)
+# names no match columns: its rules, keys, addresses, and when blocks
+# merge into the core table's, and a column, key, or when value that
+# both packs rule differently fails the load. Every other table is
+# WooCommerce's own. The format, the rules, and what happens to a table,
+# a column, or a key without a rule are those of core.yaml.
+#
+# The address rules of M-005: phone (the replacement that the sweep's
+# phone detector gives the same number), street (one fixed street
+# value, I-001 D-16), company (one fixed company value, D-08), city (kept
+# when a tax rate of the shop names it, else one fixed city value, D-11),
+# and postcode (kept when a tax or shipping rule names it exactly, else
+# drawn again in its shape until it matches the same rules and passes its
+# country's check, D-09, D-10, D-12). A city or postcode is read with the
+# country and state of its own address (address:), which are kept. The
+# README names the fixed values.
+#
+# Names follow the order's customer (D-05): a first or last name equal to
+# the original account name of the order's customer gets that customer's
+# new name; any other gets a name of its own, the same for the same
+# original. A table that names its order column (order:) links its rows
+# to the order, and wc_orders and the legacy _customer_user key give each
+# order its customer (customer:).
+#
+# Kept as they are, and swept (D-01, D-13): order IDs and links, order
+# keys, dates and totals, statuses, payment methods, transaction IDs,
+# countries and states, and the tax, shipping, order item, lookup, and
+# stats tables. A date and a total can still match a bank statement, and
+# a postcode that the shop's rules name stays: the README says so.
+format: 1
+
+tables:
+  # --- Action Scheduler 4.1.0 ---------------------------------------------
+
+  # wp_actionscheduler_actions: the scheduled actions. Their args are a
+  # JSON array, in args when it fits in 191 characters, else in
+  # extended_args, with the MD5 of the JSON in args.
+  - suffix: actionscheduler_actions
+    match: [action_id, hook, status, args, schedule, extended_args]
+    columns:
+      # The action's ID, hook, state, dates, priority, attempts, schedule,
+      # group, and claim: no personal data, and the scheduler needs them.
+      action_id: keep
+      hook: keep
+      status: keep
+      scheduled_date_gmt: keep
+      scheduled_date_local: keep
+      priority: keep
+      schedule: keep
+      group_id: keep
+      attempts: keep
+      last_attempt_gmt: keep
+      last_attempt_local: keep
+      claim_id: keep
+      # A pending woocommerce_new_customer_note email holds
+      # [filter, [{order_id, customer_note}], locale]: the customer's note
+      # becomes filler of its byte length (D-06, D-15). The rest of the
+      # args is kept and swept. A value that is no JSON array or object,
+      # such as the MD5 in args when the JSON sits in extended_args, or
+      # whose path 1.0 holds a number (the order ID of another queued
+      # email), cannot be read with the rule: it is emptied and counted
+      # as unreadable (M-005 T-04).
+      args:
+        json:
+          1.0.customer_note: filler
+      # A pending woocommerce_created_customer email holds
+      # [filter, [customer_id, {first_name, last_name, source, user_login,
+      # user_email, role}, password_generated], locale] (R-008), over 191
+      # characters: the names get names of their own (D-21), the login
+      # the new login of the same original, and the email the run's
+      # email replacement (D-15). The rest is kept and swept.
+      extended_args:
+        json:
+          1.1.first_name: first-name
+          1.1.last_name: last-name
+          1.1.user_login: login
+          1.1.user_email: email
+
+  # wp_actionscheduler_claims and wp_actionscheduler_groups: claim IDs,
+  # dates, and group slugs. They name no one.
+  - suffix: actionscheduler_claims
+    match: [claim_id, date_created_gmt]
+    columns:
+      claim_id: keep
+      date_created_gmt: keep
+  - suffix: actionscheduler_groups
+    match: [group_id, slug]
+    columns:
+      group_id: keep
+      slug: keep
+
+  # wp_actionscheduler_logs: the log of each action. A message can quote
+  # an exception's text: kept and swept, so the emails, phone numbers,
+  # IPs, and keys in it are replaced or cut out.
+  - suffix: actionscheduler_logs
+    match: [log_id, action_id, message, log_date_gmt]
+    columns:
+      log_id: keep
+      action_id: keep
+      message: keep
+      log_date_gmt: keep
+      log_date_local: keep
+
+  # --- WordPress core tables ----------------------------------------------
+
+  # wp_comments: order notes (comment type order_note) and product
+  # reviews (review) sit here beside the comments.
+  - suffix: comments
+    when:
+      # A note that WooCommerce wrote itself, with author WooCommerce, is
+      # the order's debugging trail: its author, agent, and body are kept
+      # and swept (D-03), so a payer's email in it is replaced. Its email,
+      # woocommerce@ and the shop's host, gets the core comment rule. A
+      # note that staff wrote, and a product review (D-16), keep the core
+      # comment rules: the body becomes filler and the agent is emptied.
+      - column: comment_author
+        value: WooCommerce
+        columns:
+          comment_author: keep
+          comment_content: keep
+          comment_agent: keep
+
+  # wp_commentmeta: the meta of order notes and product reviews.
+  - suffix: commentmeta
+    keys:
+      rules:
+        # Whether a note went to the customer, and its group and title
+        # (REST v4): flags and fixed labels.
+        is_customer_note: keep
+        note_group: keep
+        note_title: keep
+        # A review's rating, its verified-owner flag, and the order,
+        # variation, and moderation state of a review from the order
+        # review flow: numbers, IDs, and flags.
+        rating: keep
+        verified: keep
+        _review_order_id: keep
+        _review_variation_id: keep
+        _review_variation_summary: keep
+        _wc_auto_rejected: keep
+        _wc_moderator_held: keep
+
+  # wp_options: the store's address, its email settings, and the secrets
+  # of its gateways and services.
+  - suffix: options
+    keys:
+      # The store's address (D-14): woocommerce_default_country holds the
+      # country and the state in one value (GB, US:CA), and the city and
+      # postcode match the shop's rules as a customer's do, so tax by the
+      # store base and local pickup keep matching.
+      address:
+        - country-state: woocommerce_default_country
+          city: woocommerce_store_city
+          postcode: woocommerce_store_postcode
+      rules:
+        # The store address: street lines the fixed street value, the city
+        # and the postcode by the address rules, the country and state
+        # kept (D-14).
+        woocommerce_store_address: street
+        woocommerce_store_address_2: street
+        woocommerce_store_city: city
+        woocommerce_store_postcode: postcode
+        woocommerce_default_country: keep
+        # The point-of-sale store's address, email, and phone: the store
+        # address rules; its name is the shop's own.
+        woocommerce_pos_store_address: street
+        woocommerce_pos_store_email: email
+        woocommerce_pos_store_phone: phone
+        woocommerce_pos_store_name: keep
+        # The sender, reply-to, and stock alert addresses: the run's
+        # email replacement of the same address.
+        woocommerce_email_from_address: email
+        woocommerce_email_reply_to_address: email
+        woocommerce_stock_email_recipient: email
+        # The store email of the setup wizard's answers; the rest of
+        # them (industry, size, plugins) is kept and swept.
+        woocommerce_onboarding_profile:
+          serialized:
+            store_email: email
+        # The admin emails' recipients, CC, and BCC: the run's email
+        # replacement (R-008). The other settings of each email (subject,
+        # heading, type) are kept and swept.
+        woocommerce_new_order_settings:
+          serialized:
+            recipient: email
+            cc: email
+            bcc: email
+        woocommerce_cancelled_order_settings:
+          serialized:
+            recipient: email
+            cc: email
+            bcc: email
+        woocommerce_failed_order_settings:
+          serialized:
+            recipient: email
+            cc: email
+            bcc: email
+        woocommerce_admin_payment_gateway_enabled_settings:
+          serialized:
+            recipient: email
+            cc: email
+            bcc: email
+        woocommerce_order_withdrawal_requested_settings:
+          serialized:
+            recipient: email
+            cc: email
+            bcc: email
+        # The bank accounts that BACS shows to customers: the holder,
+        # number, sort code, IBAN, and BIC are emptied; the bank's name
+        # stays, as it names no person (report D-19).
+        woocommerce_bacs_accounts:
+          serialized:
+            "*.account_name": empty
+            "*.account_number": empty
+            "*.sort_code": empty
+            "*.iban": empty
+            "*.bic": empty
+        # PayPal Standard: the account and receiver emails get the run's
+        # email replacement; the identity token and the live and sandbox
+        # API credentials are emptied (report D-19). The other settings
+        # (title, logo URL, modes) are kept and swept.
+        woocommerce_paypal_settings:
+          serialized:
+            email: email
+            receiver_email: email
+            identity_token: empty
+            api_username: empty
+            api_password: empty
+            api_signature: empty
+            sandbox_api_username: empty
+            sandbox_api_password: empty
+            sandbox_api_signature: empty
+        # The key of the store's coming-soon preview link: emptied.
+        woocommerce_share_key: empty
+        # The WooCommerce.com connection: its access token and secret are
+        # emptied; the account's email gets the run's email replacement
+        # and its name a name of its own. The site ID and dates stay.
+        woocommerce_helper_data:
+          serialized:
+            auth.access_token: empty
+            auth.access_token_secret: empty
+            auth_user_data.email: email
+            auth_user_data.name: name
+        # The MaxMind license key of geolocation: emptied; the database
+        # path stays.
+        woocommerce_maxmind_geolocation_settings:
+          serialized:
+            license_key: empty
+        # Settings that name no one: how tax is calculated and on which
+        # address, the currency, and the cash, cheque, and bank transfer
+        # gateways' texts (kept and swept).
+        woocommerce_tax_based_on: keep
+        woocommerce_calc_taxes: keep
+        woocommerce_currency: keep
+        woocommerce_bacs_settings: keep
+        woocommerce_cheque_settings: keep
+        woocommerce_cod_settings: keep
+
+  # wp_posts: a legacy order (shop_order) and a refund
+  # (shop_order_refund) are posts. The title (Order and its date),
+  # status, dates, and parent stay as core keeps them.
+  - suffix: posts
+    when:
+      # The excerpt is the customer's checkout note: filler of its byte
+      # length (D-06). The password is the order key, the same string as
+      # _order_key, kept so that the two copies agree (D-13).
+      - column: post_type
+        value: shop_order
+        columns:
+          post_excerpt: filler
+          post_password: keep
+      # A refund's password is a key of its own, kept like an order key
+      # (report D-19); an older refund's excerpt can hold the refund
+      # reason, staff free text: filler, as _refund_reason.
+      - column: post_type
+        value: shop_order_refund
+        columns:
+          post_excerpt: filler
+          post_password: keep
+
+  # wp_postmeta: the legacy copy of each order, its refunds, and the
+  # coupons. Its rows link to their order by post_id, whose customer is
+  # the _customer_user key of the same order (D-05).
+  - suffix: postmeta
+    order: post_id
+    keys:
+      customer: _customer_user
+      # The billing and shipping address of each order: the keys of one
+      # order are one key set (D-25).
+      address:
+        - country: _billing_country
+          state: _billing_state
+          city: _billing_city
+          postcode: _billing_postcode
+        - country: _shipping_country
+          state: _shipping_state
+          city: _shipping_city
+          postcode: _shipping_postcode
+      rules:
+        # The billing and shipping names: the new names of the order's
+        # customer where they are the customer's original account names,
+        # else names of their own (D-05).
+        _billing_first_name: first-name
+        _billing_last_name: last-name
+        _shipping_first_name: first-name
+        _shipping_last_name: last-name
+        # A non-empty company: the fixed company value (D-08). Street
+        # lines: the fixed street value (I-001 D-16).
+        _billing_company: company
+        _billing_address_1: street
+        _billing_address_2: street
+        _shipping_company: company
+        _shipping_address_1: street
+        _shipping_address_2: street
+        # The city and the postcode by the address rules (D-09 to D-12);
+        # the country and the state kept.
+        _billing_city: city
+        _billing_postcode: postcode
+        _billing_country: keep
+        _billing_state: keep
+        _shipping_city: city
+        _shipping_postcode: postcode
+        _shipping_country: keep
+        _shipping_state: keep
+        # The billing email: the run's email replacement, the same as in
+        # wc_orders, the address rows, and the download permissions.
+        _billing_email: email
+        # The phones: the replacement that the sweep gives the same
+        # number.
+        _billing_phone: phone
+        _shipping_phone: phone
+        # The customer's IP: the replacement that the same address gets
+        # everywhere in the run (D-07); the browser string is emptied.
+        _customer_ip_address: ip
+        _customer_user_agent: empty
+        # The address fields joined for the admin search: emptied, and
+        # WooCommerce rebuilds them on the next save of the order.
+        _billing_address_index: empty
+        _shipping_address_index: empty
+        # The customer's user ID: kept, the link of the order to its
+        # customer (D-05).
+        _customer_user: keep
+        # The order key, the transaction ID (D-13), the cart hash, the
+        # saved payment tokens, the held coupon keys, the totals, dates,
+        # currency, payment method, and flags of the order (D-01): links
+        # and amounts that the shop needs.
+        _order_key: keep
+        _transaction_id: keep
+        _cart_hash: keep
+        _payment_tokens: keep
+        _coupon_held_keys: keep
+        _coupon_held_keys_for_users: keep
+        _order_currency: keep
+        _payment_method: keep
+        _payment_method_title: keep
+        _created_via: keep
+        _order_version: keep
+        _prices_include_tax: keep
+        _date_completed: keep
+        _date_paid: keep
+        _completed_date: keep
+        _paid_date: keep
+        _cart_discount: keep
+        _cart_discount_tax: keep
+        _order_shipping: keep
+        _order_shipping_tax: keep
+        _order_tax: keep
+        _order_total: keep
+        _recorded_sales: keep
+        _recorded_coupon_usage_counts: keep
+        _download_permissions_granted: keep
+        _order_stock_reduced: keep
+        _new_order_email_sent: keep
+        _cogs_total_value: keep
+        is_vat_exempt: keep
+        _anonymized: keep
+        _wc_review_request_scheduled_at: keep
+        _wc_review_request_completed_at: keep
+        _fulfillment_status: keep
+        # Order attribution: the source, referrer, UTM values, and
+        # session counts are kept and swept; the visitor's browser string
+        # is emptied.
+        _wc_order_attribution_*: keep
+        _wc_order_attribution_user_agent: empty
+        # Legacy PayPal Standard: the payer's names by the address rules
+        # (D-05), the payer's email the run's email replacement; the
+        # capture, authorization, and order IDs, the transaction ID, the
+        # payment type, and the fee kept (D-13).
+        Payer first name: first-name
+        Payer last name: last-name
+        Payer PayPal address: email
+        Transaction ID: keep
+        Payment type: keep
+        PayPal Transaction Fee: keep
+        _paypal_status: keep
+        _paypal_capture_id: keep
+        _paypal_authorization_id: keep
+        _paypal_authorization_checked: keep
+        _paypal_order_id: keep
+        _paypal_addresses_updated: keep
+        # A refund: the reason is staff free text, filler of its byte
+        # length; the amount, the refunding user's ID, and the payment
+        # flag are kept.
+        _refund_reason: filler
+        _refund_amount: keep
+        _refunded_by: keep
+        _refunded_payment: keep
+        # A coupon's allowed customer emails, a serialized list: the run's
+        # email replacement of each.
+        customer_email:
+          serialized:
+            "*": email
+        # Who used a coupon, as <user ID>:<billing email>: kept and
+        # swept, so the user ID stays and an email in it is replaced
+        # (but one at a reserved domain). _used_by, a user ID or a lower
+        # case billing email, has no rule: it is swept with its name, so
+        # the email of a known user is replaced too. No rule of the
+        # format replaces only the email of either yet.
+        _used_by_email: keep
+
+  # wp_usermeta: each customer's saved billing and shipping address,
+  # cart, email verification, and order counters.
+  - suffix: usermeta
+    keys:
+      # The billing and shipping address of each user: the keys of one
+      # user are one key set (D-25).
+      address:
+        - country: billing_country
+          state: billing_state
+          city: billing_city
+          postcode: billing_postcode
+        - country: shipping_country
+          state: shipping_state
+          city: shipping_city
+          postcode: shipping_postcode
+      rules:
+        # The names: the user's new first and last name (D-05).
+        billing_first_name: first-name
+        billing_last_name: last-name
+        shipping_first_name: first-name
+        shipping_last_name: last-name
+        # The company, street lines, city, and postcode by the address
+        # rules; the country and the state kept.
+        billing_company: company
+        billing_address_1: street
+        billing_address_2: street
+        billing_city: city
+        billing_postcode: postcode
+        billing_country: keep
+        billing_state: keep
+        shipping_company: company
+        shipping_address_1: street
+        shipping_address_2: street
+        shipping_city: city
+        shipping_postcode: postcode
+        shipping_country: keep
+        shipping_state: keep
+        # The billing email and the phones: the run's email replacement,
+        # and the replacement that the sweep gives the same number.
+        billing_email: email
+        billing_phone: phone
+        shipping_phone: phone
+        # The verified account email, under the blog prefix
+        # (_wc_email_verified_wp): the run's email replacement of the
+        # account's email, which WooCommerce compares in lower case. The
+        # pending verification key, a secret: emptied.
+        _wc_email_verified_*: email
+        _wc_email_verification_key_*: empty
+        # The saved cart of each site: product IDs, quantities, and
+        # totals, kept so it can be replayed (D-07), and swept.
+        _woocommerce_persistent_cart_*: keep
+        _woocommerce_load_saved_cart_after_login: keep
+        # The order counters, the last order, the last activity, and the
+        # paying flag, per site too: numbers and links.
+        wc_last_active: keep
+        paying_customer: keep
+        last_update: keep
+        _order_count: keep
+        _money_spent: keep
+        _last_order: keep
+        wc_order_count_*: keep
+        wc_money_spent_*: keep
+        wc_last_order_*: keep
+        # The attribution of the user's sign-up: kept and swept, the
+        # browser string emptied.
+        _wc_order_attribution_*: keep
+        _wc_order_attribution_user_agent: empty
+
+  # --- WooCommerce tables ---------------------------------------------------
+
+  # wp_wc_admin_notes and wp_wc_admin_note_actions: the store's inbox
+  # messages and their buttons. They name no one.
+  - suffix: wc_admin_notes
+    match: [note_id, name, type, locale, title, content, content_data, status, source]
+    columns:
+      note_id: keep
+      name: keep
+      type: keep
+      locale: keep
+      title: keep
+      content: keep
+      content_data: keep
+      status: keep
+      source: keep
+      date_created: keep
+      date_reminder: keep
+      is_snoozable: keep
+      layout: keep
+      image: keep
+      is_deleted: keep
+      is_read: keep
+      icon: keep
+  - suffix: wc_admin_note_actions
+    match: [action_id, note_id, name, label, query, status]
+    columns:
+      action_id: keep
+      note_id: keep
+      name: keep
+      label: keep
+      query: keep
+      status: keep
+      actioned_text: keep
+      nonce_action: keep
+      nonce_name: keep
+
+  # wp_wc_customer_lookup: the analytics copy of each customer, from the
+  # billing address. Analytics rebuilds it.
+  - suffix: wc_customer_lookup
+    match: [customer_id, user_id, username, first_name, last_name, email, country, postcode, city, state]
+    # A registered customer's names are the user's new names; a guest's
+    # (no user ID) are names of their own, the same as in the guest's
+    # orders (D-05).
+    user: user_id
+    address:
+      - country: country
+        state: state
+        city: city
+        postcode: postcode
+    columns:
+      customer_id: keep
+      user_id: keep
+      # The user's new login.
+      username: login
+      first_name: first-name
+      last_name: last-name
+      email: email
+      # The dates: kept (D-01).
+      date_last_active: keep
+      date_registered: keep
+      country: keep
+      state: keep
+      city: city
+      postcode: postcode
+      billing_phone: phone
+      shipping_phone: phone
+
+  # wp_wc_download_log: each download of a file, with the downloader's
+  # IP: the IP replacement (D-07); the rest are IDs and a date.
+  - suffix: wc_download_log
+    match: [download_log_id, timestamp, permission_id, user_id, user_ip_address]
+    columns:
+      download_log_id: keep
+      timestamp: keep
+      permission_id: keep
+      user_id: keep
+      user_ip_address: ip
+
+  # HPOS: wp_wc_orders, one row per order and refund.
+  - suffix: wc_orders
+    match: [id, status, currency, type, customer_id, billing_email, parent_order_id, ip_address, user_agent,
+      customer_note]
+    # The row's order is its ID, and its customer the user in
+    # customer_id (D-05).
+    order: id
+    customer: customer_id
+    columns:
+      # The ID, status, currency, type, amounts, customer, dates, parent,
+      # payment method, and transaction ID (D-01, D-13): kept.
+      id: keep
+      status: keep
+      currency: keep
+      type: keep
+      tax_amount: keep
+      total_amount: keep
+      customer_id: keep
+      date_created_gmt: keep
+      date_updated_gmt: keep
+      parent_order_id: keep
+      payment_method: keep
+      payment_method_title: keep
+      transaction_id: keep
+      # The billing email: the run's email replacement.
+      billing_email: email
+      # The customer's IP (D-07); the browser string emptied.
+      ip_address: ip
+      user_agent: empty
+      # The customer's checkout note: filler of its byte length (D-06).
+      customer_note: filler
+
+  # HPOS: wp_wc_order_addresses, the billing and the shipping address of
+  # each order, linked to the order's customer (D-05).
+  - suffix: wc_order_addresses
+    match: [id, order_id, address_type, first_name, last_name, company, address_1, address_2, city, state, postcode,
+      country, email, phone]
+    order: order_id
+    address:
+      - country: country
+        state: state
+        city: city
+        postcode: postcode
+    columns:
+      id: keep
+      order_id: keep
+      address_type: keep
+      first_name: first-name
+      last_name: last-name
+      company: company
+      address_1: street
+      address_2: street
+      city: city
+      state: keep
+      postcode: postcode
+      country: keep
+      email: email
+      phone: phone
+
+  # HPOS: wp_wc_order_operational_data, the order key, cart hash, flags,
+  # and paid and completed dates of each order: kept (D-01, D-13).
+  - suffix: wc_order_operational_data
+    match: [id, order_id, created_via, woocommerce_version, cart_hash, order_key]
+    columns:
+      id: keep
+      order_id: keep
+      created_via: keep
+      woocommerce_version: keep
+      prices_include_tax: keep
+      coupon_usages_are_counted: keep
+      download_permission_granted: keep
+      cart_hash: keep
+      new_order_email_sent: keep
+      order_key: keep
+      order_stock_reduced: keep
+      date_paid_gmt: keep
+      date_completed_gmt: keep
+      shipping_tax_amount: keep
+      shipping_total_amount: keep
+      discount_tax_amount: keep
+      discount_total_amount: keep
+      recorded_sales: keep
+
+  # HPOS: wp_wc_orders_meta, the keys of each order that have no column:
+  # the same rules as their legacy copy in wp_postmeta. Its rows link to
+  # their order, whose customer is wc_orders.customer_id (D-05).
+  - suffix: wc_orders_meta
+    match: [id, order_id, meta_key, meta_value]
+    order: order_id
+    columns:
+      id: keep
+      order_id: keep
+      meta_key: keep
+    keys:
+      key: meta_key
+      value: meta_value
+      rules:
+        # The address fields joined for the admin search: emptied, and
+        # WooCommerce rebuilds them on the next save of the order.
+        _billing_address_index: empty
+        _shipping_address_index: empty
+        # The saved payment tokens, the held coupon keys, and the flags of
+        # the order: links and flags.
+        _payment_tokens: keep
+        _coupon_held_keys: keep
+        _coupon_held_keys_for_users: keep
+        _recorded_sales: keep
+        _recorded_coupon_usage_counts: keep
+        _download_permissions_granted: keep
+        _order_stock_reduced: keep
+        _new_order_email_sent: keep
+        _cogs_total_value: keep
+        is_vat_exempt: keep
+        _anonymized: keep
+        _wc_review_request_scheduled_at: keep
+        _wc_review_request_completed_at: keep
+        _fulfillment_status: keep
+        # Order attribution: kept and swept, the browser string emptied.
+        _wc_order_attribution_*: keep
+        _wc_order_attribution_user_agent: empty
+        # Legacy PayPal Standard: as in wp_postmeta.
+        Payer first name: first-name
+        Payer last name: last-name
+        Payer PayPal address: email
+        Transaction ID: keep
+        Payment type: keep
+        PayPal Transaction Fee: keep
+        _paypal_status: keep
+        _paypal_capture_id: keep
+        _paypal_authorization_id: keep
+        _paypal_authorization_checked: keep
+        _paypal_order_id: keep
+        _paypal_addresses_updated: keep
+        # A refund: the reason becomes filler; the rest is kept.
+        _refund_reason: filler
+        _refund_amount: keep
+        _refunded_by: keep
+        _refunded_payment: keep
+
+  # The analytics tables of orders, products, coupons, and taxes, and the
+  # product lookups: IDs, dates, amounts, and statuses, kept (D-01).
+  - suffix: wc_order_stats
+    match: [order_id, parent_id, date_created, total_sales, status, customer_id]
+    columns:
+      order_id: keep
+      parent_id: keep
+      date_created: keep
+      date_created_gmt: keep
+      date_paid: keep
+      date_completed: keep
+      num_items_sold: keep
+      total_sales: keep
+      tax_total: keep
+      shipping_total: keep
+      net_total: keep
+      returning_customer: keep
+      status: keep
+      customer_id: keep
+      payment_method: keep
+      fulfillment_status: keep
+  - suffix: wc_order_product_lookup
+    match: [order_item_id, order_id, product_id, variation_id, customer_id, date_created, product_qty]
+    columns:
+      order_item_id: keep
+      order_id: keep
+      product_id: keep
+      variation_id: keep
+      customer_id: keep
+      date_created: keep
+      product_qty: keep
+      product_net_revenue: keep
+      product_gross_revenue: keep
+      coupon_amount: keep
+      tax_amount: keep
+      shipping_amount: keep
+      shipping_tax_amount: keep
+  - suffix: wc_order_coupon_lookup
+    match: [order_id, coupon_id, date_created, discount_amount]
+    columns:
+      order_id: keep
+      coupon_id: keep
+      date_created: keep
+      discount_amount: keep
+  - suffix: wc_order_tax_lookup
+    match: [order_id, tax_rate_id, date_created, shipping_tax, order_tax, total_tax]
+    columns:
+      order_id: keep
+      tax_rate_id: keep
+      date_created: keep
+      shipping_tax: keep
+      order_tax: keep
+      total_tax: keep
+  - suffix: wc_product_meta_lookup
+    match: [product_id, sku, min_price, max_price, stock_status]
+    columns:
+      product_id: keep
+      sku: keep
+      global_unique_id: keep
+      virtual: keep
+      downloadable: keep
+      min_price: keep
+      max_price: keep
+      onsale: keep
+      stock_quantity: keep
+      stock_status: keep
+      rating_count: keep
+      average_rating: keep
+      total_sales: keep
+      tax_status: keep
+      tax_class: keep
+  - suffix: wc_product_attributes_lookup
+    match: [product_id, product_or_parent_id, taxonomy, term_id]
+    columns:
+      product_id: keep
+      product_or_parent_id: keep
+      taxonomy: keep
+      term_id: keep
+      is_variation_attribute: keep
+      in_stock: keep
+  - suffix: wc_category_lookup
+    match: [category_tree_id, category_id]
+    columns:
+      category_tree_id: keep
+      category_id: keep
+  - suffix: wc_tax_rate_classes
+    match: [tax_rate_class_id, name, slug]
+    columns:
+      tax_rate_class_id: keep
+      name: keep
+      slug: keep
+
+  # wp_wc_product_download_directories: the folders that downloads may
+  # come from, the site's own URLs.
+  - suffix: wc_product_download_directories
+    match: [url_id, url, enabled]
+    columns:
+      url_id: keep
+      url: keep
+      enabled: keep
+
+  # wp_wc_reserved_stock: stock held for an order at checkout.
+  - suffix: wc_reserved_stock
+    match: [order_id, product_id, stock_quantity, timestamp, expires]
+    columns:
+      order_id: keep
+      product_id: keep
+      stock_quantity: keep
+      timestamp: keep
+      expires: keep
+
+  # wp_wc_stock_notifications: the back-in-stock sign-ups. The email gets
+  # the run's email replacement; the product, user, state, and dates are
+  # kept.
+  - suffix: wc_stock_notifications
+    match: [id, product_id, user_id, user_email, status]
+    columns:
+      id: keep
+      product_id: keep
+      user_id: keep
+      user_email: email
+      status: keep
+      date_created_gmt: keep
+      date_modified_gmt: keep
+      date_confirmed_gmt: keep
+      date_last_attempt_gmt: keep
+      date_notified_gmt: keep
+      date_cancelled_gmt: keep
+      cancellation_source: keep
+
+  # wp_wc_stock_notificationmeta: the keys of a sign-up.
+  - suffix: wc_stock_notificationmeta
+    match: [meta_id, notification_id, meta_key, meta_value]
+    columns:
+      meta_id: keep
+      notification_id: keep
+      meta_key: keep
+    keys:
+      key: meta_key
+      value: meta_value
+      rules:
+        # The keys of the verification and unsubscribe links: secrets,
+        # emptied.
+        verification_action_key: empty
+        unsubscribe_action_key: empty
+        # The product options chosen at sign-up, and the eraser's flag.
+        posted_attributes: keep
+        _anonymized: keep
+
+  # wp_wc_webhooks: the store's webhooks. A copy must not call the live
+  # endpoint or sign with the live secret.
+  - suffix: wc_webhooks
+    match: [webhook_id, status, name, user_id, delivery_url, secret, topic]
+    columns:
+      webhook_id: keep
+      status: keep
+      # Free text: filler of its byte length.
+      name: filler
+      user_id: keep
+      # The endpoint can hold a token or a customer's address: an address
+      # under example.com, so the webhook stays valid.
+      delivery_url: url
+      # The HMAC key that signs each delivery: emptied.
+      secret: empty
+      topic: keep
+      date_created: keep
+      date_created_gmt: keep
+      date_modified: keep
+      date_modified_gmt: keep
+      api_version: keep
+      failure_count: keep
+      pending_delivery: keep
+
+  # --- woocommerce_* tables ---------------------------------------------------
+
+  # wp_woocommerce_api_keys: the REST API keys. The key hash, the
+  # secret, its last characters, and the OAuth nonces are emptied, so no
+  # key of the live shop works on the copy; the description is free text,
+  # filler of its byte length.
+  - suffix: woocommerce_api_keys
+    match: [key_id, user_id, description, permissions, consumer_key, consumer_secret, nonces, truncated_key]
+    columns:
+      key_id: keep
+      user_id: keep
+      description: filler
+      permissions: keep
+      consumer_key: empty
+      consumer_secret: empty
+      nonces: empty
+      truncated_key: empty
+      last_access: keep
+
+  # wp_woocommerce_attribute_taxonomies: the product attributes.
+  - suffix: woocommerce_attribute_taxonomies
+    match: [attribute_id, attribute_name, attribute_label, attribute_type, attribute_orderby]
+    columns:
+      attribute_id: keep
+      attribute_name: keep
+      attribute_label: keep
+      attribute_type: keep
+      attribute_orderby: keep
+      attribute_public: keep
+
+  # wp_woocommerce_downloadable_product_permissions: who may download a
+  # file. The email gets the run's email replacement, the same as the
+  # order's billing email, which a download checks it against; the order
+  # key stays equal to the order's (R-008).
+  - suffix: woocommerce_downloadable_product_permissions
+    match: [permission_id, download_id, product_id, order_id, order_key, user_email, user_id]
+    columns:
+      permission_id: keep
+      download_id: keep
+      product_id: keep
+      order_id: keep
+      order_key: keep
+      user_email: email
+      user_id: keep
+      downloads_remaining: keep
+      access_granted: keep
+      access_expires: keep
+      download_count: keep
+
+  # wp_woocommerce_log: the database log. The message and the JSON
+  # context are free text: kept and swept.
+  - suffix: woocommerce_log
+    match: [log_id, timestamp, level, source, message, context]
+    columns:
+      log_id: keep
+      timestamp: keep
+      level: keep
+      source: keep
+      message: keep
+      context: keep
+
+  # wp_woocommerce_order_items and wp_woocommerce_order_itemmeta: the
+  # lines of each order and their meta (product, quantity, taxes,
+  # shipping method, coupon). Kept; a plugin's item meta, such as an
+  # add-on's text, is swept.
+  - suffix: woocommerce_order_items
+    match: [order_item_id, order_item_name, order_item_type, order_id]
+    columns:
+      order_item_id: keep
+      order_item_name: keep
+      order_item_type: keep
+      order_id: keep
+  - suffix: woocommerce_order_itemmeta
+    match: [meta_id, order_item_id, meta_key, meta_value]
+    columns:
+      meta_id: keep
+      order_item_id: keep
+      meta_key: keep
+      meta_value: keep
+
+  # wp_woocommerce_payment_tokens: a customer's saved cards. The
+  # gateway's token is emptied, so no card of the live shop can be
+  # charged from the copy.
+  - suffix: woocommerce_payment_tokens
+    match: [token_id, gateway_id, token, user_id, type, is_default]
+    columns:
+      token_id: keep
+      gateway_id: keep
+      token: empty
+      user_id: keep
+      type: keep
+      is_default: keep
+
+  # wp_woocommerce_payment_tokenmeta: a saved card's last digits and
+  # expiry are emptied; its type stays.
+  - suffix: woocommerce_payment_tokenmeta
+    match: [meta_id, payment_token_id, meta_key, meta_value]
+    columns:
+      meta_id: keep
+      payment_token_id: keep
+      meta_key: keep
+    keys:
+      key: meta_key
+      value: meta_value
+      rules:
+        last4: empty
+        expiry_year: empty
+        expiry_month: empty
+        card_type: keep
+
+  # wp_woocommerce_sessions: the carts of logged-in customers (the user
+  # ID in session_key) and guests (t_ and a random ID). The cart and the
+  # other fields stay, so a cart can be replayed (D-07), and are swept;
+  # inside the serialized customer string, the customer's fields get the
+  # rules of an order's address, and the checkout note becomes filler.
+  - suffix: woocommerce_sessions
+    match: [session_id, session_key, session_value, session_expiry]
+    # A logged-in customer's names are the user's new names (D-05).
+    user: session_key
+    columns:
+      session_id: keep
+      session_key: keep
+      session_expiry: keep
+      session_value:
+        serialized:
+          store_api_customer_note: filler
+          customer.billing_first_name: first-name
+          customer.billing_last_name: last-name
+          customer.billing_company: company
+          customer.billing_address: street
+          customer.billing_address_1: street
+          customer.billing_address_2: street
+          customer.billing_city: city
+          customer.billing_postcode: postcode
+          customer.billing_country: keep
+          customer.billing_state: keep
+          customer.billing_email: email
+          customer.billing_phone: phone
+          customer.shipping_first_name: first-name
+          customer.shipping_last_name: last-name
+          customer.shipping_company: company
+          customer.shipping_address: street
+          customer.shipping_address_1: street
+          customer.shipping_address_2: street
+          customer.shipping_city: city
+          customer.shipping_postcode: postcode
+          customer.shipping_country: keep
+          customer.shipping_state: keep
+          customer.shipping_phone: phone
+        address:
+          - country: customer.billing_country
+            state: customer.billing_state
+            city: customer.billing_city
+            postcode: customer.billing_postcode
+          - country: customer.shipping_country
+            state: customer.shipping_state
+            city: customer.shipping_city
+            postcode: customer.shipping_postcode
+
+  # The tax and shipping rules (R-009): the run reads their rows first,
+  # as the rules that each postcode and city keeps matching, and keeps
+  # them byte for byte (D-12, report D-26).
+  - suffix: woocommerce_tax_rates
+    match: [tax_rate_id, tax_rate_country, tax_rate_state, tax_rate, tax_rate_name, tax_rate_priority]
+    locations:
+      role: tax-rate
+      id: tax_rate_id
+      country: tax_rate_country
+      state: tax_rate_state
+    columns:
+      tax_rate: keep
+      tax_rate_name: keep
+      tax_rate_priority: keep
+      tax_rate_compound: keep
+      tax_rate_shipping: keep
+      tax_rate_order: keep
+      tax_rate_class: keep
+  - suffix: woocommerce_tax_rate_locations
+    match: [location_id, location_code, tax_rate_id, location_type]
+    locations:
+      role: tax-rate-location
+      id: tax_rate_id
+      code: location_code
+      type: location_type
+    columns:
+      location_id: keep
+  - suffix: woocommerce_shipping_zone_locations
+    match: [location_id, zone_id, location_code, location_type]
+    locations:
+      role: zone-location
+      id: zone_id
+      code: location_code
+      type: location_type
+    columns:
+      location_id: keep
+  - suffix: woocommerce_shipping_zones
+    match: [zone_id, zone_name, zone_order]
+    columns:
+      zone_id: keep
+      zone_name: keep
+      zone_order: keep
+  - suffix: woocommerce_shipping_zone_methods
+    match: [zone_id, instance_id, method_id, method_order, is_enabled]
+    columns:
+      zone_id: keep
+      instance_id: keep
+      method_id: keep
+      method_order: keep
+      is_enabled: keep
