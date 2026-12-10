@@ -26,11 +26,14 @@ var (
 	// postsKept are the columns of posts that keep their bytes in every
 	// row; post_title, post_content, and post_password change in
 	// privacy requests (D-10), so their class is not pinned beyond
-	// post_password being replaced.
-	postsKept = []string{"ID", "post_author", "post_date", "post_date_gmt", "post_excerpt", "post_status", "comment_status",
+	// post_password being replaced. post_excerpt is replaced too: the
+	// WooCommerce pack replaces a shop_order's excerpt, the checkout
+	// note (M-005 D-06, AC-09).
+	postsKept = []string{"ID", "post_author", "post_date", "post_date_gmt", "post_status", "comment_status",
 		"ping_status", "post_name", "to_ping", "pinged", "post_modified", "post_modified_gmt", "post_content_filtered",
 		"post_parent", "guid", "menu_order", "post_type", "post_mime_type", "comment_count"}
-	postsAll = append([]string{"post_content", "post_title", "post_password"}, postsKept...)
+	postsReplaced = []string{"post_password", "post_excerpt"}
+	postsAll      = append([]string{"post_content", "post_title", "post_password", "post_excerpt"}, postsKept...)
 )
 
 // ruledWant is what the report must say of a ruled table that is not a
@@ -96,7 +99,7 @@ var coreReports = map[string]coreReportWant{
 			"wp_links": {rows: 2, replaced: []string{}, emptied: []string{"link_notes"}, kept: linksKept,
 				swept: []string{"acme_rating"}, changed: map[string]jsonCounts{"acme_rating": {Email: 1}},
 				sweptRows: map[string]int{"acme_rating": 2}},
-			"wp_posts": {rows: 21, replaced: []string{"post_password"}, kept: postsKept, swept: []string{}, all: postsAll,
+			"wp_posts": {rows: 21, replaced: postsReplaced, kept: postsKept, swept: []string{}, all: postsAll,
 				changed: map[string]jsonCounts{
 					"post_content": {Email: 1, Phone: 1, IP: 1, Token: 1},
 					"post_title":   {Email: 1},
@@ -145,7 +148,7 @@ var coreReports = map[string]coreReportWant{
 		ruled: map[string]ruledWant{
 			"wp_2_comments": commentsWant(2),
 			"wp_2_links":    {rows: 1, replaced: []string{}, emptied: []string{"link_notes"}, kept: linksKept, swept: []string{}},
-			"wp_2_posts": {rows: 3, replaced: []string{"post_password"}, kept: postsKept, swept: []string{}, all: postsAll,
+			"wp_2_posts": {rows: 3, replaced: postsReplaced, kept: postsKept, swept: []string{}, all: postsAll,
 				changed: map[string]jsonCounts{"post_content": {Email: 1}}},
 			"wp_2_term_relationships": keptWant(1, "object_id", "term_taxonomy_id", "term_order"),
 			"wp_2_term_taxonomy":      keptWant(1, "term_taxonomy_id", "term_id", "taxonomy", "description", "parent", "count"),
@@ -228,20 +231,23 @@ func coreReportRun(t *testing.T, fx coreFixture, input string, extra ...string) 
 	return r, data, decodeReport(t, data)
 }
 
-// M-004.AC-07 (supersedes M-003.AC-07): on each core fixture, with and
-// without --strict, from a FILE and from stdin, the --report JSON lists
-// each users table and ruled table with its rows and its replaced,
-// emptied, kept, and swept columns, and what the sweep changed per
-// detector in each swept column; each table of keys with the rows kept,
-// rewritten, removed by D-08, and removed without a rule (--strict), the
-// keys without a rule as D-12 shows them with their rows and what the
-// sweep changed per detector, and what it changed in the table; the
+// M-005.AC-09 (supersedes M-004.AC-07; M-005 D-28): on each core
+// fixture, with the built-in packs, with and without --strict, from a
+// FILE and from stdin, the --report JSON lists each users table and
+// ruled table with its rows and its replaced, emptied, kept, and swept
+// columns (post_excerpt of posts replaced, as the WooCommerce pack
+// replaces a shop_order's), and what the sweep changed per detector in
+// each swept column; each table of keys with the rows kept, rewritten,
+// removed by D-08, and removed without a rule (--strict), the keys
+// without a rule as D-12 shows them with their rows and what the sweep
+// changed per detector, and what it changed in the table; the
 // unreadable values by table and key or column; each table without a
 // rule with its rows swept and what the sweep changed (default) or its
-// rows removed (--strict); and the not-checked lines on what the sweep
-// does not find. The text report on stderr names the same tables,
-// counts, keys, columns, and not-checked lines. Neither holds a value of
-// the dump.
+// rows removed (--strict); the not-checked lines on what the sweep does
+// not find, and the one line, word for word, that names the core and
+// WooCommerce packs as the packs with rules. The text report on stderr
+// names the same tables, counts, keys, columns, and not-checked lines.
+// Neither holds a value of the dump.
 func TestAnonymizeReportsEachCoreTableItsKeysAndItsUnreadableValues(t *testing.T) {
 	for _, fx := range coreFixtures {
 		for _, strict := range []bool{false, true} {
@@ -264,6 +270,15 @@ func TestAnonymizeReportsEachCoreTableItsKeysAndItsUnreadableValues(t *testing.T
 					checkCoreJSON(t, rep, want, strict)
 					checkCoreText(t, string(r.stderr), rep, want, strict)
 					checkSweepLimits(t, rep.NotChecked, strict)
+					var packs []string
+					for _, l := range rep.NotChecked {
+						if strings.Contains(l, "have rules") {
+							packs = append(packs, l)
+						}
+					}
+					if !slices.Equal(packs, []string{wooLineOtherTables}) {
+						t.Errorf("the not_checked lines on the packs with rules are %q, want the one line %q", packs, wooLineOtherTables)
+					}
 				})
 			}
 		}

@@ -113,24 +113,30 @@ func readBaseOutputs(t *testing.T) map[string][]byte {
 	return out
 }
 
-// M-010.AC-06 (supersedes M-009.AC-01; M-010 D-04, M-009 D-04; risk:
-// the patched phone library, the cache, or the parallel sweep finds
-// other numbers, P×I 6; risk: the sweep misses personal data, 9): for
-// each golden fixture of testdata/, in the default mode and with
-// --strict, as a FILE and on stdin, the output dump is that of the tree
-// before M-009 under the same seeded run key, value by value, but for
-// realistic names with the logins, slugs, emails, URLs, and serialized
-// lengths built from them, and for IPv4 replacements
-// (assertBaseDump); the text report on stderr and the --report JSON are
-// its byte for byte, but for the IP and name-hint counts that an IPv4
-// replacement changes (assertBaseReport). The outputs of the
-// generator's mixes are in m009_mixes_test.go.
+// M-005.AC-09 (supersedes M-010.AC-06; M-005 D-28, M-010 D-04, M-009
+// D-04; risk: the patched phone library, the cache, or the parallel
+// sweep finds other numbers, P×I 6; risk: the sweep misses personal
+// data, 9): for each golden fixture of testdata/, with the built-in
+// packs, in the default mode and with --strict, as a FILE and on stdin,
+// the output dump is that of the tree before M-009 under the same seeded
+// run key, value by value, but for realistic names with the logins,
+// slugs, emails, URLs, and serialized lengths built from them, for IPv4
+// replacements, and for the billing_* user meta that the WooCommerce
+// pack rules, checked by their kind (assertBaseDump); the text report on
+// stderr and the --report JSON are its byte for byte, but for the IP and
+// name-hint counts that an IPv4 replacement changes (assertBaseReport)
+// and the differences of the WooCommerce pack that AC-09 allows: the
+// replaced post_excerpt of a posts table, the billing_* keys out of the
+// keys without a rule, the address lines, and the not-checked line that
+// names the core and WooCommerce packs (wooBaseReport). The outputs of
+// the generator's mixes are in m009_mixes_test.go.
 func TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGoldenFixture(t *testing.T) {
 	want := readBaseOutputs(t)
 	seen := map[string]bool{}
 	for _, c := range baseCases() {
 		t.Run(c.name(), func(t *testing.T) {
 			got := runBaseCase(t, c)
+			strict, stdin := c.mode == strictMode, c.input == testutil.StdinInput
 			for _, part := range []struct {
 				entry string
 				got   []byte
@@ -147,10 +153,11 @@ func TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGoldenFixture(t *testing.T) 
 					continue
 				}
 				if part.entry == "dump.sql" {
-					assertBaseDump(t, entry+" against the base tree", w, part.got)
+					assertBaseDump(t, entry+" against the base tree", w, part.got, readTestdata(t, c.fixture+".sql"), strict)
 					continue
 				}
-				assertBaseReport(t, entry+" against the base tree", w, part.got, part.entry == "stderr.txt")
+				text := part.entry == "stderr.txt"
+				assertBaseReport(t, entry+" against the base tree", wooBaseReport(t, entry, w, text, strict, stdin), part.got, text)
 			}
 		})
 	}

@@ -415,11 +415,19 @@ func asText(b []byte, latin bool) string {
 }
 
 // baseToken is one token of a dump: its type, raw bytes, and decoded
-// string value.
+// string value; the table and column list of its INSERT, its row and
+// column (-1 outside a row and for a token that is not a row value), and
+// its statement's connection charset; allowed marks a value that
+// M-005.AC-09 checks by its kind, not against the base (allowWooUserMeta).
 type baseToken struct {
-	typ dump.TokenType
-	raw []byte
-	val []byte
+	typ      dump.TokenType
+	raw      []byte
+	val      []byte
+	table    string
+	columns  []string
+	row, col int
+	cs       dump.Charset
+	allowed  bool
 }
 
 // dumpTokens reads every token of a dump.
@@ -435,7 +443,10 @@ func dumpTokens(t *testing.T, what string, b []byte) []baseToken {
 		if err != nil {
 			t.Fatalf("%s does not read back: %v", what, err)
 		}
-		bt := baseToken{typ: tok.Type, raw: bytes.Clone(tok.Raw)}
+		bt := baseToken{typ: tok.Type, raw: bytes.Clone(tok.Raw), row: tok.Row, col: tok.Column, cs: tok.Stmt.Charset()}
+		if tok.Stmt != nil && tok.Stmt.Class == dump.ClassInsert {
+			bt.table, bt.columns = tok.Stmt.Table, tok.Stmt.Columns
+		}
 		if tok.Type == dump.TokString {
 			bt.val = tok.Decode()
 		}
@@ -444,11 +455,15 @@ func dumpTokens(t *testing.T, what string, b []byte) []baseToken {
 }
 
 // assertBaseDump fails unless got, an output dump, differs from base,
-// the M-009 base output of its case, only as M-010.AC-06 allows, and
-// unless every serialized value of got reads whole with its new lengths.
-func assertBaseDump(t *testing.T, what string, base, got []byte) {
+// the M-009 base output of its case, only as M-010.AC-06 allows and, for
+// the billing_* user meta keys that the WooCommerce pack rules, as
+// M-005.AC-09 allows (allowWooUserMeta: input is the case's input dump,
+// strict its mode), and unless every serialized value of got reads whole
+// with its new lengths.
+func assertBaseDump(t *testing.T, what string, base, got, input []byte, strict bool) {
 	t.Helper()
 	bt, gt := dumpTokens(t, what+" (base)", base), dumpTokens(t, what, got)
+	gt = allowWooUserMeta(t, what, bt, gt, input, strict)
 	if len(bt) != len(gt) {
 		t.Errorf("%s: %d tokens, the base %d", what, len(gt), len(bt))
 	}
@@ -461,6 +476,12 @@ func assertBaseDump(t *testing.T, what string, base, got []byte) {
 	}
 	for i := range min(len(bt), len(gt)) {
 		b, g := bt[i], gt[i]
+		if g.allowed {
+			if b.typ != dump.TokString {
+				fail("token %d, a value that AC-09 allows, is not a string value in the base: %q", i, b.raw)
+			}
+			continue
+		}
 		if b.typ == g.typ && bytes.Equal(b.raw, g.raw) {
 			continue
 		}
