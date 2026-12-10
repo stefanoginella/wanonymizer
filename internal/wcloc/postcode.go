@@ -126,13 +126,20 @@ func (p postcode) match(code string) (PostcodeRule, bool) {
 	return PostcodeRule{}, false
 }
 
-// inRange reports whether the postcode is in the range lo...hi.
+// zipRangeEnd is the lowest high end of a range of digits against which
+// WooCommerce 11.3.1 compares a ZIP+4 whole: below it, by its ZIP
+// (wc-core-functions.php:1641-1650, F-41).
+const zipRangeEnd = "100000"
+
+// inRange reports whether the postcode is in the range lo...hi: a ZIP+4
+// by its 5-digit ZIP only when both ends are digits and hi is below
+// 100000, else whole.
 func (p postcode) inRange(lo, hi string) bool {
 	v := p.norm
-	if p.zip != "" {
-		v = p.zip
-	}
 	if Digits(lo) && Digits(hi) {
+		if p.zip != "" && numCompare(hi, zipRangeEnd) < 0 {
+			v = p.zip
+		}
 		if !Digits(v) {
 			return v >= lo && v <= hi
 		}

@@ -12,8 +12,10 @@
 //     formatted postcode, or the 5-digit ZIP of a US, PR, or MN ZIP+4), as
 //     a PREFIX* wildcard (PREFIX a prefix of the formatted postcode,
 //     separators included), or as a range a...b: both ends digits, the
-//     postcode (a ZIP+4 by its 5-digit ZIP) compared as a number when it
-//     is digits, else as a string; otherwise each letter as 2 digits
+//     postcode (a ZIP+4 by its 5-digit ZIP when b is below 100000, else
+//     whole, as WooCommerce 11.3.1's code does) compared as a number when
+//     it is digits, else as a string; otherwise the whole postcode with
+//     each letter as 2 digits
 //     (A=01 to Z=26), each digit as 0 and itself, any other character as
 //     00, the ends padded with 0 at the right to the postcode's length,
 //     compared as numbers.

@@ -536,7 +536,8 @@ from `woocommerce_tax_rates`, `woocommerce_tax_rate_locations`, and
 `woocommerce_shipping_zone_locations`, which it keeps byte for byte,
 and matches each address against them as WooCommerce does: exact
 postcodes, wildcards such as `CB1*`, numeric and letter ranges such as
-`90210...90299`, a US ZIP+4 against its 5-digit form, a tax rate's
+`90210...90299`, a US ZIP+4 against its 5-digit form (in a range, only
+one of digits up to 99999; any other range compares it whole), a tax rate's
 country, state, and cities, and a zone's continent, country, and
 state. Where WooCommerce's matching leaves a case open, the run reads
 it toward a match, so a few more postcodes stay than WooCommerce needs.
