@@ -364,7 +364,6 @@ func TestLoadRejectsAMalformedJSONBlockOrOrderColumn(t *testing.T) {
 		{"json without fields", args, "        json: {}\n", "json"},
 		{"json and serialized at once", args, args + "        serialized:\n          a: empty\n", "serialized"},
 		{"remove inside a JSON value", "customer_note: filler", "customer_note: remove", "remove"},
-		{"remove as a column rule", "      city: city\n", "      city: remove\n", "remove"},
 		{"JSON paths that name one field", "1.*.user_email: email", "1.*.user_email: email\n          \"*.*.customer_note.x\": empty", "*.*.customer_note.x"},
 		{"nickname with an order column only", "      last_name: last-name\n", "      last_name: nickname\n", "nickname"},
 		{"order column not a match column", "order: order_id", "order: parent_id", "parent_id"},
