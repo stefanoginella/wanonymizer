@@ -85,23 +85,29 @@ tables:
         columns:
           # A woocommerce_new_customer_note email holds
           # [filter, [{order_id, customer_note}], locale]: the customer's
-          # note becomes filler of its byte length (D-06, D-15). The rest
-          # is kept and swept. The MD5 in args of an email over 191
-          # characters gets a hash of the run key (else: hash). A
-          # created customer's fields in args are only swept: the
-          # replacements of their rules would take the value past its
-          # 191 characters, which stops the run.
+          # note becomes filler of its byte length (D-06, D-15). A
+          # woocommerce_created_customer email holds [filter,
+          # [customer_id, {first_name, last_name, source, user_login,
+          # user_email, role}, password_generated], locale] (R-008): the
+          # names get names of their own (D-21), the login the new login
+          # of the same original, and the email the run's email
+          # replacement (D-15), each fitted into the room that the
+          # column leaves (D-33). A deferred email object's type, such
+          # as an order-status email's {"type":"order","id":…}, is kept:
+          # WooCommerce loads the object by it (D-33). The rest is kept
+          # and swept. The MD5 in args of an email over 191 characters
+          # gets a hash of the run key (else: hash).
           args:
             json:
               '**.customer_note': filler
+              '**.first_name': first-name
+              '**.last_name': last-name
+              '**.user_login': login
+              '**.user_email': email
+              '**.type': keep
             else: hash
-          # extended_args holds the JSON of an email over 191 characters:
-          # the note as in args, and a woocommerce_created_customer
-          # email's [filter, [customer_id, {first_name, last_name, source,
-          # user_login, user_email, role}, password_generated], locale]
-          # (R-008): the names get names of their own (D-21), the login
-          # the new login of the same original, and the email the run's
-          # email replacement (D-15). The rest is kept and swept.
+          # extended_args holds the JSON of an email over 191 characters,
+          # ruled as in args.
           extended_args:
             json:
               '**.customer_note': filler
@@ -109,6 +115,7 @@ tables:
               '**.last_name': last-name
               '**.user_login': login
               '**.user_email': email
+              '**.type': keep
 
   # wp_actionscheduler_claims and wp_actionscheduler_groups: claim IDs,
   # dates, and group slugs. They name no one.

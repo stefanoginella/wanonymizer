@@ -59,6 +59,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/stefanoginella/wanonymizer/internal/dump"
 	"github.com/stefanoginella/wanonymizer/internal/pseudo"
@@ -1994,8 +1995,10 @@ func (r *run) fieldsColumn(tok dump.Token, c int, kr packs.KeyRule) error {
 // meets its data in another shape, is emptied, and unreadable is called
 // (M-003 D-05, M-004 D-09), as it is for each string inside it that
 // looks serialized and cannot be read whole, which is emptied alone. A
-// value that its rules take past the column's declared length, or a
-// rule that cannot give a value, stops the run. It returns what the
+// value that its rules take past the column's declared length gets
+// their replacements fitted into the room that the column leaves (M-005
+// D-33); one that no fitted replacements fit, or a rule that cannot give
+// a value, stops the run. It returns what the
 // sweep changed in the value, and read: the value was read with its
 // rules and swept.
 func (r *run) fieldsValue(tok dump.Token, column string, kr packs.KeyRule, p place,
@@ -2051,9 +2054,11 @@ func (r *run) fieldsValue(tok dump.Token, column string, kr packs.KeyRule, p pla
 // its UTF-8 bytes (M-010 D-22). In a JSON value, a name stays in UTF-8
 // under latin1 and is written with \u for each character from U+0080,
 // as PHP's json_encode() writes it by default, so that the JSON text
-// stays ASCII, which latin1 holds (M-010 AC-03).
-func (r *run) fieldRules(kr packs.KeyRule, cs dump.Charset, addrs *valueAddresses, ferr *error) []rewrite.Rule {
-	rules := make([]rewrite.Rule, len(kr.Fields))
+// stays ASCII, which latin1 holds (M-010 AC-03). Each rule's draw gives
+// its replacement in fewer characters too, for a value that the full
+// replacements take past its column (M-005 D-33).
+func (r *run) fieldRules(kr packs.KeyRule, cs dump.Charset, addrs *valueAddresses, ferr *error) []fieldRule {
+	rules := make([]fieldRule, len(kr.Fields))
 	for i, f := range kr.Fields {
 		rule, rcs := f.Rule, cs
 		rr := rewrite.Rule{Path: f.Path, All: rule == packs.EmptyAll}
@@ -2064,13 +2069,16 @@ func (r *run) fieldRules(kr packs.KeyRule, cs dump.Charset, addrs *valueAddresse
 			rr.Count = cp1252Len[[]byte]
 		}
 		path := f.Path
-		rr.Replace = func(old []byte) []byte {
+		draw := func(old []byte, limit int) ([]byte, error) {
 			if rule == packs.City || rule == packs.Postcode {
-				if v, ok := addrs.value(path); ok {
-					return []byte(v)
+				if v, ok := addrs.value(path); ok && (limit == 0 || utf8.RuneCountInString(v) <= limit) {
+					return []byte(v), nil
 				}
 			}
-			v, err := r.replace(rule, old, 0, rcs)
+			return r.replace(rule, old, limit, rcs)
+		}
+		rr.Replace = func(old []byte) []byte {
+			v, err := draw(old, 0)
 			if err != nil {
 				if *ferr == nil {
 					*ferr = err
@@ -2079,9 +2087,19 @@ func (r *run) fieldRules(kr packs.KeyRule, cs dump.Charset, addrs *valueAddresse
 			}
 			return v
 		}
-		rules[i] = rr
+		rules[i] = fieldRule{rule: rr, draw: draw}
 	}
 	return rules
+}
+
+// fieldRule is the rule of the strings at a path inside a serialized or
+// JSON value (fieldRules): rule, whose Replace gives each its full
+// replacement, and draw, which gives the replacement of old in limit
+// characters (0 for none), or an error when none fits, for a value that
+// the full replacements take past its column (M-005 D-33).
+type fieldRule struct {
+	rule rewrite.Rule
+	draw func(old []byte, limit int) ([]byte, error)
 }
 
 // replace returns the replacement of a decoded value under a rule, outside

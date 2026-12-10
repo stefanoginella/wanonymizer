@@ -3,6 +3,8 @@ package anonymize
 import (
 	"bytes"
 	"errors"
+	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -107,8 +109,9 @@ func sweepValue(sw *sweep.Sweeper, v []byte, p place) (out []byte, did swept, ok
 }
 
 // errNoRoom is the error of a value that its field rules alone take past
-// its column's declared length: no sweep can make room for them, and a
-// cut value would no longer read whole. It names no value.
+// its column's declared length, with each replacement fitted too (M-005
+// D-33): no sweep can make room for them, and a cut value would no
+// longer read whole. It names no value.
 var errNoRoom = errors.New("the column declares too few characters for the replacements of the value's fields")
 
 // ruledValue returns v, a decoded PHP-serialized value, or a JSON value
@@ -117,15 +120,22 @@ var errNoRoom = errors.New("the column declares too few characters for the repla
 // value that it reads whole (M-004 D-01; M-005 D-15). When p has a limit
 // and the result is longer than both it and v, the rest is swept again
 // with fit, in the characters that the rules leave in the column (M-002
-// D-31); errNoRoom when the result still does not fit.
+// D-31). When that result still does not fit, the rules' replacements
+// are fitted too, each drawn in the room that the value leaves in its
+// column (fitRules; M-005 D-33), and the rest swept with fit in what
+// they leave; errNoRoom when even that result does not fit.
 //
 // It returns the new value, every byte that neither a rule nor a
 // detector changed as it is, and what the sweep did in it, as
 // sweepValue. err is the rewrite's error, of a value that cannot be read
 // with its rules, which comes before any rule's Replace, or errNoRoom.
-func ruledValue(sw *sweep.Sweeper, v []byte, rules []rewrite.Rule, json bool, p place) (out []byte, did swept, err error) {
+func ruledValue(sw *sweep.Sweeper, v []byte, fields []fieldRule, json bool, p place) (out []byte, did swept, err error) {
 	path := []string{p.name}
-	rewriteWith := func(s *valueSweep) ([]byte, error) {
+	rules := make([]rewrite.Rule, len(fields))
+	for i, f := range fields {
+		rules[i] = f.rule
+	}
+	rewriteWith := func(s *valueSweep, rules []rewrite.Rule) ([]byte, error) {
 		if json {
 			if s == nil {
 				return rewrite.RewriteJSON(v, rules)
@@ -137,25 +147,125 @@ func ruledValue(sw *sweep.Sweeper, v []byte, rules []rewrite.Rule, json bool, p 
 		}
 		return rewrite.RewriteWith(v, rules, s.visitor(path, 0, false))
 	}
+	vn := writtenLen(v, p.cs)
+	over := func(out []byte) int {
+		n := writtenLen(out, p.cs)
+		if p.limit == 0 || n <= vn {
+			return 0
+		}
+		return max(0, n-p.limit)
+	}
 	s := &valueSweep{sw: sw, kept: p.kept, unique: p.unique, cs: p.cs}
-	if out, err = rewriteWith(s); err != nil {
+	if out, err = rewriteWith(s, rules); err != nil {
 		return nil, swept{}, err
 	}
-	if n := writtenLen(out, p.cs); p.limit > 0 && n > p.limit && n > writtenLen(v, p.cs) {
-		ruled, err := rewriteWith(nil)
+	if over(out) > 0 {
+		ruled, err := rewriteWith(nil, rules)
 		if err != nil {
 			return nil, swept{}, err // not reached: the same value read with the same rules
 		}
 		s = &valueSweep{sw: sw, kept: p.kept, unique: p.unique, cs: p.cs, fit: true}
 		s.top = max(0, p.limit-writtenLen(ruled, p.cs))
-		if out, err = rewriteWith(s); err != nil {
+		if out, err = rewriteWith(s, rules); err != nil {
 			return nil, swept{}, err
 		}
-		if n := writtenLen(out, p.cs); n > p.limit && n > writtenLen(v, p.cs) {
+	}
+	// The rules' replacements fitted too (M-005 D-33). A string's room is
+	// counted from its decoded bytes, so an escape or a length's digit
+	// can take a value past its column still: it is fitted again in that
+	// much less room, until it has none.
+	if over(out) == 0 {
+		return out, swept{counts: s.counts, unreadable: s.leaves}, nil
+	}
+	ruled := 0 // the strings that the rules name, in the rewrite's order
+	counting := slices.Clone(rules)
+	for i := range counting {
+		counting[i].Replace = func(old []byte) []byte { ruled++; return old }
+	}
+	if _, err = rewriteWith(nil, counting); err != nil {
+		return nil, swept{}, err // not reached: the same value read with the same rules
+	}
+	fitted := false
+	for room := max(0, p.limit-vn); over(out) > 0; {
+		if fitted && room == 0 {
 			return nil, swept{}, errNoRoom
 		}
+		fitted = true
+		s = &valueSweep{sw: sw, kept: p.kept, unique: p.unique, cs: p.cs, fit: true}
+		s.top = room
+		if out, err = rewriteWith(s, s.fitRules(fields, json, ruled)); err != nil {
+			return nil, swept{}, err
+		}
+		room = max(0, room-over(out))
 	}
 	return out, swept{counts: s.counts, unreadable: s.leaves}, nil
+}
+
+// fitRules returns the rules of fields, whose replacements take their
+// parts of s.top, the characters that the value may still grow by in
+// its column, in the order that the rewrite meets the ruled strings, n
+// of them (M-005 D-33). Each string gets the full replacement when it
+// fits in its share of the room left, an even part among it and the
+// strings after it, else the one that the rule draws in fewer
+// characters, as the sweep's fit mode gives a shorter name, a login and
+// an email that fit; when none fits its share, the same in all the room
+// left; and an empty string only when none fits that either. An email
+// or a login keeps its tag, and its original keeps its one full
+// replacement elsewhere in the run, as the full one is drawn first. A
+// string's growth is counted as written in the value: inside a JSON
+// string with its escapes, else with the digits of its s:.
+func (s *valueSweep) fitRules(fields []fieldRule, json bool, n int) []rewrite.Rule {
+	rules := make([]rewrite.Rule, len(fields))
+	for i, f := range fields {
+		rr, draw := f.rule, f.draw
+		size := func(b []byte) int {
+			if json {
+				return writtenLen(rewrite.JSONBody(b, false, rr.ASCII), s.cs)
+			}
+			c := len(b)
+			if rr.Count != nil {
+				c = rr.Count(b)
+			}
+			return writtenLen(b, s.cs) + len(strconv.Itoa(c))
+		}
+		// fit returns the replacement of old, which takes was as
+		// written, whose growth is room at most, and false when none is.
+		fit := func(old []byte, was, room int) ([]byte, bool) {
+			nb, err := draw(old, 0)
+			for limit := 0; err == nil; {
+				d := size(nb) - was
+				if d <= room {
+					return nb, true
+				}
+				next := utf8.RuneCount(nb) - (d - room)
+				if limit > 0 {
+					next = min(next, limit-1)
+				}
+				if next < 1 {
+					break
+				}
+				limit = next
+				nb, err = draw(old, limit)
+			}
+			return nil, false
+		}
+		rr.Replace = func(old []byte) []byte {
+			was := size(old)
+			share := s.top / max(1, n)
+			n--
+			nb, ok := fit(old, was, share)
+			if !ok && share < s.top {
+				nb, ok = fit(old, was, s.top)
+			}
+			if !ok {
+				nb = []byte{}
+			}
+			s.top -= size(nb) - was
+			return nb
+		}
+		rules[i] = rr
+	}
+	return rules
 }
 
 // writtenLen returns the characters of v as the server reads it in cs:

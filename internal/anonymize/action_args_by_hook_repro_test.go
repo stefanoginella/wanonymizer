@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/stefanoginella/wanonymizer/internal/anonymize"
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
@@ -101,8 +102,9 @@ func TestActionArgsOfOtherHooksAndLongActionsAreSweptOrHashedNotEmptied(t *testi
 // enough for extended_args kept its text. The recursive paths rule the
 // note wherever it sits, in args and extended_args alike, and leave
 // every other shape kept and swept: the order-status email keeps its
-// IDs, and the created customer's names and email in args are swept
-// into the room that the column leaves.
+// IDs and its deferred object's type (D-33). The created customer's
+// names, login, and email in args are ruled, each replacement fitted
+// into the room that the column leaves (D-33).
 func TestQueuedEmailArgsRuleTheirFieldsWhereverTheySitAndKeepOtherEmails(t *testing.T) {
 	const md5 = "0d9f8e7c6b5a49382716f5e4d3c2b1a0"
 	const filter = "woocommerce_order_status_pending_to_processing_notification"
@@ -128,7 +130,8 @@ func TestQueuedEmailArgsRuleTheirFieldsWhereverTheySitAndKeepOtherEmails(t *test
 		Filter string
 		Order  float64
 		Object struct {
-			ID float64 `json:"id"`
+			Type string  `json:"type"`
+			ID   float64 `json:"id"`
 		} `json:"__woocommerce_deferred_email_object"`
 		Locale string
 	}
@@ -138,6 +141,10 @@ func TestQueuedEmailArgsRuleTheirFieldsWhereverTheySitAndKeepOtherEmails(t *test
 		t.Errorf("order-status email args %q: want [filter, [101, {deferred order 101}], locale] (%v)", out["4"][0], err)
 	} else if order.Filter != filter || order.Order != 101 || order.Object.ID != 101 || order.Locale != "en_US" {
 		t.Errorf("order-status email args %q: the filter, the order IDs, or the locale changed", out["4"][0])
+	} else if order.Object.Type != "order" {
+		// D-33: the deferred email object's type tells WooCommerce what
+		// to load; the sweep's inherited email hint must not replace it.
+		t.Errorf("order-status email args %q: the deferred object's type is %q, want \"order\" kept", out["4"][0], order.Object.Type)
 	}
 
 	var customerID float64
@@ -149,9 +156,20 @@ func TestQueuedEmailArgsRuleTheirFieldsWhereverTheySitAndKeepOtherEmails(t *test
 	if err != nil || customerID != 24 || generated || customer["source"] != "checkout" || customer["role"] != "customer" {
 		t.Errorf("created-customer args %q: want [filter, [24, {…, checkout, customer}, false], locale] (%v)", out["5"][0], err)
 	}
-	for field, orig := range map[string]string{"first_name": "Bo", "last_name": "Li", "user_email": "bo.li@mail.test"} {
+	// D-33: the 178 characters of these args leave too little room for
+	// the full replacements of the rules, so each is fitted into what
+	// the column leaves; the args stay JSON in 191 characters.
+	if n := utf8.RuneCountInString(out["5"][0]); n > 191 {
+		t.Errorf("created-customer args %q: %d characters, want 191 at most", out["5"][0], n)
+	}
+	for field, orig := range map[string]string{"first_name": "Bo", "last_name": "Li", "user_login": "bo_li", "user_email": "bo.li@mail.test"} {
 		if got := customer[field]; got == orig {
-			t.Errorf("created-customer args %q: %s keeps %q, want it swept", out["5"][0], field, orig)
+			t.Errorf("created-customer args %q: %s keeps %q, want it replaced", out["5"][0], field, orig)
+		}
+	}
+	for _, orig := range []string{"bo_li", "bo.li", "mail.test"} {
+		if strings.Contains(out["5"][0], orig) {
+			t.Errorf("created-customer args %q: holds the original %q", out["5"][0], orig)
 		}
 	}
 
