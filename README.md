@@ -511,7 +511,8 @@ of usermeta), of `wc_customer_lookup`, of the customer inside a cart
 session, and to the store's own address (`woocommerce_store_address`,
 `woocommerce_store_address_2`, `woocommerce_store_city`, and
 `woocommerce_store_postcode`, and the street, email, and phone of the
-point-of-sale store) and to the address of each local pickup location
+point-of-sale store, whose name, the shop's own, is kept) and to the address
+of each local pickup location
 (`pickup_location_pickup_locations`).
 
 | Field | In the output |
@@ -584,11 +585,11 @@ shop had no rule (see [FILE, stdin, and the names](#file-stdin-and-the-names)).
 | a cart session (`woocommerce_sessions`) | inside `session_value`, the customer's fields by the address rules (the billing fields under the names that WooCommerce 11.3.1 writes, `first_name`, `company`, `address_1`, `city`, `postcode`, and so on, and under the `billing_` names of older stores) and the checkout note filler; the cart and the rest kept, and swept, so the cart can be replayed on the copy |
 | a saved cart (`_woocommerce_persistent_cart_*`) | kept, and swept |
 | `wc_customer_lookup` | `username` the user's new login; the names, email, phones, city, and postcode by the address rules; the dates kept |
-| the emails of download permissions, back-in-stock sign-ups, a coupon's `customer_email`, `_wc_email_verified_*`, the store's sender, reply-to, and stock alert addresses, and the recipients, CC, and BCC of the admin emails | the new address that the same address gets everywhere in the run, so a download link still checks the order's email |
+| the emails of download permissions, back-in-stock sign-ups, a coupon's `customer_email`, `_wc_email_verified_*`, the store's sender, reply-to, and stock alert addresses, the store email of the setup wizard's answers (`store_email` in `woocommerce_onboarding_profile`), and the recipients, CC, and BCC of the admin emails | the new address that the same address gets everywhere in the run, so a download link still checks the order's email |
 | who used a coupon (`_used_by`, `_maybe_used_by_*`, `_coupon_held_*`) | a user ID kept, a guest's email replaced as above; in `_used_by_email`, `<user ID>:<email>`, the ID kept and the email replaced |
 | a rate-limit key that ends in a hash of an IP or an email (`wc_rate_limits`) | the hash drawn again from the run key, in hex of its length, unique in the table; a key that ends in a user ID is kept, and swept |
-| the `args` and `extended_args` of a queued email (`woocommerce_send_queued_transactional_email`) | the customer note filler, and a new customer's login and email by their kinds and first and last name as in an address, the new names of the user whom the login or email names where they are that user's account name, cut to fit the room that the column leaves; the rest kept, and swept |
-| the `args` of an action whose JSON sits in `extended_args` | its MD5 becomes a hash drawn from the run key, as a guess of the args could confirm it |
+| the `args` and `extended_args` of a queued email (`woocommerce_send_queued_transactional_email`) | the customer note filler; a new customer's login and email by their kinds, and their first and last name the new names of the user whom that login or email names where they are that user's account name, else names of their own; each cut to fit the room that the column leaves; the rest kept, and swept |
+| the `args` of an action whose JSON sits in `extended_args` | `args` holds the MD5 of that JSON, and someone who guesses the args could confirm the guess with it: it becomes a hash drawn from the run key |
 | the other actions' args, the action logs, and the database log (`woocommerce_log`) | kept, and swept |
 | the tax and shipping tables, order items and their meta, and the lookup and stats tables | kept |
 | WooCommerce's own settings, by name (pages, flags, units, formats, endpoints, stock and tax settings, the HPOS and feature switches, versions), and its user meta of no person (`_woocommerce_tracks_anon_id`, `dismissed_*_notice`, `wc_admin_*`, and the `woocommerce_admin_*` screen settings) | kept, and swept, also with `--strict`; the store's sender and reply-to names, email footer, store notice, and privacy policy texts have no rule, and an extension's option has none either |
@@ -1328,7 +1329,12 @@ replacements and no two get the same one. So a dump with a million
 distinct emails in plugin data needs about 0.6 GB to 0.8 GB more. In a
 shop, it also grows with what the first pass reads: the rows of the
 tax and shipping rules, the customer of each order, and each user's
-original first and last name.
+original first and last name, login, and email; and with each distinct
+hash that the `hash` rule draws again, such as a rate-limit key or a
+long action's args, about 40 bytes each, so that equal hashes get equal
+replacements and no two get the same one. While an order's or a
+user's postcode waits for its country, the run holds the output of
+that order or user, at most 64 MiB.
 Beyond these, it holds a few batches of the dump of about 256 KiB
 each, read ahead for the cores, and a cache of the phone matches of the
 texts it has seen, so that a post's revisions or a repeated form
@@ -1373,7 +1379,8 @@ failed run prints only its error. The report lists:
   and [Serialized and JSON values](#serialized-and-json-values));
 - in a run that met a WooCommerce address with a postcode or a city,
   the addresses whose postcode or city a tax or shipping rule kept,
-  each address counted once, and, on stdin, the addresses replaced
+  each stored copy of an address counted once (an order's address in
+  HPOS and in its legacy post meta counts twice), and, on stdin, the addresses replaced
   before the tax and shipping rules were read, with the advice to give
   the dump as a FILE (see
   [What a run changes in a WooCommerce shop](#what-a-run-changes-in-a-woocommerce-shop));
