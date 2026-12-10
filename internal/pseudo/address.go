@@ -124,9 +124,10 @@ var countryPrefixes = map[string]bool{"LV": true, "DK": true, "CZ": true, "SK": 
 //
 // Every other postcode is drawn again in its shape: the letters and
 // digits that a matched wildcard (or the 5-digit ZIP of a ZIP+4) needs at
-// its start stay as they are, every other ASCII letter becomes an
-// upper-case letter and every other decimal digit a digit of its own
-// script (D-40), and every other character (spaces, hyphens) stays in
+// its start stay as they are, every other letter of any script becomes
+// an ASCII upper-case letter (D-48) and every other decimal digit a
+// digit of its own script (D-40), and every other character (spaces,
+// hyphens) stays in
 // place; inside a matched range, the drawn characters stay inside the
 // range. A draw is taken when it differs from the original (without case
 // and separators), passes the country's postcode-validator pattern (when
@@ -181,8 +182,11 @@ func (g *Generator) Postcode(a wcloc.Address, rules *wcloc.Rules) (string, bool)
 		return rules.Match(b).Equal(set)
 	}
 	w := wordStream{seed: g.sum(kindPostcode, country+"\x00"+norm)}
-	d := newPostcodeDraw(a, keep)
-	for stage := 0; stage < maxPostcodeStages && len(d.free) > 0; stage, d.free = stage+1, d.free[1:] {
+	for stage := range maxPostcodeStages {
+		d := newPostcodeDraw(a, keep, stage)
+		if len(d.free) == 0 {
+			break
+		}
 		if v, ok := d.draw(&w, ranges, accept); ok {
 			return v, false
 		}
@@ -249,38 +253,51 @@ type postcodeDraw struct {
 }
 
 // freeChar is a character of a postcode that a draw replaces: its byte
-// index, and the zero of its script for a decimal digit, 0 for an ASCII
-// letter. A digit is drawn in its own script, whose digits are as long
-// in UTF-8 as each other, so a draw keeps the postcode's bytes in place.
+// index in the shape, and the zero of its script for a decimal digit, 0
+// for a letter. A digit is drawn in its own script, whose digits are as
+// long in UTF-8 as each other, and a letter is one byte in the shape, so
+// a draw keeps the shape's bytes in place.
 type freeChar struct {
 	at   int
 	zero rune
 }
 
 // newPostcodeDraw returns the shape of a's postcode with the first keep
-// characters of its normalized form kept: every later ASCII letter and
-// decimal digit of any script is free.
-func newPostcodeDraw(a wcloc.Address, keep int) postcodeDraw {
-	d := postcodeDraw{addr: a, b: []byte(a.Postcode)}
-	n := 0 // the bytes of the normalized postcode before i
-	for i, r := range a.Postcode {
+// characters of its normalized form kept, and after them the first skip
+// letters and digits (the stage of the redraw): every later letter of
+// any script and decimal digit of any script is free. A free letter is
+// drawn as an ASCII upper-case letter (D-48), so a free letter outside
+// ASCII stands in the shape as the one byte A, which every draw
+// replaces; a kept one keeps its bytes.
+func newPostcodeDraw(a wcloc.Address, keep, skip int) postcodeDraw {
+	d := postcodeDraw{addr: a, b: make([]byte, 0, len(a.Postcode))}
+	n := 0 // the bytes of the normalized postcode before r
+	for i := 0; i < len(a.Postcode); {
+		r, size := utf8.DecodeRuneInString(a.Postcode[i:])
+		at := len(d.b)
+		d.b = append(d.b, a.Postcode[i:i+size]...) // its bytes as written
+		i += size
 		if unicode.IsSpace(r) || r == '-' {
 			continue
 		}
-		if n >= keep {
-			if zero, _, ok := digitZero(r); ok {
-				d.free = append(d.free, freeChar{i, zero})
-			} else if isLetter(r) {
-				d.free = append(d.free, freeChar{i, 0})
-			}
-		}
+		before := n
 		n += len(strings.ToUpper(string(r)))
+		zero, _, digit := digitZero(r)
+		switch {
+		case before < keep, !digit && !unicode.IsLetter(r):
+		case skip > 0:
+			skip--
+		case digit:
+			d.free = append(d.free, freeChar{at, zero})
+		default:
+			if r >= utf8.RuneSelf {
+				d.b = append(d.b[:at], 'A')
+			}
+			d.free = append(d.free, freeChar{at, 0})
+		}
 	}
 	return d
 }
-
-// isLetter reports whether r is an ASCII letter.
-func isLetter(r rune) bool { return 'A' <= r && r <= 'Z' || 'a' <= r && r <= 'z' }
 
 // radix returns the number of values of the free position i: 10 for a
 // digit, 26 for a letter.

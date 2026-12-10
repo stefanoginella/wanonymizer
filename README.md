@@ -548,9 +548,10 @@ it toward a match, so a few more postcodes stay than WooCommerce needs.
   `STHL 1ZZ` or `GIR 0AA`; the report counts these as kept.
 - Every other postcode is drawn again in its shape: the start that a
   matched wildcard needs, such as `CB1` of `CB1 2AB` under `CB1*`, or
-  the 5-digit ZIP of a ZIP+4, stays; each other letter becomes an
-  upper-case letter and each other digit a digit of its own script
-  (`٣` stays an Arabic-Indic digit), inside a matched range; spaces
+  the 5-digit ZIP of a ZIP+4, stays; each other letter, of any script,
+  becomes an ASCII upper-case letter (`Е` of a Cyrillic `ЕК 123`
+  becomes one of `A` to `Z`), and each other digit a digit of its own
+  script (`٣` stays an Arabic-Indic digit), inside a matched range; spaces
   and hyphens stay in place. A draw is taken when it differs from the
   original, matches the same tax rates and zone, and passes its
   country's pattern of the `postcode-validator` package, which
