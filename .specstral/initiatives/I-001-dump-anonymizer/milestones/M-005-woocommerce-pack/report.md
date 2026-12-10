@@ -7,7 +7,7 @@ id: M-005
 - [x] T-01: pack format additions in `packs/` (`json:` field rules, the order link, the rules `phone`, `street`, `company`, `city`, `postcode`, the merge of a second pack with the conflict error), format tests, `architecture.md`
 - [x] T-02: `scripts/gen-postcodes.*`, the generated `internal/wcloc/patterns.go` with its notice, and `internal/wcloc` matching of an address to its rule set
 - [x] T-03: `internal/pseudo`: the postcode redraw, the fixed street, company, and city values, and the `phone` rule's replacement
-- [ ] T-04: `internal/rewrite` and `internal/anonymize`: JSON field rules by path before the sweep of the rest
+- [x] T-04: `internal/rewrite` and `internal/anonymize`: JSON field rules by path before the sweep of the rest
 - [ ] T-05: `internal/anonymize`: first-pass reads, the order link (D-05), postcode and city rules with the stdin fallback, the two report counters
 - [ ] T-06: `packs/woocommerce.yaml` with every table, column, key, option, and field of `## Scope`
 - [ ] T-07: README and pack docs, `testing.md`, and the `uat` import check of AC-08
