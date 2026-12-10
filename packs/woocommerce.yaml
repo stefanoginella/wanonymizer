@@ -1051,6 +1051,10 @@ tables:
   # other fields stay, so a cart can be replayed (D-07), and are swept;
   # inside the serialized customer string, the customer's fields get the
   # rules of an order's address, and the checkout note becomes filler.
+  # WooCommerce 11.3.1 writes the billing fields of a session's customer
+  # without their billing_ prefix (first_name, city, …) and the shipping
+  # fields with shipping_ (D-43); an older store wrote billing_ too, so
+  # both forms are ruled.
   - suffix: woocommerce_sessions
     match: [session_id, session_key, session_value, session_expiry]
     # A logged-in customer's names are the user's new names (D-05).
@@ -1062,6 +1066,18 @@ tables:
       session_value:
         serialized:
           store_api_customer_note: filler
+          customer.first_name: first-name
+          customer.last_name: last-name
+          customer.company: company
+          customer.address: street
+          customer.address_1: street
+          customer.address_2: street
+          customer.city: city
+          customer.postcode: postcode
+          customer.country: keep
+          customer.state: keep
+          customer.email: email
+          customer.phone: phone
           customer.billing_first_name: first-name
           customer.billing_last_name: last-name
           customer.billing_company: company
@@ -1086,6 +1102,10 @@ tables:
           customer.shipping_state: keep
           customer.shipping_phone: phone
         address:
+          - country: customer.country
+            state: customer.state
+            city: customer.city
+            postcode: customer.postcode
           - country: customer.billing_country
             state: customer.billing_state
             city: customer.billing_city

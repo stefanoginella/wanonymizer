@@ -571,7 +571,7 @@ rule (see [FILE, stdin, and the names](#file-stdin-and-the-names)).
 | order attribution (`_wc_order_attribution_*`): the source, referrer, and UTM values | kept, and swept |
 | an order note that WooCommerce writes itself (author `WooCommerce`) | its author, agent, and body kept, and swept; its email by the core comment rule |
 | an order note that staff write, and a product review | the core comment rules: the body becomes filler and the agent is emptied |
-| a cart session (`woocommerce_sessions`) | inside `session_value`, the customer's fields by the address rules and the checkout note filler; the cart and the rest kept, and swept, so the cart can be replayed on the copy |
+| a cart session (`woocommerce_sessions`) | inside `session_value`, the customer's fields by the address rules (the billing fields under the names that WooCommerce 11.3.1 writes, `first_name`, `company`, `address_1`, `city`, `postcode`, and so on, and under the `billing_` names of older stores) and the checkout note filler; the cart and the rest kept, and swept, so the cart can be replayed on the copy |
 | a saved cart (`_woocommerce_persistent_cart_*`) | kept, and swept |
 | `wc_customer_lookup` | `username` the user's new login; the names, email, phones, city, and postcode by the address rules; the dates kept |
 | the emails of download permissions, back-in-stock sign-ups, a coupon's `customer_email`, `_wc_email_verified_*`, the store's sender, reply-to, and stock alert addresses, and the recipients, CC, and BCC of the admin emails | the new address that the same address gets everywhere in the run, so a download link still checks the order's email |
