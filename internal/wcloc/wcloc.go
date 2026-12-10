@@ -47,7 +47,8 @@ type Address struct {
 
 // Rules holds the location rows of a shop: tax rates, tax rate
 // locations, and shipping zone locations, in any order. The zero value
-// holds none.
+// holds none. Its Match keeps an index and a memo of its own, so one
+// Rules is for one goroutine at a time.
 type Rules struct {
 	rates map[string]taxRate // by tax_rate_id
 	// postcodes are the postcode location rows of tax rates and zones, in
@@ -55,6 +56,45 @@ type Rules struct {
 	postcodes []postcodeRow
 	cities    []cityRow
 	zones     map[string]*zone // by zone_id
+
+	// What Match reads instead of every row (F-17): exact, the rows whose
+	// code is one postcode, by code; loose, the indexes of the others
+	// (wildcards and ranges), ascending; byCountry, per country in upper
+	// case, the rows of loose whose rate or zone can fit an address of
+	// that country, made on first need; and memo, the rule sets of the
+	// addresses matched so far, at most maxMemo. A row added drops
+	// byCountry and memo.
+	exact     map[string][]int
+	loose     []int
+	byCountry map[string][]int
+	memo      map[memoKey]RuleSet
+}
+
+// memoKey is an address as Match reads it: its country and state in
+// upper case, and its postcode as written.
+type memoKey struct{ country, state, postcode string }
+
+// maxMemo bounds the rule sets that Match keeps; it starts again once
+// it holds that many.
+const maxMemo = 1 << 14
+
+// changed drops what Match made from the rows so far.
+func (r *Rules) changed() {
+	r.byCountry, r.memo = nil, nil
+}
+
+// addPostcode adds a postcode location row and indexes it.
+func (r *Rules) addPostcode(row postcodeRow) {
+	at := len(r.postcodes)
+	r.postcodes = append(r.postcodes, row)
+	if strings.Contains(row.code, "...") || strings.HasSuffix(row.code, "*") {
+		r.loose = append(r.loose, at)
+		return
+	}
+	if r.exact == nil {
+		r.exact = map[string][]int{}
+	}
+	r.exact[row.code] = append(r.exact[row.code], at)
 }
 
 type taxRate struct{ country, state string }
@@ -81,6 +121,7 @@ func (r *Rules) AddTaxRate(id, country, state string) {
 		r.rates = map[string]taxRate{}
 	}
 	r.rates[id] = taxRate{upper(country), upper(state)}
+	r.changed()
 }
 
 // AddTaxRateLocation adds a row of woocommerce_tax_rate_locations: its
@@ -89,20 +130,22 @@ func (r *Rules) AddTaxRate(id, country, state string) {
 func (r *Rules) AddTaxRateLocation(rateID, code, kind string) {
 	switch kind {
 	case "postcode":
-		r.postcodes = append(r.postcodes, postcodeRow{code: storedPostcode(code), rate: rateID, ofTax: true})
+		r.addPostcode(postcodeRow{code: storedPostcode(code), rate: rateID, ofTax: true})
 	case "city":
 		r.cities = append(r.cities, cityRow{upper(code), rateID})
 	}
+	r.changed()
 }
 
 // AddZoneLocation adds a row of woocommerce_shipping_zone_locations: its
 // zone_id, location_code, and location_type (postcode, country, state,
 // or continent; any other type is ignored).
 func (r *Rules) AddZoneLocation(zoneID, code, kind string) {
+	r.changed()
 	switch kind {
 	case "postcode":
 		r.zone(zoneID)
-		r.postcodes = append(r.postcodes, postcodeRow{code: storedPostcode(code), zone: zoneID})
+		r.addPostcode(postcodeRow{code: storedPostcode(code), zone: zoneID})
 	case "country", "state", "continent":
 		z := r.zone(zoneID)
 		z.regions = append(z.regions, region{kind, upper(code)})
@@ -166,15 +209,28 @@ func (s RuleSet) Empty() bool { return len(s.rows) == 0 }
 
 // Match returns the rule set of a: the postcode location rows of the tax
 // rates and zones that fit a and that match its postcode, in the order
-// they were added. An empty postcode matches none.
+// they were added. An empty postcode matches none. It reads only the
+// rows of a's postcode's exact forms and the wildcards and ranges that
+// can fit a's country, and keeps the result for the next Match of the
+// same address; the caller must not change it.
 func (r *Rules) Match(a Address) RuleSet {
+	country, state := upper(a.Country), upper(a.State)
+	key := memoKey{country, state, a.Postcode}
+	if s, ok := r.memo[key]; ok {
+		return s
+	}
 	var s RuleSet
-	pc := newPostcode(upper(a.Country), a.Postcode)
+	pc := newPostcode(country, a.Postcode)
 	if pc.norm == "" {
 		return s
 	}
-	country, state := upper(a.Country), upper(a.State)
-	for i, row := range r.postcodes {
+	rows := slices.Clone(r.looseOf(country))
+	for _, code := range append([]string{pc.norm, pc.zip}, pc.forms...) {
+		rows = append(rows, r.exact[code]...)
+	}
+	slices.Sort(rows)
+	for _, i := range slices.Compact(rows) {
+		row := r.postcodes[i]
 		if row.ofTax && !r.rateFits(row.rate, country, state) || !row.ofTax && !r.zones[row.zone].fits(country, state) {
 			continue
 		}
@@ -183,7 +239,55 @@ func (r *Rules) Match(a Address) RuleSet {
 			s.Rules = append(s.Rules, m)
 		}
 	}
+	if r.memo == nil || len(r.memo) >= maxMemo {
+		r.memo = map[memoKey]RuleSet{}
+	}
+	r.memo[key] = s
 	return s
+}
+
+// looseOf returns the wildcard and range rows whose tax rate or zone
+// can fit an address of country (in upper case), whatever its state.
+func (r *Rules) looseOf(country string) []int {
+	if rows, ok := r.byCountry[country]; ok {
+		return rows
+	}
+	rows := []int{}
+	for _, i := range r.loose {
+		row := r.postcodes[i]
+		if row.ofTax && r.rateFitsCountry(row.rate, country) || !row.ofTax && r.zones[row.zone].fitsCountry(country) {
+			rows = append(rows, i)
+		}
+	}
+	if r.byCountry == nil {
+		r.byCountry = map[string][]int{}
+	}
+	r.byCountry[country] = rows
+	return rows
+}
+
+// rateFitsCountry reports whether the tax rate id can fit an address of
+// country: its country is the address's or empty, or it is unknown.
+func (r *Rules) rateFitsCountry(id, country string) bool {
+	t, ok := r.rates[id]
+	return !ok || t.country == "" || t.country == country
+}
+
+// fitsCountry reports whether the zone can fit an address of country:
+// fits with some state of it.
+func (z *zone) fitsCountry(country string) bool {
+	if z == nil || len(z.regions) == 0 {
+		return true
+	}
+	return slices.ContainsFunc(z.regions, func(l region) bool {
+		switch l.kind {
+		case "country":
+			return l.code == country
+		case "state":
+			return strings.HasPrefix(l.code, country+":")
+		}
+		return slices.Contains(continentsOf(country), l.code)
+	})
 }
 
 // CityRule reports whether a tax rate that fits a names its city: a city
