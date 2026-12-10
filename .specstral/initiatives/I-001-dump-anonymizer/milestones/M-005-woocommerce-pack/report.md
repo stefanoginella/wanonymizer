@@ -19,7 +19,7 @@ M-005 builds the built-in WooCommerce pack: `packs/woocommerce.yaml`, the pack f
 - [x] T-09: value-dependent rules (D-29), and the not-checked line of AC-09
 - [x] T-10: `when` blocks with JSON field rules by hook (D-30) (10c0d22; the queued-email paths move to T-11)
 - [x] T-11: recursive JSON path for the queued-email args (D-32)
-- [ ] review
+- [x] review (lenses: spec/intent, correctness, security, simplicity, test quality, performance, data/API contract, documentation quality; skipped: UI/a11y: no UI; agent instructions: no prompt, skill, agent file, AGENTS.md, or CLAUDE.md changed; 2 fix rounds; F-47, F-48, F-49 open as blockers)
 - [ ] verify
 
 ## AC tests
@@ -114,3 +114,12 @@ M-005 builds the built-in WooCommerce pack: `packs/woocommerce.yaml`, the pack f
 | F-44 | Medium | high | no | test quality | cmd/wanonymizer/pickup_locations_repro_test.go:45 | shape-only-assertion: F-12's test passes when the pickup city or postcode is kept (re-review of round 1) | fixed in fdfe35b |
 | F-45 | Medium | high | no | test quality | internal/pseudo/postcode_nonascii_repro_test.go:16 | missing-ac-test: F-23's test accepts a kept postcode, so D-40's redraw is unpinned (re-review of round 1) | fixed in 924ce17 |
 | F-46 | Medium | high | no | documentation quality | README.md:564 | doc-wrong: the README says any letter is redrawn, but non-ASCII letters stay and are counted as kept (re-review of round 1) | fixed in 23af032 |
+| F-47 | Medium | high | no | test quality | internal/pseudo/postcode_nonascii_redraw_test.go:17 | missing-ac-test: D-40's own-script digit redraw has no test that fails when digits come out ASCII (re-review of round 2) | blocker |
+| F-48 | Medium | medium | yes | correctness | packs/woocommerce.yaml:240 | wrong-result: `woocommerce_stock_email_recipient` takes a comma-separated list (WooCommerce 11.3.1 class-wc-settings-products.php:312-313) but is ruled `email`, so a list becomes one fake address (re-review of round 2) | blocker |
+| F-49 | Medium | medium | yes | security | packs/woocommerce.yaml:246 | sensitive-data-exposure: the cc and bcc of the customer emails' `woocommerce_customer_*_settings` have no rule; the sweep leaves an address with an IDN domain or an `&` in its local part (re-review of round 2) | blocker |
+
+## Blockers
+
+- F-47: D-40's own-script digit redraw has no failing test; the verifier's test (green today, red on an ASCII-digit mutant) is at `.specstral/.local/tmp/repro/F-47_postcode_digit_script_test.go`. Commit it?
+- F-48: `woocommerce_stock_email_recipient` is a comma-separated list but ruled `email`; the fix is `email-list` on packs/woocommerce.yaml:240 (red test at `.specstral/.local/tmp/repro/F-48_woo_stock_recipient_list_repro_test.go`).
+- F-49: the customer emails' cc and bcc (`woocommerce_customer_*_settings`, every WC_Email with `supports_cc_bcc`) have no rule, and the sweep leaves an IDN or `&` address; the fix is `email-list` on their recipient, cc, and bcc (red test at `.specstral/.local/tmp/repro/F-49_woo_customer_cc_repro_test.go`).
