@@ -332,6 +332,21 @@ func (s *Sweeper) phoneHinted(value string, path []string, limit int, unique boo
 	return s.replace(b.String(), spans, limit, unique)
 }
 
+// Phone returns the phone rule's replacement of a value at f (M-005):
+// what Sweep gives the value under a phone hint, with no known user
+// matched and nothing counted. A number that the phone detector finds
+// gets the number of D-06 that it gets in any other value, with the
+// calling code that the detector read, and each other part with a digit,
+// a number written as digits only included, gets one too. An empty value
+// stays empty.
+func (s *Sweeper) Phone(value string, f Field) string {
+	if value == "" {
+		return value
+	}
+	v, _ := s.phoneHinted(value, f.Path, f.Limit, f.Unique)
+	return v
+}
+
 // claim merges the spans of an earlier detector into a sorted list
 // without overlaps, then adds what find finds in each part of value
 // between them; find gets a part and its offset in value.
