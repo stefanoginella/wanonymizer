@@ -125,7 +125,7 @@ M-005 builds the built-in WooCommerce pack: `packs/woocommerce.yaml`, the pack f
 | F-48 | Medium | medium | yes | correctness | packs/woocommerce.yaml:240 | wrong-result: `woocommerce_stock_email_recipient` takes a comma-separated list (WooCommerce 11.3.1 class-wc-settings-products.php:312-313) but is ruled `email`, so a list becomes one fake address (re-review of round 2) | fixed in f89c710 (red: 2 failing: the stock recipient list became one fake address) |
 | F-49 | Medium | medium | yes | security | packs/woocommerce.yaml:246 | sensitive-data-exposure: the cc and bcc of the customer emails' `woocommerce_customer_*_settings` have no rule; the sweep leaves an address with an IDN domain or an `&` in its local part (re-review of round 2) | fixed in 6f0238e (red: 2 failing: the customer email cc kept `sales&` and an IDN address) |
 | F-50 | Medium | high | no | test quality | cmd/wanonymizer/woo_customer_cc_repro_test.go:36 | missing-ac-test: the F-49 test passes when a cc list becomes one fake address, and no test pins the recipient, cc, and bcc `email-list` rules of the 27 email settings options (uat fix review) | fixed in 95842d2 (red: the test fails on 3 pack mutants: a cc list as one address, a misspelled option, a removed bcc) |
-| F-51 | Medium | high | no | security | packs/woocommerce.yaml:257 | sensitive-data-exposure: with `--strict`, the 22 customer email settings that 6f0238e rules are kept with their free text (additional_content, subject, heading, preheader) only swept, where they were removed before; the admin emails behaved this way already (uat fix review, security and combined) | blocker |
+| F-51 | Medium | high | no | security | packs/woocommerce.yaml:257 | sensitive-data-exposure: with `--strict`, the 22 customer email settings that 6f0238e rules are kept with their free text (additional_content, subject, heading, preheader) only swept, where they were removed before; the admin emails behaved this way already (uat fix review, security and combined) | accepted: the admin emails already kept these fields under --strict, and README.md documents the ruled-value contract; the README row now says so, and B-024 takes the engine change |
 
 ## UAT log
 
@@ -134,13 +134,11 @@ M-005 builds the built-in WooCommerce pack: `packs/woocommerce.yaml`, the pack f
 - bug: blocker F-47, D-40's own-script postcode digit redraw had no failing test → fixed in c5dd094 (red: the test fails on an ASCII-digit mutant; green on the code)
 - bug: blocker F-48, `woocommerce_stock_email_recipient` is a list but was ruled `email` → fixed in f89c710 (red: 2 failing: the list became one fake address)
 - bug: blocker F-49, the recipient, cc, and bcc of the 22 customer emails' `woocommerce_<id>_settings` had no rule → fixed in 6f0238e (red: 2 failing: cc kept `sales&` and an IDN address); with `--strict` these options are now kept with their rules, as the admin emails were
+- bug: uat fix review F-50, the F-49 test passed when a list became one address → fixed in 95842d2 (red: 3 pack mutants fail: a cc as one address, a misspelled option, a removed bcc)
+- bug: uat fix review F-51, with --strict the 22 customer email settings keep their free text, swept, where the rows were removed → accepted (user), documented in the README, B-024
 
 ## Learnings
 
 - R-008 and R-009 read WooCommerce's properties and docs, not the code that stores and matches: the session strips `billing_`, and a ZIP+4 range compares the full postcode. A fixture written from the research shares its errors, so the uat checklist and WooCommerce's source caught what the golden tests could not (B-019).
 - A gate-3 HOW question was found at each engine task (address, locations, value rules, hooks, lists); asking at T-01 for every key the pack would need had saved four stops.
 - Round-1 fixes made new Medium findings (quadratic redraw, unbounded memo, cross-site fallback); a fix that adds a loop or a cache needs a bound test in the same commit.
-
-## Blockers
-
-- F-51: with `--strict`, the free text of the 22 customer email settings (additional_content, subject, heading, preheader) is now kept and swept, not removed with the row; the admin emails already worked so. Accept and document it, rule those fields, or change `--strict` for ruled values?

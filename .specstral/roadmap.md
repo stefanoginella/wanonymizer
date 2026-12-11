@@ -35,6 +35,7 @@
 - B-021: A city that a tax rate names is kept only where that rate's country and state fit the address; D-11 and AC-05 read it as kept wherever a rate names it (M-005 F-37) (added 2026-12-10)
 - B-022: WooCommerce 11.3.1 writes the user meta `_wc_email_verification_reset_proof_<pfx>` (`key_hash`, `email_hash`, sha256 values), which R-008 and the WooCommerce pack do not name; the sweep's email hint turns both hashes into fake emails, so nothing original stays, but the key should be emptied beside `_wc_email_verification_key_*` and added to R-008 (M-005 uat, AC-08 run) (added 2026-12-11)
 - B-023: WooCommerce 11.3.1 `WC_Helper::disconnect()` (includes/admin/helper/class-wc-helper.php:3216-3217) copies `auth_user_data` into `woocommerce_helper_data` as `last_disconnected_user_data`; the pack rules only `auth_user_data.name` (packs/woocommerce.yaml:428), so after a disconnect the WooCommerce.com account holder's name under `last_disconnected_user_data.name` is only swept and stays (its email is replaced by the email hint); pre-existing, found in the M-005 uat fix review (added 2026-12-11)
+- B-024: With `--strict`, a ruled serialized or JSON value keeps and sweeps its unnamed fields, so the free text of WooCommerce's email settings (subject, heading, preheader, additional content of all 27 `woocommerce_<id>_settings`) stays, where an unruled option is removed; decide whether `--strict` empties the unnamed fields of a ruled value in every pack (an engine change that alters core and pack output) (M-005 F-51, accepted in uat) (added 2026-12-11)
 
 ## Deferred
 
