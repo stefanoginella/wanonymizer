@@ -1,6 +1,6 @@
 module github.com/stefanoginella/wanonymizer
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/nyaruka/phonenumbers/v2 v2.1.0

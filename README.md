@@ -1597,7 +1597,7 @@ These are the channels of the first release, which is not out yet.
 
   Then put `wanonymizer` (or `wanonymizer.exe`) on your `PATH`.
 
-- From source, with Go 1.27.4 or later:
+- From source, with Go 1.27.5 or later:
 
   ```sh
   go install github.com/stefanoginella/wanonymizer/cmd/wanonymizer@latest
@@ -1652,7 +1652,7 @@ attribute from every other download in that folder.
 
 ## Development
 
-You need Go 1.27.4 or later, `make`, and `curl`. On Linux and Windows,
+You need Go 1.27.5 or later, `make`, and `curl`. On Linux and Windows,
 you also need a C compiler (such as gcc) for `go test -race`: the race
 detector needs cgo there. macOS needs none. The speed-floor check,
 `scripts/speed-floor.sh`, also needs a `time` program on the `PATH`, not
