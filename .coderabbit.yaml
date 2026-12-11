@@ -1,0 +1,49 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit also reads AGENTS.md and CLAUDE.md as review criteria.
+language: "en-US"
+reviews:
+  profile: "assertive"
+  poem: false
+  auto_review:
+    enabled: true
+    # Specstral keeps the issue PR as a draft until release.
+    drafts: true
+  path_filters:
+    - "!internal/pseudo/fold_table.go"
+    - "!internal/sweep/tokens_gen.go"
+    - "!**/testdata/fuzz/**"
+    - "!go.sum"
+  path_instructions:
+    - path: "**"
+      instructions: |
+        Enforce .specstral/constitution.md. The tool must open no network
+        connection, never write to its input or a database, and never put
+        an original value in a log, report, error, or temp file. Flag any
+        real-looking personal data or secret: fixtures must be synthetic.
+        Flag "GDPR-compliant" or "anonymous" claims in docs or output.
+    - path: "internal/dump/**"
+      instructions: |
+        SQL dump tokenizer and writer. A defect breaks the dump: check
+        quoting, escapes, multi-byte input, and that a parse error stops
+        the run with a non-zero exit code instead of partial output.
+    - path: "internal/rewrite/**"
+      instructions: |
+        Rewrites PHP-serialized and JSON values. Check that serialized
+        string lengths are recomputed and that no value escapes rewriting.
+    - path: "internal/pseudo/**"
+      instructions: |
+        Run key and replacement values. Replacements must come from a
+        per-run random key that is never stored, never from a plain hash
+        of the original.
+    - path: "internal/sweep/**"
+      instructions: |
+        Detectors. A miss leaks: look for inputs the detector skips.
+    - path: "packs/**"
+      instructions: |
+        Built-in rule packs. A missed column leaks; each changed rule
+        needs a golden-dump test with canary values.
+    - path: ".github/workflows/**"
+      instructions: |
+        CI and release for a binary that runs on raw personal data. Check
+        pinned action SHAs, least-privilege permissions, and script
+        injection from untrusted event fields.

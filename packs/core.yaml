@@ -1,0 +1,1051 @@
+# The core pack: the rules for the tables of WordPress core (7.1).
+#
+# Each table names a suffix, the columns that make a table of the dump
+# one of its tables (match), and one rule per column. A table of the
+# dump is the pack table when its name ends in the suffix (or, with
+# --prefix, is exactly the prefix plus the suffix) and its columns hold
+# every match column (M-002 D-07), so the per-site tables of a network
+# (wp_2_posts) follow the rules of their single-site form. A table of
+# the dump that is no pack table has no rule: its rows are kept and
+# swept, or, with --strict, removed. A column that a table does not
+# name, such as a plugin's, is kept and swept with its name, and the
+# report names it as swept; with --strict, its string, hex, and bit
+# values are emptied. A value that a rule keeps is still swept (M-004 D-01, D-02,
+# D-12).
+#
+# A table of keys (usermeta, options, the meta tables) rules its value
+# column by the key of the row: an exact name, a name with * (any run of
+# characters), or a name that starts with {prefix} (the table's own
+# prefix: wp_2_ in wp_2_options). An exact name wins over a pattern, and
+# a longer pattern over a shorter one. A row whose key has no rule here
+# is kept and its value swept with the key's name, and the report names
+# the key as swept; with --strict, the row is removed (M-004 D-01,
+# D-02). The key and option names come from R-004 (WordPress 7.1.5).
+#
+# The rules: keep, empty, login, slug, email, url, display-name,
+# password, first-name, last-name, nickname, name, ip, filler,
+# post-password, empty-list; for a field of a serialized or JSON value
+# only, empty-all (every string under the field, whatever its shape);
+# and, for a key only, remove. An empty or NULL value stays as it is
+# under every rule but remove, which drops the row whatever its value
+# (M-002 D-10). The WooCommerce pack (M-005) uses these too:
+#   phone        the replacement that the sweep's phone detector gives
+#                the same number, as under a phone hint;
+#   street       the fixed street value, 1 Example Street;
+#   company      the fixed company value, Example Company;
+#   city         kept when a tax rate that fits its address names it,
+#                else the first of Example City, Sample City, Example
+#                Town, Example City 2, Example City 3, and so on, that
+#                no rate names (D-11, D-37);
+#   postcode     kept when a tax or shipping rule names it exactly or
+#                leaves it no other value, or when its country's
+#                pattern allows no other value, else drawn again in its
+#                shape, its fixed start kept, until it matches the same
+#                rules and passes its country's pattern (D-09, D-10,
+#                D-12, D-36);
+#   email-or-id  a value of only digits (a user ID) kept, else the email
+#                rule's replacement;
+#   id-email     a <digits>: prefix kept, the rest the email rule's
+#                replacement;
+#   email-list   a list of addresses separated by commas: each address
+#                the email rule's replacement, the commas and the spaces
+#                around them kept (D-45);
+#   hash         a trailing run of 32 or more hex digits drawn again
+#                from the run key in hex of its length and case, unique
+#                in the run; any other value kept, as keep keeps it.
+# A city or postcode rule needs its address (address:, below).
+#
+# The keys of a pack (format: 1; architecture.md lists them, and an
+# unknown key fails the load): format and tables; per table suffix,
+# match, columns, keys, when, and:
+#   user       the column of the row's user, whose new names nickname and
+#              name give (M-003 D-09), and first-name and last-name where
+#              the name equals the user's original account name
+#              (first_name and last_name in usermeta), else a name of
+#              its own (M-005 D-05);
+#   order      the column of the row's order ID, whose customer's new
+#              names first-name and last-name give where the name equals
+#              the customer's original account name, else a name of its
+#              own (M-005 D-05); with neither user nor order, those two
+#              give a name of their own, but inside a serialized or JSON
+#              value whose ruled login or email names a user, that
+#              user's new name where the name is the user's account name
+#              (M-005 D-35); nickname needs user;
+#   customer   beside order, the kept match column of the user ID of the
+#              order's customer (wc_orders.customer_id);
+#   address    a list of addresses, each with its country (or
+#              country-state, one CC or CC:STATE value), state, city,
+#              and postcode fields: the country and state kept, the city
+#              ruled city and the postcode postcode; each address
+#              names a city or a postcode, and its country is a match
+#              column (an order column, too, is a match column);
+#   locations  a block of a table of a shop's location rules: role:
+#              (tax-rate, tax-rate-location, or zone-location) and the
+#              columns that the role reads (id:, country:, and state: of
+#              a tax rate; id:, code:, and type: of a location), each a
+#              match column, whose rows the first pass reads as the
+#              shop's rules; they are kept byte for byte, not swept, also
+#              with --strict, which keeps their other columns too. Only
+#              those columns need no rule; an INSERT that leaves one of
+#              them out stops the run (D-42).
+# A keys block holds key, value, rules, and, in a table with order,
+# customer (a key named exactly and kept, such as _customer_user), and
+# address (key names). A column's or key's rule is a rule name,
+# serialized: (a map from a field path inside a PHP-serialized value to
+# a rule), or json: (the same for a JSON value, M-005 D-15), with
+# address: beside either. A path joins keys or property names with ".",
+# with * for each element; a json: path can also be **.<property>, each
+# property of that name at any depth, in arrays too, and a node of
+# another shape there is read on, not emptied (M-005 D-32). Beside
+# serialized: or json:, else: hash gives the hash rule to a value that
+# is no serialized or JSON text and is a hash whole. A when block holds
+# column and value, or match (a map of several columns to their values,
+# M-005 D-47), and columns: in a row whose column holds the value, or
+# whose every column of match holds its value (compared without case),
+# it rules those columns with a rule, serialized:, or json:. One row can
+# meet several blocks: two blocks that one row can meet (no column that
+# both test holds two values there) and that rule a column differently
+# fail to load, in one pack or across packs. A field rule
+# inside a serialized or JSON value fits its replacement into the room
+# that its column leaves.
+#
+# Packs load in order, this one first: a later pack's table with the
+# suffix of one here names no match, and its columns, user, order,
+# customer, keys, addresses, locations, and when blocks merge into this
+# table's. A column, key, field, when value, or table key that two packs
+# rule differently fails the load.
+format: 1
+
+tables:
+  # wp_users, and the users table of every other install in the dump:
+  # one row per account, with the login, email, and name of a person.
+  - suffix: users
+    # Every column of core's single-site users table. A table without
+    # one of them is not a users table: it is a table without a rule,
+    # whose rows are kept and swept, or removed with --strict.
+    # Multisite's spam and deleted are not here, so a single-site table
+    # matches too.
+    match:
+      - ID
+      - user_login
+      - user_pass
+      - user_nicename
+      - user_email
+      - user_url
+      - user_registered
+      - user_activation_key
+      - user_status
+      - display_name
+    # The first pass keys each user's new display name and login by the
+    # ID, so usermeta and comments can give a user's profile and
+    # comments the same names (M-003 D-09).
+    user: ID
+    columns:
+      # The row's key: usermeta, posts, and comments point at it, so it
+      # is kept. It still links the row to the live site's public author
+      # data: /?author=<ID> and /wp-json/wp/v2/users/<ID> show the
+      # original author's name and slug there.
+      ID: keep
+      # The login names the person: a new unique login, and the same new
+      # login for the same original, also across users tables, where a
+      # shorter column cuts it to fit and keeps its tag.
+      user_login: login
+      # The password hash can be cracked offline: one fixed value that
+      # matches no password.
+      user_pass: password
+      # The author slug in profile URLs is built from the login: the slug
+      # of the new login.
+      user_nicename: slug
+      # The email names the person: a new unique address at example.com,
+      # the same for the same original, also across users tables, cut to
+      # fit like the login. Emails compare without case for A to Z only:
+      # other letters compare as they are.
+      user_email: email
+      # The profile link often names the person or their site: an address
+      # under example.com, so profile pages keep a link.
+      user_url: url
+      # The sign-up date: kept, as every date (M-005 D-01). With the ID,
+      # it can link the row to the live site's public author data.
+      user_registered: keep
+      # A password reset key has no use in a copy and can still be live on
+      # the site: emptied.
+      user_activation_key: empty
+      # A status number that core no longer uses, and it names no one.
+      user_status: keep
+      # The public name of the person: the name that the new login is
+      # built from. One exception: in a row whose login came earlier in
+      # the run, when that login's name is the row's own original
+      # display_name, only this row's name is drawn again, so it is not
+      # the login's name.
+      display_name: display-name
+      # Multisite marks spam and deleted accounts with these flags: a
+      # copy of the network needs them, and they name no one.
+      spam: keep
+      deleted: keep
+
+  # wp_usermeta: the profile and the settings of each user, one key per
+  # row. On a network it is one table for every site, so it also holds
+  # the per-site keys of the other sites (wp_2_capabilities).
+  - suffix: usermeta
+    match: [umeta_id, user_id, meta_key, meta_value]
+    # The user whose new names the name rules give (M-003 D-09).
+    user: user_id
+    columns:
+      # Row IDs, the user's ID, and the key name: no personal data, and
+      # the site needs them to find a user's settings.
+      umeta_id: keep
+      user_id: keep
+      meta_key: keep
+    keys:
+      key: meta_key
+      value: meta_value
+      rules:
+        # The profile names: the two words of the user's new display
+        # name and the new login, so a profile reads as the person of
+        # the users row (D-09); on stdin, names of their own.
+        first_name: first-name
+        last_name: last-name
+        nickname: nickname
+        # The biography is free text that the person wrote about
+        # themselves: emptied.
+        description: empty
+        # A wordpress.org username, shown on the profile to import
+        # favorite plugins: it names the person, so it is emptied.
+        wporg_favorites: empty
+        # The live login sessions (with the IP and browser of each), the
+        # application password hashes, a pending email change, and the
+        # user's city and IP for the events widget: secrets or personal
+        # data with no use in a copy, so their rows are removed (D-08).
+        session_tokens: remove
+        _application_passwords: remove
+        _new_email: remove
+        community-events-location: remove
+        # The user's role and level, on this site and, on a network, on
+        # every other site (wp_2_capabilities in the one wp_usermeta,
+        # D-18): without them the user loses access. No personal data.
+        "{prefix}*capabilities": keep
+        "{prefix}*user_level": keep
+        # The editor and admin settings of the user: flags, a color
+        # scheme, a language code. They name no one.
+        rich_editing: keep
+        syntax_highlighting: keep
+        comment_shortcuts: keep
+        admin_color: keep
+        use_ssl: keep
+        show_admin_bar_front: keep
+        locale: keep
+        default_password_nag: keep
+        show_welcome_panel: keep
+        enable_custom_fields: keep
+        infinite_scrolling: keep
+        dismissed_wp_pointers: keep
+        nav_menu_recently_edited: keep
+        # Per-site screen and editor state, under the site's prefix
+        # (wp_2_ for site 2 in a network's one wp_usermeta): post IDs,
+        # a view mode, editor preferences, and a timestamp.
+        "{prefix}*dashboard_quick_press_last_post_id": keep
+        "{prefix}*media_library_mode": keep
+        "{prefix}*persisted_preferences": keep
+        "{prefix}*user-settings": keep
+        "{prefix}*user-settings-time": keep
+        # Multisite: the user's main site and the domain they signed up
+        # on, the network's own domain, which is kept (D-03).
+        primary_blog: keep
+        source_domain: keep
+        # The screen options of each admin screen: open and hidden
+        # boxes, their order, hidden columns, and the layout. They name
+        # no one.
+        closedpostboxes_*: keep
+        metaboxhidden_*: keep
+        meta-box-order_*: keep
+        manage*columnshidden: keep
+        screen_layout_*: keep
+        # The rows per page of each list screen: numbers. edit_*_per_page
+        # covers the post types, the taxonomies, and the comments, and
+        # *_network_per_page the network admin's lists.
+        edit_*_per_page: keep
+        "*_network_per_page": keep
+        users_per_page: keep
+        upload_per_page: keep
+        plugins_per_page: keep
+        export_personal_data_requests_per_page: keep
+        remove_personal_data_requests_per_page: keep
+
+  # wp_comments: the comments and pingbacks of each post. Visitors write
+  # their name, email, site, and often more into them.
+  - suffix: comments
+    match:
+      - comment_ID
+      - comment_post_ID
+      - comment_author
+      - comment_author_email
+      - comment_author_url
+      - comment_author_IP
+      - comment_date
+      - comment_date_gmt
+      - comment_content
+      - comment_karma
+      - comment_approved
+      - comment_agent
+      - comment_type
+      - comment_parent
+      - user_id
+    # A registered user's comment shows that user's new display name.
+    user: user_id
+    columns:
+      # The comment's ID, post, and parent: the threads need them.
+      comment_ID: keep
+      comment_post_ID: keep
+      comment_parent: keep
+      # The author's name: the new display name of the registered user,
+      # else a name of its own in the style of --style, the same for
+      # the same original (D-09).
+      comment_author: name
+      # The author's email: the replacement that the same address gets
+      # everywhere in the run, so a person's comments stay together.
+      comment_author_email: email
+      # The author's site often names them: an address under
+      # example.com.
+      comment_author_url: url
+      # The visitor's IP: an IPv4 address of 240.0.0.0/4, or an IPv6
+      # one of 2001:db8::/32 (an IPv6 original in a column too short
+      # for one gets IPv4 of the pool), the same for the same original
+      # (D-07; M-010 D-01).
+      comment_author_IP: ip
+      # The dates: kept, as every date (M-005 D-01).
+      comment_date: keep
+      comment_date_gmt: keep
+      # The body is the visitor's free text, where names, emails, and
+      # phone numbers sit: ASCII filler words of the same byte length
+      # (D-02).
+      comment_content: filler
+      # Karma, the moderation state, and the type (comment, pingback,
+      # note): no personal data.
+      comment_karma: keep
+      comment_approved: keep
+      comment_type: keep
+      # The browser string tells a visitor apart and has no use in a
+      # copy: emptied.
+      comment_agent: empty
+      # The commenter's user ID: kept, so comments stay linked to their
+      # replaced user.
+      user_id: keep
+
+  # wp_commentmeta: core writes only trash and note state here; plugins
+  # (spam filters) write the rest.
+  - suffix: commentmeta
+    match: [meta_id, comment_id, meta_key, meta_value]
+    columns:
+      meta_id: keep
+      comment_id: keep
+      meta_key: keep
+    keys:
+      key: meta_key
+      value: meta_value
+      rules:
+        # The status and time before a comment went to the trash, and
+        # the state of a note (6.9): restore and the notes need them,
+        # and they name no one.
+        _wp_trash_meta_status: keep
+        _wp_trash_meta_time: keep
+        _wp_note_status: keep
+
+  # wp_options: the settings of the site, one option per row.
+  - suffix: options
+    match: [option_id, option_name, option_value, autoload]
+    columns:
+      option_id: keep
+      option_name: keep
+      autoload: keep
+    keys:
+      key: option_name
+      value: option_value
+      rules:
+        # The site's admin email, a pending new one, and the login of
+        # the post-by-email mailbox: the email replacement that the same
+        # address gets everywhere in the run.
+        admin_email: email
+        new_admin_email: email
+        mailserver_login: email
+        # The comment moderation and block lists: words, IPs, and emails
+        # of visitors, one per line. Emptied: the copy moderates nothing.
+        moderation_keys: empty
+        disallowed_keys: empty
+        # The salts and keys, the recovery mode key, salt, and tokens,
+        # the mailbox password, a pending admin email change, the last
+        # update email, and the FTP host and user: secrets or personal
+        # data that core regenerates or needs no more, so their rows are
+        # removed (D-08).
+        auth_key: remove
+        auth_salt: remove
+        secure_auth_key: remove
+        secure_auth_salt: remove
+        logged_in_key: remove
+        logged_in_salt: remove
+        nonce_key: remove
+        nonce_salt: remove
+        secret_key: remove
+        recovery_mode_auth_*: remove
+        recovery_keys: remove
+        mailserver_pass: remove
+        adminhash: remove
+        auto_core_update_notified: remove
+        ftp_credentials: remove
+        # Multisite: a pending hash that confirms the deletion of a site,
+        # a secret with no use in a copy, like adminhash (D-08).
+        delete_blog_hash: remove
+        # Transients: caches that core fetches or computes again when
+        # missing, some with fetched feeds or a visitor's location. Each
+        # value goes with its timeout row, so none is left without its
+        # pair (D-08).
+        _transient_*: remove
+        _transient_timeout_*: remove
+        _site_transient_*: remove
+        _site_transient_timeout_*: remove
+        # The site's address: the domain is kept (D-03); the report and
+        # the README show wp search-replace for a local URL.
+        siteurl: keep
+        home: keep
+        # The roles and their capabilities, under the site's prefix
+        # (wp_user_roles, wp_2_user_roles): core does not rebuild them.
+        "{prefix}user_roles": keep
+        # The widgets of each kind and the theme settings of each theme:
+        # the site needs them. Widget text is kept and swept (M-004
+        # D-01).
+        widget_*: keep
+        theme_mods_*: keep
+        # The settings that core writes at install (populate_options):
+        # the site's name and tagline, its formats, its reading,
+        # writing, discussion, media, and permalink settings, the
+        # active theme and plugins, and version numbers. The mail
+        # server's host is the provider's, not a person's.
+        blogname: keep
+        blogdescription: keep
+        users_can_register: keep
+        start_of_week: keep
+        use_balanceTags: keep
+        use_smilies: keep
+        require_name_email: keep
+        comments_notify: keep
+        posts_per_rss: keep
+        rss_use_excerpt: keep
+        mailserver_url: keep
+        mailserver_port: keep
+        default_category: keep
+        default_comment_status: keep
+        default_ping_status: keep
+        default_pingback_flag: keep
+        posts_per_page: keep
+        date_format: keep
+        time_format: keep
+        links_updated_date_format: keep
+        comment_moderation: keep
+        moderation_notify: keep
+        permalink_structure: keep
+        rewrite_rules: keep
+        hack_file: keep
+        blog_charset: keep
+        active_plugins: keep
+        category_base: keep
+        ping_sites: keep
+        comment_max_links: keep
+        gmt_offset: keep
+        default_email_category: keep
+        # The paths of the files last edited in the theme and plugin
+        # editors: the site's own files.
+        recently_edited: keep
+        template: keep
+        stylesheet: keep
+        comment_registration: keep
+        html_type: keep
+        use_trackback: keep
+        default_role: keep
+        db_version: keep
+        uploads_use_yearmonth_folders: keep
+        upload_path: keep
+        blog_public: keep
+        default_link_category: keep
+        show_on_front: keep
+        tag_base: keep
+        show_avatars: keep
+        avatar_rating: keep
+        upload_url_path: keep
+        thumbnail_size_w: keep
+        thumbnail_size_h: keep
+        thumbnail_crop: keep
+        medium_size_w: keep
+        medium_size_h: keep
+        avatar_default: keep
+        large_size_w: keep
+        large_size_h: keep
+        image_default_link_type: keep
+        image_default_size: keep
+        image_default_align: keep
+        close_comments_for_old_posts: keep
+        close_comments_days_old: keep
+        thread_comments: keep
+        thread_comments_depth: keep
+        page_comments: keep
+        comments_per_page: keep
+        default_comments_page: keep
+        comment_order: keep
+        sticky_posts: keep
+        uninstall_plugins: keep
+        timezone_string: keep
+        page_for_posts: keep
+        page_on_front: keep
+        default_post_format: keep
+        link_manager_enabled: keep
+        finished_splitting_shared_terms: keep
+        site_icon: keep
+        medium_large_size_w: keep
+        medium_large_size_h: keep
+        wp_page_for_privacy_policy: keep
+        show_comments_cookies_opt_in: keep
+        admin_email_lifespan: keep
+        comment_previously_approved: keep
+        auto_plugin_theme_update_emails: keep
+        auto_update_core_dev: keep
+        auto_update_core_minor: keep
+        auto_update_core_major: keep
+        wp_force_deactivated_plugins: keep
+        wp_attachment_pages_enabled: keep
+        # Whether note emails go out (the notes of 6.9): a flag that
+        # populate_options of 7.1 writes.
+        wp_notes_notify: keep
+        initial_db_version: keep
+        # The settings that core writes after the install: the install
+        # and upgrade state, the language, the widget areas, the
+        # scheduled events (kept and swept, M-004 D-01), the theme's
+        # name, update locks and choices, the menu and dashboard
+        # settings, and caches of flags. They name no one.
+        fresh_site: keep
+        WPLANG: keep
+        db_upgraded: keep
+        sidebars_widgets: keep
+        cron: keep
+        current_theme: keep
+        wp_calendar_block_has_published_posts: keep
+        core_updater.lock: keep
+        auto_updater.lock: keep
+        can_compress_scripts: keep
+        finished_updating_comment_type: keep
+        theme_switched: keep
+        theme_switched_via_customizer: keep
+        customize_stashed_theme_mods: keep
+        nav_menu_options: keep
+        dashboard_widget_options: keep
+        https_detection_errors: keep
+        https_migration_required: keep
+        site_logo: keep
+        stylesheet_root: keep
+        template_root: keep
+        recently_activated: keep
+        auto_update_plugins: keep
+        auto_update_themes: keep
+        dismissed_update_core: keep
+        recovery_mode_email_last_sent: keep
+        upgrade_500_was_gutenberg_active: keep
+        category_children: keep
+        user_count: keep
+        _wp_suggested_policy_text_has_changed: keep
+
+  # wp_posts: the posts, pages, attachments, menus, templates, and the
+  # other post types of core (16 in 7.1).
+  - suffix: posts
+    match:
+      - ID
+      - post_author
+      - post_date
+      - post_date_gmt
+      - post_content
+      - post_title
+      - post_excerpt
+      - post_status
+      - comment_status
+      - ping_status
+      - post_password
+      - post_name
+      - to_ping
+      - pinged
+      - post_modified
+      - post_modified_gmt
+      - post_content_filtered
+      - post_parent
+      - guid
+      - menu_order
+      - post_type
+      - post_mime_type
+      - comment_count
+    columns:
+      # The IDs, the author's user ID, the parent, and the order: the
+      # site needs them to link posts, users, and menus.
+      ID: keep
+      post_author: keep
+      post_parent: keep
+      menu_order: keep
+      # The dates: kept, as every date (M-005 D-01).
+      post_date: keep
+      post_date_gmt: keep
+      post_modified: keep
+      post_modified_gmt: keep
+      # The content, title, and excerpt are the site's own text, needed
+      # to debug layouts: kept, and swept, so the emails, phone
+      # numbers, public IP addresses, and keys in them are replaced or
+      # cut out (D-02, M-004 D-01). The filtered content is a copy of
+      # the content that some plugins write.
+      post_content: keep
+      post_title: keep
+      post_excerpt: keep
+      post_content_filtered: keep
+      # The state, the comment and ping settings, the slug, and the
+      # type: no personal data.
+      post_status: keep
+      comment_status: keep
+      ping_status: keep
+      post_name: keep
+      post_type: keep
+      post_mime_type: keep
+      comment_count: keep
+      # The URLs waiting for and done with pings: the site's own links.
+      to_ping: keep
+      pinged: keep
+      # The permanent ID, a URL on the site's domain, which is kept
+      # (D-03).
+      guid: keep
+      # A post's password is a secret: one fixed value that the README
+      # names, so protected posts stay protected and open in the copy
+      # (D-11).
+      post_password: post-password
+    when:
+      # A privacy request (Tools > Export or Erase Personal Data): the
+      # title is the requester's email, the content the request's data,
+      # and the password a hash of the confirmation key. The email gets
+      # the replacement it gets everywhere in the run, the content the
+      # [] of a request made in the admin, and the hash is emptied, so
+      # the privacy screens work in the copy (D-10).
+      - column: post_type
+        value: user_request
+        columns:
+          post_title: email
+          post_content: empty-list
+          post_password: empty
+
+  # wp_postmeta: the custom fields and the hidden data of each post.
+  - suffix: postmeta
+    match: [meta_id, post_id, meta_key, meta_value]
+    columns:
+      meta_id: keep
+      post_id: keep
+      meta_key: keep
+    keys:
+      key: meta_key
+      value: meta_value
+      rules:
+        # An image's sizes and EXIF data: the photographer's credit, the
+        # copyright, the caption, the title, and the keywords can name a
+        # person, so those strings are emptied inside the serialized
+        # value, element by element for the keywords (D-17); the sizes
+        # and the camera data stay.
+        _wp_attachment_metadata:
+          serialized:
+            image_meta.credit: empty
+            image_meta.copyright: empty
+            image_meta.caption: empty
+            image_meta.title: empty
+            image_meta.keywords.*: empty
+            # An audio or video file's ID3 text fields: R-004 lists
+            # them as personal (a person's name, a comment, lyrics),
+            # so they are emptied too (D-38). WordPress
+            # (wp_add_id3_tag_data) copies each of getID3's frame
+            # names to the top level, so the frames listed below that
+            # hold a person's name, free text, or a URL are emptied as
+            # well (D-41), and so are the sort-order names, the original
+            # album and file name, the set subtitle, the station owner,
+            # the produced notice, the terms of use, and the station,
+            # payment, and commercial URLs (D-42), and the featured
+            # artist, the recording studio, the station name, the linked
+            # information, the mood, and the free-text recording dates
+            # (D-43): every frame that WordPress copies and that holds a
+            # name, free text, or a URL is emptied. The rest stay: the
+            # technical fields, such as the length and the bitrate, the
+            # codes, numbers, and dates, such as the language, the ISRC,
+            # the BPM, and the track number, binary data, such as the CD
+            # identifier, and the genre and the year (D-38).
+            artist: empty
+            album: empty
+            title: empty
+            band: empty
+            composer: empty
+            comment: empty
+            lyrics: empty
+            publisher: empty
+            copyright: empty
+            encoded_by: empty
+            unsynchronised_lyric: empty
+            copyright_message: empty
+            file_owner: empty
+            original_artist: empty
+            lyricist: empty
+            original_lyricist: empty
+            conductor: empty
+            remixer: empty
+            # getID3 gives the involved people in four shapes: a
+            # string (ID3v2.4 TIPL), and for an ID3v2.3 or v2.2 IPLS
+            # frame a list of names, of position and person pairs, or
+            # of one-element lists. So each string under the field is
+            # emptied, whatever the shape, and its keys, its elements,
+            # and every other field stay (D-44).
+            involved_people_list: empty-all
+            musician_credits_list: empty
+            content_group_description: empty
+            subtitle: empty
+            text: empty
+            url_user: empty
+            url_artist: empty
+            url_file: empty
+            url_publisher: empty
+            url_source: empty
+            performer_sort_order: empty
+            album_artist_sort_order: empty
+            composer_sort_order: empty
+            title_sort_order: empty
+            album_sort_order: empty
+            original_album: empty
+            set_subtitle: empty
+            internet_radio_station_owner: empty
+            produced_notice: empty
+            terms_of_use: empty
+            url_station: empty
+            url_payment: empty
+            commercial_information: empty
+            original_filename: empty
+            featured_artist: empty
+            recording_studio: empty
+            internet_radio_station_name: empty
+            linked_information: empty
+            mood: empty
+            recording_dates: empty
+        # The data of a personal data export (the full export and the
+        # export file's name, path, and URL): removed (D-08).
+        _export_*: remove
+        # The privacy request's state: timestamps and flags.
+        _wp_user_request_confirmed_timestamp: keep
+        _wp_user_request_completed_timestamp: keep
+        _wp_user_notified: keep
+        _wp_admin_notified: keep
+        # The edit lock and last editor (a user ID), old slugs and dates,
+        # trash state, the page template, the featured image, and the
+        # ping queue: the site needs them, and they name no one.
+        _edit_lock: keep
+        _edit_last: keep
+        _wp_old_slug: keep
+        _wp_old_date: keep
+        _wp_desired_post_slug: keep
+        _wp_trash_meta_status: keep
+        _wp_trash_meta_time: keep
+        _wp_trash_meta_comments_status: keep
+        _wp_page_template: keep
+        _thumbnail_id: keep
+        _encloseme: keep
+        _pingme: keep
+        _trackbackme: keep
+        # An attachment's file name and alt text: the site's own text,
+        # like the content (D-02).
+        _wp_attached_file: keep
+        _wp_attachment_image_alt: keep
+        # The other attachment data: the original sizes, the header and
+        # background marks, the context, and the sideload and font
+        # files.
+        _wp_attachment_backup_sizes: keep
+        _wp_attachment_is_custom_header: keep
+        _wp_attachment_is_custom_background: keep
+        _wp_attachment_custom_header_last_used_*: keep
+        _wp_attachment_context: keep
+        _wp_sideloaded_file: keep
+        _wp_font_face_file: keep
+        _cover_hash: keep
+        _source_url: keep
+        # Embed caches of a post's links and their times: core fetches
+        # them again when missing, and they hold the remote page's
+        # embed, not the site's visitors.
+        _oembed_*: keep
+        # The menu item's type, object, target, classes, and URL.
+        _menu_item_*: keep
+        # The Customizer's draft state and starter content.
+        _customize_changeset_uuid: keep
+        _customize_draft_post_name: keep
+        _customize_restore_dismissed: keep
+        _starter_content_theme: keep
+        # The privacy policy text that plugins suggest, and the block
+        # hooks that a template ignores.
+        _wp_suggested_privacy_policy_content: keep
+        _wp_ignored_hooked_blocks: keep
+        # The sync state, origin, and suggestion flag of patterns.
+        wp_pattern_sync_status: keep
+        origin: keep
+        is_wp_suggestion: keep
+        # A podcast enclosure (URL, length, type), the footnotes of the
+        # block editor, and the old post-format fields: the post's own
+        # content, kept like the content (D-02).
+        enclosure: keep
+        footnotes: keep
+        _format_*: keep
+
+  # wp_terms, wp_term_taxonomy, wp_term_relationships: the categories,
+  # tags, and menus, and which post has which. The site's own names and
+  # descriptions: kept.
+  - suffix: terms
+    match: [term_id, name, slug, term_group]
+    columns:
+      term_id: keep
+      name: keep
+      slug: keep
+      term_group: keep
+  - suffix: term_taxonomy
+    match: [term_taxonomy_id, term_id, taxonomy, description, parent, count]
+    columns:
+      term_taxonomy_id: keep
+      term_id: keep
+      taxonomy: keep
+      description: keep
+      parent: keep
+      count: keep
+  - suffix: term_relationships
+    match: [object_id, term_taxonomy_id, term_order]
+    columns:
+      object_id: keep
+      term_taxonomy_id: keep
+      term_order: keep
+
+  # wp_termmeta: core writes no key here, so every row is a plugin's:
+  # kept and swept with its key's name, or removed with --strict, its
+  # key named in the report (D-16, M-004 D-01, D-02).
+  - suffix: termmeta
+    match: [meta_id, term_id, meta_key, meta_value]
+    columns:
+      meta_id: keep
+      term_id: keep
+      meta_key: keep
+    keys:
+      key: meta_key
+      value: meta_value
+
+  # wp_links: the old blogroll. The links are the site's own content;
+  # the notes are private text about the link's owner.
+  - suffix: links
+    match:
+      - link_id
+      - link_url
+      - link_name
+      - link_image
+      - link_target
+      - link_description
+      - link_visible
+      - link_owner
+      - link_rating
+      - link_updated
+      - link_rel
+      - link_notes
+      - link_rss
+    columns:
+      link_id: keep
+      link_url: keep
+      link_name: keep
+      link_image: keep
+      link_target: keep
+      link_description: keep
+      link_visible: keep
+      link_owner: keep
+      link_rating: keep
+      link_updated: keep
+      link_rel: keep
+      link_rss: keep
+      # Private notes, never shown on the site: emptied.
+      link_notes: empty
+
+  # Multisite: wp_blogs, the sites of the network. Their domain and path
+  # are kept (D-03), and the flags and dates name no one.
+  - suffix: blogs
+    match:
+      - blog_id
+      - site_id
+      - domain
+      - path
+      - registered
+      - last_updated
+      - public
+      - archived
+      - mature
+      - spam
+      - deleted
+      - lang_id
+    columns:
+      blog_id: keep
+      site_id: keep
+      domain: keep
+      path: keep
+      registered: keep
+      last_updated: keep
+      public: keep
+      archived: keep
+      mature: keep
+      spam: keep
+      deleted: keep
+      lang_id: keep
+
+  # Multisite: wp_site, the networks: an ID, a domain, and a path, kept
+  # (D-03).
+  - suffix: site
+    match: [id, domain, path]
+    columns:
+      id: keep
+      domain: keep
+      path: keep
+
+  # Multisite: wp_blogmeta: core writes no key here, so every row is a
+  # plugin's: kept and swept with its key's name, or removed with
+  # --strict, its key named in the report (D-16, M-004 D-01, D-02).
+  - suffix: blogmeta
+    match: [meta_id, blog_id, meta_key, meta_value]
+    columns:
+      meta_id: keep
+      blog_id: keep
+      meta_key: keep
+    keys:
+      key: meta_key
+      value: meta_value
+
+  # Multisite: wp_sitemeta, the settings of each network, one key per
+  # row.
+  - suffix: sitemeta
+    match: [meta_id, site_id, meta_key, meta_value]
+    columns:
+      meta_id: keep
+      site_id: keep
+      meta_key: keep
+    keys:
+      key: meta_key
+      value: meta_value
+      rules:
+        # The network admin's email, a pending new one, and the email of
+        # the first comment's author: the email replacement that the
+        # same address gets everywhere in the run.
+        admin_email: email
+        new_admin_email: email
+        first_comment_email: email
+        # The logins of the super admins, in a serialized list: the new
+        # login of each, the same as in the users table, so the super
+        # admins keep their rights.
+        site_admins:
+          serialized:
+            "*": login
+        # A pending admin email change (its hash and the new email), the
+        # last update email, and the site transients: removed, each
+        # transient with its timeout (D-08).
+        network_admin_hash: remove
+        auto_core_update_notified: remove
+        _site_transient_*: remove
+        _site_transient_timeout_*: remove
+        # The settings that core writes at install
+        # (populate_network_meta): the network's name and address (the
+        # domain is kept, D-03), the admin's user ID, the registration
+        # and upload settings, the allowed themes, the reserved names,
+        # the welcome texts and the first post, page, and comment (the
+        # network's own text; the first comment's author is core's
+        # default commenter), the language, the counts, and the
+        # version numbers.
+        site_name: keep
+        siteurl: keep
+        admin_user_id: keep
+        registration: keep
+        registrationnotification: keep
+        add_new_users: keep
+        upload_filetypes: keep
+        blog_upload_space: keep
+        fileupload_maxk: keep
+        upload_space_check_disabled: keep
+        ms_files_rewriting: keep
+        subdomain_install: keep
+        allowedthemes: keep
+        illegal_names: keep
+        limited_email_domains: keep
+        banned_email_domains: keep
+        active_sitewide_plugins: keep
+        menu_items: keep
+        welcome_email: keep
+        welcome_user_email: keep
+        first_post: keep
+        first_page: keep
+        first_comment: keep
+        first_comment_author: keep
+        first_comment_url: keep
+        WPLANG: keep
+        user_count: keep
+        blog_count: keep
+        wpmu_upgrade_site: keep
+        initial_db_version: keep
+        # The settings that core writes on a network after the install:
+        # the meta support flag, update choices and state, and caches of
+        # flags. They name no one.
+        site_meta_supported: keep
+        can_compress_scripts: keep
+        auto_update_plugins: keep
+        auto_update_themes: keep
+        recently_activated: keep
+        dismissed_update_core: keep
+        wp_force_deactivated_plugins: keep
+
+  # Multisite: wp_signups, the pending and done sign-ups of users and
+  # sites.
+  - suffix: signups
+    match:
+      - signup_id
+      - domain
+      - path
+      - title
+      - user_login
+      - user_email
+      - registered
+      - activated
+      - active
+      - activation_key
+      - meta
+    columns:
+      # The login and email of the person: the replacements that the
+      # same originals get in the users table, so a done sign-up and
+      # its user stay one person.
+      user_login: login
+      user_email: email
+      # The key of the activation link, still live for a pending
+      # sign-up: emptied.
+      activation_key: empty
+      # The sign-up's ID, the new site's domain (kept, D-03), path, and
+      # title, the dates and state, and the site's options (language,
+      # visibility): no personal data.
+      signup_id: keep
+      domain: keep
+      path: keep
+      title: keep
+      registered: keep
+      activated: keep
+      active: keep
+      meta: keep
+
+  # Multisite: wp_registration_log, the email and IP of each person who
+  # registered a site.
+  - suffix: registration_log
+    match: [ID, email, IP, blog_id, date_registered]
+    columns:
+      ID: keep
+      # The email replacement that the same address gets everywhere in
+      # the run.
+      email: email
+      # An IPv4 address of 240.0.0.0/4, or an IPv6 one of
+      # 2001:db8::/32 (an IPv6 original in a column too short for one
+      # gets IPv4 of the pool), the same for the same original (D-07;
+      # M-010 D-01).
+      IP: ip
+      blog_id: keep
+      # The date: kept, as every date (M-005 D-01).
+      date_registered: keep

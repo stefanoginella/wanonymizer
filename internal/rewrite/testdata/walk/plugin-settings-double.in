@@ -1,0 +1,2 @@
+s:517:"a:11:{s:7:"api_key";s:12:"Scnry-key-77";s:10:"from_email";s:25:"jane.scnry@scnry-shop.com";s:4:"host";s:9:"127.0.0.1";s:4:"port";i:587;s:4:"note";s:51:"it's a "quoted" \ back
+slash; call +39 312 345 6789";s:8:"contacts";a:2:{i:0;a:2:{s:4:"name";s:9:"Kcnry Ann";s:5:"phone";s:16:"+39 312 345 6789";}i:1;a:2:{s:4:"name";s:11:"Zoë 日本";s:5:"phone";s:7:"5550100";}}s:7:"enabled";b:1;s:5:"ratio";d:0.5;s:4:"none";N;i:7;s:7:"int key";s:7:"address";O:8:"stdClass":2:{s:4:"city";s:10:"Scnryville";s:3:"zip";s:5:"20121";}}";

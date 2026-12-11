@@ -1,0 +1,111 @@
+# Upstream watch (I-001 D-19, M-009.AC-06): once a week, compares the
+# upstream of the phonenumbers copy, nyaruka/phonenumbers, with its
+# record, internal/phonenumbers/UPSTREAM.md: the state of each carried
+# pull request and the newest release. When something changed, it opens
+# one issue with the label upstream-watch, or updates the open one. It
+# uses GITHUB_TOKEN only, to read the API and write issues.
+name: Upstream watch
+
+on:
+  schedule:
+    # Mondays at 06:17 UTC.
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+# The only permissions of D-19, at the workflow level as the test of
+# AC-06 reads them; the one job inherits them.
+permissions:
+  # The checkout of the record and the program.
+  contents: read
+  # The label and the issue of the watch.
+  issues: write
+
+# One run at a time, so two runs never open two issues.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+# GitHub runs the shell bash as bash -eo pipefail: a failed fetch in a
+# pipe fails the run instead of reading as no new release.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  watch:
+    name: compare the phonenumbers copy with upstream
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # No cache: the program needs the standard library only.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      # The responses that scripts/upstreamwatch reads: each carried pull
+      # request of the record, the releases and the tags (upstream
+      # publishes its v2 versions as tags only), each of every page with
+      # the fields the program reads, and this repository's open issues
+      # with the label.
+      - name: Fetch the upstream state
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          api="$RUNNER_TEMP/upstream-api"
+          mkdir -p "$api/pulls"
+          pulls=$(sed -n 's|^change: https://github\.com/nyaruka/phonenumbers/pull/\([1-9][0-9]*\) .*|\1|p' \
+            internal/phonenumbers/UPSTREAM.md)
+          for n in $pulls; do
+            gh api "repos/nyaruka/phonenumbers/pulls/$n" > "$api/pulls/$n.json"
+          done
+          gh api --paginate "repos/nyaruka/phonenumbers/releases?per_page=100" \
+            --jq '.[] | {tag_name, draft, prerelease}' | jq -s . > "$api/releases.json"
+          gh api --paginate "repos/nyaruka/phonenumbers/tags?per_page=100" \
+            --jq '.[] | {name}' | jq -s . > "$api/tags.json"
+          gh api "repos/$REPO/issues?state=open&labels=upstream-watch&per_page=100" \
+            > "$api/issues.json"
+      - name: Decide on the issue
+        run: |
+          go run ./scripts/upstreamwatch -record internal/phonenumbers/UPSTREAM.md \
+            -api "$RUNNER_TEMP/upstream-api" > "$RUNNER_TEMP/action.json"
+          jq . "$RUNNER_TEMP/action.json"
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          file="$RUNNER_TEMP/action.json"
+          action=$(jq -r .action "$file")
+          case "$action" in
+            none)
+              echo "upstream unchanged since the record: no issue"
+              exit 0
+              ;;
+            open | update) ;;
+            *)
+              echo "::error::unknown action '$action'"
+              exit 1
+              ;;
+          esac
+          title=$(jq -r .title "$file")
+          jq -r .body "$file" > "$RUNNER_TEMP/body.md"
+          if [ "$action" = open ]; then
+            # --force updates the label when it exists already.
+            gh label create upstream-watch --force --color FBCA04 \
+              --description "Upstream phonenumbers changed since its record"
+            gh issue create --title "$title" --body-file "$RUNNER_TEMP/body.md" \
+              --label upstream-watch
+          else
+            issue=$(jq -r .issue "$file")
+            case "$issue" in
+              '' | *[!0-9]* | 0*)
+                echo "::error::issue '$issue' is not an issue number"
+                exit 1
+                ;;
+            esac
+            gh issue edit "$issue" --title "$title" --body-file "$RUNNER_TEMP/body.md"
+          fi

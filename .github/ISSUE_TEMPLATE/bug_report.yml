@@ -1,0 +1,83 @@
+name: Bug report
+description: wanonymizer left a value unchanged, broke a dump, or failed.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report.
+
+        **Never paste a real dump, or any part of one.** Not even a single row: a real dump holds the personal data of real people, and an issue is public and stays in search engines. Cut the failing part down to a few lines and replace every value with an invented one. An invented `jane@example.com` shows the problem just as well.
+
+        A security problem goes to [private vulnerability reporting](https://github.com/stefanoginella/wanonymizer/security/advisories/new), never here.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What kind of problem
+      options:
+        - A value that should change stayed as it was
+        - The output dump does not import, or lost data
+        - The command failed or crashed
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you expected, and what happened instead. For a value that stayed, name its table and column, or its meta or option key.
+    validations:
+      required: true
+  - type: textarea
+    id: input
+    attributes:
+      label: A short input that shows it
+      description: A few lines of SQL with invented values only, such as one CREATE TABLE and one INSERT.
+      render: sql
+    validations:
+      required: true
+  - type: input
+    id: command
+    attributes:
+      label: Command
+      description: The exact command with its flags, for example `wanonymizer anonymize dump.sql -o out.sql --strict`.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: wanonymizer version
+      description: The output of `wanonymizer --version`.
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How you installed it
+      options:
+        - Homebrew
+        - A binary from the releases page
+        - Built from source
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: OS
+      options:
+        - macOS
+        - Linux
+        - Windows
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Where the dump comes from
+      description: The tool that made it and the plugin whose tables are involved, for example `mysqldump 8.4` and WooCommerce.
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: The error message, or the relevant part of the output. Check it for real values before you paste it.
+      render: text

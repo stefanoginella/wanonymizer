@@ -1,0 +1,1713 @@
+# wanonymizer
+
+> **Work in progress: not ready for real data.** There is no release
+> yet. The current binary changes the tables of WordPress core, on a
+> single site and on a multisite network, and those of WooCommerce,
+> and sweeps every other value, the tables of other plugins and themes
+> included, for the emails, phone numbers, IP addresses, and keys that
+> it can recognise: the rest of that data stays as it is. Do not use it
+> on real data before the first release.
+
+wanonymizer is meant to be a command-line filter for WordPress SQL
+dumps: it will read a dump from a file or stdin and write a dump in
+which the personal data and keys that its rules know about (users,
+customers, orders, form entries, password hashes, API keys) are
+replaced or removed, so that the copy still imports into a blank site
+and can be shared to debug, develop locally, or give to an LLM. Each
+run will write a report of what it replaced, removed, and swept, and of
+the risk that stays. It will work offline and never write to a
+database or to its input file. It is a tool, not a legal assessment:
+whether a changed dump is fit to share with a given recipient remains
+your decision.
+
+## Status
+
+No release yet, and the tool is not ready for real data before the
+release. The `anonymize` command has rules for every core table of
+WordPress 7.1: users, usermeta, posts, postmeta, comments, commentmeta,
+options, the terms tables, links, and the tables of a multisite
+network. Every value that no rule changes goes through the sweep: the
+rows of the tables of plugins and themes, the rows of each key that no
+rule names, such as a plugin's options, the columns that no rule
+names, and the values that a rule keeps, such as post content, titles,
+and excerpts. The sweep replaces the emails, phone numbers, public IP
+addresses, and values of known users that it recognises, also inside
+PHP-serialized and JSON values, cuts out the keys and tokens of known
+providers, and keeps every other byte, so names, street addresses, and
+other text without a pattern stay (see [The sweep](#the-sweep)).
+`--strict` removes instead what no rule names. Each password-protected
+post gets the password `wanonymizer-post`. A second pack has rules for
+WooCommerce 11.3.1: its orders, customers, addresses, sessions, keys,
+and settings (see
+[What a run changes in a WooCommerce shop](#what-a-run-changes-in-a-woocommerce-shop)).
+Rules for other plugins, WooCommerce extensions included, and a
+project config are planned, not shipped. See
+[What it does not cover yet](#what-it-does-not-cover-yet).
+
+## Usage
+
+The command line has one form:
+
+```text
+wanonymizer <command> [flags] [args]
+```
+
+Long flags are `--kebab-case`. Only `-o` and `-h` have a one-letter
+form. A command's flags go before or after its arguments. `--version`
+and `--help` go before the command: `wanonymizer --help` prints the
+commands, and `wanonymizer --version` prints `wanonymizer <version>`.
+Both exit 0. `wanonymizer anonymize --help` prints the flags of
+`anonymize`.
+
+### anonymize
+
+```text
+wanonymizer anonymize [FILE] [-o FILE] [--style realistic|synthetic]
+                      [--locale en|fr|es] [--prefix PREFIX]
+                      [--report FILE] [--strict]
+```
+
+It reads FILE, or stdin when FILE is absent or `-`. It writes the dump
+to stdout, and the run report to stderr:
+
+```sh
+wanonymizer anonymize dump.sql > out.sql
+wanonymizer anonymize dump.sql -o out.sql --report report.json
+wp db export - | wanonymizer anonymize > out.sql
+```
+
+It reads dumps from mysqldump (MySQL 8.4 and 9.x) and mariadb-dump
+(MariaDB 11.4 and 11.8), which covers `wp db export`, exports of
+phpMyAdmin 5.2 and Adminer, and UpdraftPlus backups. It also reads a
+gzip-compressed dump of any of them: it detects gzip by the first bytes
+of the input, not by the file name. It writes no compressed output.
+Pipe the output through gzip instead:
+
+```sh
+wanonymizer anonymize dump.sql.gz | gzip > out.sql.gz
+```
+
+Flags:
+
+- `-o FILE`, `--output FILE`: write the dump to FILE instead of stdout.
+  The run writes a temporary file in the same folder and renames it to
+  FILE only when it succeeds, so a failed run leaves no file. The file
+  gets mode 0600 (read and write by you only). An `-o` path that names
+  the input file is refused, also when the input comes on stdin from
+  that file (`< dump.sql`).
+- `--style realistic|synthetic`: the look of the replacements, with
+  every email at `example.com`. `realistic`, the default, uses names
+  from published lists of the language that `--locale` picks:
+  `Mary Johnson`, `mary.johnson.k7q2`, `mary.johnson.k7q2@example.com`
+  (see [Realistic names](#realistic-names)). `synthetic` makes the
+  replaced data easy to see, all in ASCII: `User k7q2`, `user-k7q2`,
+  `user-k7q2@example.com`. In both styles a display name never equals
+  the row's own original: where a short column cuts `User k7q2` to the
+  original, such as `User`, it becomes `U k7q2` or `k7q2`, cut to fit.
+- `--locale en|fr|es`: the language of the realistic names, and of the
+  logins, slugs, emails, and URLs built from them: `en`, the default,
+  `fr`, or `es` (see [Realistic names](#realistic-names)). With
+  `--style synthetic` it changes nothing: the output and the report
+  are the same, byte for byte, as without it. Any other value, such as
+  `FR`, `fr_FR`, or `de`, is a usage error.
+- `--prefix PREFIX`: apply the rules only to the core tables of
+  PREFIX, such as `wp_` or `wp_2_`: the tables named PREFIX plus a core
+  table's name, such as `wp_2_posts`, and the same for the tables of
+  WooCommerce, such as `wp_2_wc_orders`. Without it, the rules apply to
+  each table whose name ends in a core table's name, such as `users`,
+  `posts`, or `options`, or in the name of a WooCommerce table, such as
+  `wc_orders`, and that has the columns of that table, for any prefix. So the per-site tables of a network
+  (`wp_2_posts`, `wp_2_options`) follow the rules of their single-site
+  form. With it, a core table of another prefix is a table without a
+  rule: its rows are kept and swept like the rows of a plugin's table,
+  or removed with `--strict`. The sweep has no rule of a users table
+  for them: `--prefix wp_2_` keeps the logins, display names, and URLs
+  of `wp_users` as they are, and replaces only what the sweep finds,
+  such as each `user_email`, which a name hint covers, and each
+  `user_pass`, which the password hint `pass` empties. In the options
+  of another prefix, the secrets whose names hold a hint, such as
+  `auth_key` and `mailserver_pass`, are emptied, while the other keys
+  and salts of WordPress, such as `nonce_key` and `auth_salt`, stay.
+  Add `--strict` to remove those rows. The comment authors of
+  `wp_2_comments` get names of their own (see
+  [FILE, stdin, and the names](#file-stdin-and-the-names)), and only
+  the users tables of PREFIX give known users to the sweep.
+- `--report FILE`: also write the run report to FILE as JSON. The file
+  is written like `-o`, with mode 0600, and a path that names the input
+  file, or the same file as `-o`, is refused; two new paths that differ
+  only in case count as the same file. A successful run saves the
+  report first, then the dump.
+- `--strict`: remove what no rule names, instead of sweeping it. A
+  table without a rule keeps its `CREATE TABLE` and its other
+  statements but loses its rows, the rows of each key without a rule
+  are removed, and each string, hex, or bit value of a column that no
+  rule names is emptied, as a blob written as hex holds text (numbers
+  and NULL stay). The values with a rule are still
+  swept: a value that a rule keeps, such as post content, as without
+  the flag. The report counts the rows removed and the values emptied.
+- `-h`, `--help`: print the usage of `anonymize` to stdout.
+
+### Exit codes
+
+- 0: the run succeeded.
+- 1: the run failed: the input holds a statement that the tool stops
+  on, or the input cannot be read, or the output cannot be written (a
+  closed pipe included), or SIGINT, SIGTERM, or SIGHUP stopped it.
+- 2: a usage error: no command, an unknown command or flag, a flag
+  without its value, a `--style` other than `realistic` or
+  `synthetic`, a `--locale` other than `en`, `fr`, or `es`, a second
+  FILE, an `-o` or `--report` path that names the
+  input file, or `-o` and `--report` that name the same file. The usage
+  goes to stderr.
+
+### Realistic names
+
+With `--style realistic`, the default, every name that the run writes
+comes from the lists of the language that `--locale` picks: the
+display, first, and last names of the users, their nicknames, the
+comment authors, the names that the sweep writes under a name hint or
+for a known user, and the logins, slugs, emails, and URLs built from
+them. Each locale has a list of about 1,000 given names, about half of
+them female and half male, and a list of about 1,000 surnames, and a
+name is drawn evenly from them:
+
+| `--locale` | Display names | Logins | Lists |
+|---|---|---|---|
+| `en`, the default | `Mary Johnson`, `Shannon O'Brien` | `mary.johnson.k7q2`, `shannon.obrien.k7q2` | the most frequent given names of births of 1940 to 2005 of the U.S. Social Security Administration (SSA), and surnames of the U.S. Census Bureau's 2010 Census |
+| `fr` | `Hélène Lefèvre`, `Jean-Pierre Le Gall` | `helene.lefevre.k7q2`, `jean-pierre.le-gall.k7q2` | the most frequent given names of births of 1940 to 2005, and surnames of births of 1941 to 2000, of INSEE |
+| `es` | `María García López` | `maria.garcia-lopez.k7q2` | the most frequent given names and surnames of INE's population register, as published |
+
+An `es` name has a given name and two surnames, both from the surname
+list, as Spanish users write their names: `last_name` holds both
+(`García López`), and a login joins them with a hyphen. The `fr` lists
+hold hyphenated given names, such as `Jean-Pierre`, and surnames with a
+particle, such as `Le Gall` or `Da Silva`; no list holds a given name
+with a space, such as `María Carmen`, as `first_name` takes the first
+word of a display name. The `en` lists are ASCII, some names with an
+apostrophe (`O'Brien`).
+
+Display, first, and last names keep their accented letters, such as
+`é`, `è`, `ç`, `ñ`, `í`, and `œ`, when the dump's connection charset,
+which `SET NAMES` or the like declares, is utf8mb4, utf8mb3, utf8, or
+latin1: as UTF-8 under the first three, and under latin1, which MySQL
+reads as cp1252, as cp1252 bytes (`é` as `0xE9`, `œ` as `0x9C`). Under
+latin1, a name inside a PHP-serialized value keeps its cp1252 bytes,
+and its `s:` length, and that of each serialized string around it,
+counts the name's UTF-8 bytes (`Zoé` as `s:4:`), as a WordPress that
+reads latin1 tables over a UTF-8 connection writes it; the other
+strings of the value keep their lengths. A name inside a JSON value
+under latin1 is written with a `\u` escape for each accented letter
+(`Zo\u00e9`), as PHP's `json_encode()` writes it, and so is one under
+any charset in a JSON string that already writes such escapes. Under
+any other charset, or when the dump declares none, each such letter
+takes its ASCII form: `Hélène Lefèvre` becomes `Helene Lefevre`, and
+`œ` becomes `oe`. A dump that switches its charset midway gets the
+form of the charset in force at each statement. The charset that a
+column declares for itself is not read: in a `SET NAMES utf8mb4` dump,
+a name column of its own narrower charset still gets the accents.
+Logins, slugs, emails, and URLs are ASCII in every charset: lower case,
+each accented letter as its base letter, a hyphen for a space, and no
+apostrophe (`jean-pierre.le-gall.k7q2`, `shannon.obrien.k7q2`). Each
+name fits the length that its column declares, counted in characters,
+as MySQL counts them: an accented letter is one character, and a cut
+never splits one. Inside a serialized or JSON value too long for its
+column, a name is cut to what is written, at every level of the value:
+each `\u` escape counts its six characters, and a name whose escapes
+do not fit is cut between whole characters to the longest start whose
+escapes fit, accents kept (`Angélique Lah` in 13 characters becomes
+`Angéliqu`, written `Ang\u00e9liqu`); the `s:` length that a name
+replaces, and each one around it, keeps its digits.
+
+`scripts/gen-names.py` makes the lists, `internal/pseudo/names_en.go`,
+`names_fr.go`, and `names_es.go`, from the published files of each
+source, whose SHA-256 it pins: the SSA's baby names and the Census
+Bureau's surnames (`en`), INSEE's "Fichier des prénoms" and "Fichier
+des noms" (`fr`), and INE's "Apellidos y nombres más frecuentes"
+(`es`). Where a source file writes a name without its accents or
+marks, the script restores them from the labels of the given-name and
+family-name items of Wikidata (CC0), read from committed tables
+(`scripts/names/wikidata-<locale>.tsv`) that `scripts/wikidata-names.py`
+writes, so that a run of the script opens no connection.
+[`THIRD_PARTY_NOTICES`](THIRD_PARTY_NOTICES) credits each source and
+names its license.
+
+### What a run changes in a users table
+
+| Column | In the output |
+|---|---|
+| `user_login` | a new login, unique in the run |
+| `user_nicename` | the slug of the new login, such as `mary-johnson-k7q2` |
+| `user_email` | a new address at `example.com`, unique in the run |
+| `user_url` | an address under `example.com`, such as `https://example.com/mary-johnson-k7q2` |
+| `display_name` | the name that the new login is built from, except in one rare row (see below) |
+| `user_pass` | one fixed value that matches no password |
+| `user_activation_key` | emptied |
+| `ID`, `user_registered`, `user_status`, `spam`, `deleted` | kept as they are |
+| a column that no rule names, such as a plugin's | swept with its column's name (see [The sweep](#the-sweep)); its strings, hex, and bit values emptied with `--strict` |
+
+An empty or NULL value stays as it is. Each replacement fits the length
+that its column declares, counted in characters. Within one run, the
+same login gets the same new login, and the same email gets the same
+new email, also across users tables. Emails compare without case for the ASCII letters A to Z
+only: other letters compare as they are, so `ÉMILE@example.org` and
+`émile@example.org` get two different new emails. There is one
+exception: in a later users table whose column declares fewer
+characters than the earlier value, that value is cut to fit and keeps
+its tag, such as `mary.k7q2` for `mary.johnson.k7q2`. In the rare case
+that another value already holds the cut form, the cut is shorter, or
+the tag longer. Each run makes a new random key and never stores it,
+so a second run on the same dump gives other values.
+No replacement is a plain hash of its original.
+
+A realistic `display_name` is a name from the lists of `--locale` (see
+[Realistic names](#realistic-names)). It is never the row's own
+original display name, compared without case and without the spaces
+around it, but it can equal the original display name of another row
+by chance. The report says so in
+its not-checked lines.
+
+A row whose login came earlier in the run gets the name of that login.
+When that name is the row's own original display name, only this row's
+display name is drawn again: it is then not the name that the login is
+built from, and the new login and email stay the same.
+
+The compare folds the Latin letters with accents or variant forms to
+their base letters, as the collations of MySQL and MariaDB can: U+00C0
+to U+024F (Latin-1 Supplement, Latin Extended-A and B, such as `í` in
+`María` or the Romanian `ș` and `ț`) and U+1E00 to U+1EFF (Latin
+Extended Additional, such as `ễ` in `Nguyễn`). So `María` and `Maria`,
+or `Nguyễn` and `Nguyen`, are one name. A letter of two, such as `ǆ`,
+`ǈ`, or `ẞ`, folds to `dz`, `lj`, or `ss`. A character whose Unicode
+compatibility decomposition is ASCII letters or digits folds to them,
+as the unicode collations compare it: the fullwidth, circled, math,
+letterlike, and Roman numeral forms, the ordinal and modifier letters,
+and the ligatures, so `Ⓛⓘⓢⓐ`, `ℒisa`, `Lisª`, and `𝐋𝐢𝐬𝐚` are `Lisa`,
+and `ﬆ` is `st`. So do the digits of every script, and most letters
+that the collations read as ASCII without such a decomposition, such
+as the combining small letter `a` U+0363 or the insular `ꝺ`. Not yet
+folded: the negative circled and squared letters U+1F150 to U+1F1AC
+(such as `🅼` for `M`), a few other letters and number signs above
+U+FFFF, and the spacing marks above U+FFFF that the collations skip,
+such as U+1D165; a name written with them can get back an equal draw
+by chance. Each
+Unicode space in the name, such as the no-break space U+00A0 or the
+ideographic space U+3000, compares as a plain space, and the
+characters that the collations skip, such as the zero-width space
+U+200B, the soft hyphen, a control character, or the Arabic tatweel
+U+0640, are dropped. The compare also drops combining accent marks,
+such as U+0301 after an `a`, and enclosing marks, such as the circle
+U+20DD. A letter with no base letter, such as a schwa `ə` or a click
+letter, is compared as it is.
+
+A draw that equals the original under any collation's reading of it
+is drawn again. The `ß` is read as `ss`, as the unicode collations
+compare it, and as `s`, as `utf8mb4_general_ci` does, so `Lißa` is one
+name with `Lissa` and with `Lisa`. The Swedish and Danish collations
+read `ü` as `y`, the Danish ones also `ű` as `y` and `å` as `aa`, the
+German phone-book ones (`german2`, `de_pb`) `ä`, `ö`, and `ü` as `ae`,
+`oe`, and `ue`, and `latin1_german1_ci` and `latin1_spanish_ci` `æ` as
+`a`. The Lithuanian collations read `y` as `i` and `ch` as `c`, and
+the Latin ones (`roman`, `la`) `j` as `i` and `v` as `u`. The bytes of
+the name are read as UTF-8, and also as latin1 (which MySQL reads as
+cp1252) and as each other single-byte charset with Latin letters
+(latin2, latin5, latin7, cp1250, cp1257, cp850, cp852, macce,
+macroman, hp8), since a dump can declare one: in a `SET NAMES latin1`
+dump, the bytes of `María` are latin1, not UTF-8. The readings are
+those of MariaDB 11.8 and of the collations that MySQL shares with it.
+The bytes of a name in another charset, such as dec8, keybcs2, or the
+multi-byte gb2312, ujis, eucjpms, and euckr, are not read in that
+charset.
+
+The kept `ID` and `user_registered` can still link a row to the live
+site: on a public WordPress site, `/?author=<ID>` and
+`/wp-json/wp/v2/users/<ID>` show the original author's name and slug.
+The report says so in its not-checked lines.
+
+Because of the fixed `user_pass`, no one can log in with an old
+password after an import of the output. To log in, set a password with
+WP-CLI: see [Logging in after an import](#logging-in-after-an-import).
+
+### What a run changes in the other core tables
+
+The rules are in [`packs/core.yaml`](packs/core.yaml), each with a
+comment that says why. Under every rule but `remove`, an empty or NULL
+value stays as it is; `remove` drops the row whatever its value. A
+column that a table below does not name, such as a plugin's column, is
+swept with its column's name, and the report names it as swept; with
+`--strict`, its strings, hex, and bit values are emptied. A value
+that a rule keeps, "kept" below, keeps its rule but is still swept,
+with no name hint from its
+column or key (see [The sweep](#the-sweep)): an email, a phone number,
+a public IP address, or a key that the sweep finds in it is replaced
+or cut out, and every other byte stays.
+
+usermeta, commentmeta, options, postmeta, termmeta, blogmeta, and
+sitemeta hold one key and its value per row. The pack gives a rule to
+the keys that WordPress 7.1 core writes. The row of a key without a
+rule, such as most settings of a plugin, is kept and its value swept
+with the key's name, and the report names the key; with `--strict`,
+the row is removed. The widget settings (`widget_*`, a plugin's
+widgets included) and the theme settings (`theme_mods_*` and
+`customize_stashed_theme_mods`) are core keys: they are kept, and
+swept. An exact key name wins over a pattern, such as
+`_transient_*`. The WooCommerce pack adds the rules of its own keys,
+options, and order posts to these tables, such as the `billing_*` keys
+of usermeta (see
+[What a run changes in a WooCommerce shop](#what-a-run-changes-in-a-woocommerce-shop)).
+
+#### usermeta: the profiles
+
+| Key | In the output |
+|---|---|
+| `first_name`, `last_name` | the first word and the rest of the user's new `display_name` (see [FILE, stdin, and the names](#file-stdin-and-the-names)) |
+| `nickname` | the user's new login |
+| `description` (the biography), `wporg_favorites` | emptied |
+| `session_tokens`, `_application_passwords`, `_new_email`, `community-events-location` | the row is removed |
+| the roles and levels (`wp_capabilities`, `wp_user_level`, and the `wp_2_capabilities` of the other sites of a network), the editor and admin settings, the screen options, `primary_blog`, `source_domain` | kept |
+| any other key | the row is kept and swept with the key's name; removed with `--strict` |
+
+#### comments and commentmeta
+
+| Column | In the output |
+|---|---|
+| `comment_author` | the new `display_name` of the user that `user_id` names (see [FILE, stdin, and the names](#file-stdin-and-the-names)); for a guest, a name of its own in the style of `--style` and the language of `--locale`, the same for the same original |
+| `comment_author_email` | the new address that the same address gets everywhere in the run, in the users tables too, compared without case |
+| `comment_author_url` | `https://example.com` |
+| `comment_author_IP` | an IPv4 address of `240.0.0.0/4` or an IPv6 one of `2001:db8::/32`, the same for the same original (see below) |
+| `comment_agent` | emptied |
+| `comment_content` | ASCII filler words (lorem ipsum) of the original's length in bytes, cut to the length that the column declares |
+| `comment_ID`, `comment_post_ID`, `comment_parent`, `user_id`, the dates, `comment_karma`, `comment_approved`, `comment_type` | kept |
+
+An IPv4 address becomes one of `240.0.0.0/4`, a range that RFC 1112
+reserves for future use and that is never assigned, in a UNIQUE column
+or not, and an IPv6 address one of `2001:db8::/32` (RFC 3849, for
+documentation), or IPv4 where the column declares fewer than 29
+characters. These addresses name no real host. The IPv4 range holds
+268,435,456 addresses, so two visitors share one only by chance; a
+column shorter than 15 characters (`255.255.255.255`) gets only those
+that fit it, such as the 16,000 of `240.0.0.0` to `255.9.9.9` in a
+column of 9, and a column shorter than 9 characters (`240.0.0.0`)
+stops the run, whatever the address.
+
+An order note that WooCommerce writes itself keeps its author, agent,
+and body (see
+[What a run changes in a WooCommerce shop](#what-a-run-changes-in-a-woocommerce-shop)).
+
+In commentmeta, the trash and note keys (`_wp_trash_meta_status`,
+`_wp_trash_meta_time`, `_wp_note_status`) are kept, and the rows of
+every other key, such as a spam filter's, are kept and swept, or
+removed with `--strict`.
+
+#### options: the settings
+
+| Option | In the output |
+|---|---|
+| `admin_email`, `new_admin_email`, `mailserver_login` | the new address that the same address gets everywhere in the run |
+| `moderation_keys`, `disallowed_keys` | emptied |
+| the salts and keys (`auth_key`, `auth_salt`, and the others), `recovery_mode_auth_*`, `recovery_keys`, `mailserver_pass`, `adminhash`, `delete_blog_hash`, `auto_core_update_notified`, `ftp_credentials` | the row is removed; WordPress makes new salts and keys when they are missing |
+| every transient: `_transient_*`, `_site_transient_*`, and their `_timeout_` rows | the row is removed; WordPress fetches or computes them again |
+| `siteurl`, `home` | kept (see [The site domain](#the-site-domain)) |
+| `wp_user_roles` (under the table's prefix), `widget_*`, `theme_mods_*`, and every other option that core writes, such as `blogname`, `active_plugins`, `sidebars_widgets`, and `cron` | kept |
+| any other option | the row is kept and swept with the option's name; removed with `--strict` |
+
+#### posts and postmeta
+
+| Column | In the output |
+|---|---|
+| `post_password` | `wanonymizer-post` in every post that has a password, so a protected post stays protected and opens with that password |
+| `post_content`, `post_title`, `post_excerpt`, `post_content_filtered` | kept, and swept: the emails, phone numbers, public IP addresses, and keys that the sweep finds are replaced or cut out; names, addresses, and other personal data without a pattern stay |
+| `guid` | kept (see [The site domain](#the-site-domain)) |
+| every other column | kept |
+
+A privacy request (Tools > Export Personal Data or Erase Personal Data,
+a post of type `user_request`) stays, so the privacy screens work in
+the copy: its `post_title`, the requester's email, gets the new address
+that the same address gets everywhere in the run, its `post_content`
+becomes `[]`, and its `post_password`, a hash of the confirmation key,
+is emptied.
+
+| postmeta key | In the output |
+|---|---|
+| `_wp_attachment_metadata` | in its `image_meta`, the `credit`, `copyright`, `caption`, and `title` emptied, and each of the `keywords` emptied (the list keeps its length); for an audio or video file, the ID3 text fields `artist`, `album`, `title`, `band`, `composer`, `comment`, `lyrics`, `publisher`, `copyright`, and `encoded_by` emptied, and the ID3 frame fields that WordPress copies next to them, `unsynchronised_lyric`, `copyright_message`, `file_owner`, `original_artist`, `lyricist`, `original_lyricist`, `conductor`, `remixer`, `involved_people_list`, `musician_credits_list`, `content_group_description`, `subtitle`, `text`, `url_user`, `url_artist`, `url_file`, `url_publisher`, `url_source`, `performer_sort_order`, `album_artist_sort_order`, `composer_sort_order`, `title_sort_order`, `album_sort_order`, `original_album`, `set_subtitle`, `internet_radio_station_owner`, `produced_notice`, `terms_of_use`, `url_station`, `url_payment`, `commercial_information`, `original_filename`, `featured_artist`, `recording_studio`, `internet_radio_station_name`, `linked_information`, `mood`, and `recording_dates`, emptied too, and in `involved_people_list`, which getID3 writes as a string or as a list of names, of position and person pairs, or of one-element lists, each string emptied, with its keys and elements kept; the sizes, the file names, the camera data, and the technical fields, such as `length`, `bitrate`, `genre`, and `year`, kept |
+| `_export_*` (a personal data export and its file) | the row is removed |
+| the other keys of core, such as `_edit_lock`, `_wp_page_template`, `_thumbnail_id`, `_wp_attached_file`, `_wp_attachment_image_alt`, `_menu_item_*`, `_oembed_*`, and `footnotes` | kept |
+| any other key, such as a custom field | the row is kept and swept with the key's name; removed with `--strict` |
+
+#### terms and links
+
+- terms, term_taxonomy, and term_relationships: kept.
+- termmeta: core writes no key there, so every row is kept and swept
+  (removed with `--strict`), and the report names its keys.
+- links: kept, but `link_notes`, the private notes, is emptied.
+
+#### Multisite
+
+The per-site tables of a network, such as `wp_2_posts` and
+`wp_2_options`, follow the rules of their single-site form. The
+network's one usermeta table also holds the keys of the other sites,
+such as `wp_2_capabilities`, which are kept.
+
+| Table | In the output |
+|---|---|
+| blogs, site | kept |
+| blogmeta | core writes no key there, so every row is kept and swept; removed with `--strict` |
+| sitemeta | `admin_email`, `new_admin_email`, and `first_comment_email` get the new address that the same address gets everywhere in the run; in `site_admins`, each login becomes the new login that the same login gets in the users table, so the super admins keep their rights; the rows of `network_admin_hash`, `auto_core_update_notified`, and every `_site_transient_*` are removed; every other key that core writes, such as `site_name` and `siteurl`, is kept; the rows of any other key are kept and swept, or removed with `--strict` |
+| signups | `user_login` and `user_email` get the new login and address that the same originals get in the users table; `activation_key` is emptied; the other columns, the domain, path, and title of the new site included, are kept |
+| registration_log | `email` gets the new address that the same address gets everywhere in the run, and `IP` an address as in the comments (see [comments and commentmeta](#comments-and-commentmeta)); `ID`, `blog_id`, and `date_registered` are kept |
+
+#### Values inside PHP-serialized data
+
+Where a rule names a field inside a PHP-serialized value
+(`site_admins` and `_wp_attachment_metadata`), the run changes only
+that field and writes each changed string's `s:` length again, in
+bytes. Every other byte of the value stays as it is. A string that
+holds a serialized value of its own, as WordPress writes some values
+twice, is read again where the field is inside it, and both lengths are
+written again. As WordPress does, a value is read inside the spaces and
+line ends around it, which stay as they are. The fields of these two
+values that no rule names are swept after the rules, with the key's
+name and with no known user, as the fields of a kept value are; a
+field that a rule replaced is not swept again. Every other serialized
+or JSON value is swept, field by field (see
+[Serialized and JSON values](#serialized-and-json-values)).
+
+A value that the run cannot read whole (a wrong `s:` length, an
+unknown token, a `C:` object, data after the end, or more than 4096
+levels) is emptied, so that nothing inside it leaks. So is a value
+where a ruled field holds something other than a string: a list, an
+object, or a number where the rule expects a string, or a plain string
+where it expects a list, such as `keywords`, or a list keyed by
+strings, such as `site_admins` keyed by login, where WordPress writes
+integer keys. The one field that may take any shape is
+`involved_people_list` in `_wp_attachment_metadata`: each string in
+it is emptied, at any depth, and its keys, numbers, booleans, and
+nulls stay, so its list keeps its elements. A field that is missing,
+`NULL`, or a boolean changes nothing. The run goes on,
+and the report counts these values by table and key. WordPress reads
+an empty value as a missing one.
+
+### What a run changes in a WooCommerce shop
+
+The rules for WooCommerce 11.3.1 and the Action Scheduler 4.1.0 that
+it bundles are in [`packs/woocommerce.yaml`](packs/woocommerce.yaml),
+each with a comment that says why. They cover orders stored in HPOS
+(`wp_wc_orders` and its tables), in posts (legacy), or in both, with
+data sync on: both copies of an order get the same replacements. The
+pack rules WooCommerce's own tables, and its keys, options, and
+columns in the core tables (usermeta, postmeta, options, posts,
+comments, and commentmeta). As in the core tables, an empty or NULL
+value stays as it is, a value that a rule keeps is still swept (a
+kept field inside a serialized or JSON value too, with no name hint,
+as a kept column is), and a
+table, key, or column that no rule names is swept, or removed or
+emptied with `--strict` (see [The sweep](#the-sweep)).
+
+#### Addresses
+
+These rules apply to each billing and shipping address: of an order
+(`wc_order_addresses`, and the `_billing_*` and `_shipping_*` keys of
+a legacy order), of a customer (the `billing_*` and `shipping_*` keys
+of usermeta), of `wc_customer_lookup`, of the customer inside a cart
+session, and to the store's own address (`woocommerce_store_address`,
+`woocommerce_store_address_2`, `woocommerce_store_city`, and
+`woocommerce_store_postcode`, and the street, email, and phone of the
+point-of-sale store, whose name, the shop's own, is kept) and to the address
+of each local pickup location
+(`pickup_location_pickup_locations`).
+
+| Field | In the output |
+|---|---|
+| first name, last name | the new name of the address's user (in a customer's own address, the customer lookup, and a session) or of the order's customer (in an order), where the name equals that person's original account name (`first_name` and `last_name` in usermeta), byte for byte; any other name, such as a guest's or a gift's recipient's, also one saved in a customer's own address, a name of its own, the same for the same original everywhere in the run |
+| company | `Example Company` |
+| street lines (`address_1`, `address_2`) | `1 Example Street` |
+| city | kept when a tax rate of the shop that fits the address names it; else the first of `Example City`, `Sample City`, `Example Town`, `Example City 2`, `Example City 3`, and so on, that no tax rate of the shop names |
+| postcode | kept when the shop's rules name it, else drawn again in its shape (see below) |
+| country, state | kept |
+| email | the new address that the same address gets everywhere in the run |
+| phone | the number that the sweep gives the same number: the same shape with other digits (see [What the sweep finds](#what-the-sweep-finds)); a digit of another script, such as `٤` or `４`, is drawn again in its own script here, which the sweep of other values does not do |
+
+The fixed values are the same in every `--style` and `--locale`, and
+are cut to fit their column. So a business customer still shows a
+company, and a reorder on the copy finds a street and a city.
+
+The postcodes and cities keep the tax rates and the shipping zone that
+WooCommerce picks for their address. The run reads the shop's rules
+from `woocommerce_tax_rates`, `woocommerce_tax_rate_locations`, and
+`woocommerce_shipping_zone_locations`, which it keeps byte for byte,
+and matches each address against them as WooCommerce does: exact
+postcodes, wildcards such as `CB1*`, numeric and letter ranges such as
+`90210...90299`, a US ZIP+4 against its 5-digit form (in a range, only
+one of digits up to 99999; any other range compares it whole), a tax rate's
+country, state, and cities, and a zone's continent, country, and
+state. Where WooCommerce's matching leaves a case open, the run reads
+it toward a match, so a few more postcodes stay than WooCommerce needs.
+
+- A postcode that a rule names exactly stays as it is. So does one
+  that a wildcard or a range leaves no other value for, and one whose
+  country's pattern allows no other value of its shape, such as
+  `STHL 1ZZ` or `GIR 0AA`; the report counts these as kept.
+- Every other postcode is drawn again in its shape: the start that a
+  matched wildcard needs, such as `CB1` of `CB1 2AB` under `CB1*`, or
+  the 5-digit ZIP of a ZIP+4, stays; each other letter, of any script,
+  becomes an ASCII upper-case letter (`Е` of a Cyrillic `ЕК 123`
+  becomes one of `A` to `Z`), and each other digit a digit of its own
+  script (`٣` stays an Arabic-Indic digit), inside a matched range; spaces
+  and hyphens stay in place. A draw is taken when it differs from the
+  original, matches the same tax rates and zone, and passes its
+  country's pattern of the `postcode-validator` package, which
+  WooCommerce's checkout uses (when the original passes it; a DK, CZ,
+  or SK postcode may carry its country prefix, such as `DK-`; a
+  country without a pattern needs only the shape). When no draw passes
+  the pattern, the first letter or digit stays and the rest is drawn
+  again, then the first two, and so on, so that a fixed start of the
+  pattern, such as `LV-`, `SE-`, `JE`, `D6W`, `980`, or `BFPO`, stays.
+  The same postcode in the same country gets the same new postcode in
+  a run.
+- An empty postcode stays empty, and one with no letter or digit stays
+  as it is, counted as kept. So does one that finds no draw with up to
+  its first 15 letters and digits kept, which only a value longer than
+  any country's postcode can.
+
+The report counts the addresses whose postcode or city a rule kept
+(see [The report](#the-report)). On stdin, the addresses that come
+before the rows of the tax and shipping tables are drawn as if the
+shop had no rule (see [FILE, stdin, and the names](#file-stdin-and-the-names)).
+
+#### Orders, notes, sessions, and emails
+
+| Data | In the output |
+|---|---|
+| an order's IP (`wc_orders.ip_address`, `_customer_ip_address`) and a download's IP (`wc_download_log`) | an address as in the comments, the same for the same original (see [comments and commentmeta](#comments-and-commentmeta)) |
+| an order's browser string (`user_agent`, `_customer_user_agent`), and that of order attribution | emptied |
+| the customer's checkout note (`wc_orders.customer_note`, a legacy order's `post_excerpt`), a refund's reason (`_refund_reason`, an older refund's `post_excerpt`) | ASCII filler words of the original's length in bytes |
+| `_billing_address_index`, `_shipping_address_index` | emptied; WooCommerce rebuilds them on the next save of the order |
+| the payer of a legacy PayPal Standard order (`Payer first name`, `Payer last name`, `Payer PayPal address`) | names as in an order's address, and the new address that the same address gets everywhere in the run |
+| order and refund keys (`_order_key`, `order_key`, and the `post_password` of a legacy order or refund), transaction IDs, the PayPal capture, authorization, and order IDs, dates, totals, statuses, currency, payment method, and the links to the customer and the parent order | kept |
+| order attribution (`_wc_order_attribution_*`): the source, referrer, and UTM values | kept, and swept |
+| an order note that WooCommerce writes itself (comment type `order_note` and author `WooCommerce`) | its author, agent, and body kept, and swept; its email by the core comment rule |
+| an order note that staff write, and a product review or a comment, also one whose author is named `WooCommerce` | the core comment rules: the body becomes filler and the agent is emptied |
+| a cart session (`woocommerce_sessions`) | inside `session_value`, the customer's fields by the address rules (the billing fields under the names that WooCommerce 11.3.1 writes, `first_name`, `company`, `address_1`, `city`, `postcode`, and so on, and under the `billing_` names of older stores) and the checkout note filler; the cart and the rest kept, and swept, so the cart can be replayed on the copy |
+| a saved cart (`_woocommerce_persistent_cart_*`) | kept, and swept |
+| `wc_customer_lookup` | `username` the user's new login; the names, email, phones, city, and postcode by the address rules; the dates kept |
+| the emails of download permissions, back-in-stock sign-ups, a coupon's `customer_email`, `_wc_email_verified_*`, the store's sender, reply-to, and stock alert addresses, the store email of the setup wizard's answers (`store_email` in `woocommerce_onboarding_profile`), and the recipients, CC, and BCC of each email of WooCommerce itself, to the shop or to a customer (`woocommerce_<id>_settings`) | the new address that the same address gets everywhere in the run, so a download link still checks the order's email; in a list of recipients (the stock alert recipients, and the recipients, CC, or BCC of an email) separated by commas, each address on its own, the commas and spaces kept; the other settings of each email (its subject, heading, preheader, and additional content) are kept, and swept, also with `--strict`, so a name or street that the shop wrote there stays |
+| who used a coupon (`_used_by`, `_maybe_used_by_*`, `_coupon_held_*`) | a user ID kept, a guest's email replaced as above; in `_used_by_email`, `<user ID>:<email>`, the ID kept and the email replaced |
+| a rate-limit key that ends in a hash of an IP or an email (`wc_rate_limits`) | the hash drawn again from the run key, in hex of its length, unique in the table; a key that ends in a user ID is kept, and swept |
+| the `args` and `extended_args` of a queued email (`woocommerce_send_queued_transactional_email`) | the customer note filler; a new customer's login and email by their kinds, and their first and last name the new names of the user whom that login or email names where they are that user's account name, else names of their own; each cut to fit the room that the column leaves; the rest kept, and swept |
+| the `args` of an action whose JSON sits in `extended_args` | `args` holds the MD5 of that JSON, and someone who guesses the args could confirm the guess with it: it becomes a hash drawn from the run key |
+| the other actions' args, the action logs, and the database log (`woocommerce_log`) | kept, and swept |
+| the tax and shipping tables, order items and their meta, and the lookup and stats tables | kept |
+| WooCommerce's own settings, by name (pages, flags, units, formats, endpoints, stock and tax settings, the HPOS and feature switches, versions), and its user meta of no person (`_woocommerce_tracks_anon_id`, `dismissed_*_notice`, `wc_admin_*`, and the `woocommerce_admin_*` screen settings) | kept, and swept, also with `--strict`; the store's sender and reply-to names, email footer, store notice, and privacy policy texts have no rule, and an extension's option has none either |
+
+#### Keys and secrets
+
+Each of these is emptied, so that no key of the live shop works on the
+copy:
+
+- REST API keys (`woocommerce_api_keys`): `consumer_key`,
+  `consumer_secret`, `truncated_key`, and `nonces`; the description
+  becomes filler.
+- Webhooks (`wc_webhooks`): `secret`; the name becomes filler, and
+  `delivery_url` becomes `https://example.com`, so the copy never calls
+  the live endpoint.
+- Saved cards (`woocommerce_payment_tokens`): `token`, and the
+  `last4`, `expiry_year`, and `expiry_month` meta; the card type stays.
+- Shipments (`wc_order_fulfillment_meta`): `_tracking_number` and
+  `_tracking_url`, which lead to the delivery address at the carrier;
+  the fulfillment's order, status, items, provider, and dates stay.
+- Back-in-stock sign-ups: `verification_action_key` and
+  `unsubscribe_action_key`; and a pending email verification,
+  `_wc_email_verification_key_*`.
+- Options: in `woocommerce_bacs_accounts`, each account's
+  `account_name`, `account_number`, `sort_code`, `iban`, and `bic` (the
+  `bank_name` stays); in `woocommerce_paypal_settings`, the identity
+  token and the live and sandbox API credentials (its `email` and
+  `receiver_email` are replaced); `woocommerce_share_key`; in
+  `woocommerce_helper_data`, the access token and its secret (the
+  account's email is replaced, and its name gets a name of its own);
+  and the MaxMind `license_key` of
+  `woocommerce_maxmind_geolocation_settings`.
+
+#### The risk that stays in a shop
+
+These stay as they are, on purpose, and can still point to a person
+together with other records:
+
+- Order dates and totals: reports, refunds, and scheduled actions need
+  them, but a date and a total can still match a bank statement or a
+  card payment; the report says so in a run that met orders.
+- Transaction IDs and the PayPal IDs: payment debugging needs them, and
+  the order notes that WooCommerce writes quote them; someone with the
+  shop's gateway account can look up the payer by one.
+- The postcodes that the shop's rules name exactly, or so narrowly
+  that no other postcode fits, and the cities that a tax rate names:
+  a customer at such an address keeps their postcode or city. The
+  report counts these addresses. A redrawn postcode keeps the start
+  that a matched wildcard needs, such as `CB1`, and stays inside a
+  matched range, so it still names the area that the rule names.
+- Countries, states, and order keys, and the text of WooCommerce's own
+  order notes, of order attribution, of order item meta, and of the
+  logs, beyond what the sweep finds.
+
+Not covered by this pack: WooCommerce extensions, such as
+Subscriptions, Stripe, PayPal Payments, Memberships, and Bookings, and
+their options, whose tables and keys get the sweep only, or are
+removed with `--strict`, until a pack for them; a plugin's data inside
+order item meta and cart items, such as a product add-on's text, kept
+and swept; and the older Action Scheduler stores
+(`scheduled-action` posts and `action_log` comments), kept and swept.
+
+### The site domain
+
+The site's domain stays everywhere: in `siteurl` and `home`, in each
+`guid`, in the links inside content and settings, and in the domains of
+a network (blogs, site, signups, `source_domain`). A domain usually
+names the business, not a person; if it names a person, that stays in
+the copy. The sweep keeps the domain in links too, but it replaces each
+email address at the site's domain, such as a staff mailbox, and a site
+address written as a public IP address, such as `http://8.8.8.8/`.
+To run the copy on a local address, change the domain after
+the import with WP-CLI, which also fixes serialized values:
+
+```sh
+wp search-replace <old-url> <new-url>
+```
+
+On a network, add `--network`.
+
+### Logging in after an import
+
+No password of the dump works in the output: every `user_pass` of a
+users table that the rules cover holds one fixed value that matches no
+password, and with `--prefix`, the sweep empties the `user_pass` of a
+users table of another prefix, which matches no password either. After the import, find a
+user's ID and its new login, then set a password for it with WP-CLI:
+
+```sh
+wp user list --fields=ID,user_login,user_email,roles
+wp user update <ID> --user_pass=<new>
+```
+
+Then log in to wp-admin with that user's new login or email and the new
+password. Neither the output nor the report holds a working login
+password.
+
+### FILE, stdin, and the names
+
+The profile names of a user match the user's new names: in usermeta,
+`first_name` and `last_name` are the two parts of the new
+`display_name` at its first space (`Mary` and `Johnson`, with
+`--locale es` `María` and `García López`, or `User` and `k7q2` in the
+synthetic style), and `nickname` is the new login; the `comment_author`
+of a comment with a `user_id` is the new `display_name`. mysqldump
+writes usermeta and comments before users, so to find these names the
+run reads a FILE twice: a first pass reads only the users tables and
+keeps each user's new display name and login (some tens of bytes per
+user, not per row of usermeta or comments), then the run reads the
+whole dump. A gzip-compressed FILE is read twice too. A table takes the
+names of the users table of the longest prefix that its own name starts
+with, in the same database: `wp_2_comments` takes those of `wp_users`.
+A user ID without a users row gets names of its own. The first pass
+also gives the sweep its known users: the login, email, display name,
+and URL of every user of every users table (see
+[What the sweep finds](#what-the-sweep-finds)).
+
+On stdin, from a pipe, or from another input that is not a regular
+file, such as a path under `/dev` (`/dev/stdin` or `/dev/fd/3`, also
+with a file behind it), the dump is read once. Then these names are drawn on their own,
+like a guest's: in the style of `--style` (realistic, in the language
+of `--locale`, or synthetic with `--style synthetic`), and the same for
+the same original, but they
+do not match the new names of their users, and the report says so. The
+sweep then knows only the users whose rows came earlier in the dump:
+in a plugin table that the dump holds before its users table, as
+mysqldump writes `wp_actionscheduler_logs` before `wp_users`, a user's
+login, display name, or URL stays as it is, unless a name hint covers
+its field (an email is still found as an email). To match them, save
+the dump to a file first:
+
+```sh
+wp db export dump.sql
+wanonymizer anonymize dump.sql -o out.sql
+```
+
+A shop's dump needs the first pass too. In a FILE, the first pass
+also reads the shop's tax and shipping rules (the rows of
+`woocommerce_tax_rates`, `woocommerce_tax_rate_locations`, and
+`woocommerce_shipping_zone_locations`), the customer of each order
+(`wc_orders.customer_id`, the legacy `_customer_user`), and each
+user's original `first_name` and `last_name`, so that each postcode
+and city keeps the rules that it matches, and an order's billing and
+shipping names follow its customer. On stdin, the run reads the rules
+when their rows come, and no order's customer: mysqldump writes the
+orders and the addresses (`wp_postmeta`, `wp_usermeta`, `wp_wc_*`)
+before the `wp_woocommerce_*` tables, so each address before their
+rows gets a postcode and a city drawn as if the shop had no tax or
+shipping rule, and can lose its tax rate or shipping zone on the copy,
+and the names of an order get names of their own. The report counts
+an address as replaced before the rules only when rows of its site's
+tax or shipping tables come later in the dump than the address: a
+`CREATE TABLE` alone reads no rule, so in a dump that writes every
+table's structure first, every address before the rows counts; an
+address whose site has no such rows after it, none at all or only
+empty tables, is not counted, as a FILE would not change it. Each site
+of a network has its own rules: an address matches only the rules of
+its own site's tables (`wp_2_` for `wp_2_postmeta`, `wp_` for the
+shared `wp_usermeta`), never another site's, also when its own site
+has none. The run still succeeds; the report counts these addresses
+and advises a FILE. For a shop, give the dump as a FILE.
+
+### What a run stops on
+
+A run stops with exit 1 when the input holds:
+
+- a statement cut short, or a quote, a quoted name, or a comment that
+  is never closed;
+- `UPDATE`, `DELETE`, `INSERT ... SELECT`, `INSERT ... SET`,
+  `LOAD DATA`, `CREATE TABLE ... SELECT`, MariaDB's
+  `SET STATEMENT ... FOR`, or any other statement that
+  carries data in a form the tool does not read, or whose kind it does
+  not know;
+- a `CREATE TEMPORARY TABLE`, which hides the table of its name;
+- an `INSERT ... ON DUPLICATE KEY UPDATE` whose update clause holds
+  anything other than items of the form `col = VALUES(col)`, such as a
+  literal value or `col = other_col`;
+- an `INSERT` with a conditional comment, a table name with a database
+  name, a row value that is not a literal (a charset introducer other
+  than `_binary`, `_utf8mb4`, `_utf8mb3`, `_utf8`, `_latin1`, or
+  `_ascii` included), or a row whose number of values differs from the
+  first row's, from its column list, or from the `CREATE TABLE` of its
+  core table;
+- a hex or bit literal that is not well formed, such as `X'abc'`, or a
+  column list or `CREATE TABLE` of more than 4096 columns;
+- an `INSERT` into a table of a shop's tax or shipping rules
+  (`woocommerce_tax_rates`, `woocommerce_tax_rate_locations`,
+  `woocommerce_shipping_zone_locations`) whose column list leaves out a
+  column that the rules read, such as `tax_rate_id`: its rows could not
+  be linked to their rate or zone; the error names the table and the
+  column;
+- a charset, declared by `SET NAMES` or the like, in which a
+  backslash byte can sit inside a character (`big5`, `cp932`,
+  `gb18030`, `gbk`, `sjis`), or that is not byte-based (`ucs2`,
+  `utf16`, `utf16le`, `utf32`), or `swe7`, also in another
+  `character_set_...` variable, which reads ASCII punctuation, such as
+  `` ` ``, `{`, and `|`, as letters, so that a word or a name ends where
+  the run does not see, or a charset value that is not a plain
+  name or string or a charset saved before, or `DEFAULT`
+  (`SET NAMES DEFAULT`), which is the server's global charset, not one
+  that the dump shows, or a charset or collation name, also of another
+  `character_set_...` variable, with a byte other than an ASCII
+  letter, a digit, or `_` (such as `big5` and a `0xFF` byte, which
+  MariaDB reads as `big5`);
+- outside a string, a quoted name, or a comment, a byte `0xA0` or
+  `0xFF`, which `latin1` and other charsets read as a space, in a dump
+  whose charset is not UTF-8, or that declares none, as an import may
+  then read it in `latin1`, also inside a UTF-8 character, and in a
+  UTF-8 dump, such a byte that is not part of a UTF-8 character;
+- outside a string, a quoted name, or a comment, in a dump whose
+  charset is not UTF-8, or that declares none, any byte of `0x80` or
+  more in a word or a name, as a collation may read it as a space
+  (`latin2_czech_cs` reads `0x88` to `0x8C` and `0x9F` so);
+- outside a string, a quoted name, or a comment, `--` before a byte
+  of `0x7F` or more, which a client in `latin1` or another charset
+  that the dump does not show, or the server (in `latin2`, `hebrew`,
+  `hp8`, `latin7`, `macroman`, and others), may read as a space or a
+  control byte, so that a comment starts there, and `--` before a
+  control byte other than a space byte (`0x00` to `0x08`, `0x0E` to
+  `0x1F`), which the server reads as a comment but the `mysql` and
+  `mariadb` clients do not, so that they run a command such as `\C`
+  later on the line;
+- a `SET` of `sql_mode` that turns on `NO_BACKSLASH_ESCAPES` or
+  `ANSI_QUOTES` (also through `ANSI` and the other modes that hold
+  it), or whose value is not a plain string or a mode saved before;
+- a restore of `sql_mode` or of the charset from a user variable that
+  no plain top-level `SET @name = ...` gave a checked value or the
+  session's own (`@@sql_mode`): a variable never set, set through a
+  nested `:=`, a quoted name, or a name after `@` and a space or a
+  comment (`SET @ m = ...`, which the server reads as no name), or
+  named in a trigger, routine, or event body, which may set it when it
+  runs; and a restore from `@ name` or `@@ name`. As MySQL and MariaDB
+  evaluate every value of a `SET` before they assign any, a restore
+  reads the variable as it was before its own `SET`, so
+  `SET @m = '', sql_mode = @m` reads the `@m` of an earlier `SET`.
+  A user variable whose name is longer than 64 characters is never
+  trusted for a restore and does not count toward these limits. After
+  one `SET` of more than 4096 assignments to user variables, or once
+  more than 4096 variables are named in trigger, routine, or event
+  bodies or given a value by a `SET` that a server may skip, no restore
+  from a user variable passes for the rest of the run; once the run has
+  recorded 4096 variables, a restore from a variable that is new after
+  that stops;
+- a system or user variable name, in a `SET`, in a trigger, routine,
+  or event body, or in a value that a restore reads, with a byte of
+  `0x80` or more (such as `sql_mödé` or `@öld_sql_mode`), or a quoted
+  one that starts or ends with a space (``@@`sql_mode ` ``), which
+  MySQL may find as another variable;
+- a hex or bit literal right after `@`, also after a name and a dot
+  (`@x'41'`, `@b'1'`, `@a.x'41'`, `@0x41`), as the server ends the
+  variable name at the quote of an `X'...'` or `B'...'` literal, so
+  that a word after it, such as `END`, is no part of the name;
+- under a `DELIMITER` other than `;`, a second statement before the
+  delimiter: a `;` followed by more than spaces and comments, outside
+  a compound block (`BEGIN ... END`, `IF`, `WHILE`, `LOOP`, `REPEAT`,
+  or `CASE`) of the body of a trigger, a routine, or an event; such a
+  body that ends at the delimiter with a compound block still open (a
+  word right after `@@` or `.`, such as `@@end` or `t.case`, is a
+  name and opens or closes no block, and so is the run of words,
+  numbers, and dots right after a single `@`, such as `@end` or
+  `@x.end`, up to a space or a comment, after which `END` closes a
+  block again: `@ END`, `@x. END`); and in
+  such a body, a `DECLARE ... HANDLER FOR` condition that is not
+  `SQLSTATE [VALUE] '...'`, a condition name, `SQLWARNING`,
+  `NOT FOUND`, `SQLEXCEPTION`, or an error code (`1062`, `0x426`, or
+  MariaDB's `+1062`), or a token after a condition that is neither a
+  comma nor the start of the handler's statement (a word, a `quoted`
+  label, or the `(` of a parenthesized `SELECT`);
+- a conditional comment that a supported server may skip (`/*M!...`,
+  which MySQL skips, or `/*!...` with a version other than five digits
+  below `50700`, which MariaDB skips) around part of a statement, or
+  around a `CREATE TABLE`, `ALTER TABLE`, `DROP TABLE`, `USE`, or a
+  `SET` of `sql_mode` or the charset; a variable that such a `SET`
+  gives a value is not trusted for a restore. The
+  `/*!80016 DEFAULT ENCRYPTION='N' */` (or `'Y'`) of mysqldump's
+  `CREATE DATABASE` is fine;
+- any conditional comment that opens or closes inside a `SET`,
+  `CREATE TABLE`, `ALTER TABLE`, `DROP TABLE`, or `USE` (one that holds
+  the whole statement, as `/*!40101 SET ... */`, is fine, and so is the
+  `/*!80000 '+'*/` of mysqldump's
+  `SET @@GLOBAL.GTID_PURGED=/*!80000 '+'*/ '...';`);
+- a backslash outside a string, a quoted name, or a comment; a
+  `/*...*/` comment or a conditional comment inside a conditional
+  comment (a `#` or `-- ` comment there is fine); a statement that ends
+  inside a conditional comment; or a `DELIMITER` line without one
+  delimiter of plain characters;
+- a backslash right after the version of a `/*!...*/` or `/*M!...*/`
+  comment, where the `mariadb` client may run it as a command such as
+  `\C` (a later one stops by the rule above), or anywhere inside a
+  `/*+...*/` optimizer hint, inside a string too, where the `mysql`
+  client may; mariadb-dump's sandbox line, exactly
+  `/*M!999999\- enable the sandbox mode */` or, as mariadb-dump 11.4.2
+  and 10.11.8 write it, `/*!999999\- enable the sandbox mode */`, is
+  fine anywhere but inside another conditional comment;
+- rows of a table named like a core table or a WooCommerce table (a
+  name that ends in `users`, `posts`, `options`, `site`, `wc_orders`,
+  or the name of another table of the core or WooCommerce rules) whose
+  columns are unknown:
+  no column list, and no `CREATE TABLE` before them, or an
+  `ALTER TABLE` that adds, drops, renames, moves, or changes a column
+  (every `MODIFY` and `CHANGE`), an `ALTER TABLE IF EXISTS`, a
+  `DROP TABLE`, or a `USE`, since; or a `CREATE TABLE IF NOT EXISTS`
+  of a table that the dump did not drop first, or a second
+  `CREATE TABLE` of a table, which the server may not use. With
+  `--prefix`, this holds for such a table of any prefix;
+- an `INSERT` into a table of keys, such as usermeta or options, whose
+  column list names the value column but not the key column: the rule
+  of a value comes from its key;
+- an `INSERT` into a core table whose column list, or `CREATE TABLE`
+  when it has none, names one column twice, in any case: a rule names
+  one column, so the second could not be told apart;
+- a comment, a run of spaces, a name, or a `DELIMITER` line longer than
+  64 MiB, or a users row whose values, up to the last of its login,
+  email, and display name, take more than 64 MiB; a row of another core
+  table whose values, up to the last one that its rules need (such as
+  the key of a usermeta row, the `post_type` of a post, or the
+  `user_id` of a comment), take more
+  than 64 MiB; or an `INSERT` whose bytes outside its rows, before a
+  row that stays, take more than 64 MiB. So a posts row whose values
+  before its `post_type`, such as a long `post_content`, take more
+  than 64 MiB stops the run: the run holds each posts row until its
+  `post_type` tells whether it is a privacy request;
+- a column that declares too few characters for its replacement, such
+  as a `user_url` shorter than `https://example.com`, or an IP column
+  shorter than 9 characters, the shortest replacement address.
+
+A dump cut exactly between two statements is not detected: it reads as
+a complete dump that ends early.
+
+`REPLACE INTO`, `INSERT IGNORE`, and an `ON DUPLICATE KEY UPDATE`
+clause of `col = VALUES(col)` items only are read like an `INSERT`.
+
+The error goes to stderr. It names the input and, for a statement, its
+line and kind; an error of an output also names the output. It holds no
+value from the dump:
+
+```text
+wanonymizer: dump.sql:1: UPDATE: a statement of a kind that the run does not read
+wanonymizer: dump.sql: cannot open the input: no such file or directory
+wanonymizer: stdin: out/out.sql: cannot create the output: no such file or directory
+wanonymizer: dump.sql: stdout: cannot write the output: broken pipe
+```
+
+A failed run never leaves output that looks complete. With `-o`, it
+leaves no file, and with `--report`, no report file. On stdout, while
+stdout is still writable, the output ends with these lines, so an
+import of it fails. SIGINT, SIGTERM, and SIGHUP end a run the same way,
+also while it waits for input; while a write to stdout is blocked (a
+pipe that its reader does not read), the run removes its files and
+exits 1 within about a second, and stdout cannot take these lines:
+
+```sql
+-- wanonymizer: the run failed; this dump is incomplete
+wanonymizer: run failed, dump incomplete;
+```
+
+The last line ends in the dump's current delimiter. So
+`wanonymizer anonymize dump.sql | mysql db` fails at that line, also
+without `set -o pipefail`.
+
+### The sweep
+
+The rules above name the tables, columns, and keys of WordPress core.
+Every other value, and every value that a rule keeps, goes through the
+sweep:
+
+- the rows of each table without a rule, such as a plugin's or a
+  theme's table, or, with `--prefix`, a core table of another prefix:
+  the rows are kept, and each value is swept with its column's name;
+- the rows of each key without a rule in each table of keys (usermeta,
+  commentmeta, options, postmeta, termmeta, sitemeta, and blogmeta):
+  the rows are kept, and each value is swept with its key's name;
+- each column of a core table that the pack does not name, such as a
+  plugin's column in a users table or in posts: swept with its name;
+- each value that a rule keeps, such as post content, titles, and
+  excerpts, widgets, theme settings, the arguments of scheduled events,
+  kept options and meta, and the `meta` of signups: swept with no name
+  and with no known user, so only the detectors of emails, IP
+  addresses, phone numbers, and tokens apply to it, while the fields
+  inside a kept serialized or JSON value take their own names and the
+  [name hints](#name-hints) that those names hold.
+
+Sweeping replaces what a detector recognises and keeps every other
+byte: nothing is removed because the sweep does not recognise it. Only
+string values are swept: numbers, hex and bit literals, NULL, and a
+whole date, datetime, or time value pass as they are, but for a name
+hint, which comes first: a date under a secret or an address hint,
+such as a birth date under `birth_date`, is emptied. Each replacement
+fits the length that its column declares in the dump's `CREATE TABLE`:
+it is cut to fit, as in the users tables, or emptied where no form of
+it fits. A value of a column that the dump does not name, such as a row
+of an `INSERT` without a column list and without a `CREATE TABLE`
+before it, is swept with no name and no length. With `--strict`, the
+rows and columns that no rule names are removed or emptied instead,
+and only the values that a rule keeps are swept.
+
+A column that a `PRIMARY KEY` or a `UNIQUE` key of its `CREATE TABLE`
+holds, also as a part of a key of several columns, must keep its
+values distinct, or the import fails. There a value that the sweep
+would empty, a secret or an address part under a name hint, a value
+that is all token, or one whose replacement does not fit, gets a
+distinct filler (16 lowercase letters and digits from the run key,
+cut to the column's length) instead of an empty value, and a phone
+number or an IP address whose replacement another value of such a
+column already got is drawn again, an IPv4 address inside
+`240.0.0.0/4`. An address that the sweep keeps in such a column, one
+of `240.0.0.0/4` or of the documentation ranges, counts as taken: no
+later replacement takes it, so a run on an output keeps its addresses
+distinct. One exception: a kept address that an earlier replacement
+in the column already holds is drawn again inside `240.0.0.0/4` and
+counted, so the column stays unique. The sweep reads these keys from the `CREATE TABLE`
+only, not from an `ALTER TABLE ... ADD UNIQUE` after the rows, as
+phpMyAdmin writes them.
+
+#### What the sweep finds
+
+A whole value of a known user, and a field that a
+[name hint](#name-hints) covers, get their replacement first. In every
+other string, the detectors of keys and tokens, emails, IP addresses,
+and phone numbers run in this order, and a later one never reads inside
+what an earlier one found:
+
+- Keys and tokens, by the 220 fixed-prefix rules of
+  [Betterleaks](https://github.com/betterleaks/betterleaks) v1.10.1
+  (regular expressions only, MIT License), and one rule of this
+  project for Stripe's webhook signing secrets (`whsec_`), such as the
+  keys of Stripe (`sk_live_`, `rk_live_`), AWS (`AKIA`), Google Cloud (`AIza`),
+  GitHub (`ghp_`), Slack (`xoxb-`), SendGrid (`SG.`), Brevo
+  (`xkeysib-`), OpenAI, and Anthropic (`sk-ant-api03-`), JSON Web
+  Tokens, and PEM private keys. A token is cut out of its value, and a
+  value that is all token becomes empty. Left out of Betterleaks: its
+  generic rules for random-looking strings, its rules that find a value
+  by the provider's name before it (`stripe_key = ...`) or by a word
+  some characters before it with no prefix of its own (a hex digest
+  after the word bitly, or a header after the word curl), its rules that
+  it does not report on their own, its rules for one file type, and its
+  online checks of a key. A name hint covers a key found by its name.
+- Emails: an address at any domain becomes the new address that the
+  same address gets everywhere in the run, by the email rule and in the
+  style of `--style` and the language of `--locale`, compared without
+  case for the letters A to Z, so a swept email equals the replacement
+  of the same address in the users tables and comments. An address at the site's own domain is
+  replaced too. Kept as they are: the addresses at the reserved domains
+  of RFC 2606, which the tool's own replacements use: `example.com`,
+  `example.net`, `example.org`, and every domain that ends in `.test`,
+  `.example`, `.invalid`, or `.localhost`, with their subdomains. The
+  name of a high-density image, such as `logo@2x.png`, is no address;
+  an address at a domain such as `10x.vc` is one.
+- Public IP addresses, IPv4 and IPv6: an IPv4 address of
+  `240.0.0.0/4` or an IPv6 one of `2001:db8::/32`, the same for the
+  same original, as in the comments (see
+  [comments and commentmeta](#comments-and-commentmeta)). Kept as they
+  are, so that a plugin's Redis or SMTP host keeps working: loopback
+  (`127.0.0.0/8`, `::1`), private (`10.0.0.0/8`, `172.16.0.0/12`,
+  `192.168.0.0/16`, `fc00::/7`), link-local (`169.254.0.0/16`,
+  `fe80::/10`), multicast, broadcast, and unspecified (`0.0.0.0`, `::`)
+  addresses, and the ranges of the replacements themselves, so that a
+  run on an output keeps its addresses: `240.0.0.0/4` and the
+  documentation ranges `192.0.2.0/24`, `198.51.100.0/24`,
+  `203.0.113.0/24` (RFC 5737), and `2001:db8::/32`. A dotted quad
+  right after a letter or a digit (`v1.2.3.4`), right after a product
+  name and a slash as a browser's user agent writes its version
+  (`Chrome/131.0.0.0`; not after a host or a path of a URL, as in
+  `https://ipinfo.io/81.2.69.143`), next to more dotted numbers, or in
+  a value whose own name holds the word `version` (`db_version`, not
+  `conversion_log`; in a list, the list's name) is a version number,
+  not an address. A name around the value does not count: an address
+  under `client` inside `acme_version_info` is replaced.
+- Phone numbers, by the text matcher of libphonenumber (its Go port
+  `github.com/nyaruka/phonenumbers/v2` v2.1.0, at the leniency VALID,
+  as a copy in `internal/phonenumbers` with three changes for speed
+  that find the same numbers, which
+  `internal/phonenumbers/UPSTREAM.md` lists),
+  in a string with 7 digits or more: a number written with `+` and its
+  country code, of any country; a number with `00` and a country code,
+  of any country; and a national number of one of these 15 regions:
+  the United States (US), Canada (CA), the United Kingdom (GB), Ireland
+  (IE), Germany (DE), France (FR), Italy (IT), Spain (ES), the
+  Netherlands (NL), Belgium (BE), Switzerland (CH), Austria (AT),
+  Australia (AU), Brazil (BR), and India (IN). So that IDs, timestamps,
+  dates, prices, and ZIP codes stay, a number must also hold 7 digits
+  or more and not sit inside a longer run of letters or digits, also
+  not one joined by a `.`, `-`, or `/` (`2026-0123-4567`); and a number
+  without `+` must be written as `00`, its country code, and a valid
+  number, also as one digit run (`00393471234567`), or hold a separator
+  and be grouped as its region writes it, with the area code or mobile
+  prefix as a group of its own: `(201) 555-0123` and `0412 345 678`
+  are found, `2015550123` and the ZIP+4 code `90210-1234` are not. A number becomes one of the same
+  shape: its `+` or `00`, its country code, its spaces, dashes, dots,
+  and brackets, and its length stay, and every other digit comes from
+  the run key, so equal numbers get equal replacements in a run, also
+  when they are written with other separators. The new number is not
+  checked against any list: it can be a working number of someone else,
+  though it links to no one in the dump.
+- Values of known users: in a value that no rule names (a row of a
+  table or key without a rule, a column that the pack does not name,
+  and the fields inside them), a whole value equal to the login, email,
+  display name, or URL of a user of a users table, compared without
+  case (`jane doe` is `Jane Doe`), gets the new value that the user got
+  for it, cut to its column's length as the users rules cut it: an
+  email, a login, or a URL keeps its tag, and an email stays an address
+  at `example.com`. A value that a rule keeps is not
+  matched, so `siteurl` and `home` stay as they are when the first
+  administrator's URL is the site's, as the WordPress installer sets
+  it. With a FILE, every user of the
+  dump is known, as the first pass reads every users table; on stdin,
+  only the users whose rows came earlier in the dump (see
+  [FILE, stdin, and the names](#file-stdin-and-the-names)). With
+  `--prefix`, only the users tables of PREFIX count. A login or a name
+  inside longer text is not matched: in `Hi Jane Doe`, it stays.
+
+#### Name hints
+
+The sweep also reads the name of each column, key, or field that no
+rule names: a column that the pack does not name, a key without a
+rule, and an array key or property inside a swept serialized or JSON
+value, one that a rule keeps included, such as a form's JSON in
+post_content, a kept option, or the meta of signups. A name that holds one of the hints below, as whole words
+anywhere in it (split at underscores, hyphens, dots, spaces, and case
+changes, so that billing_phone, billingPhone, secret_key, and
+address_line_1 hold a hint, and telephone_id holds no ip), gets that
+kind's replacement whatever its value. A name that names a setting
+holds no hint. A name names a setting when its last word names one, so
+that email_type, geo_ip_enabled, email_base_color, first_name_label,
+phone_format, woocommerce_myaccount_edit_address_endpoint,
+limit_login_trusted_ip_origins, and prevent_sender_email_override keep
+their values. These last words name a setting: type, types, enable,
+enabled, disable, disabled, required, visibility, color, colour, label,
+placeholder, description, text, template, subject, heading, format,
+mode, method, provider, service, style, layout, position, align,
+alignment, size, width, height, length, font, family, icon, image,
+meter, settings, options, config, endpoint, page, name, id,
+notifications, origins, interval, expiry, timeout, field, message, and
+after. A name that ends with a hint keeps it, and name also ends a
+setting only when the words before it end with no hint, so that
+first_name, your_name, and street_name keep their hints and
+woocommerce_email_from_name its value. The kind that a name's hints
+give it (see below) decides the next rule. A name whose kind is no
+secret or address part also names a setting when its last word is
+override, force, or only, or when one of these words comes before its
+first hint, so that force_from_email, from_email_force,
+validation-email, require_name_email, and hide_email_address (an
+email kind: the word address in it does not count) keep their values:
+allow, default, disable, enable, force, generate, hide, invalid,
+prevent, require, show, use, and validation. These words never stop
+the hint of a name whose kind is a secret or an address part:
+default_password, hide_my_site_password, api_key_override,
+secret_key_only, default_address, and hide_address are emptied, and
+so are
+woocommerce_registration_generate_password and
+woocommerce_default_customer_address, which hold a flag and a choice.
+Words that come before a field of data, such as send in send_to_email
+and notify in limit_login_admin_notify_email, are not on this list, so
+those names keep the email hint. A number at the end of a
+name is an index, so address_1 ends with address and email_template_2
+with template. Where a name holds hints of several kinds, the first
+kind below wins, so woocommerce_email_from_address gets an email and
+ip_address an IP address.
+
+- Passwords, secrets, tokens, and API, license, and encryption keys,
+  emptied: `password`, `passwords`, `passwd`, `pwd`, `pass`, `secret`,
+  `secrets`, `token`, `tokens`, `api_key`, `api_keys`, `apikey`,
+  `apitoken`, `accesstoken`, `secretkey`, `access_key`, `private_key`,
+  `license_key`, `mail_key`, `encryption_key`, `auth_key`.
+- Emails, the new address that the same address gets everywhere in the
+  run: `email`, `e_mail`.
+- Phone numbers, a number of the same shape with other digits, also
+  for a phone written as digits only; an email, a token, or an IP
+  address in such a field gets the replacement that its detector
+  gives: `phone`, `telephone`, `tel`.
+- IP addresses, an address of 240.0.0.0/4 or 2001:db8::/32, as in the
+  comments; an address already in 240.0.0.0/4 or a documentation
+  range stays as it is, as the detector keeps it: `ip`, `ipaddress`,
+  `remote_addr`.
+- Full names, a name of the style and the locale: `full_name`,
+  `fullname`, `your_name`.
+- First names: `first_name`, `firstname`, `given_name`.
+- Last names: `last_name`, `lastname`, `surname`, `family_name`.
+- Address parts and birth dates, emptied: `street`, `address`, `city`,
+  `postcode`, `postal_code`, `zipcode`, `zip_code`, `birth_date`,
+  `birthdate`, `birthday`, `date_of_birth`.
+
+A hint on a column, key, or field covers every string under it,
+unless a nearer name holds a hint of its own: under acme_phone_book,
+first_name gets a first name and city is emptied, while a field with
+no hint of its own takes the phone hint: its digits get a phone
+number, and a value with no digit stays as it is. A nearer name with
+no hint of its own, one that names a setting included, keeps the outer
+hint: name under billing_address is emptied. A secret hint covers every
+string under it, wherever it sits: each string of a serialized or JSON
+value under it is emptied, and the value keeps its structure, lists
+and nested arrays included. The keys of its serialized arrays and the
+property names of its JSON and serialized objects keep their names, as
+field names such as live, smtp, and user_tokens do; only the value
+detectors run on them, as on every key. A hint empties a secret or an address
+part first. Then a value of a known user gets that user's
+replacement, and then the other hints apply. An email or IP hint replaces its value also when it is an
+address at example.com or 127.0.0.1, which the sweep keeps everywhere
+else. A replacement that does not fit its column is emptied.
+
+The word key alone is no hint: the names of meta keys and cache keys
+hold names, not secrets. A column or key whose rule keeps its value
+gives no hint either, so that a core setting whose name holds a hint
+word, such as require_name_email or admin_email_lifespan, keeps its
+value; the fields inside such a value still give theirs.
+
+#### Serialized and JSON values
+
+A swept value that WordPress reads as PHP-serialized is read whole:
+each string in it is swept with its array key or object property as
+its name, and each changed string's `s:` length is written again, in
+bytes. A string that holds a serialized or JSON value of its own, as
+WordPress writes some values twice, is read again, up to 16 levels
+deep, and every length around it is written again. A value whose first
+byte other than a space is `{` or `[` and that reads whole as JSON is
+swept the same way, each string with its property name, and stays
+valid JSON; a value that only looks like JSON is swept as text. Every
+byte that the sweep does not change stays as it is.
+
+A plugin can key an array by an email or an IP address, as a log of
+failed logins does, or an object that `json_decode()` made and
+WordPress serialized. So the string keys of a serialized array and the
+property names of a serialized or JSON object go through the detectors
+of emails, IP addresses, phone numbers, and tokens too, with no name
+hint and no known user, and a changed key's `s:` length is written
+again. Integer keys stay integers, and a private or protected
+property keeps the class part of its name (`\0Class\0`, `\0*\0`). A
+new key that would equal another key of its array or object, or that
+PHP would read as an integer key, or a property name of a serialized
+object that would be empty, takes a suffix `~2`, `~3`, and so on, so
+that the value keeps its elements.
+
+A swept value that starts like a serialized value and cannot be read
+whole is emptied, so that nothing inside it leaks; a string inside a
+JSON value that does so is emptied alone, and the JSON value keeps its
+structure. The report counts each by table and key or column, as for a value that a rule
+rewrites (see [Values inside PHP-serialized data](#values-inside-php-serialized-data)).
+WordPress reads an empty value as a missing one.
+
+#### What the sweep does not find
+
+The sweep finds only what has a pattern or a known name. These stay as
+they are, and the report's not-checked lines name the first three, the
+hex and bit literals, and the last one:
+
+- names, street addresses, and other personal data without a pattern
+  inside text, such as a post, a comment in plugin data, or a form
+  message, unless the whole value equals a known user's value or a
+  name hint covers its field;
+- the login, display name, or URL of a known user inside longer text;
+- values in base64, compressed, or URL-encoded form (`jane%40mail.com`),
+  and characters written as `\u` escapes in JSON that the sweep does
+  not read as JSON, such as JSON inside a longer text or deeper than 16
+  levels (`note: {"to":"jane\u0040mail.com"}`); in a value that reads
+  whole as JSON, the escapes are decoded and swept;
+- keys and passwords without a provider prefix that the Betterleaks
+  rules know, such as the secrets of PayPal or reCAPTCHA, unless a name
+  hint covers their field: no rule looks for random-looking strings,
+  and hashes and nonces stay too;
+- the keys of a serialized array and the property names of a JSON or
+  serialized object under a secret hint, such as `live` or
+  `user_tokens`: they keep their names, and only the detectors of
+  emails, IP addresses, phone numbers, and tokens run on them, while
+  every string value under the hint is emptied;
+- phone numbers written as digits only, grouped in another way than
+  their region writes them, or national numbers of a region outside
+  the list above, unless a name hint covers their field;
+- a value with no digit under a phone hint, such as a name in
+  `billing_phone` or `N/A`: a phone hint replaces only the digits of a
+  value, with a number of the same shape, so such a value stays as it
+  is, as a flag such as `on` under a `phone` key does;
+- the letters outside ASCII at the start of an email's name: in
+  `jörg@mail.de`, the address from `rg` on is replaced, and `jö`
+  stays;
+- email addresses with a domain in letters outside ASCII
+  (`jo@müller.de`);
+- hex and bit literals (`0x...`, `b'...'`), such as a blob that
+  `mysqldump --hex-blob` or phpMyAdmin writes as hex: kept as they are,
+  and emptied with `--strict` in a column that no rule names;
+- statements without rows, such as table definitions, triggers, and
+  views.
+
+#### Speed and memory
+
+The sweep costs time, most of it in the phone matcher, on text with
+many digits. The dump generator of this repository writes two mixes:
+`phone-dense`, with a plugin table of form entries that each hold a
+name, an email, a phone number, a date, and a message, dates in every
+post, and post revisions that repeat their post; and
+`phone-dense-no-plugin`, the same without the plugin table. On one
+16-core machine, a generated dump of 1 GiB of each mix ran at these
+speeds, each the median of 3 runs with a FILE and `-o`, before the
+phone sweep got faster (commit `f9d5840`) and after (all cores, a cache
+of phone matches, and a faster copy of the matcher):
+
+| Mix | Before | After |
+| --- | --- | --- |
+| `phone-dense` | 5.16 MiB/s | 42.92 MiB/s |
+| `phone-dense-no-plugin` | 12.23 MiB/s | 40.99 MiB/s |
+
+Your speed depends on your data and your machine. The run finds the
+values to sweep on all cores, and its output is the same, byte for
+byte, on any number of them. There is no flag for the number of cores:
+the `GOMAXPROCS` environment variable limits them, as in
+`GOMAXPROCS=4 wanonymizer anonymize -o out.sql dump.sql`, and in a
+Linux container, Go follows the container's CPU limit. Reading the
+dump, the rules, and writing the output still run on one core, in the
+dump's order. So the speed-up is smallest where few values hold
+digits, as in `phone-dense-no-plugin`, where the phone matcher took a
+smaller part of the time to begin with: 3.4 times as fast there,
+against 8.3 times on `phone-dense`.
+
+To measure your machine, generate a dump in a clone of this repository
+and run on it:
+
+```sh
+go run ./scripts/gendump -size 1GiB -mix phone-dense -seed 1 -o dump.sql
+time wanonymizer anonymize -o out.sql dump.sql
+```
+
+There, `sh scripts/speed-floor.sh <base ref>` compares two builds: it
+builds `<base ref>`, a commit, branch, or tag, and the working tree,
+runs each 3 times in turn on a generated dump of 1 GiB, and prints
+both medians in MiB/s and their ratio. It takes about 15 minutes on a
+16-core machine, and writes a git worktree of `<base ref>`, the 1 GiB
+dump, and the output, about 2 GiB in all, in a folder under
+`.specstral/.local/tmp/` that it removes when it ends. It exits 1
+when the working tree is less than 4 times as fast, the floor that
+these speed-ups had to meet on `phone-dense`.
+`WANONYMIZER_SPEED_FLOOR_MIX=phone-dense-no-plugin` picks the other
+mix.
+
+The run streams the dump, so its memory does not grow with the dump's
+size, but with two things: the users (see
+[FILE, stdin, and the names](#file-stdin-and-the-names)), and each
+distinct email address that the sweep replaces, about 600 B to 800 B
+each, which the run keeps so that equal addresses get equal
+replacements and no two get the same one. So a dump with a million
+distinct emails in plugin data needs about 0.6 GB to 0.8 GB more. In a
+shop, it also grows with what the first pass reads: the rows of the
+tax and shipping rules, the customer of each order, and each user's
+original first and last name, login, and email; and with each distinct
+hash that the `hash` rule draws again, such as a rate-limit key or a
+long action's args, about 40 bytes each, so that equal hashes get equal
+replacements and no two get the same one. While an order's or a
+user's postcode waits for its country, the run holds the output of
+that order or user, at most 64 MiB.
+Beyond these, it holds a few batches of the dump of about 256 KiB
+each, read ahead for the cores, and a cache of the phone matches of the
+texts it has seen, so that a post's revisions or a repeated form
+entry cost a look-up instead of a run of the phone matcher. The cache
+is bounded at 64 MiB. The memory tests run dumps larger than 256 MiB
+on 1 core and on 16 or more, a shop of 1,000,000 orders among them,
+and the heap of each run stays under 256 MiB at its peak.
+
+### The report
+
+At the end of a successful run, the text report goes to stderr. A
+failed run prints only its error. The report lists:
+
+- each users table, with its row count and its replaced, emptied, kept,
+  and swept columns (the columns that no rule names; with `--strict`,
+  they are listed as emptied);
+- each ruled table, a core table whose rows have no key, such as posts
+  or comments, the same way; a column is listed by every rule that can
+  change it, so `post_title` and `post_content`, which privacy
+  requests replace and empty, are listed as replaced and emptied;
+- under a users table, a ruled table, or a table of keys, a line per
+  swept column, the columns that no rule names and those whose rule
+  keeps their values, with the rows swept (those whose value is a
+  string that is not empty, as the sweep reads strings only) and the
+  values that each detector changed; with
+  `--strict`, a line per column whose values it emptied, with the
+  values emptied;
+- each table of keys, such as usermeta or options, with its rows: kept,
+  rewritten (the key's rule replaced or emptied the value, also when it
+  was empty or NULL), removed by a rule, swept without a rule, and
+  removed without a rule (with `--strict`); its columns that no rule
+  names, swept or, with `--strict`, emptied; the values that each
+  detector changed in the whole table; and the keys without a rule
+  (see below), each with its rows and, without `--strict`, the values
+  that each detector changed in them;
+- each table without a rule, with the rows removed (none without
+  `--strict`), and, without `--strict`, the rows swept and the values
+  that each detector changed;
+- the values emptied because they could not be read, by table and key
+  or column (see
+  [Values inside PHP-serialized data](#values-inside-php-serialized-data)
+  and [Serialized and JSON values](#serialized-and-json-values));
+- in a run that met a WooCommerce address with a postcode or a city,
+  the addresses whose postcode or city a tax or shipping rule kept,
+  each stored copy of an address counted once (an order's address in
+  HPOS and in its legacy post meta counts twice), and, on stdin, the addresses replaced
+  before the tax and shipping rules were read (those whose site's rule
+  rows come later in the dump), with the advice to give
+  the dump as a FILE (see
+  [What a run changes in a WooCommerce shop](#what-a-run-changes-in-a-woocommerce-shop));
+- the lines on what the run did not check: among them, what the sweep
+  does not find; with `--strict`, what it removed and emptied without a
+  sweep; that the domain was kept, with the `wp search-replace`
+  command; in a run that met a shop's orders, that order dates, totals,
+  and transaction IDs were kept and can match a payment record;
+  on stdin, that the profile and comment names do not match
+  the users, and that the sweep knew only the users whose rows came
+  before a value; and, last, how to set a password with
+  `wp user update`.
+
+The detectors are email, phone, IP, token, known user, and name hint.
+A value counts once per detector that changed it, however many times
+that detector changed it. A value that a name hint changed counts under
+each detector that finds something in it, and as a name hint only when
+none does.
+
+For example:
+
+```text
+wanonymizer <version> report, realistic style
+users table wp_users: 3 rows
+  replaced: user_login, user_pass, user_nicename, user_email, user_url, display_name
+  emptied: user_activation_key
+  kept: ID, user_registered, user_status
+  swept: acme_note
+  swept column acme_note: 3 rows; values changed: 0 email, 1 phone, 0 IP, 0 token, 0 known user, 0 name hint
+ruled table wp_posts: 21 rows
+  replaced: post_title, post_password
+  emptied: post_content
+  kept: ID, post_author, post_date, ...
+  swept: none
+  swept column post_date: 21 rows; values changed: 0 email, 0 phone, 0 IP, 0 token, 0 known user, 0 name hint
+  swept column post_content: 18 rows; values changed: 1 email, 1 phone, 1 IP, 0 token, 0 known user, 0 name hint
+  swept column post_title: 19 rows; values changed: 1 email, 0 phone, 0 IP, 0 token, 0 known user, 0 name hint
+  ...
+table of keys wp_options: 165 rows: 132 kept, 5 rewritten, 23 removed by a rule, 5 swept without a rule, 0 removed without a rule
+  whole table: values changed: 2 email, 1 phone, 0 IP, 0 token, 0 known user, 3 name hint
+  keys without a rule, rows kept and swept:
+    acme_form_entries: 4 rows; values changed: 1 email, 1 phone, 0 IP, 0 token, 0 known user, 2 name hint
+    acme_smtp_settings: 1 row; values changed: 1 email, 0 phone, 0 IP, 0 token, 0 known user, 1 name hint
+table without a rule wp_acme_leads: 0 rows removed
+swept table wp_acme_leads: 2 rows; values changed: 4 email, 3 phone, 2 IP, 0 token, 0 known user, 8 name hint
+unreadable values emptied in wp_acme_leads, column fields: 1 value
+unreadable values emptied in wp_postmeta, key _wp_attachment_metadata: 3 values
+addresses whose postcode or city a tax or shipping rule kept: 2
+not checked by this run:
+  - ...
+```
+
+On stdin, the run of a shop's dump also prints a line such as this
+one before `not checked by this run:`:
+
+```text
+addresses replaced before the tax and shipping rules were read: 12; their postcodes and cities were drawn as if the shop had no tax or shipping rule. Give the dump as a FILE so that they keep the tax rates and shipping zones that they match.
+```
+
+With `--strict`, the same run reports
+`emptied column acme_note (--strict): 3 values` under `wp_users`,
+`5 removed without a rule` in `wp_options`, with its keys under
+`keys without a rule, rows removed:`, and
+`table without a rule wp_acme_leads: 2 rows removed`, with no swept
+table.
+
+A key name is data from the dump too, and a plugin can build one from
+an email or an ID. So the report names a key without a rule only when
+the name is made of ASCII letters, digits, `_`, `-`, and `.`, and shows
+each run of 6 or more hex digits (`0`-`9`, `a`-`f`, `A`-`F`) as `*`, so that
+such names group: `_transient_feed_9f86d081884c` shows as
+`_transient_feed_*`. A run of digits and the `.` or `-` between them
+shows as `*` too when it holds 6 or more digits in total, so that an
+IP address or a phone number in a name does not show:
+`llar_blocked_203.0.113.45` shows as `llar_blocked_*`, and
+`callback_555-867-5309` as `callback_*`, while `ver_12.345` stays as
+it is. A name with any other character, such as an `@`,
+is only counted, among the other keys. The text report names the 50
+keys with the most rows in each table, and says how many more there
+are; the JSON report names them all. An unreadable value under a key
+that the report does not name is counted under
+`(a key that the report does not name)`.
+
+With `--report FILE`, the JSON report holds the facts of the text
+report but three, under the keys below. It has no key for whether the
+run had `--strict` (the run's `not_checked` lines and its rows removed
+show it), none for how many values `--strict` emptied in each column
+(a column that it emptied is listed under `emptied`, and those of a
+table of keys in a `not_checked` line), and none for the rows of a
+table of keys swept without a rule in all (`keys_without_rule` and
+`other_keys_without_rule` give them per key). The keys:
+
+- `format` (1), `version`, `style`;
+- `users_tables` and `ruled_tables`, each with `name`, `rows`,
+  `replaced`, `emptied`, `kept`, and `swept`;
+- `key_tables`, each with `name`, `rows`, `rows_kept`,
+  `rows_rewritten`, `rows_removed_by_rule`,
+  `rows_removed_without_rule`, `keys_without_rule` (each with `name`,
+  `rows`, and `values_changed`), `other_keys_without_rule` (with
+  `keys`, `rows`, and `values_changed`), and `values_changed`, for the
+  whole table;
+- `unreadable_values`, each with `table`, `key`, `column`, and
+  `values`, where `key` is empty for a column and `column` for a key;
+  a column that the dump does not name, as in an `INSERT` without a
+  column list and no `CREATE TABLE` before it, is named by its place
+  in the row, such as `(value 2)`;
+- `tables_without_rule`, each with `name` and `rows_removed`;
+- `swept_tables`, each with `name`, `rows`, and `values_changed`
+  (empty with `--strict`);
+- `swept_columns`, each with `table`, `column`, `rows`, and
+  `values_changed`: the columns that no rule names and those whose rule
+  keeps their values;
+- `not_checked`: the lines on what the run did not check;
+- `addresses_kept_by_rule` and `addresses_replaced_before_rules`: the
+  two address counts of the text report, only in a run that met a
+  WooCommerce address with a postcode or a city, and then both, the
+  second 0 on a FILE.
+
+Each `values_changed` holds the values changed per detector: `email`,
+`phone`, `ip`, `token`, `known_user`, and `name_hint`. With
+`--strict`, a column whose values it emptied is listed under
+`emptied`. A key added to the JSON report does not change its
+`format`.
+
+Neither report holds a value from the dump: only table names, column
+names, the key names above, and counts.
+
+### What it does not cover yet
+
+- Personal data that the sweep does not find (see
+  [What the sweep does not find](#what-the-sweep-does-not-find)): in
+  post content, titles, and excerpts, in widget text, in the arguments
+  of scheduled events (cron), in the theme settings, and in the tables,
+  keys, and columns of plugins and themes, names, street addresses, and
+  other text without a pattern stay as they are.
+- Rules for the data of plugins and themes other than WooCommerce,
+  WooCommerce extensions such as Subscriptions, Stripe, PayPal
+  Payments, Memberships, and Bookings included: their tables, and their
+  keys that no rule names, get the sweep only, or are removed with
+  `--strict`.
+- Rules for the JSON fields of plugins other than WooCommerce. Name
+  hints apply to the JSON and serialized fields inside every swept
+  value, a value that a rule keeps included (post content, kept
+  options, and the `meta` of signups), so a form plugin's merge tag
+  under a hinted field name is emptied or replaced: in a WPForms form,
+  `sender_address` `{admin_email}` is emptied as an address part, and a
+  recipient under an email name gets an email, until the pack of the
+  form plugins names those fields. A setting text nested under a
+  hinted field name takes that hint too: in a Fluent Forms form, the
+  error text in `validation_rules` → `email` → `message` gets an email,
+  until the same pack names those fields.
+- The dates, such as `user_registered`, `post_date`, `comment_date`,
+  and the dates of orders, and the order totals: they are kept as they
+  are, on purpose (see
+  [The risk that stays in a shop](#the-risk-that-stays-in-a-shop)).
+- Replacing the site domain: the run keeps it on purpose (see
+  [The site domain](#the-site-domain)).
+- A project config, for rules of your own plugins' tables and columns,
+  and a choice per table to keep, sweep, or empty its rows.
+
+Until these are done, check the output yourself before you share it.
+What is fit to share with a given recipient remains your decision.
+
+## Install
+
+These are the channels of the first release, which is not out yet.
+
+- Homebrew (macOS):
+
+  ```sh
+  brew install --cask stefanoginella/tap/wanonymizer
+  ```
+
+  The fully qualified name trusts only this cask, because Homebrew
+  requires explicit trust for non-official taps. To use the short name
+  `wanonymizer`, first run:
+
+  ```sh
+  brew tap stefanoginella/tap
+  brew trust --cask stefanoginella/tap/wanonymizer
+  ```
+
+- Debian and Ubuntu: download the `.deb` for your CPU (amd64 or arm64)
+  from the [releases page](https://github.com/stefanoginella/wanonymizer/releases),
+  then run `sudo apt install ./wanonymizer_<version>_linux_<cpu>.deb`.
+
+- Fedora, RHEL, and other RPM systems: download the `.rpm` for your CPU
+  (amd64 or arm64), then run
+  `sudo dnf install ./wanonymizer_<version>_linux_<cpu>.rpm`.
+
+- Archives: a `.tar.gz` for macOS and Linux and a `.zip` for Windows,
+  each for amd64 and arm64, on the releases page. An archive has no top
+  folder: it unpacks `LICENSE`, `LICENSE-betterleaks`, `README.md`,
+  `THIRD_PARTY_NOTICES`, and the binary into the folder you unpack it
+  in, where `tar` replaces
+  files of the same name.
+  So unpack it into an empty folder:
+
+  ```sh
+  mkdir wanonymizer
+  tar -xzf wanonymizer_<version>_<os>_<cpu>.tar.gz -C wanonymizer
+  ```
+
+  ```powershell
+  Expand-Archive wanonymizer_<version>_windows_<cpu>.zip -DestinationPath wanonymizer
+  ```
+
+  Then put `wanonymizer` (or `wanonymizer.exe`) on your `PATH`.
+
+- From source, with Go 1.27.5 or later:
+
+  ```sh
+  go install github.com/stefanoginella/wanonymizer/cmd/wanonymizer@latest
+  ```
+
+A tag with a prerelease suffix, such as `v1.2.0-rc.1`, is published as
+a GitHub prerelease, with its files, checksums, and attestations; the
+Homebrew cask, like `go install ...@latest`, stays on the last stable
+release.
+
+## Verify a download
+
+Each release lists the SHA-256 of every archive and package in
+`checksums.txt`. Download it next to your file, then run:
+
+```sh
+sha256sum --ignore-missing --check checksums.txt         # Linux
+shasum -a 256 --ignore-missing --check checksums.txt     # macOS
+```
+
+On Windows, in PowerShell, print the file's SHA-256 and its line of
+`checksums.txt`; the two hashes must be equal:
+
+```powershell
+(Get-FileHash -Algorithm SHA256 <file>).Hash.ToLower()
+Select-String -SimpleMatch <file> checksums.txt
+```
+
+Each file of `checksums.txt` also has a GitHub build provenance
+attestation. With the [GitHub CLI](https://cli.github.com/), this
+command checks that the attestation of your file was signed by the
+`release.yml` workflow of this repository:
+
+```sh
+gh attestation verify <file> --repo stefanoginella/wanonymizer \
+  --signer-workflow stefanoginella/wanonymizer/.github/workflows/release.yml
+```
+
+## macOS: unsigned binaries
+
+The macOS binaries are not signed or notarized. The Homebrew cask
+removes the quarantine attribute itself. For a direct download, remove
+it before the first run, or macOS blocks the binary:
+
+```sh
+xattr -dr com.apple.quarantine <path to the binary>
+```
+
+`<path to the binary>` is the unpacked `wanonymizer` binary, as in the
+cask. Run it on the binary only: on a folder, it would also remove the
+attribute from every other download in that folder.
+
+## Development
+
+You need Go 1.27.5 or later, `make`, and `curl`. On Linux and Windows,
+you also need a C compiler (such as gcc) for `go test -race`: the race
+detector needs cgo there. macOS needs none. The speed-floor check,
+`scripts/speed-floor.sh`, also needs a `time` program on the `PATH`, not
+only the shell's keyword: `/usr/bin/time`, which macOS has, or on
+Debian and Ubuntu the `time` package.
+
+- `make tools` downloads the pinned versions of golangci-lint,
+  GoReleaser, actionlint, and zizmor into `./bin/` (gitignored), each
+  checked against its SHA-256 first, and replaces the copies that are
+  there. It runs on macOS and Linux. The Makefile uses `./bin/` before
+  the tools on your `PATH`.
+- `make check` runs every check, fast to slow, and stops at the first
+  failure: `gofmt -l` on the `.go` files that `./...` walks,
+  `go vet ./...`, `golangci-lint run`, `go mod tidy -diff` (fails when
+  `go.mod` or `go.sum` would change), `go test -race ./...` and then,
+  without the race detector, the memory tests of a large swept table,
+  of the phone-match cache, and of a large table after 50,000 users,
+  which skip themselves under it,
+  `go build -o /dev/null ./...`, and a dependency check that fails when
+  the binary's package graph holds `net`, `net/http`, `crypto/tls`,
+  `os/exec`, `database/sql`, the tests' `internal/testutil`, or a
+  package of the published `github.com/nyaruka/phonenumbers/v2`, which
+  only a test links.
+  `go vet`, `golangci-lint`, and the dependency check run once per
+  release target (macOS, Linux, and Windows, each on amd64 and arm64),
+  with `CGO_ENABLED=0` as the release builds, then once more on your
+  system with cgo as `go env` sets it, as `go install` builds: code
+  built only for another system is checked, and so is code built only
+  with cgo for your system. A file built both only with cgo and only
+  for another system is not checked yet.
+- `make snapshot` builds the release into `./dist/` (archives,
+  packages, checksums, and the cask) and publishes nothing.
+
+## License
+
+[MIT](LICENSE).
+
+The key and token patterns of the sweep, in
+`internal/sweep/tokens_gen.go`, are adapted from the rules of
+[Betterleaks](https://github.com/betterleaks/betterleaks) v1.10.1,
+Copyright (c) 2026 Zachary Rice, under the MIT License. Its notice is
+in [`internal/sweep/LICENSE-betterleaks`](internal/sweep/LICENSE-betterleaks),
+and each release archive holds it as `LICENSE-betterleaks`.
+
+[`THIRD_PARTY_NOTICES`](THIRD_PARTY_NOTICES) holds the notices of the
+code compiled into the binary: Betterleaks; `internal/phonenumbers`, the
+copy of the Go module `github.com/nyaruka/phonenumbers/v2` v2.1.0 with
+the changes that it carries, and the parts of libphonenumber that it
+holds under the Apache License 2.0; the Go modules
+`google.golang.org/protobuf` and `go.yaml.in/yaml/v4`, each with its
+version; the sources of the name lists of `--locale`, compiled in
+`internal/pseudo/names_en.go`, `names_fr.go`, and `names_es.go`: the
+SSA and the Census Bureau, INSEE ("Source : Insee"), INE, and
+Wikidata, each with its license (see
+[Realistic names](#realistic-names)); and the Go standard library.
+Each release archive holds
+it, and the .deb and .rpm packages install it in
+`/usr/share/doc/wanonymizer/`.
