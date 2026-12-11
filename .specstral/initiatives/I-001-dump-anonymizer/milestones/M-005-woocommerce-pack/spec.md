@@ -4,7 +4,7 @@ title: woocommerce pack
 type: feature
 rigor: strict
 uat: yes
-status: building
+status: done
 spec_hash: ea19fd182bdfca6efc681f1186cf9190046fb7f7fb52187579109a7a0784a6c9
 ac_test_commits:
   - 8e4616be09b8316c8b29e12bd45d6b1af845b980 aa73297675ce
