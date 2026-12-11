@@ -246,11 +246,15 @@ tables:
         woocommerce_onboarding_profile:
           serialized:
             store_email: email
-        # The admin emails' recipients, CC, and BCC, each a list of
-        # addresses separated by commas: each address gets the run's
-        # email replacement, the commas and spaces kept (R-008, D-45).
-        # The other settings of each email (subject, heading, type) are
-        # kept and swept.
+        # The recipients, CC, and BCC of each core email of WooCommerce
+        # 11.3.1 (WC_Email, woocommerce_<id>_settings), the admin
+        # emails and the customer emails, each a list of addresses
+        # separated by commas: each address gets the run's email
+        # replacement, the commas and spaces kept (R-008, D-45). A
+        # customer email sends to the order's customer, but its CC and
+        # BCC, and a recipient that the email editor saves, are the
+        # shop's addresses. The other settings of each email (subject,
+        # heading, type) are kept and swept.
         woocommerce_new_order_settings:
           serialized:
             recipient: email-list
@@ -272,6 +276,116 @@ tables:
             cc: email-list
             bcc: email-list
         woocommerce_order_withdrawal_requested_settings:
+          serialized:
+            recipient: email-list
+            cc: email-list
+            bcc: email-list
+        woocommerce_customer_cancelled_order_settings:
+          serialized:
+            recipient: email-list
+            cc: email-list
+            bcc: email-list
+        woocommerce_customer_completed_order_settings:
+          serialized:
+            recipient: email-list
+            cc: email-list
+            bcc: email-list
+        woocommerce_customer_failed_order_settings:
+          serialized:
+            recipient: email-list
+            cc: email-list
+            bcc: email-list
+        woocommerce_customer_fulfillment_created_settings:
+          serialized:
+            recipient: email-list
+            cc: email-list
+            bcc: email-list
+        woocommerce_customer_fulfillment_deleted_settings:
+          serialized:
+            recipient: email-list
+            cc: email-list
+            bcc: email-list
+        woocommerce_customer_fulfillment_updated_settings:
+          serialized:
+            recipient: email-list
+            cc: email-list
+            bcc: email-list
+        woocommerce_customer_invoice_settings:
+          serialized:
+            recipient: email-list
+            cc: email-list
+            bcc: email-list
+        woocommerce_customer_new_account_settings:
+          serialized:
+            recipient: email-list
+            cc: email-list
+            bcc: email-list
+        woocommerce_customer_note_settings:
+          serialized:
+            recipient: email-list
+            cc: email-list
+            bcc: email-list
+        woocommerce_customer_on_hold_order_settings:
+          serialized:
+            recipient: email-list
+            cc: email-list
+            bcc: email-list
+        woocommerce_customer_order_withdrawal_requested_settings:
+          serialized:
+            recipient: email-list
+            cc: email-list
+            bcc: email-list
+        woocommerce_customer_partially_refunded_order_settings:
+          serialized:
+            recipient: email-list
+            cc: email-list
+            bcc: email-list
+        woocommerce_customer_pos_completed_order_settings:
+          serialized:
+            recipient: email-list
+            cc: email-list
+            bcc: email-list
+        woocommerce_customer_pos_refunded_order_settings:
+          serialized:
+            recipient: email-list
+            cc: email-list
+            bcc: email-list
+        woocommerce_customer_processing_order_settings:
+          serialized:
+            recipient: email-list
+            cc: email-list
+            bcc: email-list
+        woocommerce_customer_refunded_order_settings:
+          serialized:
+            recipient: email-list
+            cc: email-list
+            bcc: email-list
+        woocommerce_customer_reset_password_settings:
+          serialized:
+            recipient: email-list
+            cc: email-list
+            bcc: email-list
+        woocommerce_customer_review_request_settings:
+          serialized:
+            recipient: email-list
+            cc: email-list
+            bcc: email-list
+        woocommerce_customer_stock_notification_settings:
+          serialized:
+            recipient: email-list
+            cc: email-list
+            bcc: email-list
+        woocommerce_customer_stock_notification_verified_settings:
+          serialized:
+            recipient: email-list
+            cc: email-list
+            bcc: email-list
+        woocommerce_customer_stock_notification_verify_settings:
+          serialized:
+            recipient: email-list
+            cc: email-list
+            bcc: email-list
+        woocommerce_customer_verify_email_settings:
           serialized:
             recipient: email-list
             cc: email-list
