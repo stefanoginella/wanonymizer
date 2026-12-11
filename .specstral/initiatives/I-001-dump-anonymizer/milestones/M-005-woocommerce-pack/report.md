@@ -34,6 +34,7 @@ M-005 builds the built-in WooCommerce pack: `packs/woocommerce.yaml`, the pack f
 - 1e210d2: none (manual check) → AC-08 is the uat checklist `cmd/wanonymizer/testdata/uat/M-005.AC-08-import-check.md`, run on DDEV in `uat` (D-04, D-18)
 - fed93ba: go test -short -run 'TestAnonymizeReportsEachCoreTableItsKeysAndItsUnreadableValues|TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGoldenFixture|TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGeneratorMix' ./cmd/wanonymizer/ → 3 failing, all on the not-checked line, which still names only the core pack; the other AC-09 differences already hold (D-28)
 - b28db30: go test -short ./... → 4 failing, all stdin subtests of TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGeneratorMix: the run still prints the FILE advice and counts 120 or 148 addresses replaced before the rules for dumps with no location tables (F-09, D-44); green: the billing_phone part (F-16), the phone values already equal the base
+- 3dcfb73: none (manual check) → the AC-08 checklist takes the wp-cli tax flags of WooCommerce 11.3.1 and shows the checkout company field (D-50); run in this uat at 0572ba2 with these two steps as written
 
 ## Decisions
 
@@ -120,13 +121,19 @@ M-005 builds the built-in WooCommerce pack: `packs/woocommerce.yaml`, the pack f
 | F-44 | Medium | high | no | test quality | cmd/wanonymizer/pickup_locations_repro_test.go:45 | shape-only-assertion: F-12's test passes when the pickup city or postcode is kept (re-review of round 1) | fixed in fdfe35b |
 | F-45 | Medium | high | no | test quality | internal/pseudo/postcode_nonascii_repro_test.go:16 | missing-ac-test: F-23's test accepts a kept postcode, so D-40's redraw is unpinned (re-review of round 1) | fixed in 924ce17 |
 | F-46 | Medium | high | no | documentation quality | README.md:564 | doc-wrong: the README says any letter is redrawn, but non-ASCII letters stay and are counted as kept (re-review of round 1) | fixed in 23af032 |
-| F-47 | Medium | high | no | test quality | internal/pseudo/postcode_nonascii_redraw_test.go:17 | missing-ac-test: D-40's own-script digit redraw has no test that fails when digits come out ASCII (re-review of round 2) | blocker |
-| F-48 | Medium | medium | yes | correctness | packs/woocommerce.yaml:240 | wrong-result: `woocommerce_stock_email_recipient` takes a comma-separated list (WooCommerce 11.3.1 class-wc-settings-products.php:312-313) but is ruled `email`, so a list becomes one fake address (re-review of round 2) | blocker |
-| F-49 | Medium | medium | yes | security | packs/woocommerce.yaml:246 | sensitive-data-exposure: the cc and bcc of the customer emails' `woocommerce_customer_*_settings` have no rule; the sweep leaves an address with an IDN domain or an `&` in its local part (re-review of round 2) | blocker |
+| F-47 | Medium | high | no | test quality | internal/pseudo/postcode_nonascii_redraw_test.go:17 | missing-ac-test: D-40's own-script digit redraw has no test that fails when digits come out ASCII (re-review of round 2) | fixed in c5dd094 (the verifier's test; red on an ASCII-digit mutant of the redraw) |
+| F-48 | Medium | medium | yes | correctness | packs/woocommerce.yaml:240 | wrong-result: `woocommerce_stock_email_recipient` takes a comma-separated list (WooCommerce 11.3.1 class-wc-settings-products.php:312-313) but is ruled `email`, so a list becomes one fake address (re-review of round 2) | fixed in f89c710 (red: 2 failing: the stock recipient list became one fake address) |
+| F-49 | Medium | medium | yes | security | packs/woocommerce.yaml:246 | sensitive-data-exposure: the cc and bcc of the customer emails' `woocommerce_customer_*_settings` have no rule; the sweep leaves an address with an IDN domain or an `&` in its local part (re-review of round 2) | fixed in 6f0238e (red: 2 failing: the customer email cc kept `sales&` and an IDN address) |
+| F-50 | Medium | high | no | test quality | cmd/wanonymizer/woo_customer_cc_repro_test.go:36 | missing-ac-test: the F-49 test passes when a cc list becomes one fake address, and no test pins the recipient, cc, and bcc `email-list` rules of the 27 email settings options (uat fix review) | fixed in 95842d2 (red: the test fails on 3 pack mutants: a cc list as one address, a misspelled option, a removed bcc) |
+| F-51 | Medium | high | no | security | packs/woocommerce.yaml:257 | sensitive-data-exposure: with `--strict`, the 22 customer email settings that 6f0238e rules are kept with their free text (additional_content, subject, heading, preheader) only swept, where they were removed before; the admin emails behaved this way already (uat fix review, security and combined) | blocker |
 
 ## UAT log
 
 - routed: WooCommerce 11.3.1's user meta `_wc_email_verification_reset_proof_<pfx>` is in neither R-008 nor the pack; the sweep turned its two hashes into fake emails (seen in the AC-08 run) → B-022
+- change: the AC-08 checklist failed on `orig` at two setup steps with WooCommerce 11.3.1 (`wp wc tax create` has no `--postcodes` or `--cities`; the checkout company field is hidden on a new install); every other step passed on `orig` and `copy` at 0572ba2 (DDEV, WordPress 7.1, WooCommerce 11.3.1 with HPOS and sync, MariaDB 11.8: both order lists and edit screens, Recalculate on 6 orders, carts, checkout prefill, 2 download links, tax by base address; the 8 compares empty, no new PHP log line) → D-50, fixed in 3dcfb73
+- bug: blocker F-47, D-40's own-script postcode digit redraw had no failing test → fixed in c5dd094 (red: the test fails on an ASCII-digit mutant; green on the code)
+- bug: blocker F-48, `woocommerce_stock_email_recipient` is a list but was ruled `email` → fixed in f89c710 (red: 2 failing: the list became one fake address)
+- bug: blocker F-49, the recipient, cc, and bcc of the 22 customer emails' `woocommerce_<id>_settings` had no rule → fixed in 6f0238e (red: 2 failing: cc kept `sales&` and an IDN address); with `--strict` these options are now kept with their rules, as the admin emails were
 
 ## Learnings
 
@@ -136,6 +143,4 @@ M-005 builds the built-in WooCommerce pack: `packs/woocommerce.yaml`, the pack f
 
 ## Blockers
 
-- F-47: D-40's own-script digit redraw has no failing test; the verifier's test (green today, red on an ASCII-digit mutant) is at `.specstral/.local/tmp/repro/F-47_postcode_digit_script_test.go`. Commit it?
-- F-48: `woocommerce_stock_email_recipient` is a comma-separated list but ruled `email`; the fix is `email-list` on packs/woocommerce.yaml:240 (red test at `.specstral/.local/tmp/repro/F-48_woo_stock_recipient_list_repro_test.go`).
-- F-49: the customer emails' cc and bcc (`woocommerce_customer_*_settings`, every WC_Email with `supports_cc_bcc`) have no rule, and the sweep leaves an IDN or `&` address; the fix is `email-list` on their recipient, cc, and bcc (red test at `.specstral/.local/tmp/repro/F-49_woo_customer_cc_repro_test.go`).
+- F-51: with `--strict`, the free text of the 22 customer email settings (additional_content, subject, heading, preheader) is now kept and swept, not removed with the row; the admin emails already worked so. Accept and document it, rule those fields, or change `--strict` for ruled values?

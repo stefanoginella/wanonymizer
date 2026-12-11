@@ -34,6 +34,7 @@
 - B-020: With several packs, a later pack's table whose suffix ends in an earlier one (`acme_postmeta` after core `postmeta`) never matches without `--prefix`, though the package comment says no pack wins by order; settle it before the project config of M-006 (M-005 F-07) (added 2026-12-10)
 - B-021: A city that a tax rate names is kept only where that rate's country and state fit the address; D-11 and AC-05 read it as kept wherever a rate names it (M-005 F-37) (added 2026-12-10)
 - B-022: WooCommerce 11.3.1 writes the user meta `_wc_email_verification_reset_proof_<pfx>` (`key_hash`, `email_hash`, sha256 values), which R-008 and the WooCommerce pack do not name; the sweep's email hint turns both hashes into fake emails, so nothing original stays, but the key should be emptied beside `_wc_email_verification_key_*` and added to R-008 (M-005 uat, AC-08 run) (added 2026-12-11)
+- B-023: WooCommerce 11.3.1 `WC_Helper::disconnect()` (includes/admin/helper/class-wc-helper.php:3216-3217) copies `auth_user_data` into `woocommerce_helper_data` as `last_disconnected_user_data`; the pack rules only `auth_user_data.name` (packs/woocommerce.yaml:428), so after a disconnect the WooCommerce.com account holder's name under `last_disconnected_user_data.name` is only swept and stays (its email is replaced by the email hint); pre-existing, found in the M-005 uat fix review (added 2026-12-11)
 
 ## Deferred
 
