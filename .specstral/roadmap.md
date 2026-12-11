@@ -33,6 +33,7 @@
 - B-019: R-008:23 lists the session `customer` keys with the `billing_` prefix that WooCommerce strips before it stores them, and R-009:24 says a ZIP+4 always compares by its ZIP; both were wrong against WooCommerce 11.3.1 (M-005 F-01, F-41); correct the research files, and the AC-04 reference matcher in `cmd/wanonymizer/woo_matching_test.go` still copies the old ZIP+4 reading (an AC-test change) (added 2026-12-10)
 - B-020: With several packs, a later pack's table whose suffix ends in an earlier one (`acme_postmeta` after core `postmeta`) never matches without `--prefix`, though the package comment says no pack wins by order; settle it before the project config of M-006 (M-005 F-07) (added 2026-12-10)
 - B-021: A city that a tax rate names is kept only where that rate's country and state fit the address; D-11 and AC-05 read it as kept wherever a rate names it (M-005 F-37) (added 2026-12-10)
+- B-022: WooCommerce 11.3.1 writes the user meta `_wc_email_verification_reset_proof_<pfx>` (`key_hash`, `email_hash`, sha256 values), which R-008 and the WooCommerce pack do not name; the sweep's email hint turns both hashes into fake emails, so nothing original stays, but the key should be emptied beside `_wc_email_verification_key_*` and added to R-008 (M-005 uat, AC-08 run) (added 2026-12-11)
 
 ## Deferred
 

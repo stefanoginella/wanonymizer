@@ -124,6 +124,10 @@ M-005 builds the built-in WooCommerce pack: `packs/woocommerce.yaml`, the pack f
 | F-48 | Medium | medium | yes | correctness | packs/woocommerce.yaml:240 | wrong-result: `woocommerce_stock_email_recipient` takes a comma-separated list (WooCommerce 11.3.1 class-wc-settings-products.php:312-313) but is ruled `email`, so a list becomes one fake address (re-review of round 2) | blocker |
 | F-49 | Medium | medium | yes | security | packs/woocommerce.yaml:246 | sensitive-data-exposure: the cc and bcc of the customer emails' `woocommerce_customer_*_settings` have no rule; the sweep leaves an address with an IDN domain or an `&` in its local part (re-review of round 2) | blocker |
 
+## UAT log
+
+- routed: WooCommerce 11.3.1's user meta `_wc_email_verification_reset_proof_<pfx>` is in neither R-008 nor the pack; the sweep turned its two hashes into fake emails (seen in the AC-08 run) → B-022
+
 ## Learnings
 
 - R-008 and R-009 read WooCommerce's properties and docs, not the code that stores and matches: the session strips `billing_`, and a ZIP+4 range compares the full postcode. A fixture written from the research shares its errors, so the uat checklist and WooCommerce's source caught what the golden tests could not (B-019).
@@ -135,5 +139,3 @@ M-005 builds the built-in WooCommerce pack: `packs/woocommerce.yaml`, the pack f
 - F-47: D-40's own-script digit redraw has no failing test; the verifier's test (green today, red on an ASCII-digit mutant) is at `.specstral/.local/tmp/repro/F-47_postcode_digit_script_test.go`. Commit it?
 - F-48: `woocommerce_stock_email_recipient` is a comma-separated list but ruled `email`; the fix is `email-list` on packs/woocommerce.yaml:240 (red test at `.specstral/.local/tmp/repro/F-48_woo_stock_recipient_list_repro_test.go`).
 - F-49: the customer emails' cc and bcc (`woocommerce_customer_*_settings`, every WC_Email with `supports_cc_bcc`) have no rule, and the sweep leaves an IDN or `&` address; the fix is `email-list` on their recipient, cc, and bcc (red test at `.specstral/.local/tmp/repro/F-49_woo_customer_cc_repro_test.go`).
-- Gate 3: the AC-08 checklist fails on `orig` at two setup steps with WooCommerce 11.3.1: `wp wc tax create` takes `--postcode` and `--city`, not `--postcodes` and `--cities` (step 2), and the checkout hides the company field by default (`woocommerce_checkout_company_field` is `hidden`), so step 10 never sees `billing_company`. Fix the checklist in a new AC-test commit (D-50, AC-08 text unchanged)?
-- Gate 3: WooCommerce 11.3.1 writes the user meta `_wc_email_verification_reset_proof_<pfx>` (`key_hash`, `email_hash`, sha256 values), which R-008 and the pack do not name; the sweep's email hint turns both hashes into fake emails, so no original stays. Rule it `empty` beside `_wc_email_verification_key_*` now (scope change), or a backlog row?
