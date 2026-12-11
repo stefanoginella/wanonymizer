@@ -233,11 +233,14 @@ tables:
         woocommerce_pos_store_email: email
         woocommerce_pos_store_phone: phone
         woocommerce_pos_store_name: keep
-        # The sender, reply-to, and stock alert addresses: the run's
-        # email replacement of the same address.
+        # The sender and reply-to addresses: the run's email replacement
+        # of the same address. The stock alert recipients, a list of
+        # addresses separated by commas (WooCommerce 11.3.1
+        # class-wc-settings-products.php): each address gets the run's
+        # email replacement, the commas and spaces kept (D-45).
         woocommerce_email_from_address: email
         woocommerce_email_reply_to_address: email
-        woocommerce_stock_email_recipient: email
+        woocommerce_stock_email_recipient: email-list
         # The store email of the setup wizard's answers; the rest of
         # them (industry, size, plugins) is kept and swept.
         woocommerce_onboarding_profile:
