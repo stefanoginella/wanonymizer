@@ -20,6 +20,9 @@ type pattern struct {
 	// hint: no occurrence, only a reason to read the value's strings,
 	// where the entry may sit with more escapes than its JSON forms.
 	hint bool
+	// latin1: the entry in cp1252 bytes, which only a name that is not
+	// UTF-8 can hold (Replacer.Name).
+	latin1 bool
 }
 
 // matcher finds patterns in a value in one pass over it, whatever their
@@ -133,6 +136,50 @@ func (m *matcher) any(v []byte) bool {
 		}
 	}
 	return false
+}
+
+// within returns every occurrence of a pattern in v, whole word or not,
+// overlapping ones included, in the order of their ends: the hints left
+// out, and the patterns in cp1252 bytes too when v is not UTF-8. It
+// returns nil for none.
+func (m *matcher) within(v []byte) []match {
+	latin1 := !utf8.Valid(v)
+	var found []match
+	s := int32(0)
+	for i, c := range v {
+		s = m.next[int(s)*m.nclass+int(m.class[c])]
+		if !m.hit[s] {
+			continue
+		}
+		o := s
+		if m.out[o] < 0 {
+			o = m.link[o]
+		}
+		for ; o >= 0; o = m.link[o] {
+			p := int(m.out[o])
+			if m.pats[p].hint || m.pats[p].latin1 && !latin1 {
+				continue
+			}
+			found = append(found, match{start: i + 1 - m.pats[p].n, end: i + 1, pat: p})
+		}
+	}
+	return found
+}
+
+// freeByte returns the first byte of maskBytes, else of the printable
+// ASCII bytes, that no pattern holds in any ASCII case, or 0 for none.
+func (m *matcher) freeByte() byte {
+	for _, c := range []byte(maskBytes) {
+		if m.class[c] == 0 {
+			return c
+		}
+	}
+	for c := byte('!'); c <= '~'; c++ {
+		if m.class[c] == 0 {
+			return c
+		}
+	}
+	return 0
 }
 
 // match is an occurrence of a pattern in a value: v[start:end].

@@ -295,12 +295,9 @@ func Run(opts Options, stdin io.Reader, stdout, stderr io.Writer, random io.Read
 		r.always = always.New(opts.Config.Always, gen.Always)
 	}
 	if r.always != nil {
-		// The names of the dump that the report prints show the filler
-		// that the output gives them, never an entry (M-006 AC-07).
-		rep.Names(func(name string) string {
-			v, _ := r.always.ReplaceIn([]byte(name), false)
-			return string(v)
-		})
+		// The names of the dump and the config that the report prints
+		// hold no entry, whole word or not (M-006 AC-07).
+		rep.Names(r.always.Name)
 	}
 	if err := r.stream(); err != nil {
 		return o.fail(err)

@@ -1592,9 +1592,12 @@ Each `values_changed` holds the values changed per detector: `email`,
 Neither report holds a value from the dump: only table names, column
 names, the key names above, the paths of the config files and the
 names of the rules that the config replaced, and counts. Neither holds
-a word of the always or never list: a table, key, or column name that
-holds an entry of the always list shows the entry's filler in its
-place.
+a word of the always or never list: in a table, key, or column name,
+and in the name of a replaced rule, each occurrence of an entry of the
+always list, whole word or not, such as `zentrino` in
+`zentrino_banner`, shows the entry's filler in its place, or a mask of
+its length where a filler cannot take it, as where two entries
+overlap.
 
 ### What it does not cover yet
 

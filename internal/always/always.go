@@ -23,6 +23,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/stefanoginella/wanonymizer/internal/cp1252"
 	"github.com/stefanoginella/wanonymizer/internal/pseudo"
 	"github.com/stefanoginella/wanonymizer/internal/rewrite"
 )
@@ -40,6 +41,11 @@ const maxDraws = 256
 type Replacer struct {
 	m       *matcher
 	fillers [][]byte // by entry
+	// names finds the entries in a name that the report prints (Name):
+	// each as it is and in cp1252 bytes; mask is a byte in no entry, in
+	// any ASCII case, or 0 for none.
+	names *matcher
+	mask  byte
 }
 
 // New returns the Replacer of entries, or nil for none. Entries equal in
@@ -94,7 +100,97 @@ func New(entries []string, draw func(entry string, n int) string) *Replacer {
 		}
 		r.fillers[i] = []byte(f)
 	}
+	// The cp1252 forms come last, so that one equal to an entry as it is
+	// leaves the entry its occurrences (newMatcher keeps the first).
+	var nforms []string
+	var npats []pattern
+	for i, e := range kept {
+		low := pseudo.LowerASCII(e)
+		nforms = append(nforms, low)
+		npats = append(npats, pattern{n: len(low), entry: i, plain: true})
+	}
+	for i, e := range kept {
+		low := pseudo.LowerASCII(e)
+		if c, ok := cp1252.Encode(low); ok && c != low {
+			nforms = append(nforms, c)
+			npats = append(npats, pattern{n: len(c), entry: i, latin1: true})
+		}
+	}
+	r.names = newMatcher(nforms, npats)
+	r.mask = r.names.freeByte()
 	return r
+}
+
+// maskBytes are the bytes that Name prefers for its mask, in order.
+const maskBytes = "*#~+=%^|"
+
+// Name returns a name of the dump or of the config, such as a table, a
+// key, a column, or a rule, as the report prints it (M-006 AC-07): each
+// occurrence of an entry in it, whole word or not, in any ASCII case,
+// becomes the entry's filler. The entries are read in the charset of the
+// name's bytes: as they are in UTF-8 and, in a name that is not UTF-8,
+// in cp1252 bytes too. Where the fillers cannot replace every occurrence
+// and leave no entry, as when two occurrences overlap, an entry is in a
+// filler, or the occurrence is in cp1252, each byte of every occurrence
+// becomes a mask byte that no entry holds, so the name keeps its length;
+// with no such byte, Name returns "". The output itself keeps an entry
+// that is not a whole word (D-07): only the report masks it.
+func (r *Replacer) Name(name string) string {
+	b := []byte(name)
+	found := r.names.within(b)
+	if len(found) == 0 {
+		return name
+	}
+	if out, ok := r.fillName(b, found); ok {
+		return out
+	}
+	if r.mask == 0 {
+		return ""
+	}
+	out := slices.Clone(b)
+	for _, f := range found {
+		for i := f.start; i < f.end; i++ {
+			out[i] = r.mask
+		}
+	}
+	return string(out)
+}
+
+// fillName returns b with each occurrence of an entry, of found, replaced
+// by the entry's filler, and false when that does not replace them all
+// and leave no entry: an occurrence in cp1252, or one that overlaps
+// another without being inside it, or a result that holds an entry.
+func (r *Replacer) fillName(b []byte, found []match) (string, bool) {
+	slices.SortFunc(found, func(a, c match) int {
+		if a.start != c.start {
+			return a.start - c.start
+		}
+		return c.end - a.end
+	})
+	var kept []match
+	last := 0
+	for _, f := range found {
+		switch {
+		case f.end <= last:
+			continue // inside the one before
+		case f.start < last, !r.names.pats[f.pat].plain:
+			return "", false
+		}
+		kept = append(kept, f)
+		last = f.end
+	}
+	out := make([]byte, 0, len(b))
+	at := 0
+	for _, f := range kept {
+		out = append(out, b[at:f.start]...)
+		out = append(out, r.fillers[r.names.pats[f.pat].entry]...)
+		at = f.end
+	}
+	out = append(out, b[at:]...)
+	if len(r.names.within(out)) > 0 {
+		return "", false
+	}
+	return string(out), true
 }
 
 // Replace returns v with each whole-word or whole-phrase occurrence of an
