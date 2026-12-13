@@ -727,20 +727,39 @@ func isHex(c byte) bool {
 	return '0' <= c && c <= '9' || 'a' <= c && c <= 'f' || 'A' <= c && c <= 'F'
 }
 
+// namedKey is a key without a rule of a table as D-12 shows it: its
+// name as the report prints it (nm), its rows, and what the sweep
+// changed in them.
+type namedKey struct {
+	name    string
+	rows    int
+	changed Counts
+}
+
 // namedKeys returns the keys without a rule of a table as D-12 shows
 // them, the most rows first, then by name.
-func (r *Report) namedKeys(k *keyTable) []jsonKeyCount {
-	out := make([]jsonKeyCount, 0, len(k.named))
+func (r *Report) namedKeys(k *keyTable) []namedKey {
+	out := make([]namedKey, 0, len(k.named))
 	for name, rows := range k.named {
-		c := k.namedChanged[name]
-		out = append(out, jsonKeyCount{Name: r.nm(name), Rows: rows, ValuesChanged: c.json(), changed: c})
+		out = append(out, namedKey{name: r.nm(name), rows: rows, changed: k.namedChanged[name]})
 	}
-	slices.SortFunc(out, func(a, b jsonKeyCount) int {
-		if c := cmp.Compare(b.Rows, a.Rows); c != 0 {
+	slices.SortFunc(out, func(a, b namedKey) int {
+		if c := cmp.Compare(b.rows, a.rows); c != 0 {
 			return c
 		}
-		return strings.Compare(a.Name, b.Name)
+		return strings.Compare(a.name, b.name)
 	})
+	return out
+}
+
+// keysJSON returns the keys without a rule of a table for the JSON
+// report, as namedKeys orders them.
+func (r *Report) keysJSON(k *keyTable) []jsonKeyCount {
+	named := r.namedKeys(k)
+	out := make([]jsonKeyCount, 0, len(named))
+	for _, n := range named {
+		out = append(out, jsonKeyCount{Name: n.name, Rows: n.rows, ValuesChanged: n.changed.json()})
+	}
 	return out
 }
 
@@ -979,16 +998,12 @@ type jsonKeyCount struct {
 	Name          string     `json:"name"`
 	Rows          int        `json:"rows"`
 	ValuesChanged jsonCounts `json:"values_changed"`
-
-	changed Counts // ValuesChanged, for the text report
 }
 
 type jsonOtherKeyRows struct {
 	Keys          int        `json:"keys"`
 	Rows          int        `json:"rows"`
 	ValuesChanged jsonCounts `json:"values_changed"`
-
-	changed Counts // ValuesChanged, for the text report
 }
 
 type jsonUnreadable struct {
@@ -1057,7 +1072,7 @@ func (r *Report) WriteJSON(w io.Writer) error {
 			RowsRewritten:          k.rewritten,
 			RowsRemovedByRule:      k.removed,
 			RowsRemovedWithoutRule: k.withoutRule,
-			KeysWithoutRule:        r.namedKeys(k),
+			KeysWithoutRule:        r.keysJSON(k),
 			OtherKeysWithoutRule: jsonOtherKeyRows{Keys: len(k.other), Rows: k.otherRows,
 				ValuesChanged: k.otherChanged.json()},
 			ValuesChanged: k.changed.json(),
@@ -1269,10 +1284,10 @@ func (r *Report) writeKeyTable(b *strings.Builder, k *keyTable) {
 	}
 	for _, n := range named[:min(len(named), textKeyNames)] {
 		if strict {
-			b.WriteString("    " + n.Name + ": " + count(n.Rows, "row removed", "rows removed") + "\n")
+			b.WriteString("    " + n.name + ": " + count(n.rows, "row removed", "rows removed") + "\n")
 			continue
 		}
-		b.WriteString("    " + n.Name + ": " + count(n.Rows, "row", "rows") + "; " + n.changed.text() + "\n")
+		b.WriteString("    " + n.name + ": " + count(n.rows, "row", "rows") + "; " + n.changed.text() + "\n")
 	}
 	if more := len(named) - textKeyNames; more > 0 {
 		b.WriteString("  and " + count(more, "more key", "more keys") + " without a rule, in the JSON report\n")
