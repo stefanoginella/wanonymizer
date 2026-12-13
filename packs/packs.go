@@ -4,7 +4,10 @@
 // A pack names tables by suffix. A table of the dump is a pack table
 // when its name ends in the suffix, or with a prefix is exactly the
 // prefix plus the suffix, and its columns hold every match column of
-// the pack table. Names are compared in ASCII without case, as MySQL
+// the pack table. When several pack tables fit, the one with the longest
+// suffix wins (M-006 D-03): acme_postmeta over postmeta for
+// wp_acme_postmeta, in any order of the tables and the packs, so no pack
+// wins by its order. Names are compared in ASCII without case, as MySQL
 // compares column names, so that a column spelled in another case is
 // never missed by its rule.
 //
@@ -376,28 +379,38 @@ const (
 // column names: those of its CREATE TABLE, else those of the INSERT's
 // column list. Empty columns mean that the dump gives neither. With a
 // non-empty prefix, only the table named exactly prefix plus suffix
-// matches. A table whose name ends in a suffix and whose columns are
-// unknown is ColumnsUnknown, with a prefix too (D-26): whether it is a
-// pack table cannot be told, so the run stops rather than guess. The
-// pack table is returned for Matched and ColumnsUnknown, and nil for
-// NoRule.
+// matches. Among the tables that the name fits and whose match columns
+// the dump table holds, the one with the longest suffix is Matched
+// (M-006 D-03), whatever the order of the tables and the packs: the
+// longer name is the one written for that table. A table whose name
+// ends in a suffix and whose columns are unknown is ColumnsUnknown, with
+// a prefix too (D-26), for the longest such suffix: whether it is a pack
+// table cannot be told, so the run stops rather than guess. The pack
+// table is returned for Matched and ColumnsUnknown, and nil for NoRule.
+// Two tables of one suffix are merged by Load, so no two fits tie.
 func (p *Pack) Match(name, prefix string, columns []string) (*Table, Match) {
-	var named *Table
+	var best *Table
 	for _, t := range p.tables {
+		if best != nil && len(t.suffix) <= len(best.suffix) {
+			continue
+		}
 		if len(columns) == 0 {
-			if named == nil && t.names(name, "") {
-				named = t
+			if t.names(name, "") {
+				best = t
 			}
 			continue
 		}
 		if t.names(name, prefix) && t.holds(columns) {
-			return t, Matched
+			best = t
 		}
 	}
-	if named != nil {
-		return named, ColumnsUnknown
+	switch {
+	case best == nil:
+		return nil, NoRule
+	case len(columns) == 0:
+		return best, ColumnsUnknown
 	}
-	return nil, NoRule
+	return best, Matched
 }
 
 // names reports whether a dump table's name is the table's name: it
