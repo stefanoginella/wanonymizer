@@ -294,6 +294,14 @@ func Run(opts Options, stdin io.Reader, stdout, stderr io.Writer, random io.Read
 	if opts.Config != nil {
 		r.always = always.New(opts.Config.Always, gen.Always)
 	}
+	if r.always != nil {
+		// The names of the dump that the report prints show the filler
+		// that the output gives them, never an entry (M-006 AC-07).
+		rep.Names(func(name string) string {
+			v, _ := r.always.ReplaceIn([]byte(name), false)
+			return string(v)
+		})
+	}
 	if err := r.stream(); err != nil {
 		return o.fail(err)
 	}
@@ -536,9 +544,13 @@ type run struct {
 	// none. alwaysN counts the occurrences that it replaced.
 	always  *always.Replacer
 	alwaysN int
-	// neverN counts the values in which the config's never list kept
-	// what the sweep would have replaced (M-006 D-08).
+	// neverN counts what the config's never list kept from the sweep:
+	// each detection, and each hinted or known user's value (M-006 D-08).
 	neverN int
+	// domainRow: the row being written is the siteurl or home of a
+	// site's options or network meta, so that an always entry replaced
+	// in it changes the site domain (M-006 D-07).
+	domainRow bool
 
 	// first: the run is the first pass (M-003 D-09), which reads only the
 	// rows of the users tables and writes nothing. users are the users
@@ -822,6 +834,7 @@ func (r *run) next() (dump.Token, error) {
 // start begins the statement st, or the tokens between statements when
 // st is nil.
 func (r *run) start(st *dump.Statement) error {
+	r.domainRow = false
 	if r.set.open && st != nil && !r.set.continues(st, r.segment) {
 		// A key set goes on through the INSERTs of its table that follow
 		// one another, as mysqldump splits a table's rows (F-20); any
@@ -1452,6 +1465,14 @@ func (r *run) listChoice(name string, table *packs.Table, names []string) bool {
 	return true
 }
 
+// domainKey reports whether key, in the dump table named table, holds
+// the site's URL: siteurl or home of a table of options or of network
+// meta (sitemeta), compared in ASCII without case.
+func domainKey(table string, key []byte) bool {
+	t, k := pseudo.LowerASCII(table), pseudo.LowerASCII(string(key))
+	return (strings.HasSuffix(t, "options") || strings.HasSuffix(t, "sitemeta")) && (k == "siteurl" || k == "home")
+}
+
 // ruled reports whether a rule of the pack table applies to a dump table
 // of the column names: its keys, its when blocks, or a rule of one of
 // the columns.
@@ -1805,6 +1826,7 @@ func (r *run) heldValue(c int) []byte {
 func (r *run) decide() error {
 	row := &r.row
 	row.decided = true
+	r.domainRow = false
 	if cap(row.rules) < len(r.cols) {
 		row.rules = make([]packs.Rule, len(r.cols))
 	}
@@ -1854,6 +1876,7 @@ func (r *run) decide() error {
 			r.rep.KeyRow(r.stmt.Table, report.KeyRewritten)
 		}
 		row.key, row.keyName = kr, key
+		r.domainRow = r.always != nil && domainKey(r.stmt.Table, key)
 	}
 	if row.drop {
 		row.toks.reset()

@@ -210,7 +210,7 @@ func (r *run) resolve(i int) {
 		for j := range c {
 			op := &c[j]
 			if op.kind == opAddress && !op.done && int(op.addr) == i {
-				op.val, op.done = p.keep(r.final([]byte(r.draw(&r.set.addrs[i], int(op.role), int(op.limit))))), true
+				op.val, op.done = p.keep(r.final([]byte(r.draw(&r.set.addrs[i], int(op.role), int(op.limit))), r.stmt.Charset())), true
 			}
 		}
 	}
@@ -407,12 +407,16 @@ func (p *pending) flush(out *dump.Output) error {
 }
 
 // writeToken writes a token as it is, or holds it while a key set waits.
-// A row value whose string holds an entry of the always list is written
-// with them replaced (final).
+// A string literal that holds an entry of the always list, a row value
+// or one of another statement (a COMMENT or a DEFAULT of a CREATE
+// TABLE), is written with them replaced (final; M-006 D-07); a hex or
+// bit literal keeps its bytes, as the always list reads strings only
+// (D-15).
 func (r *run) writeToken(tok dump.Token) error {
-	if r.always != nil && tok.Column >= 0 && (tok.Type == dump.TokString || tok.Type == dump.TokHex) && !tok.Empty() {
-		if v, n := r.always.Replace(tok.Decode()); n > 0 {
+	if r.always != nil && tok.Type == dump.TokString && !tok.Empty() {
+		if v, n := r.always.ReplaceIn(tok.Decode(), tok.Charset(r.stmt.Charset()) == dump.CharsetLatin1); n > 0 {
 			r.alwaysN += n
+			r.domainHit()
 			return r.writeFinal(tok, v)
 		}
 	}
@@ -425,7 +429,7 @@ func (r *run) writeToken(tok dump.Token) error {
 
 // writeValue writes a replaced value, or holds it while a key set waits.
 func (r *run) writeValue(v []byte) error {
-	v = r.final(v)
+	v = r.final(v, r.stmt.Charset())
 	if r.pend.active() {
 		r.pend.add(pendOp{kind: opValue, val: r.pend.keep(v)})
 		return r.bound()
@@ -434,9 +438,13 @@ func (r *run) writeValue(v []byte) error {
 }
 
 // writeValueLike writes a value in the form of tok, or holds it while a
-// key set waits.
+// key set waits. A value in the form of a hex or bit literal is written
+// without the always list, which reads strings only (D-15).
 func (r *run) writeValueLike(tok dump.Token, v []byte) error {
-	return r.writeFinal(tok, r.final(v))
+	if tok.Type == dump.TokString {
+		v = r.final(v, tok.Charset(r.stmt.Charset()))
+	}
+	return r.writeFinal(tok, v)
 }
 
 // writeFinal writes v in the form of tok as writeValueLike does, with
@@ -449,16 +457,29 @@ func (r *run) writeFinal(tok dump.Token, v []byte) error {
 	return r.out.WriteValueLike(tok, v)
 }
 
-// final returns v, a string value that the run writes, with the
-// entries of the always list replaced, last (M-006 D-07), and counts
-// them.
-func (r *run) final(v []byte) []byte {
+// final returns v, a string value that the run writes, which the server
+// reads in cs, with the entries of the always list replaced, last
+// (M-006 D-07, D-16), and counts them.
+func (r *run) final(v []byte, cs dump.Charset) []byte {
 	if r.always == nil {
 		return v
 	}
-	v, n := r.always.Replace(v)
-	r.alwaysN += n
+	v, n := r.always.ReplaceIn(v, cs == dump.CharsetLatin1)
+	if n > 0 {
+		r.alwaysN += n
+		r.domainHit()
+	}
 	return v
+}
+
+// domainHit records in the report that the always list changed the
+// site domain, when the value that it changed is the siteurl or home of
+// a site's options or network meta (M-006 D-07): the report then says
+// that the domain changed, not that it was kept.
+func (r *run) domainHit() {
+	if r.domainRow {
+		r.rep.DomainChanged()
+	}
 }
 
 // valueAddresses is the addresses of a serialized or JSON value (D-25):

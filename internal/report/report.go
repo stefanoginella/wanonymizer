@@ -86,6 +86,11 @@ const (
 	lineDomain = "The site domain was kept everywhere: in siteurl and home, in guid, in the links inside content " +
 		"and settings, and in the domains of a multisite network. For a local copy, change it after the import " +
 		"with wp search-replace <old-url> <new-url>."
+	// M-006 D-07: an always entry replaced in siteurl or home.
+	lineDomainAlways = "The always list of the project config changed the site domain: each whole word or phrase of " +
+		"an entry in siteurl and home, and wherever else it sits, such as guid and the links inside content and settings, " +
+		"became its filler, and the rest of the domain was kept. For a local copy, read the new address after the import " +
+		"with wp option get siteurl, and change it with wp search-replace <that-url> <new-url>."
 	// M-005 D-01, D-13, D-41: what a shop's orders keep.
 	lineOrders = "Order dates, totals, and transaction IDs were kept: together they can match a bank statement, " +
 		"a card payment, or a record of the payment gateway, which names the payer."
@@ -188,6 +193,12 @@ type Report struct {
 	// kept from the sweep (D-08).
 	always int
 	never  int
+	// domainChanged: the always list changed siteurl or home (D-07).
+	domainChanged bool
+	// name, when not nil, gives each name of the dump that the report
+	// prints (a table, a key, a column) as the output writes it: with the
+	// entries of the always list replaced (M-006 AC-07).
+	name func(string) string
 }
 
 // The whole-table choices of a config table (M-006 D-01), as the report
@@ -315,6 +326,39 @@ func (r *Report) AlwaysReplaced(n int) {
 // number, never an entry or a value.
 func (r *Report) NeverKept(n int) {
 	r.never += n
+}
+
+// DomainChanged records that the always list of the config changed the
+// siteurl or home of a site (M-006 D-07): the report then says that the
+// site domain changed, instead of that it was kept.
+func (r *Report) DomainChanged() {
+	r.domainChanged = true
+}
+
+// Names sets how the report prints each name of the dump, a table, a
+// key, or a column: f's result, the name as the output writes it with
+// the entries of the config's always list replaced (M-006 AC-07), so
+// that no entry is printed.
+func (r *Report) Names(f func(string) string) {
+	r.name = f
+}
+
+// nm returns a name of the dump as the report prints it (Names).
+func (r *Report) nm(s string) string {
+	if r.name == nil {
+		return s
+	}
+	return r.name(s)
+}
+
+// nms returns names as the report prints them (nm), an empty list for
+// none.
+func (r *Report) nms(names []string) []string {
+	out := make([]string, 0, len(names))
+	for _, n := range names {
+		out = append(out, r.nm(n))
+	}
+	return out
 }
 
 // TableAction lists a dump table whose config table sets a whole-table
@@ -682,10 +726,11 @@ func isHex(c byte) bool {
 
 // namedKeys returns the keys without a rule of a table as D-12 shows
 // them, the most rows first, then by name.
-func (k *keyTable) namedKeys() []jsonKeyCount {
+func (r *Report) namedKeys(k *keyTable) []jsonKeyCount {
 	out := make([]jsonKeyCount, 0, len(k.named))
 	for name, rows := range k.named {
-		out = append(out, jsonKeyCount{Name: name, Rows: rows, ValuesChanged: k.namedChanged[name].json()})
+		c := k.namedChanged[name]
+		out = append(out, jsonKeyCount{Name: r.nm(name), Rows: rows, ValuesChanged: c.json(), changed: c})
 	}
 	slices.SortFunc(out, func(a, b jsonKeyCount) int {
 		if c := cmp.Compare(b.Rows, a.Rows); c != 0 {
@@ -792,7 +837,10 @@ func (r *Report) notChecked() []string {
 	// (M-003 D-03, D-04): a dump of those alone holds no settings or
 	// domain, and is not a site to log in to.
 	site := len(r.ruled) > 0 || len(r.keys) > 0
-	if site {
+	switch {
+	case site && r.domainChanged:
+		lines = append(lines, lineDomainAlways)
+	case site:
 		lines = append(lines, lineDomain)
 	}
 	if r.orders {
@@ -925,12 +973,16 @@ type jsonKeyCount struct {
 	Name          string     `json:"name"`
 	Rows          int        `json:"rows"`
 	ValuesChanged jsonCounts `json:"values_changed"`
+
+	changed Counts // ValuesChanged, for the text report
 }
 
 type jsonOtherKeyRows struct {
 	Keys          int        `json:"keys"`
 	Rows          int        `json:"rows"`
 	ValuesChanged jsonCounts `json:"values_changed"`
+
+	changed Counts // ValuesChanged, for the text report
 }
 
 type jsonUnreadable struct {
@@ -982,24 +1034,24 @@ func (r *Report) WriteJSON(w io.Writer) error {
 		j.NeverKept = &never
 		j.TableActions = []jsonTableAction{}
 		for _, a := range r.actions {
-			j.TableActions = append(j.TableActions, jsonTableAction{Name: a.name, Action: a.action})
+			j.TableActions = append(j.TableActions, jsonTableAction{Name: r.nm(a.name), Action: a.action})
 		}
 	}
 	for _, u := range r.users {
-		j.UsersTables = append(j.UsersTables, u.json())
+		j.UsersTables = append(j.UsersTables, r.usersJSON(u))
 	}
 	for _, u := range r.ruled {
-		j.RuledTables = append(j.RuledTables, u.json())
+		j.RuledTables = append(j.RuledTables, r.usersJSON(u))
 	}
 	for _, k := range r.keys {
 		j.KeyTables = append(j.KeyTables, jsonKeyTable{
-			Name:                   k.name,
+			Name:                   r.nm(k.name),
 			Rows:                   k.rows,
 			RowsKept:               k.kept,
 			RowsRewritten:          k.rewritten,
 			RowsRemovedByRule:      k.removed,
 			RowsRemovedWithoutRule: k.withoutRule,
-			KeysWithoutRule:        k.namedKeys(),
+			KeysWithoutRule:        r.namedKeys(k),
 			OtherKeysWithoutRule: jsonOtherKeyRows{Keys: len(k.other), Rows: k.otherRows,
 				ValuesChanged: k.otherChanged.json()},
 			ValuesChanged: k.changed.json(),
@@ -1007,17 +1059,17 @@ func (r *Report) WriteJSON(w io.Writer) error {
 	}
 	for _, u := range r.unread {
 		j.UnreadableValues = append(j.UnreadableValues,
-			jsonUnreadable{Table: u.table, Key: u.key, Column: u.column, Values: u.values})
+			jsonUnreadable{Table: r.nm(u.table), Key: r.nm(u.key), Column: r.nm(u.column), Values: u.values})
 	}
 	for _, t := range r.without {
-		j.TablesWithoutRule = append(j.TablesWithoutRule, jsonTableWithoutRule{Name: t.name, RowsRemoved: t.removed})
+		j.TablesWithoutRule = append(j.TablesWithoutRule, jsonTableWithoutRule{Name: r.nm(t.name), RowsRemoved: t.removed})
 		if !r.strictFor(t.name) {
-			j.SweptTables = append(j.SweptTables, jsonSweptTable{Name: t.name, Rows: t.swept, ValuesChanged: t.changed.json()})
+			j.SweptTables = append(j.SweptTables, jsonSweptTable{Name: r.nm(t.name), Rows: t.swept, ValuesChanged: t.changed.json()})
 		}
 	}
 	for _, s := range r.sweptCols {
 		j.SweptColumns = append(j.SweptColumns,
-			jsonSweptColumn{Table: s.table, Column: s.column, Rows: s.rows, ValuesChanged: s.changed.json()})
+			jsonSweptColumn{Table: r.nm(s.table), Column: r.nm(s.column), Rows: s.rows, ValuesChanged: s.changed.json()})
 	}
 	b, err := json.MarshalIndent(j, "", "  ")
 	if err != nil {
@@ -1027,24 +1079,17 @@ func (r *Report) WriteJSON(w io.Writer) error {
 	return err
 }
 
-func (u *usersTable) json() jsonUsersTable {
+// usersJSON returns a users or ruled table of the JSON report, its
+// names as the report prints them (nm).
+func (r *Report) usersJSON(u *usersTable) jsonUsersTable {
 	return jsonUsersTable{
-		Name:     u.name,
+		Name:     r.nm(u.name),
 		Rows:     u.rows,
-		Replaced: list(u.columns[Replaced]),
-		Emptied:  list(u.columns[Emptied]),
-		Kept:     list(u.columns[Kept]),
-		Swept:    list(u.columns[Swept]),
+		Replaced: r.nms(u.columns[Replaced]),
+		Emptied:  r.nms(u.columns[Emptied]),
+		Kept:     r.nms(u.columns[Kept]),
+		Swept:    r.nms(u.columns[Swept]),
 	}
-}
-
-// list returns names, or an empty list for none, so that the JSON holds
-// [] and never null.
-func list(names []string) []string {
-	if names == nil {
-		return []string{}
-	}
-	return names
 }
 
 // classLabels are the labels of the column classes in the text report.
@@ -1069,31 +1114,31 @@ func (r *Report) WriteText(w io.Writer) error {
 		b.WriteString("users tables: none\n")
 	}
 	for _, u := range r.users {
-		u.writeText(&b, "users table ")
+		r.writeUsers(&b, u, "users table ")
 		r.writeColumns(&b, u.name)
 	}
 	for _, u := range r.ruled {
-		u.writeText(&b, "ruled table ")
+		r.writeUsers(&b, u, "ruled table ")
 		r.writeColumns(&b, u.name)
 	}
 	for _, k := range r.keys {
 		r.writeKeyTable(&b, k)
 	}
 	for _, t := range r.without {
-		b.WriteString("table without a rule " + printable(t.name) + ": " +
+		b.WriteString("table without a rule " + printable(r.nm(t.name)) + ": " +
 			count(t.removed, "row removed", "rows removed") + "\n")
 		if !r.strictFor(t.name) {
-			b.WriteString("swept table " + printable(t.name) + ": " + count(t.swept, "row", "rows") + "; " +
+			b.WriteString("swept table " + printable(r.nm(t.name)) + ": " + count(t.swept, "row", "rows") + "; " +
 				t.changed.text() + "\n")
 		}
 	}
 	r.writeActions(&b)
 	for _, u := range r.unread {
-		where := ", key " + u.key
+		where := ", key " + r.nm(u.key)
 		if u.column != "" {
-			where = ", column " + printable(u.column)
+			where = ", column " + printable(r.nm(u.column))
 		}
-		b.WriteString("unreadable values emptied in " + printable(u.table) + where + ": " +
+		b.WriteString("unreadable values emptied in " + printable(r.nm(u.table)) + where + ": " +
 			count(u.values, "value", "values") + "\n")
 	}
 	if r.addresses > 0 {
@@ -1132,7 +1177,7 @@ func (r *Report) writeConfig(b *strings.Builder) {
 // (M-006 D-01): what the choice did with its rows.
 func (r *Report) writeActions(b *strings.Builder) {
 	for _, a := range r.actions {
-		b.WriteString("table " + printable(a.name) + ", whole-table choice " + a.action + ": ")
+		b.WriteString("table " + printable(r.nm(a.name)) + ", whole-table choice " + a.action + ": ")
 		switch a.action {
 		case actionKeep:
 			b.WriteString("its rows kept as they are, not swept")
@@ -1145,8 +1190,10 @@ func (r *Report) writeActions(b *strings.Builder) {
 	}
 }
 
-func (u *usersTable) writeText(b *strings.Builder, label string) {
-	b.WriteString(label + printable(u.name) + ": " + count(u.rows, "row", "rows") + "\n")
+// writeUsers writes a users or ruled table: a line with its rows, and a
+// line per column class.
+func (r *Report) writeUsers(b *strings.Builder, u *usersTable, label string) {
+	b.WriteString(label + printable(r.nm(u.name)) + ": " + count(u.rows, "row", "rows") + "\n")
 	for c := range classes {
 		b.WriteString("  " + classLabels[c] + ": ")
 		if len(u.columns[c]) == 0 {
@@ -1156,7 +1203,7 @@ func (u *usersTable) writeText(b *strings.Builder, label string) {
 			if i > 0 {
 				b.WriteString(", ")
 			}
-			b.WriteString(printable(col))
+			b.WriteString(printable(r.nm(col)))
 		}
 		b.WriteString("\n")
 	}
@@ -1168,11 +1215,11 @@ func (u *usersTable) writeText(b *strings.Builder, label string) {
 // table only, so the report takes linear time in its tables.
 func (r *Report) writeColumns(b *strings.Builder, table string) {
 	for _, s := range r.sweptByTab[table] {
-		b.WriteString("  swept column " + printable(s.column) + ": " + count(s.rows, "row", "rows") + "; " +
+		b.WriteString("  swept column " + printable(r.nm(s.column)) + ": " + count(s.rows, "row", "rows") + "; " +
 			s.changed.text() + "\n")
 	}
 	for _, e := range r.emptiedByTab[table] {
-		b.WriteString("  emptied column " + printable(e.column) + " (--strict): " +
+		b.WriteString("  emptied column " + printable(r.nm(e.column)) + " (--strict): " +
 			count(e.values, "value", "values") + "\n")
 	}
 }
@@ -1182,7 +1229,7 @@ func (r *Report) writeColumns(b *strings.Builder, table string) {
 // the most rows (D-12) and what the sweep changed in each, how many more
 // there are, and the other keys without a rule.
 func (r *Report) writeKeyTable(b *strings.Builder, k *keyTable) {
-	b.WriteString("table of keys " + printable(k.name) + ": " + count(k.rows, "row", "rows") + ": " +
+	b.WriteString("table of keys " + printable(r.nm(k.name)) + ": " + count(k.rows, "row", "rows") + ": " +
 		strconv.Itoa(k.kept) + " kept, " + strconv.Itoa(k.rewritten) + " rewritten, " +
 		strconv.Itoa(k.removed) + " removed by a rule, " + strconv.Itoa(k.swept) + " swept without a rule, " +
 		strconv.Itoa(k.withoutRule) + " removed without a rule\n")
@@ -1200,13 +1247,13 @@ func (r *Report) writeKeyTable(b *strings.Builder, k *keyTable) {
 			if i > 0 {
 				b.WriteString(",")
 			}
-			b.WriteString(" " + printable(col))
+			b.WriteString(" " + printable(r.nm(col)))
 		}
 		b.WriteString("\n")
 	}
 	r.writeColumns(b, k.name)
 	b.WriteString("  whole table: " + k.changed.text() + "\n")
-	named := k.namedKeys()
+	named := r.namedKeys(k)
 	if len(named) > 0 {
 		if strict {
 			b.WriteString("  keys without a rule, rows removed:\n")
@@ -1219,7 +1266,7 @@ func (r *Report) writeKeyTable(b *strings.Builder, k *keyTable) {
 			b.WriteString("    " + n.Name + ": " + count(n.Rows, "row removed", "rows removed") + "\n")
 			continue
 		}
-		b.WriteString("    " + n.Name + ": " + count(n.Rows, "row", "rows") + "; " + k.namedChanged[n.Name].text() + "\n")
+		b.WriteString("    " + n.Name + ": " + count(n.Rows, "row", "rows") + "; " + n.changed.text() + "\n")
 	}
 	if more := len(named) - textKeyNames; more > 0 {
 		b.WriteString("  and " + count(more, "more key", "more keys") + " without a rule, in the JSON report\n")

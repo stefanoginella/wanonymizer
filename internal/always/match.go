@@ -2,8 +2,12 @@ package always
 
 import (
 	"slices"
+	"strings"
 	"unicode"
+	"unicode/utf16"
 	"unicode/utf8"
+
+	"github.com/stefanoginella/wanonymizer/internal/cp1252"
 )
 
 // pattern is a byte form of an entry that the matcher finds: the entry
@@ -138,10 +142,11 @@ type match struct {
 }
 
 // find returns the occurrences of the patterns in v that are whole words
-// or phrases (wordAt), left to right and none inside another: where
-// several start at one byte, the longest; plainOnly leaves out the
-// patterns that are not the entry as it is. It returns nil for none.
-func (m *matcher) find(v []byte, plainOnly bool) []match {
+// or phrases (wordAt, with latin1), left to right and none inside
+// another: where several start at one byte, the longest; plainOnly leaves
+// out the patterns that are not the entry as it is. It returns nil for
+// none.
+func (m *matcher) find(v []byte, plainOnly, latin1 bool) []match {
 	var found []match
 	s := int32(0)
 	for i, c := range v {
@@ -159,7 +164,7 @@ func (m *matcher) find(v []byte, plainOnly bool) []match {
 				continue
 			}
 			start, end := i+1-m.pats[p].n, i+1
-			if wordAt(v, start, end) {
+			if wordAt(v, start, end, latin1) {
 				found = append(found, match{start: start, end: end, pat: p})
 			}
 		}
@@ -184,26 +189,145 @@ func (m *matcher) find(v []byte, plainOnly bool) []match {
 }
 
 // wordAt reports whether v[start:end] is a whole word or phrase (M-006
-// D-07): neither the character before it nor the one after it is an
-// ASCII letter, digit, or _, or a letter of a multibyte UTF-8 character.
-func wordAt(v []byte, start, end int) bool {
-	r, n := utf8.DecodeLastRune(v[:start])
-	if joinsWord(r, n) {
+// D-07): neither the character before it nor the one after it joins a
+// word (joinsWord). A JSON escape next to it, as a value that is read as
+// text holds one (Gutenberg's block attributes in post_content), is the
+// character that it writes: \n or \" parts words, \u00e9 joins them.
+// With latin1, a byte that is no UTF-8 character is its cp1252
+// character (M-006 D-16).
+func wordAt(v []byte, start, end int, latin1 bool) bool {
+	r, ok := escapeBefore(v, start)
+	if !ok {
+		r = lastRune(v[:start], latin1)
+	}
+	if joinsWord(r) {
 		return false
 	}
-	r, n = utf8.DecodeRune(v[end:])
-	return !joinsWord(r, n)
+	if r, ok = escapeAt(v, end); !ok {
+		r = firstRune(v[end:], latin1)
+	}
+	return !joinsWord(r)
 }
 
-// joinsWord reports whether the character r, n bytes long, next to an
-// occurrence makes it part of a longer word. A byte that is no UTF-8
-// character joins none.
-func joinsWord(r rune, n int) bool {
+// noRune is the character of no byte: at an end of a value, or a byte
+// that is no character.
+const noRune = -1
+
+// lastRune returns the last character of b: a UTF-8 character, else
+// with latin1 the cp1252 character of its last byte, else noRune.
+func lastRune(b []byte, latin1 bool) rune {
+	r, n := utf8.DecodeLastRune(b)
 	switch {
-	case n == 0, r == utf8.RuneError && n == 1:
+	case n == 0:
+		return noRune
+	case r != utf8.RuneError || n > 1:
+		return r
+	case latin1:
+		return cp1252.Rune(b[len(b)-1])
+	}
+	return noRune
+}
+
+// firstRune returns the first character of b as lastRune reads it.
+func firstRune(b []byte, latin1 bool) rune {
+	r, n := utf8.DecodeRune(b)
+	switch {
+	case n == 0:
+		return noRune
+	case r != utf8.RuneError || n > 1:
+		return r
+	case latin1:
+		return cp1252.Rune(b[0])
+	}
+	return noRune
+}
+
+// joinsWord reports whether the character r next to an occurrence makes
+// it part of a longer word: an ASCII letter, digit, or _, or a letter of
+// any other script.
+func joinsWord(r rune) bool {
+	switch {
+	case r < 0:
 		return false
 	case r < utf8.RuneSelf:
 		return r == '_' || 'a' <= r && r <= 'z' || 'A' <= r && r <= 'Z' || '0' <= r && r <= '9'
 	}
 	return unicode.IsLetter(r)
+}
+
+// escapeBefore returns the character that a JSON escape ending at v[at]
+// writes, and false when no escape ends there: \uXXXX (with the high
+// surrogate before a low one), or a backslash and one of "\/bfnrt, whose
+// characters join no word. A backslash that a backslash before it
+// escapes starts no escape.
+func escapeBefore(v []byte, at int) (rune, bool) {
+	if at >= 6 && v[at-6] == '\\' && v[at-5] == 'u' && escaped(v, at-6) {
+		u, ok := hex4(v[at-4 : at])
+		if !ok {
+			return 0, false
+		}
+		if utf16.IsSurrogate(u) && at >= 12 && v[at-12] == '\\' && v[at-11] == 'u' && escaped(v, at-12) {
+			if hi, ok := hex4(v[at-10 : at-6]); ok {
+				return utf16.DecodeRune(hi, u), true
+			}
+		}
+		return u, true
+	}
+	if at >= 2 && v[at-2] == '\\' && strings.IndexByte(`"\/bfnrt`, v[at-1]) >= 0 && escaped(v, at-2) {
+		return ' ', true
+	}
+	return 0, false
+}
+
+// escapeAt returns the character that a JSON escape starting at v[at]
+// writes, as escapeBefore reads one: v[at] follows an occurrence, so no
+// backslash escapes it.
+func escapeAt(v []byte, at int) (rune, bool) {
+	if at+1 >= len(v) || v[at] != '\\' {
+		return 0, false
+	}
+	if v[at+1] == 'u' && at+6 <= len(v) {
+		u, ok := hex4(v[at+2 : at+6])
+		if !ok {
+			return 0, false
+		}
+		if utf16.IsSurrogate(u) && at+12 <= len(v) && v[at+6] == '\\' && v[at+7] == 'u' {
+			if lo, ok := hex4(v[at+8 : at+12]); ok {
+				return utf16.DecodeRune(u, lo), true
+			}
+		}
+		return u, true
+	}
+	if strings.IndexByte(`"\/bfnrt`, v[at+1]) >= 0 {
+		return ' ', true
+	}
+	return 0, false
+}
+
+// escaped reports whether the backslash at v[at] starts an escape: an
+// even number of backslashes comes right before it.
+func escaped(v []byte, at int) bool {
+	n := 0
+	for i := at - 1; i >= 0 && v[i] == '\\'; i-- {
+		n++
+	}
+	return n%2 == 0
+}
+
+// hex4 returns the code unit of 4 hex digits, and false for other bytes.
+func hex4(b []byte) (rune, bool) {
+	var u rune
+	for _, c := range b {
+		switch {
+		case '0' <= c && c <= '9':
+			u = u<<4 | rune(c-'0')
+		case 'a' <= c && c <= 'f':
+			u = u<<4 | rune(c-'a'+10)
+		case 'A' <= c && c <= 'F':
+			u = u<<4 | rune(c-'A'+10)
+		default:
+			return 0, false
+		}
+	}
+	return u, true
 }

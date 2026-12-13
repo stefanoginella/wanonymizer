@@ -23,6 +23,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/stefanoginella/wanonymizer/internal/pseudo"
 	"github.com/stefanoginella/wanonymizer/internal/rewrite"
 )
 
@@ -55,7 +56,7 @@ func New(entries []string, draw func(entry string, n int) string) *Replacer {
 	)
 	var hints []string
 	for _, e := range entries {
-		low := lowerASCII(e)
+		low := pseudo.LowerASCII(e)
 		if e == "" || seen[low] {
 			continue
 		}
@@ -87,7 +88,7 @@ func New(entries []string, draw func(entry string, n int) string) *Replacer {
 	for i, e := range kept {
 		var f string
 		for n := range maxDraws {
-			if f = draw(e, n); r.m.find([]byte(f), false) == nil {
+			if f = draw(e, n); r.m.find([]byte(f), false, false) == nil {
 				break
 			}
 		}
@@ -98,19 +99,28 @@ func New(entries []string, draw func(entry string, n int) string) *Replacer {
 
 // Replace returns v with each whole-word or whole-phrase occurrence of an
 // entry replaced by the entry's filler, and how many it replaced. With
-// none, it returns v itself. It does not change v.
+// none, it returns v itself. It does not change v. It reads v as the
+// server reads a value in UTF-8.
 func (r *Replacer) Replace(v []byte) ([]byte, int) {
-	return r.replace(v, 0)
+	return r.replace(v, 0, false)
 }
 
-func (r *Replacer) replace(v []byte, depth int) ([]byte, int) {
+// ReplaceIn returns what Replace returns, but with latin1 it reads v as
+// the server reads a value in latin1, which MySQL reads as cp1252 (M-006
+// D-16): a byte of v that is no UTF-8 character is its cp1252
+// character, whose letters join a word, as a UTF-8 letter does.
+func (r *Replacer) ReplaceIn(v []byte, latin1 bool) ([]byte, int) {
+	return r.replace(v, 0, latin1)
+}
+
+func (r *Replacer) replace(v []byte, depth int, latin1 bool) ([]byte, int) {
 	if !r.m.any(v) {
 		return v, 0
 	}
 	if depth < maxNest {
 		n := 0
 		visit := func(old []byte) []byte {
-			b, c := r.replace(old, depth+1)
+			b, c := r.replace(old, depth+1, latin1)
 			n += c
 			return b
 		}
@@ -120,7 +130,7 @@ func (r *Replacer) replace(v []byte, depth int) ([]byte, int) {
 			if err != nil {
 				// A value that cannot be read whole keeps its s: lengths:
 				// only the entries as they are, of their own length.
-				return r.splice(v, true)
+				return r.splice(v, true, latin1)
 			}
 			if n == 0 {
 				return v, 0
@@ -137,14 +147,14 @@ func (r *Replacer) replace(v []byte, depth int) ([]byte, int) {
 			}
 		}
 	}
-	return r.splice(v, false)
+	return r.splice(v, false, latin1)
 }
 
 // splice replaces the occurrences in v, read as text: the entries as
 // they are and, but with plainOnly, as a JSON string writes them, which
-// are longer than the filler.
-func (r *Replacer) splice(v []byte, plainOnly bool) ([]byte, int) {
-	found := r.m.find(v, plainOnly)
+// are longer than the filler; latin1 as Replace's.
+func (r *Replacer) splice(v []byte, plainOnly, latin1 bool) ([]byte, int) {
+	found := r.m.find(v, plainOnly, latin1)
 	if len(found) == 0 {
 		return v, 0
 	}
@@ -242,16 +252,4 @@ func hintOf(form string) string {
 		}
 	}
 	return longest
-}
-
-// lowerASCII returns s with A to Z in lower case and every other byte
-// as it is.
-func lowerASCII(s string) string {
-	b := []byte(s)
-	for i, c := range b {
-		if 'A' <= c && c <= 'Z' {
-			b[i] = c + 'a' - 'A'
-		}
-	}
-	return string(b)
 }
