@@ -1393,6 +1393,12 @@ line in your `.gitignore`:
 *.local.yaml
 ```
 
+That line covers a config named `*.yaml`. For a config named `*.yml`,
+the line is `*.local.yml`; for one with no extension, such as
+`wanonymizer`, it is the local file's exact name, `wanonymizer.local`.
+The report of each run names the local file that it read, so you can
+check that git ignores it.
+
 The report names the config files that it read, the tables with a
 whole-table choice, and the built-in rules that the config replaced,
 and counts the always and never hits; it never prints a word of the
@@ -1412,10 +1418,14 @@ failed run prints only its error. The report lists:
 - each users table, with its row count and its replaced, emptied, kept,
   and swept columns (the columns that no rule names; with `--strict`,
   they are listed as emptied);
-- each ruled table, a core table whose rows have no key, such as posts
-  or comments, the same way; a column is listed by every rule that can
-  change it, so `post_title` and `post_content`, which privacy
-  requests replace and empty, are listed as replaced and emptied;
+- each ruled table, a table of a pack or of the project config whose
+  rows have no key, such as posts, comments, or a plugin's table that
+  the config rules, the same way; a column is listed by every rule that
+  can change it, so `post_title` and `post_content`, which privacy
+  requests replace and empty, are listed as replaced and emptied (a
+  column that a `when` block of the config rules is listed by the
+  weakest of its rules instead); a table with the whole-table choice
+  `keep` is listed as a ruled table whose every column is kept;
 - under a users table, a ruled table, or a table of keys, a line per
   swept column, the columns that no rule names and those whose rule
   keeps their values, with the rows swept (those whose value is a
@@ -1433,7 +1443,9 @@ failed run prints only its error. The report lists:
   that each detector changed in them;
 - each table without a rule, with the rows removed (none without
   `--strict`), and, without `--strict`, the rows swept and the values
-  that each detector changed;
+  that each detector changed; a table whose whole-table choice is
+  `sweep` and that no rule names is listed the same way, with its rows
+  swept also with `--strict`;
 - the values emptied because they could not be read, by table and key
   or column (see
   [Values inside PHP-serialized data](#values-inside-php-serialized-data)
@@ -1449,7 +1461,9 @@ failed run prints only its error. The report lists:
 - the lines on what the run did not check: among them, what the sweep
   does not find; with `--strict`, what it removed and emptied without a
   sweep; that the domain was kept, with the `wp search-replace`
-  command; in a run that met a shop's orders, that order dates, totals,
+  command, or, when the always list of the project config changed
+  `siteurl` or `home`, that the domain changed; in a run that met a
+  shop's orders, that order dates, totals,
   and transaction IDs were kept and can match a payment record;
   on stdin, that the profile and comment names do not match
   the users, and that the sweep knew only the users whose rows came
@@ -1527,13 +1541,15 @@ that the report does not name is counted under
 `(a key that the report does not name)`.
 
 With `--report FILE`, the JSON report holds the facts of the text
-report but three, under the keys below. It has no key for whether the
+report but four, under the keys below. It has no key for whether the
 run had `--strict` (the run's `not_checked` lines and its rows removed
 show it), none for how many values `--strict` emptied in each column
 (a column that it emptied is listed under `emptied`, and those of a
-table of keys in a `not_checked` line), and none for the rows of a
+table of keys in a `not_checked` line), none for the rows of a
 table of keys swept without a rule in all (`keys_without_rule` and
-`other_keys_without_rule` give them per key). The keys:
+`other_keys_without_rule` give them per key), and none for the rows
+that the whole-table choice `empty` removed (`table_actions` names the
+table and its choice). The keys:
 
 - `format` (1), `version`, `style`;
 - `users_tables` and `ruled_tables`, each with `name`, `rows`,
@@ -1551,7 +1567,9 @@ table of keys swept without a rule in all (`keys_without_rule` and
   in the row, such as `(value 2)`;
 - `tables_without_rule`, each with `name` and `rows_removed`;
 - `swept_tables`, each with `name`, `rows`, and `values_changed`
-  (empty with `--strict`);
+  (with `--strict`, only the tables whose whole-table choice is
+  `sweep`; a run with one also keeps the `not_checked` line on the hex
+  and bit literals that the sweep does not read);
 - `swept_columns`, each with `table`, `column`, `rows`, and
   `values_changed`: the columns that no rule names and those whose rule
   keeps their values;
@@ -1574,7 +1592,9 @@ Each `values_changed` holds the values changed per detector: `email`,
 Neither report holds a value from the dump: only table names, column
 names, the key names above, the paths of the config files and the
 names of the rules that the config replaced, and counts. Neither holds
-a word of the always or never list.
+a word of the always or never list: a table, key, or column name that
+holds an entry of the always list shows the entry's filler in its
+place.
 
 ### What it does not cover yet
 

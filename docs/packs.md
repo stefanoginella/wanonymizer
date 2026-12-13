@@ -100,7 +100,7 @@ always:
   - Zentrino
   - Velmora Studio
 never:
-  - support@zentrino.example
+  - support@mail.test
   - "+1 202-555-0199"
 ```
 
@@ -114,8 +114,19 @@ git:
 The local file can hold names, brands, and addresses of real people and
 clients, so it must not end up in the repository, where everyone with
 access, and the history, keeps it. The tool does not check this for
-you: it reads no git state. If you name your config with `.yml`, the
-line is `*.local.yml`.
+you: it reads no git state. The line depends on the name of your config
+file, as the local file's name comes from it (see
+[The two files](#the-two-files)):
+
+| Config file | Line in `.gitignore` |
+|---|---|
+| `wanonymizer.yaml`, `.wanonymizer.yaml`, or any other `*.yaml` | `*.local.yaml` |
+| `site.yml` or any other `*.yml` | `*.local.yml` |
+| `wanonymizer`, or `.wanonymizer`, with no extension | the local file's exact name: `wanonymizer.local` or `.wanonymizer.local` |
+
+The report of each run names the local file that it read (see
+[What the report shows](#what-the-report-shows)): check that it is a
+file that git ignores.
 
 ## The two files
 
@@ -175,7 +186,11 @@ swept, or removed with `--strict`. A dump table whose name ends in a
 suffix but whose columns the dump does not give (an `INSERT` without a
 column list, and no `CREATE TABLE` before it) stops the run, since the
 tool cannot tell whether the rules apply. A table with an `action` and
-no `match` or column rules needs no columns, so it never stops the run.
+no `match` or column rules needs no columns: without `--prefix`, its
+name alone makes a dump table its table, so it does not stop the run.
+With `--prefix`, a dump table whose name ends in its suffix but is not
+PREFIX plus the suffix, and whose columns the dump does not give, still
+stops the run, as for any other suffix.
 
 In a table that a pack rules, a column that the pack does not name is
 kept and swept with its name, or emptied with `--strict`. A value that a
@@ -338,7 +353,9 @@ than `*` and `{prefix}` wins over one with fewer. Two patterns of the
 same length that can match one name fail the load, so no rule depends on
 the order of the map. Key names compare in ASCII without case. A row
 whose key has no rule is kept and its value swept with the key's name,
-or removed with `--strict`.
+or removed with `--strict`. The key rules of a project config come
+before those of the built-in packs: see
+[Changing a built-in rule](#changing-a-built-in-rule).
 
 ```yaml wanonymizer.yaml
 format: 1
@@ -544,28 +561,62 @@ replaces the built-in one:
 
 - a column, a key, or a field of a serialized or JSON value (field by
   field: the value's other field rules stay);
-- a `when` block's column;
+- a key that a config key rule matches: the config's key rules come
+  before the built-in ones, so a key that a config rule names, exactly
+  or by a pattern, takes the config's rule, whatever built-in rule also
+  matches it, exact or pattern. A config `recovery_mode_auth_key: keep`
+  takes that key from core's `recovery_mode_auth_*`, and a config
+  `secure_auth_*: keep` takes `secure_auth_key` from core's exact rule;
+  among the config's own rules, an exact name wins over a pattern, and
+  a longer pattern over a shorter one;
+- a `when` block's column, and, in the rows that a config `when` block
+  meets, the table's rule of each column that the block rules;
 - the `user`, `order`, or `customer` column, and the `customer` key;
 - an address: the config's address replaces each built-in address that
   shares one of its fields, and a field whose rule the config changes
-  leaves its address;
-- `locations`, and `action`.
+  leaves its address. An address left without its country, or without
+  a city and a postcode, goes. A field of an address that went, or that
+  a config address replaced, whose rule is still `city` or `postcode`,
+  which works only inside an address, then takes the rule `empty`, and
+  is listed as replaced: a config `country: empty` on WooCommerce's
+  `wc_customer_lookup` lists `column country`, `column city`, and
+  `column postcode`;
+- `locations`.
+
+A config `action` replaces no built-in rule, as the built-in packs set
+none. On a table that a built-in pack rules, `keep` and `empty` fail the
+load (see [Whole-table choices](#whole-table-choices-action)), and
+`sweep` adds the choice to the built-in rules.
 
 The report names each built-in rule that the config replaced, by the
 table's suffix and what it ruled:
 
 - `column <column>` and `key <key>`, such as `column comment_agent`;
+- `key <built-in key> for <config key>`, for a built-in key rule that a
+  config key rule of another name takes the place of where both match,
+  such as `key recovery_mode_auth_* for recovery_mode_auth_key`;
 - `field <column or key>.<path>`, such as
   `field _wp_attachment_metadata.image_meta.credit`;
 - `when <tested columns>: column <column>`, such as
-  `when hook: column args`;
+  `when hook: column args`, for a column of a built-in `when` block, or
+  for the table's rule of a column in the rows that a config `when`
+  block meets; and `when <tested columns>: field <column>.<path>` for
+  each field of the table's rule of a serialized or JSON value that the
+  block's own field rules do not give the same, as the block's rule
+  replaces the column's whole rule in those rows;
 - `user column <column>`, `order column <column>`,
   `customer column <column>`, and `customer key <key>`, each with the
   built-in name;
 - `address <fields>` for a table's address, `keys address <fields>` for
   one of a keys block, and `field <column or key> address <fields>` for
   one inside a value, the fields joined by `, `;
-- `locations`, and `action <action>`.
+- `locations`.
+
+The lines come by the config's tables, in the order of the file, and
+within a table by kind: the `user`, `order`, and `customer` columns,
+`locations`, the columns and their fields, the addresses, the keys, and
+then the `when` blocks in the order of the file; each kind's lines in
+the order of the names.
 
 A config rule equal to the built-in one replaces nothing and is not
 listed. Two built-in packs that rule one thing
@@ -599,13 +650,14 @@ A value that a config rule keeps is still swept.
 
 The local file holds:
 
-- `format`: `1`;
+- `format`: `1`, required, as in a pack: a missing `format`, or another
+  value, fails the load;
 - `always`: a list of words and phrases to replace wherever they stand;
 - `never`: a list of values that the sweep must leave as they are.
 
 Both lists are optional, and each entry is a string. An empty entry, an
-entry in both lists (compared in ASCII without case), and any other key
-fail the load.
+entry in both lists (compared in ASCII without case), a key named twice,
+and any other key fail the load.
 
 ```yaml wanonymizer.local.yaml
 # Never commit this file: it can hold personal data.
@@ -615,9 +667,9 @@ always:
   - Velmora Studio
   - Café Lunora
 never:
-  - support@zentrino.example
+  - support@mail.test
   - help desk
-  - 203.0.113.7
+  - 93.184.216.34
 ```
 
 ### The always list
@@ -629,7 +681,12 @@ occurrence is a whole word when the character before it and the one
 after it are not an ASCII letter, digit, or `_`, or a letter outside
 ASCII. So
 `Zentrino-Shop` and `zentrino.example` hold the entry, while
-`Zentrinos`, `zentrino_id`, and `MyZentrino` do not.
+`Zentrinos`, `zentrino_id`, and `MyZentrino` do not. In a statement that
+the server reads in latin1, a byte that is a letter of latin1 (cp1252),
+such as `\xe9` for `é`, is a letter too. In text that holds JSON escapes,
+such as the block attributes of a post's content, an escape next to an
+occurrence counts as the character that it writes: `\n`, `\"`, and
+`\u003e` part words, and `\u00e9` joins them.
 
 Each occurrence becomes the entry's filler: ASCII letters of the
 entry's length in bytes, with a space where the entry has one and each
@@ -640,12 +697,16 @@ the filler has the entry's length in bytes, it fits every column the
 original fits, and a serialized value keeps its `s:` lengths.
 
 The list applies last, after the rules and the sweep, to every string
-value of the rows that the output holds: plain values, the strings
-inside serialized and JSON values (an entry written with `\u` escapes in
-JSON included), the tables with `action: keep`, the location rules, and
-the values that a rule keeps, such as post content, `siteurl`, `home`,
-and `guid`. A value that the never list kept is still checked. Table
-and column names, comments, and `CREATE TABLE` statements are not.
+literal that the output holds: the string values of the rows, the
+strings inside serialized and JSON values (an entry written with `\u`
+escapes in JSON included), the tables with `action: keep`, the location
+rules, and the values that a rule keeps, such as post content,
+`siteurl`, `home`, and `guid`; and the strings of the other statements,
+such as the `COMMENT` and `DEFAULT` strings of a `CREATE TABLE`. A value
+that the never list kept is still checked. Hex and bit literals, such as
+a blob that the dump writes as `0x...`, are not read: they keep their
+bytes. Table and column names and the dump's comments, such as its
+`-- Host:` line, are not read either.
 
 **An entry that is in the site's domain changes the domain.** With
 `Zentrino` in the list, `https://zentrino.example` becomes
@@ -659,6 +720,10 @@ site:
 wp search-replace <old-url> <new-url>
 ```
 
+A run whose list changed `siteurl` or `home` says so in its report, in
+place of the line that the domain was kept: read the new address with
+`wp option get siteurl` after the import, and use it as `<old-url>`.
+
 ### The never list
 
 The sweep replaces the emails, phone numbers, public IP addresses,
@@ -666,7 +731,8 @@ tokens, and values of known users that it finds in the values that no
 rule changes, and the values under a hinted field name (see
 [The sweep](../README.md#the-sweep)). An entry of `never` stops that,
 and only that: where what the sweep would replace equals an entry, in
-ASCII without case, it stays as it is. Use it for values that are not
+ASCII without case, it stays as it is. In a statement that the server
+reads in latin1, an entry is compared in its latin1 (cp1252) bytes too. Use it for values that are not
 personal and that the copy needs, such as the shop's support address or
 its public phone number.
 
@@ -677,42 +743,57 @@ its public phone number.
 - A value under a hinted field name, or a value equal to a known user's
   login, email, display name, or URL, stays when the whole value equals
   an entry.
-- A rule still replaces the same value: `support@zentrino.example` in
+- A rule still replaces the same value: `support@mail.test` in
   `wp_users.user_email`, which a rule replaces, gets a new address.
 
 ### What the lists never do
 
 No entry of either list is ever written to the report, the JSON report,
 stderr, or an error message: the report gives only counts. A load error
-of the local file names the file and the line, never an entry or a key
-that the file holds. The output itself holds the values that the never
-list kept, by design.
+of the local file names the file and the line, and never an entry: a
+key that the format does not know is not named either, as a mistyped
+line can hold a word of a list, while one of its own keys, `format`,
+`always`, or `never`, is named when it is twice in the file. The names
+of the dump that the report prints, of a table, a key, or a column,
+show the filler of an entry that they hold in its place.
+The output itself holds the values that the never list kept, by design.
 
 ## What the report shows
 
-A run with `--config` adds these lines at the top of the text report:
+A run with the config and the local file of the
+[Quick start](#quick-start) adds these lines at the top of the text
+report, the counts as the dump holds them:
 
 ```text
 config file read: wanonymizer.yaml
 config file read: wanonymizer.local.yaml
-built-in rule replaced by the config: comments column comment_agent
-built-in rule replaced by the config: options key blogdescription
-occurrences of the always list replaced: 11
-values kept by the never list: 5
+occurrences of the always list replaced: 4
+values kept by the never list: 2
 ```
 
 and a line per dump table with a whole-table choice, after the tables:
 
 ```text
-table wp_acme_cache, whole-table choice empty: 2 rows removed, its CREATE TABLE kept
-table wp_acme_log, whole-table choice keep: its rows kept as they are, not swept
-table wp_acme_queue, whole-table choice sweep: its rows kept, ruled where a rule names them, and swept, also with --strict
+table wp_acme_cache, whole-table choice keep: its rows kept as they are, not swept
+table wp_acme_logs, whole-table choice empty: 12 rows removed, its CREATE TABLE kept
+```
+
+A table with `sweep` gets the line
+`table wp_acme_submissions, whole-table choice sweep: its rows kept, ruled where a rule names them, and swept, also with --strict`.
+That config replaces no built-in rule; the config of
+[Changing a built-in rule](#changing-a-built-in-rule) adds a line per
+replaced rule after the config files:
+
+```text
+built-in rule replaced by the config: comments column comment_agent
+built-in rule replaced by the config: options key blogdescription
 ```
 
 The config files are named as given to `--config`, and the local file
 by its derived path, only when it was read. The always count is the
-occurrences replaced; the never count is the values in which the never
-list kept something.
+occurrences replaced. The never count is what the never list kept from
+the sweep: each email, phone number, IP address, or token found inside
+a value, and each hinted or known user's value whole, as one.
 
 The JSON report of `--report FILE` gets these keys, only in a run with
 `--config`:
@@ -726,8 +807,20 @@ The JSON report of `--report FILE` gets these keys, only in a run with
 - `always_replaced` and `never_kept`: the two counts.
 
 The tables of the config show in the rest of the report as other
-tables do, with their columns, rows, and sweep counts. Neither report
-holds a value of the dump or an entry of the lists.
+tables do, with their columns, rows, and sweep counts:
+
+- a table with rules, `sweep` or not, as a ruled table or a table of
+  keys, with its columns by class; a column that a config `when` block
+  rules is listed by the weakest of its rules, so a column that the
+  block keeps in some rows is listed as kept, never as replaced;
+- a table with `keep` as a ruled table whose every column is kept, with
+  no swept column;
+- a table with `sweep` and no rule that applies to it as a table without
+  a rule, with its swept line, also with `--strict`;
+- a table with `empty` only in its whole-table choice line, which counts
+  the rows removed.
+
+Neither report holds a value of the dump or an entry of the lists.
 
 ## Load errors
 
@@ -745,9 +838,10 @@ The config file fails to load on YAML that does not parse, a key that
 the format does not know, a rule outside the list, a `format` other
 than `1`, a suffix named twice, a `match` on a built-in table, or any
 other check of this page. The local file fails on YAML that does not
-parse, a key other than `format`, `always`, and `never`, a missing or
-wrong `format`, an entry that is not a string or is empty, and an entry
-in both lists; its errors never quote a word of the file.
+parse, a key other than `format`, `always`, and `never`, one of those
+keys named twice, a missing or wrong `format`, an entry that is not a
+string or is empty, and an entry in both lists; its errors never quote
+a word of the file.
 
 ## Writing a pack
 
