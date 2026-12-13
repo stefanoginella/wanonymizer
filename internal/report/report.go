@@ -59,6 +59,9 @@ const otherKey = "(a key that the report does not name)"
 const (
 	lineOtherTables = "Only the tables of the core and WooCommerce packs have rules: every other table, " +
 		"the tables of other plugins and themes included, is a table without a rule."
+	// M-006: with a project config, its tables have rules too.
+	lineOtherTablesConfig = "Only the tables of the core and WooCommerce packs and of the project config have rules: " +
+		"every other table, the tables of other plugins and themes included, is a table without a rule."
 	// M-004 D-02: with --strict, what no rule names leaves unread.
 	lineStrict = "With --strict, the rows of the tables and keys without a rule were removed, " +
 		"and the strings, hex, and bit values of the columns that no rule names were emptied, without a sweep; " +
@@ -824,6 +827,9 @@ func (r *Report) EmptiedColumn(table, column string, n int) {
 // notChecked returns the lines on what the run did not check.
 func (r *Report) notChecked() []string {
 	lines := []string{lineOtherTables}
+	if r.config {
+		lines[0] = lineOtherTablesConfig
+	}
 	if len(r.users) > 0 {
 		lines = append(lines, lineLinked)
 		if r.style == "realistic" {
