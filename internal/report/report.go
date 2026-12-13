@@ -81,6 +81,9 @@ const (
 		"they were kept as they are. With --strict, those of the columns that no rule names are emptied."
 	lineStatements = "Statements without rows, such as table definitions, triggers, " +
 		"and views, were kept as they are, not checked."
+	// M-006 F-54: the always list rewrites their strings too.
+	lineStatementsAlways = "Statements without rows, such as table definitions, triggers, " +
+		"and views, had their strings matched against the always list of the project config, and nothing else was checked."
 	lineLinked = "The ID and user_registered of each users row were kept: they can link the row " +
 		"to the live site's public author data, such as /?author=<ID> and /wp-json/wp/v2/users/<ID>."
 	lineDisplayName = "Each realistic display_name is a name from a list of common names, never its row's own " +
@@ -342,7 +345,9 @@ func (r *Report) DomainChanged() {
 // a table, a key, a column, or a built-in rule that the config replaced:
 // f's result, the name with each occurrence of an entry of the config's
 // always list masked, whole word or not (M-006 AC-07), so that no entry
-// is printed.
+// is printed. A run calls it when its always list is in effect, so the
+// line on the statements without rows then says that the list read
+// their strings (F-54).
 func (r *Report) Names(f func(string) string) {
 	r.name = f
 }
@@ -885,7 +890,11 @@ func (r *Report) notChecked() []string {
 	if r.swept() {
 		lines = append(lines, lineSweepLiterals)
 	}
-	lines = append(lines, lineStatements)
+	if r.name != nil {
+		lines = append(lines, lineStatementsAlways)
+	} else {
+		lines = append(lines, lineStatements)
+	}
 	// On stdin, with no --strict, which removes or empties what no rule
 	// names, the users read later were not matched.
 	known := r.onePass && !r.strict && len(r.users) > 0
