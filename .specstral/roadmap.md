@@ -5,7 +5,7 @@
 - Reversible pseudonymization: a mode that keeps an encrypted map of original and replacement values, and a command that restores them. The output of this mode stays personal data (R-002).
 - Companion logs and files: debug.log, WooCommerce logs, Nginx and Apache access and error logs, and any text or CSV file, rewritten with the same replacements as the dump and packed with it.
 - More name locales for `--locale`: `it`, `de`, `nl`, `pt-BR`, `en-GB`, `en-IE`, `en-AU`, `en-CA`, and others, each once a source with a licence that allows shipping is found for both its given names and its surnames ([R-005](research/R-005-name-sources.md) lists the gaps).
-- More plugin packs: email, security, and log plugins (MailPoet, WP Mail SMTP, Wordfence, Redirection, activity logs); Easy Digital Downloads, LearnDash, MemberPress, BuddyPress, bbPress; the forms of Elementor and Bricks.
+- More plugin packs: email, security, and log plugins (MailPoet, WP Mail SMTP, Wordfence, Redirection, activity logs); Easy Digital Downloads, Goose Commerce, LearnDash, MemberPress, BuddyPress, bbPress; the forms of Elementor, Divi, Oxygen builder, and Bricks.
 
 ## Later
 
@@ -31,11 +31,12 @@
 - B-017: The sweep's phone replacement draws only ASCII digits, so a phone in Arabic-Indic or full-width digits under a phone hint stays whole; the `phone` rule already draws any script (M-005 D-40, D-46); extending the sweep changes the M-009 base values it pins (M-005 fix round 1) (added 2026-12-10)
 - B-018: The sweep's email pattern is ASCII-only: an address with an IDN domain, or a local part with `&` or `'` (which WordPress accepts), stays whole or in part wherever no email rule applies (M-005 review, F-49) (added 2026-12-10)
 - B-019: R-008:23 lists the session `customer` keys with the `billing_` prefix that WooCommerce strips before it stores them, and R-009:24 says a ZIP+4 always compares by its ZIP; both were wrong against WooCommerce 11.3.1 (M-005 F-01, F-41); correct the research files, and the AC-04 reference matcher in `cmd/wanonymizer/woo_matching_test.go` still copies the old ZIP+4 reading (an AC-test change) (added 2026-12-10)
-- B-020: With several packs, a later pack's table whose suffix ends in an earlier one (`acme_postmeta` after core `postmeta`) never matches without `--prefix`, though the package comment says no pack wins by order; settle it before the project config of M-006 (M-005 F-07) (added 2026-12-10)
 - B-021: A city that a tax rate names is kept only where that rate's country and state fit the address; D-11 and AC-05 read it as kept wherever a rate names it (M-005 F-37) (added 2026-12-10)
 - B-022: WooCommerce 11.3.1 writes the user meta `_wc_email_verification_reset_proof_<pfx>` (`key_hash`, `email_hash`, sha256 values), which R-008 and the WooCommerce pack do not name; the sweep's email hint turns both hashes into fake emails, so nothing original stays, but the key should be emptied beside `_wc_email_verification_key_*` and added to R-008 (M-005 uat, AC-08 run) (added 2026-12-11)
 - B-023: WooCommerce 11.3.1 `WC_Helper::disconnect()` (includes/admin/helper/class-wc-helper.php:3216-3217) copies `auth_user_data` into `woocommerce_helper_data` as `last_disconnected_user_data`; the pack rules only `auth_user_data.name` (packs/woocommerce.yaml:428), so after a disconnect the WooCommerce.com account holder's name under `last_disconnected_user_data.name` is only swept and stays (its email is replaced by the email hint); pre-existing, found in the M-005 uat fix review (added 2026-12-11)
 - B-024: With `--strict`, a ruled serialized or JSON value keeps and sweeps its unnamed fields, so the free text of WooCommerce's email settings (subject, heading, preheader, additional content of all 27 `woocommerce_<id>_settings`) stays, where an unruled option is removed; decide whether `--strict` empties the unnamed fields of a ruled value in every pack (an engine change that alters core and pack output) (M-005 F-51, accepted in uat) (added 2026-12-11)
+- B-025: A config `action: keep` or `empty` on a built-in table (for example `comments`) is a load error, since the merged table keeps the built-in column rules; decide whether such an action replaces the whole built-in table (M-006 D-10) (added 2026-12-13)
+- B-026: The JSON report's `table_actions` entry of an `empty` table could carry the count of rows it removed, which only the text report gives (needs an AC change of M-006.AC-03) (added 2026-12-13)
 
 ## Deferred
 
