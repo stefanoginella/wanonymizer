@@ -100,7 +100,7 @@ always:
   - Zentrino
   - Velmora Studio
 never:
-  - support@mail.test
+  - help@acme-shop.it
   - "+1 202-555-0199"
 ```
 
@@ -667,7 +667,7 @@ always:
   - Velmora Studio
   - Café Lunora
 never:
-  - support@mail.test
+  - help@acme-shop.it
   - help desk
   - 93.184.216.34
 ```
@@ -743,7 +743,7 @@ its public phone number.
 - A value under a hinted field name, or a value equal to a known user's
   login, email, display name, or URL, stays when the whole value equals
   an entry.
-- A rule still replaces the same value: `support@mail.test` in
+- A rule still replaces the same value: `help@acme-shop.it` in
   `wp_users.user_email`, which a rule replaces, gets a new address.
 
 ### What the lists never do
@@ -759,9 +759,10 @@ of a built-in rule that the config replaced, hold no entry of the
 always list: each occurrence of an entry in them, in any ASCII case and
 whole word or not, such as `Zentrino` in `zentrino_banner`, shows the
 entry's filler in its place, or a mask of its length where a filler
-cannot take it, as where two entries overlap. The report masks more than the output: the output keeps
-`zentrino_banner` as it is, as the list replaces whole words only, and
-it does not read table and column names.
+cannot take it, as where two entries overlap. The report masks more
+than the output: the output keeps `zentrino_banner` as it is, as the
+list replaces whole words only, and it does not read table and column
+names.
 The output itself holds the values that the never list kept, by design.
 
 ## What the report shows
