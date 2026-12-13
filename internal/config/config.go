@@ -49,8 +49,8 @@ type Config struct {
 	// them (packs.BuiltinWithConfig).
 	Pack *packs.Pack
 	// Overrides are the built-in rules that the committed file replaced
-	// (D-02), in the order of packs.LoadWithConfig: by table in the order
-	// of the file, and within a table by kind, sorted by name.
+	// (D-02), in the order of packs.LoadWithConfig: by the table's suffix,
+	// then by what each rules, its kind and then its name.
 	Overrides []packs.Override
 	// Always and Never are the entries of the local file's lists, byte
 	// for byte as read and in the order of the file: their case is not

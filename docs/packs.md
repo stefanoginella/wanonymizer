@@ -612,11 +612,11 @@ table's suffix and what it ruled:
   one inside a value, the fields joined by `, `;
 - `locations`.
 
-The lines come by the config's tables, in the order of the file, and
-within a table by kind: the `user`, `order`, and `customer` columns,
-`locations`, the columns and their fields, the addresses, the keys, and
-then the `when` blocks in the order of the file; each kind's lines in
-the order of the names.
+The lines come sorted by the table's suffix, then by what each rule
+ruled, as text in byte order: so by its kind, such as `address`,
+`column`, `customer column`, `field`, `key`, `keys address`,
+`locations`, `order column`, `user column`, and `when`, then by its
+name. The order of the config file does not change it.
 
 A config rule equal to the built-in one replaces nothing and is not
 listed. Two built-in packs that rule one thing

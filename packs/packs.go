@@ -886,10 +886,8 @@ func Load(docs ...[]byte) (*Pack, error) {
 // tables of the packs as a later pack does, but where it rules otherwise
 // a rule of the packs (see the package comment), its rule replaces the
 // pack's instead of failing the load, and the replaced rules are
-// returned: by the config's tables in the order of the file, and within
-// a table by kind (the user, order, and customer columns, the action,
-// the locations key, the columns, the addresses, the keys, then the when
-// blocks in the order of the file), each kind's rules sorted by name.
+// returned sorted by the pack table's suffix, then by Override.What,
+// which starts with the rule's kind and then names it, as bytes compare.
 // Two packs of base that rule one
 // thing differently still fail. The config may name no table, and no
 // suffix twice. Each error is a *LoadError: the packs of base are named
@@ -976,6 +974,14 @@ func load(docs []packDoc) (*Pack, []Override, error) {
 			files = append(files, tf)
 		}
 	}
+	// One stable order, whatever the order of the merge: by suffix, then
+	// by what the rule rules, which starts with its kind.
+	slices.SortStableFunc(overrides, func(a, b Override) int {
+		if c := strings.Compare(a.Suffix, b.Suffix); c != 0 {
+			return c
+		}
+		return strings.Compare(a.What, b.What)
+	})
 	return &Pack{tables: tables}, overrides, nil
 }
 

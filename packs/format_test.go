@@ -1085,7 +1085,7 @@ tables:
 // replaces the order and customer columns, the customer key, a locations
 // key, and an action; a field path of the config that can name a field
 // of the pack's replaces it, so no two paths meet; and each replaced
-// rule is listed in the order of the config, word for word.
+// rule is listed word for word, sorted by suffix, then by rule.
 func TestAConfigReplacesTheOtherKindsOfRules(t *testing.T) {
 	p, overrides, err := packs.LoadWithConfig([]byte(overrideKindsConfig), []byte(overrideKindsBase))
 	if err != nil {
@@ -1106,13 +1106,13 @@ func TestAConfigReplacesTheOtherKindsOfRules(t *testing.T) {
 		t.Errorf("acme_log: want the config's action keep")
 	}
 	want := []packs.Override{
-		{Suffix: "orders", What: "order column id"},
+		{Suffix: "acme_log", What: "action sweep"},
 		{Suffix: "orders", What: "customer column cust"},
+		{Suffix: "orders", What: "customer key _customer"},
 		{Suffix: "orders", What: "field data.a.b"},
 		{Suffix: "orders", What: "field data.a.c"},
-		{Suffix: "orders", What: "customer key _customer"},
+		{Suffix: "orders", What: "order column id"},
 		{Suffix: "rates", What: "locations"},
-		{Suffix: "acme_log", What: "action sweep"},
 	}
 	if !slices.Equal(overrides, want) {
 		t.Errorf("replaced rules %+v, want %+v", overrides, want)
