@@ -4,8 +4,10 @@ title: project config
 type: feature
 rigor: strict
 uat: no
-status: defined
+status: building
 spec_hash: 136676b3dc2c5a84c2ea9e007a205dabcbf708c0f0da88edc145fd5d70443f45
+ac_test_commits:
+  - 7945060eccf6006bd8b9f3bbe6ccedab755207bf 136676b3dc2c
 ---
 
 ## Goal
