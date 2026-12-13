@@ -61,6 +61,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/stefanoginella/wanonymizer/internal/config"
 	"github.com/stefanoginella/wanonymizer/internal/dump"
 	"github.com/stefanoginella/wanonymizer/internal/pseudo"
 	"github.com/stefanoginella/wanonymizer/internal/report"
@@ -84,9 +85,13 @@ type Options struct {
 	// of the columns that no rule names are emptied. The values with a
 	// rule are still swept.
 	Strict bool
-	// Pack is the rules of the run; nil for the built-in packs
-	// (packs.Builtin).
+	// Pack is the rules of the run; nil for the config's pack, else the
+	// built-in packs (packs.Builtin).
 	Pack *packs.Pack
+	// Config is the project config of --config (M-006), nil for none: its
+	// pack, the built-in rules that it replaced, the files read, and the
+	// always and never lists of its local file.
+	Config *config.Config
 
 	// Stop, when it is not nil, delivers the signals that end the run
 	// (D-28, D-39). On one, the temporary files go at once, also while
@@ -251,6 +256,9 @@ func Run(opts Options, stdin io.Reader, stdout, stderr io.Writer, random io.Read
 		return o.fail(err)
 	}
 	pack := opts.Pack
+	if pack == nil && opts.Config != nil {
+		pack = opts.Config.Pack
+	}
 	if pack == nil {
 		if pack, err = packs.Builtin(); err != nil {
 			return o.fail(err)
@@ -267,6 +275,12 @@ func Run(opts Options, stdin io.Reader, stdout, stderr io.Writer, random io.Read
 	rep := report.New(opts.Version, styleName(opts.Style))
 	if opts.Strict {
 		rep.Strict()
+	}
+	if c := opts.Config; c != nil {
+		rep.Config(c.Files()...)
+		for _, o := range c.Overrides {
+			rep.ConfigOverride(o.Suffix, o.What)
+		}
 	}
 	if users == nil {
 		rep.OnePass()
@@ -462,7 +476,8 @@ const (
 	modeDrop              // no token: an INSERT that the first pass does not read, or with --strict one of a table without a rule (M-004 D-02)
 	modeSweep             // the INSERT of a table without a rule: its rows swept (M-004 D-01)
 	modeRules             // the INSERT of a table of the pack: its rows by their rules
-	modeKeep              // the INSERT of a locations table: every token as it is, its rows read (M-005 D-26)
+	modeKeep              // the INSERT of a locations table, its rows read (M-005 D-26), or of a table with keep (M-006 D-01): every token as it is
+	modeEmpty             // the INSERT of a table with empty (M-006 D-01): no token
 	modeRead              // in the first pass, an INSERT whose rows give the shop's rules, links, or names: read, not written
 )
 
@@ -552,6 +567,9 @@ type run struct {
 	cols     []column // by value position
 	keyCol   int      // the position of the key column of a table of keys, or -1
 	valueCol int      // the position of its value column, or -1
+	// tableStrict: --strict applies to the table, whose whole-table
+	// choice is not sweep (M-006 D-01).
+	tableStrict bool
 	// whenCols: by the table's WhenColumns, the position of each column
 	// that its when blocks test, -1 for one that the INSERT leaves out;
 	// hasWhen: whether it gives any (M-005 D-47). whenVals holds a row's
@@ -816,6 +834,25 @@ func (r *run) start(st *dump.Statement) error {
 		r.sweepInsert(st, defs)
 		return nil
 	}
+	if r.listChoice(st.Table, table, names) {
+		// A whole-table choice (M-006 D-01), also with --strict: keep
+		// writes every token as it is, unswept, as the rows of a shop's
+		// location rules (M-005 D-26); empty writes no row; sweep, with no
+		// rule for the table, keeps and sweeps its rows as those of a
+		// table without a rule. Their other statements stay.
+		switch table.Action() {
+		case packs.ActionKeep:
+			r.mode = modeKeep
+		case packs.ActionEmpty:
+			r.mode = modeEmpty
+		default:
+			r.mode = modeDrop
+			if !r.first {
+				r.sweepInsert(st, defs)
+			}
+		}
+		return nil
+	}
 	r.mode = modeRules
 	if hasTwice(st, defs) {
 		// A rule maps to one column of each name: a second column of
@@ -906,6 +943,7 @@ func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column, k ki
 		names = namesOf(defs)
 	}
 	r.table, r.kind = table, k
+	r.tableStrict = r.strict && table.Action() != packs.ActionSweep
 	r.cols = r.cols[:0]
 	r.keyCol, r.valueCol, r.hasWhen = -1, -1, false
 	r.whenCols = r.whenCols[:0]
@@ -938,11 +976,11 @@ func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column, k ki
 		r.cols = append(r.cols, c)
 		switch r.kind {
 		case kindUsers:
-			r.rep.Column(st.Table, name, columnClass(table, name, r.strict))
+			r.rep.Column(st.Table, name, columnClass(table, name, r.tableStrict))
 		case kindRuled:
-			r.rep.RuledColumn(st.Table, name, columnClass(table, name, r.strict))
+			r.rep.RuledColumn(st.Table, name, columnClass(table, name, r.tableStrict))
 		case kindKeys:
-			keyColumn(r.rep, st.Table, table, name, r.strict)
+			keyColumn(r.rep, st.Table, table, name, r.tableStrict)
 		}
 		if keys != nil && lower == keys.Key() && r.keyCol < 0 {
 			r.keyCol = i
@@ -1011,10 +1049,10 @@ func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column, k ki
 func (r *run) setSwept() {
 	r.swept, r.anySwept = make([]bool, len(r.cols)), false
 	for i, c := range r.cols {
-		sw := i == r.valueCol || c.fields.Fields != nil || sweepsRule(c.rule, r.strict)
+		sw := i == r.valueCol || c.fields.Fields != nil || sweepsRule(c.rule, r.tableStrict)
 		if !sw && r.hasWhen {
 			sw = slices.ContainsFunc(r.table.WhenRules(c.name), func(w packs.KeyRule) bool {
-				return w.Fields != nil || sweepsRule(w.Rule, r.strict)
+				return w.Fields != nil || sweepsRule(w.Rule, r.tableStrict)
 			})
 		}
 		r.swept[i] = sw
@@ -1217,6 +1255,8 @@ func (r *run) end(st *dump.Statement) {
 		r.createTable(st)
 	case r.mode == modeDrop:
 		r.rep.RowsRemoved(st.Table, r.rows)
+	case r.mode == modeEmpty:
+		r.rep.RowsEmptiedByChoice(st.Table, r.rows)
 	case r.mode == modeSweep:
 		r.rep.RowsSwept(st.Table, r.rows, r.sweptRows)
 	case r.mode == modeRules && r.kind == kindUsers:
@@ -1319,40 +1359,88 @@ func (r *run) createTable(st *dump.Statement) {
 	r.exists(st.Table)
 	if !known {
 		delete(r.tables, key)
-		if _, match := r.pack.Match(st.Table, r.prefix, nil); match == packs.ColumnsUnknown {
+		table, match := r.pack.Match(st.Table, r.prefix, nil)
+		switch {
+		case match == packs.ColumnsUnknown:
 			// Named like a table of the pack: its rows would stop the run, so
 			// it is listed at the end, as a table without a rule, unless
 			// an INSERT with a column list matched it first.
 			r.unlisted = append(r.unlisted, st.Table)
+			return
+		case match == packs.Matched && r.listChoice(st.Table, table, nil):
 			return
 		}
 		r.rep.TableWithoutRule(st.Table)
 		return
 	}
 	r.tables[key] = defs
-	table, match := r.pack.Match(st.Table, r.prefix, namesOf(defs))
+	names := namesOf(defs)
+	table, match := r.pack.Match(st.Table, r.prefix, names)
 	switch match {
 	case packs.Matched:
-		switch kindOf(table, namesOf(defs)) {
+		if r.listChoice(st.Table, table, names) {
+			return
+		}
+		strict := r.strict && table.Action() != packs.ActionSweep
+		switch kindOf(table, names) {
 		case kindUsers:
 			r.rep.UsersTable(st.Table)
 			for _, d := range defs {
-				r.rep.Column(st.Table, d.name, columnClass(table, d.name, r.strict))
+				r.rep.Column(st.Table, d.name, columnClass(table, d.name, strict))
 			}
 		case kindRuled:
 			r.rep.RuledTable(st.Table)
 			for _, d := range defs {
-				r.rep.RuledColumn(st.Table, d.name, columnClass(table, d.name, r.strict))
+				r.rep.RuledColumn(st.Table, d.name, columnClass(table, d.name, strict))
 			}
 		case kindKeys:
 			r.rep.KeyTable(st.Table)
 			for _, d := range defs {
-				keyColumn(r.rep, st.Table, table, d.name, r.strict)
+				keyColumn(r.rep, st.Table, table, d.name, strict)
 			}
 		}
 	case packs.NoRule:
 		r.rep.TableWithoutRule(st.Table)
 	}
+}
+
+// listChoice lists in the report a dump table of the column names (nil
+// when unknown) whose pack table sets a whole-table choice (M-006 D-01),
+// with its choice, and reports whether that lists it whole: with keep,
+// as a ruled table whose every column is kept, as the tables of a shop's
+// location rules (M-005 D-26); with empty, by its choice alone; with
+// sweep and no rule that applies to it, as a table without a rule. A
+// table with sweep and rules is listed by its kind, as without --strict,
+// and so is a table without a choice.
+func (r *run) listChoice(name string, table *packs.Table, names []string) bool {
+	a := table.Action()
+	if a == "" {
+		return false
+	}
+	r.rep.TableAction(name, string(a))
+	switch {
+	case a == packs.ActionKeep:
+		r.rep.RuledTable(name)
+		for _, n := range names {
+			r.rep.RuledColumn(name, n, report.Kept)
+		}
+	case a == packs.ActionSweep && ruled(table, names):
+		return false
+	case a == packs.ActionSweep:
+		r.rep.TableWithoutRule(name)
+	}
+	return true
+}
+
+// ruled reports whether a rule of the pack table applies to a dump table
+// of the column names: its keys, its when blocks, or a rule of one of
+// the columns.
+func ruled(table *packs.Table, names []string) bool {
+	return table.Keys() != nil || len(table.WhenColumns()) > 0 ||
+		slices.ContainsFunc(names, func(n string) bool {
+			_, ok := table.Column(n)
+			return ok
+		})
 }
 
 // keyColumn lists a column of a table of keys that no rule names: as
@@ -1457,7 +1545,7 @@ func (r *run) token(tok dump.Token) error {
 		return nil
 	}
 	switch r.mode {
-	case modeDrop:
+	case modeDrop, modeEmpty:
 		if tok.Type == dump.TokRowClose {
 			r.rows++
 		}
@@ -1718,9 +1806,9 @@ func (r *run) decide() error {
 		key := r.heldValue(r.keyCol)
 		kr, ok := r.table.Keys().Rule(r.stmt.Table, string(key))
 		switch {
-		case !ok && r.strict:
+		case !ok && r.tableStrict:
 			// --strict removes the rows of a key without a rule (M-004
-			// D-02).
+			// D-02), but in a table with sweep (M-006 D-01).
 			r.rep.KeyWithoutRule(r.stmt.Table, key)
 			row.drop = true
 		case !ok:
@@ -1914,7 +2002,7 @@ func (r *run) value(tok dump.Token, c int) error {
 	if rule == "" && fields.Fields != nil {
 		return r.fieldsColumn(tok, c, *fields)
 	}
-	if rule == "" && r.strict {
+	if rule == "" && r.tableStrict {
 		return r.emptyColumn(tok, c)
 	}
 	if rule == "" || rule == packs.Keep {

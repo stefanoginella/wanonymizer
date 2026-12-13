@@ -172,6 +172,32 @@ type Report struct {
 	// postcode or city a tax or shipping rule kept (D-12), and those that
 	// it replaced before it read the shop's location rules (D-02).
 	addresses, addrKept, addrBefore int
+
+	// The project config of the run (M-006): config is whether the run
+	// has one, files the config files it read (D-05), overrides the
+	// built-in rules that the config replaced (D-02), and actions each
+	// dump table with a whole-table choice (D-01), in the order the run
+	// met them, by name too.
+	config    bool
+	files     []string
+	overrides []jsonConfigOverride
+	actions   []*tableAction
+	actionOf  map[string]*tableAction
+}
+
+// The whole-table choices of a config table (M-006 D-01), as the report
+// names them.
+const (
+	actionKeep  = "keep"
+	actionSweep = "sweep"
+	actionEmpty = "empty"
+)
+
+// tableAction is a dump table whose config table sets a whole-table
+// choice, and, for empty, the rows that the choice removed.
+type tableAction struct {
+	name, action string
+	removed      int
 }
 
 // emptiedColumn is a column of a table of the pack that no rule names,
@@ -252,7 +278,64 @@ func New(version, style string) *Report {
 
 		emptiedColOf: map[[2]string]*emptiedColumn{},
 		emptiedByTab: map[string][]*emptiedColumn{},
+		actionOf:     map[string]*tableAction{},
 	}
+}
+
+// Config records that the run has a project config (M-006), and the
+// config files that it read, as given and derived (D-05): the report
+// then names them, the whole-table choices, and the built-in rules that
+// the config replaced, also when it has none.
+func (r *Report) Config(files ...string) {
+	r.config = true
+	r.files = append(r.files, files...)
+}
+
+// ConfigOverride lists a built-in rule that the config replaced (M-006
+// D-02): the pack table's suffix, and what it rules, such as "column X"
+// or "key Y".
+func (r *Report) ConfigOverride(suffix, what string) {
+	r.overrides = append(r.overrides, jsonConfigOverride{Suffix: suffix, What: what})
+}
+
+// TableAction lists a dump table whose config table sets a whole-table
+// choice, keep, sweep, or empty (M-006 D-01), once per name. A table
+// with sweep keeps and sweeps its rows also with --strict, so the report
+// shows it as a run without --strict does.
+func (r *Report) TableAction(name, action string) {
+	r.tableAction(name, action)
+}
+
+func (r *Report) tableAction(name, action string) *tableAction {
+	if a, ok := r.actionOf[name]; ok {
+		return a
+	}
+	a := &tableAction{name: name, action: action}
+	r.actionOf[name] = a
+	r.actions = append(r.actions, a)
+	return a
+}
+
+// RowsEmptiedByChoice adds n rows of a table whose whole-table choice is
+// empty (M-006 D-01), which the run removed.
+func (r *Report) RowsEmptiedByChoice(table string, n int) {
+	r.tableAction(table, actionEmpty).removed += n
+}
+
+// strictFor reports whether --strict applies to the table name: the run
+// has --strict, and the table's whole-table choice is not sweep.
+func (r *Report) strictFor(name string) bool {
+	if !r.strict {
+		return false
+	}
+	a, ok := r.actionOf[name]
+	return !ok || a.action != actionSweep
+}
+
+// swept reports whether the run kept and swept what no rule names in any
+// table: it has no --strict, or a table's whole-table choice is sweep.
+func (r *Report) swept() bool {
+	return !r.strict || slices.ContainsFunc(r.actions, func(a *tableAction) bool { return a.action == actionSweep })
 }
 
 // UsersTable lists a users table, once per name.
@@ -617,7 +700,8 @@ func (r *Report) Listed(name string) bool {
 	_, ruled := r.ruledOf[name]
 	_, keys := r.keysOf[name]
 	_, without := r.withOf[name]
-	return users || ruled || keys || without
+	_, action := r.actionOf[name]
+	return users || ruled || keys || without || action
 }
 
 // RowsRemoved adds n removed rows to a table without a rule.
@@ -696,7 +780,7 @@ func (r *Report) notChecked() []string {
 		lines = append(lines, lineOrders)
 	}
 	lines = append(lines, lineSweepNames, lineSweepWords, lineSweepForms)
-	if !r.strict {
+	if r.swept() {
 		lines = append(lines, lineSweepLiterals)
 	}
 	lines = append(lines, lineStatements)
@@ -725,8 +809,8 @@ func (r *Report) strictLine() (string, bool) {
 	if !r.strict {
 		return "", false
 	}
-	applies := len(r.without) > 0 || len(r.emptiedCols) > 0 ||
-		slices.ContainsFunc(r.keys, func(k *keyTable) bool { return k.withoutRule > 0 })
+	applies := slices.ContainsFunc(r.without, func(t *tableWithoutRule) bool { return r.strictFor(t.name) }) ||
+		len(r.emptiedCols) > 0 || slices.ContainsFunc(r.keys, func(k *keyTable) bool { return k.withoutRule > 0 })
 	if !applies {
 		return "", false
 	}
@@ -760,6 +844,25 @@ type jsonReport struct {
 	// an address, so that a report of a dump without one keeps its keys.
 	AddressesKeptByRule          *int `json:"addresses_kept_by_rule,omitempty"`
 	AddressesReplacedBeforeRules *int `json:"addresses_replaced_before_rules,omitempty"`
+	// The keys of the project config (M-006), only in a run with one, so
+	// that a report of a run without keeps its keys: a nil list is left
+	// out, an empty one is [].
+	ConfigFiles     []string             `json:"config_files,omitzero"`
+	TableActions    []jsonTableAction    `json:"table_actions,omitzero"`
+	ConfigOverrides []jsonConfigOverride `json:"config_overrides,omitzero"`
+}
+
+// jsonTableAction is a dump table with a whole-table choice (M-006 D-01).
+type jsonTableAction struct {
+	Name   string `json:"name"`
+	Action string `json:"action"`
+}
+
+// jsonConfigOverride is a built-in rule that the config replaced (M-006
+// D-02).
+type jsonConfigOverride struct {
+	Suffix string `json:"suffix"`
+	What   string `json:"what"`
 }
 
 // jsonCounts are the values that the sweep changed, per detector.
@@ -849,6 +952,14 @@ func (r *Report) WriteJSON(w io.Writer) error {
 		kept, before := r.addrKept, r.addrBefore
 		j.AddressesKeptByRule, j.AddressesReplacedBeforeRules = &kept, &before
 	}
+	if r.config {
+		j.ConfigFiles = append([]string{}, r.files...)
+		j.ConfigOverrides = append([]jsonConfigOverride{}, r.overrides...)
+		j.TableActions = []jsonTableAction{}
+		for _, a := range r.actions {
+			j.TableActions = append(j.TableActions, jsonTableAction{Name: a.name, Action: a.action})
+		}
+	}
 	for _, u := range r.users {
 		j.UsersTables = append(j.UsersTables, u.json())
 	}
@@ -875,7 +986,7 @@ func (r *Report) WriteJSON(w io.Writer) error {
 	}
 	for _, t := range r.without {
 		j.TablesWithoutRule = append(j.TablesWithoutRule, jsonTableWithoutRule{Name: t.name, RowsRemoved: t.removed})
-		if !r.strict {
+		if !r.strictFor(t.name) {
 			j.SweptTables = append(j.SweptTables, jsonSweptTable{Name: t.name, Rows: t.swept, ValuesChanged: t.changed.json()})
 		}
 	}
@@ -928,6 +1039,7 @@ var classLabels = [classes]string{
 func (r *Report) WriteText(w io.Writer) error {
 	var b strings.Builder
 	b.WriteString("wanonymizer " + printable(r.version) + " report, " + r.style + " style\n")
+	r.writeConfig(&b)
 	if len(r.users) == 0 {
 		b.WriteString("users tables: none\n")
 	}
@@ -945,11 +1057,12 @@ func (r *Report) WriteText(w io.Writer) error {
 	for _, t := range r.without {
 		b.WriteString("table without a rule " + printable(t.name) + ": " +
 			count(t.removed, "row removed", "rows removed") + "\n")
-		if !r.strict {
+		if !r.strictFor(t.name) {
 			b.WriteString("swept table " + printable(t.name) + ": " + count(t.swept, "row", "rows") + "; " +
 				t.changed.text() + "\n")
 		}
 	}
+	r.writeActions(&b)
 	for _, u := range r.unread {
 		where := ", key " + u.key
 		if u.column != "" {
@@ -971,6 +1084,34 @@ func (r *Report) WriteText(w io.Writer) error {
 	}
 	_, err := io.WriteString(w, b.String())
 	return err
+}
+
+// writeConfig writes a line per config file that the run read, and per
+// built-in rule that the config replaced (M-006 D-05, D-02).
+func (r *Report) writeConfig(b *strings.Builder) {
+	for _, f := range r.files {
+		b.WriteString("config file read: " + printable(f) + "\n")
+	}
+	for _, o := range r.overrides {
+		b.WriteString("built-in rule replaced by the config: " + printable(o.Suffix) + " " + printable(o.What) + "\n")
+	}
+}
+
+// writeActions writes a line per dump table with a whole-table choice
+// (M-006 D-01): what the choice did with its rows.
+func (r *Report) writeActions(b *strings.Builder) {
+	for _, a := range r.actions {
+		b.WriteString("table " + printable(a.name) + ", whole-table choice " + a.action + ": ")
+		switch a.action {
+		case actionKeep:
+			b.WriteString("its rows kept as they are, not swept")
+		case actionSweep:
+			b.WriteString("its rows kept, ruled where a rule names them, and swept, also with --strict")
+		default:
+			b.WriteString(count(a.removed, "row removed", "rows removed") + ", its CREATE TABLE kept")
+		}
+		b.WriteString("\n")
+	}
 }
 
 func (u *usersTable) writeText(b *strings.Builder, label string) {
@@ -1014,8 +1155,9 @@ func (r *Report) writeKeyTable(b *strings.Builder, k *keyTable) {
 		strconv.Itoa(k.kept) + " kept, " + strconv.Itoa(k.rewritten) + " rewritten, " +
 		strconv.Itoa(k.removed) + " removed by a rule, " + strconv.Itoa(k.swept) + " swept without a rule, " +
 		strconv.Itoa(k.withoutRule) + " removed without a rule\n")
+	strict := r.strictFor(k.name)
 	unnamed, label := k.unnamed, "swept"
-	if r.strict {
+	if strict {
 		unnamed, label = nil, "emptied"
 		for _, e := range r.emptiedByTab[k.name] {
 			unnamed = append(unnamed, e.column)
@@ -1035,14 +1177,14 @@ func (r *Report) writeKeyTable(b *strings.Builder, k *keyTable) {
 	b.WriteString("  whole table: " + k.changed.text() + "\n")
 	named := k.namedKeys()
 	if len(named) > 0 {
-		if r.strict {
+		if strict {
 			b.WriteString("  keys without a rule, rows removed:\n")
 		} else {
 			b.WriteString("  keys without a rule, rows kept and swept:\n")
 		}
 	}
 	for _, n := range named[:min(len(named), textKeyNames)] {
-		if r.strict {
+		if strict {
 			b.WriteString("    " + n.Name + ": " + count(n.Rows, "row removed", "rows removed") + "\n")
 			continue
 		}
@@ -1054,7 +1196,7 @@ func (r *Report) writeKeyTable(b *strings.Builder, k *keyTable) {
 	if k.otherRows > 0 {
 		b.WriteString("  other keys without a rule, not named: " + count(len(k.other), "key", "keys") + ", " +
 			count(k.otherRows, "row", "rows"))
-		if !r.strict {
+		if !strict {
 			b.WriteString("; " + k.otherChanged.text())
 		}
 		b.WriteString("\n")

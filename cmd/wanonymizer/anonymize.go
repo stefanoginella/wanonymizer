@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/stefanoginella/wanonymizer/internal/anonymize"
+	"github.com/stefanoginella/wanonymizer/internal/config"
 	"github.com/stefanoginella/wanonymizer/internal/dump"
 	"github.com/stefanoginella/wanonymizer/internal/pseudo"
 )
@@ -43,6 +44,10 @@ Flags:
                        --style synthetic
       --prefix PREFIX  apply the rules only to the tables of PREFIX
       --report FILE    also write the run report to FILE as JSON
+      --config FILE    also apply the project config FILE, and the
+                       lists of its local file beside it, such as
+                       wanonymizer.local.yaml for wanonymizer.yaml;
+                       see docs/packs.md
       --strict         remove what no rule names: the rows of the
                        tables and keys without a rule, and the strings,
                        hex, and bit values of the columns that no rule
@@ -71,6 +76,7 @@ type anonymizeOptions struct {
 	locale string // --locale (M-010)
 	prefix string
 	report string // the --report FILE, or "" for none
+	config string // the --config FILE, or "" for none (M-006 D-05)
 	strict bool   // --strict (M-004 D-02)
 }
 
@@ -86,6 +92,16 @@ func runAnonymize(args []string, stdin io.Reader, stdout, stderr io.Writer, rand
 	if reason := sameOutputs(opts, stdin); reason != "" {
 		return usageError(stderr, anonymizeHelp, reason)
 	}
+	// The config loads before any output is created: a file that fails to
+	// load is a read error of an input (M-006 plan), and its error names
+	// the file and its line, never a word of the local file.
+	var cfg *config.Config
+	if opts.config != "" {
+		if cfg, err = config.Load(opts.config); err != nil {
+			_, _ = fmt.Fprintf(stderr, "wanonymizer: %v\n", err)
+			return exitFail
+		}
+	}
 	style := pseudo.Realistic
 	if opts.style == styleSynthetic {
 		style = pseudo.Synthetic
@@ -99,6 +115,7 @@ func runAnonymize(args []string, stdin io.Reader, stdout, stderr io.Writer, rand
 		Locale:  pseudo.Locale(opts.locale),
 		Version: buildVersion(),
 		Strict:  opts.strict,
+		Config:  cfg,
 	}
 	if stop != nil {
 		ao.Stop, ao.Stopped = stop.signals, stop.stopped
@@ -124,6 +141,7 @@ func parseAnonymize(args []string) (anonymizeOptions, error) {
 	fs.StringVar(&opts.locale, "locale", string(locales[0]), "")
 	fs.StringVar(&opts.prefix, "prefix", "", "")
 	fs.StringVar(&opts.report, "report", "", "")
+	fs.StringVar(&opts.config, "config", "", "")
 	fs.BoolVar(&opts.strict, "strict", false, "")
 
 	var files []string
@@ -161,6 +179,20 @@ func parseAnonymize(args []string) (anonymizeOptions, error) {
 		}
 		if opts.report != "" && dump.SameFile(opts.input, opts.report) {
 			return opts, fmt.Errorf("--report names the input file %s", opts.input)
+		}
+	}
+	// Neither output may be a config file that the run reads (M-006), the
+	// local file included when it does not exist yet.
+	if opts.config != "" {
+		for _, in := range []struct{ what, path string }{
+			{"the config file", opts.config}, {"the local config file", config.LocalPath(opts.config)},
+		} {
+			if opts.output != "" && dump.SamePath(in.path, opts.output) {
+				return opts, fmt.Errorf("-o names %s %s", in.what, in.path)
+			}
+			if opts.report != "" && dump.SamePath(in.path, opts.report) {
+				return opts, fmt.Errorf("--report names %s %s", in.what, in.path)
+			}
 		}
 	}
 	return opts, nil
