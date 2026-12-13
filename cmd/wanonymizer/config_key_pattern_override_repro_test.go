@@ -8,12 +8,12 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
 )
 
-// M-006.AC-04, D-02 (repro): a config key rule for a key that a built-in
-// key pattern rules (core's options recovery_mode_auth_*: remove)
-// replaces that rule at run time, so the report must name the replaced
-// built-in rule.
+// M-006.AC-04, D-02 (repro of review finding F-04): a config key rule for
+// a key that a built-in key pattern rules (core's options
+// recovery_mode_auth_*: remove) replaces that rule at run time, so the
+// report must name the replaced built-in rule.
 func TestAConfigKeyRuleOverAPatternNamesTheReplacedRule(t *testing.T) {
-	const secret = "rcnrysecretauthkeyvalue"
+	const secret = "rcnrysecretauthkeyvalue" //nolint:gosec // G101: a synthetic canary, no credential
 	in := readTestdata(t, configFixture)
 	in = bytes.Replace(in, []byte("(7,'acme_banner',"),
 		[]byte("(30,'recovery_mode_auth_key','"+secret+"','off'),(7,'acme_banner',"), 1)

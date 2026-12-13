@@ -1141,7 +1141,7 @@ func whenReplaced(base, merged, cols, had map[string]yaml.Node, prefix string, o
 	}
 	find := func(m map[string]yaml.Node, name string) (string, yaml.Node, bool) {
 		for n, v := range m {
-			if strings.ToLower(n) == strings.ToLower(name) {
+			if strings.EqualFold(n, name) {
 				return n, v, true
 			}
 		}
