@@ -1,0 +1,771 @@
+# Packs and the project config
+
+wanonymizer knows which columns and keys hold personal data from its
+rule packs: YAML files with one rule per column, key, or field. The
+built-in packs are [`packs/core.yaml`](../packs/core.yaml), for
+WordPress core, and [`packs/woocommerce.yaml`](../packs/woocommerce.yaml),
+for WooCommerce. A site that runs plugins of its own, or has custom
+tables and columns, adds its rules in a project config, without waiting
+for a new release of the tool. The project config uses the same format
+as the packs, so this page is for both: for a team that writes the
+config of its site, and for anyone who writes a pack.
+
+The project config is two files:
+
+- the config file, which you commit with your project: the rules of
+  your plugins' tables, columns, and keys, a few changes to the
+  built-in rules, and a whole-table choice to keep, sweep, or empty a
+  table;
+- the local file, which you never commit: the always list, the words to
+  replace wherever they stand, such as a client's brand, and the never
+  list, the values that the sweep must leave alone, such as the shop's
+  own support address. These lists can hold personal data.
+
+Contents:
+
+- [Quick start](#quick-start)
+- [The two files](#the-two-files)
+- [How a dump table gets its rules](#how-a-dump-table-gets-its-rules)
+- [The pack format](#the-pack-format)
+- [The rules](#the-rules)
+- [Values inside serialized and JSON data](#values-inside-serialized-and-json-data)
+- [Tables of keys](#tables-of-keys)
+- [Rows that a column picks: when](#rows-that-a-column-picks-when)
+- [Users, orders, and addresses](#users-orders-and-addresses)
+- [A shop's location rules: locations](#a-shops-location-rules-locations)
+- [Whole-table choices: action](#whole-table-choices-action)
+- [Changing a built-in rule](#changing-a-built-in-rule)
+- [The local file: always and never](#the-local-file-always-and-never)
+- [What the report shows](#what-the-report-shows)
+- [Load errors](#load-errors)
+- [Writing a pack](#writing-a-pack)
+
+## Quick start
+
+Put a `wanonymizer.yaml` in your project, and run the tool with
+`--config`:
+
+```sh
+wanonymizer anonymize dump.sql -o out.sql --config wanonymizer.yaml
+```
+
+Without `--config`, a run reads no config, also when a
+`wanonymizer.yaml` sits in the working folder.
+
+An example config file, for a site with a leads plugin of its own:
+
+```yaml wanonymizer.yaml
+# Commit this file. Its local file, wanonymizer.local.yaml, can hold
+# personal data: keep it out of git with this line in .gitignore:
+#   *.local.yaml
+format: 1
+tables:
+  # The plugin's own table: one rule per column.
+  - suffix: acme_leads
+    match: [id, email]
+    columns:
+      id: keep
+      full_name: name
+      email: email
+      phone: phone
+      ip_address: ip
+      message: filler
+      created_at: keep
+  # A column that the plugin adds to the core users table.
+  - suffix: users
+    columns:
+      acme_mobile: phone
+  # A plugin option, with rules for the fields of its serialized value.
+  - suffix: options
+    keys:
+      rules:
+        acme_settings:
+          serialized:
+            notify.email: email
+            notify.phone: phone
+  # Whole-table choices: a log whose rows nobody needs, and a cache
+  # known to hold no personal data.
+  - suffix: acme_logs
+    action: empty
+  - suffix: acme_cache
+    action: keep
+```
+
+And its local file, beside it:
+
+```yaml wanonymizer.local.yaml
+# Never commit this file: it can hold personal data.
+format: 1
+always:
+  - Zentrino
+  - Velmora Studio
+never:
+  - support@zentrino.example
+  - "+1 202-555-0199"
+```
+
+Add this line to your `.gitignore`, so that the local file stays out of
+git:
+
+```text
+*.local.yaml
+```
+
+The local file can hold names, brands, and addresses of real people and
+clients, so it must not end up in the repository, where everyone with
+access, and the history, keeps it. The tool does not check this for
+you: it reads no git state. If you name your config with `.yml`, the
+line is `*.local.yml`.
+
+## The two files
+
+`--config FILE` names the config file. The local file is the file of
+the same name with `.local` before the extension, in the same folder:
+
+| `--config` | Local file |
+|---|---|
+| `wanonymizer.yaml` | `wanonymizer.local.yaml` |
+| `config/site.yml` | `config/site.local.yml` |
+| `wanonymizer` | `wanonymizer.local` |
+
+The run reads the local file when it exists; without it, the run has no
+always and no never list. The config file must exist: a missing one is
+a load error.
+
+The config file is a pack document: `format: 1` and `tables:`, with the
+keys of [The pack format](#the-pack-format). A config file that names no
+table is valid (`format: 1` alone). The run loads it after the built-in
+packs: a config table whose suffix is the suffix of a built-in table,
+such as `users` or `options`, adds its rules to that table; any other
+config table is a table of its own. Where the config rules a column, a
+key, or a field otherwise than a built-in pack, the config's rule wins,
+and the report names the built-in rule that it replaced (see
+[Changing a built-in rule](#changing-a-built-in-rule)).
+
+The local file holds three keys: `format`, `always`, and `never`. See
+[The local file: always and never](#the-local-file-always-and-never).
+
+Both files load before the run writes anything. A file that fails to
+load stops the run with exit 1 and no output (see
+[Load errors](#load-errors)). An `-o` or `--report` path that names the
+config file or its local file, also when the local file does not exist
+yet, is a usage error, exit 2.
+
+## How a dump table gets its rules
+
+A pack names its tables by suffix, the end of the table's name without
+its prefix: `users`, `postmeta`, `acme_leads`. A table of the dump is a
+pack table when:
+
+- its name ends in the suffix (with `--prefix PREFIX`, its name is
+  exactly PREFIX plus the suffix), compared without ASCII case; and
+- its columns hold every `match` column of the pack table, read from its
+  `CREATE TABLE`, or else from the column list of its `INSERT`.
+
+When several pack or config tables fit, the one with the longest suffix
+wins. With a config table `acme_postmeta`, the dump table
+`wp_acme_postmeta` takes the config's rules, and `wp_postmeta` keeps the
+core rules, in the same run. A table whose columns do not hold the match
+columns of the longer suffix takes the shorter one that it fits. No two
+built-in suffixes end in each other, so no built-in table changes its
+rules this way.
+
+A dump table that no pack table fits has no rule: its rows are kept and
+swept, or removed with `--strict`. A dump table whose name ends in a
+suffix but whose columns the dump does not give (an `INSERT` without a
+column list, and no `CREATE TABLE` before it) stops the run, since the
+tool cannot tell whether the rules apply. A table with an `action` and
+no `match` or column rules needs no columns, so it never stops the run.
+
+In a table that a pack rules, a column that the pack does not name is
+kept and swept with its name, or emptied with `--strict`. A value that a
+rule keeps is still swept.
+
+## The pack format
+
+A pack or a config file is one YAML document with two keys:
+
+- `format`: `1`, the only format that this version reads.
+- `tables`: a list of tables. A pack names one table at least; a config
+  file may name none.
+
+Each table holds:
+
+| Key | What it is |
+|---|---|
+| `suffix` | the end of the table's name, such as `acme_leads`; required |
+| `match` | the columns that a dump table must hold to be this table; each needs a column rule, but the `value` column of `keys`, the columns that `locations` names, and those of a table with an `action`; required but with an `action` |
+| `columns` | a map from a column to its rule (see [The rules](#the-rules)), or to the rules of the fields of its value (`serialized:` or `json:`) |
+| `keys` | the rules of a table of keys and values, such as postmeta (see [Tables of keys](#tables-of-keys)) |
+| `when` | rules for the rows where a column holds a value (see [Rows that a column picks](#rows-that-a-column-picks-when)) |
+| `user` | the column of the row's user ID (see [Users, orders, and addresses](#users-orders-and-addresses)) |
+| `order` | the column of the row's order ID |
+| `customer` | beside `order`, the column of the user ID of the order's customer |
+| `address` | the addresses of a row: `country` or `country-state`, `state`, `city`, and `postcode` |
+| `locations` | the role of a table of a shop's tax and shipping rules: `role`, `id`, `country`, `state`, `code`, and `type` (see [A shop's location rules](#a-shops-location-rules-locations)) |
+| `action` | a whole-table choice: `keep`, `sweep`, or `empty` (see [Whole-table choices](#whole-table-choices-action)) |
+
+Table, column, and key names compare without ASCII case, as MySQL
+compares column names. A key that the format does not know, a key named
+twice, and a column named twice in any case fail the load, so a typo
+never leaves a column without its rule. A table that names no column
+rules fails too, unless it has `locations` or an `action`.
+
+## The rules
+
+Every rule but `remove` leaves an empty or NULL value as it is.
+
+| Rule | The value becomes |
+|---|---|
+| `keep` | itself; it is still swept |
+| `empty` | `''` |
+| `login` | a new unique login, the same for the same original in the run |
+| `slug` | the slug of the new login |
+| `email` | a new unique address at `example.com`, the same for the same original, compared without case |
+| `url` | an address under `https://example.com` |
+| `display-name` | the new display name that the new login is built from |
+| `password` | one fixed value that matches no password |
+| `first-name` | the first word of the new display name of the row's user, or of the order's customer, where the value is that person's original account name; else a name of its own |
+| `last-name` | what follows the first word of that display name, on the same terms |
+| `nickname` | the new login of the row's user; the table needs `user` |
+| `name` | a name in the run's style and language, the row's user's when the table names `user` |
+| `ip` | an IPv4 address of `240.0.0.0/4` or an IPv6 one of `2001:db8::/32`, the same for the same original |
+| `filler` | ASCII filler words of the original's length in bytes |
+| `post-password` | `wanonymizer-post` |
+| `empty-list` | `[]` |
+| `phone` | the replacement that the sweep's phone detector gives the same number |
+| `street` | `1 Example Street` |
+| `company` | `Example Company` |
+| `city` | kept when a tax rate of the shop names it, else a fixed city such as `Example City`; needs its address |
+| `postcode` | kept when a tax or shipping rule names it, else drawn again in its shape, so that it still matches the same rules; needs its address |
+| `email-or-id` | a value of only digits (a user ID) kept, else as `email` |
+| `id-email` | a `<digits>:` start kept, the rest as `email` |
+| `email-list` | each address of a list separated by commas as `email`, the commas and spaces kept |
+| `hash` | a trailing run of 32 or more hex digits drawn again in hex of its length and case, unique in the run; any other value kept, as `keep` |
+| `remove` | for a key only: the row leaves the output, whatever its value |
+| `empty-all` | for a field of a serialized or JSON value only: every string under the field emptied, whatever its shape; its keys, numbers, and structure kept |
+
+The README tells more about each replacement: see
+[Realistic names](../README.md#realistic-names) and
+[What a run changes in the other core tables](../README.md#what-a-run-changes-in-the-other-core-tables).
+A rule outside this list fails the load.
+
+## Values inside serialized and JSON data
+
+A column or a key whose value is a PHP-serialized array or object, or a
+JSON one, takes the rules of its fields instead of one rule:
+
+- `serialized`: a map from a field path inside the PHP-serialized value
+  to a rule. The run changes only those fields and writes each changed
+  string's `s:` length again.
+- `json`: the same map for a JSON value. A field written with `\u`
+  escapes is read decoded.
+
+A path joins the keys of each level with `.`; `*` stands for each
+element of a level, as a whole part only (`items.*.note`). A part
+compares with its key byte for byte, with case; an array element is
+named by its index, or by `*`. A `json` path can also be recursive:
+`**.<property>` names the string of every property of that name at any
+depth, in arrays too, the property not digits only; a value of
+another shape there is read on, not emptied. A recursive path is never
+ruled `empty-all` and is never an address field. Two paths of one value
+that can name the same field fail the load, also `**.email` beside a
+path that holds `email` as a part, or beside an `empty-all` path.
+
+Beside `serialized` or `json`:
+
+- `address` lists the addresses of the value by field path, as a table's
+  (see [Users, orders, and addresses](#users-orders-and-addresses)); the
+  paths of one address differ only in their last part.
+- `else: hash` gives the `hash` rule to a value that is no serialized or
+  JSON text and is a hash whole, 32 or more hex digits. `hash` is the
+  only rule that `else` takes.
+
+A value that the run cannot read whole, or whose ruled field holds
+another shape than the rule expects, is emptied, and the report counts
+it. The fields that no rule names are swept with their names, and a
+field ruled `keep` is swept too.
+
+```yaml wanonymizer.yaml
+format: 1
+tables:
+  - suffix: acme_orders
+    match: [id, details]
+    columns:
+      id: keep
+      details:
+        serialized:
+          contact.name: name
+          contact.email: email
+          items.*.note: filler
+          uploads: empty-all
+          billing.country: keep
+          billing.city: city
+          billing.postcode: postcode
+        address:
+          - country: billing.country
+            city: billing.city
+            postcode: billing.postcode
+      payload:
+        json:
+          "**.email": email
+          customer.phone: phone
+        else: hash
+```
+
+## Tables of keys
+
+A table of keys holds one key and its value per row, as postmeta,
+usermeta, and options do. Its `keys` block holds:
+
+- `key`: the key column. Its column rule is `keep`, and it is a match
+  column.
+- `value`: the value column. It has no column rule, as the keys rule it,
+  and it is a match column.
+- `rules`: a map from a key name to the rule of the value in a row with
+  that key: a rule, `remove` (the row leaves the output), or
+  `serialized:` or `json:` with their fields.
+- `customer`: in a table with `order`, the key whose value is the user
+  ID of the order's customer, named exactly and ruled `keep`.
+- `address`: the addresses of a key set, with key names, each named
+  exactly.
+
+A key name matches exactly, or as a pattern: `*` stands for any run of
+characters, and a leading `{prefix}` for the table's own prefix
+(`{prefix}capabilities` is `wp_2_capabilities` in `wp_2_usermeta`). An
+exact name wins over a pattern, and a pattern with more characters other
+than `*` and `{prefix}` wins over one with fewer. Two patterns of the
+same length that can match one name fail the load, so no rule depends on
+the order of the map. Key names compare in ASCII without case. A row
+whose key has no rule is kept and its value swept with the key's name,
+or removed with `--strict`.
+
+```yaml wanonymizer.yaml
+format: 1
+tables:
+  - suffix: acme_leadmeta
+    match: [meta_id, lead_id, meta_key, meta_value]
+    columns:
+      meta_id: keep
+      lead_id: keep
+      meta_key: keep
+    keys:
+      key: meta_key
+      value: meta_value
+      rules:
+        email: email
+        phone: phone
+        consent: keep
+        _token_*: remove
+        "{prefix}acme_seen": keep
+        billing_country: keep
+        billing_postcode: postcode
+      address:
+        - country: billing_country
+          postcode: billing_postcode
+```
+
+## Rows that a column picks: when
+
+A `when` block gives some columns other rules in the rows where a column
+holds a value. Each block holds:
+
+- `column` and `value`: the column to test and the value it must hold;
+  or `match`, a map of several columns to the values that a row must
+  all hold;
+- `columns`: the rules of the block, each a rule, or `serialized:` or
+  `json:` with their fields. Each column that a block rules has a rule
+  of the table too, which applies in the other rows.
+
+Every column that a block tests is a match column. Values compare in
+ASCII without case. One row can meet several blocks, so two blocks that
+one row can meet (no column that both test must hold two values there)
+and that rule a column differently fail the load.
+
+```yaml wanonymizer.yaml
+format: 1
+tables:
+  - suffix: acme_entries
+    match: [id, form, field, content]
+    columns:
+      id: keep
+      form: keep
+      field: keep
+      content: keep
+    when:
+      - column: field
+        value: email
+        columns:
+          content: email
+      - match:
+          form: contact
+          field: message
+        columns:
+          content: filler
+```
+
+## Users, orders, and addresses
+
+- `user`: the column that holds the row's user ID, a match column. In a
+  users table, it is the ID column. `nickname` needs it; `name`,
+  `first-name`, and `last-name` take the new names of that user where
+  the value is the user's original account name. Run the tool on a FILE,
+  not stdin, so that these names match their users (see
+  [FILE, stdin, and the names](../README.md#file-stdin-and-the-names)).
+- `order`: the column that holds the row's order ID, a match column.
+  `first-name` and `last-name` take the new names of the order's
+  customer where the value is the customer's original account name.
+  With neither `user` nor `order`, they give a name of their own.
+- `customer`: beside `order`, the match column that holds the user ID of
+  the order's customer, ruled `keep`.
+- `address`: a list of the addresses of a row. Each names its fields:
+  `country` (a country code, such as `GB`) or `country-state` (one value
+  of country and state, such as `US:CA`), and `state`, `city`, and
+  `postcode`. The country and state are ruled `keep`, the city `city`,
+  and the postcode `postcode`, so that a city or a postcode is redrawn
+  in its own country and still matches the shop's tax and shipping
+  rules. Each address names a city or a postcode, its country is a match
+  column, a field is in one address at most, and a column ruled `city`
+  or `postcode` outside an address fails the load. No `when` block rules
+  a field of an address.
+
+```yaml wanonymizer.yaml
+format: 1
+tables:
+  - suffix: acme_profiles
+    match: [user_id, nickname]
+    user: user_id
+    columns:
+      user_id: keep
+      nickname: nickname
+      bio: filler
+  - suffix: acme_bookings
+    match: [id, order_id, customer_id, country]
+    order: order_id
+    customer: customer_id
+    columns:
+      id: keep
+      order_id: keep
+      customer_id: keep
+      first_name: first-name
+      last_name: last-name
+      street: street
+      country: keep
+      state: keep
+      city: city
+      postcode: postcode
+    address:
+      - country: country
+        state: state
+        city: city
+        postcode: postcode
+```
+
+## A shop's location rules: locations
+
+`locations` marks a table whose rows hold a shop's tax or shipping
+location rules, as WooCommerce's `woocommerce_tax_rates`,
+`woocommerce_tax_rate_locations`, and
+`woocommerce_shipping_zone_locations` do. The run reads its rows as the
+rules that a city or a postcode keeps matching, and keeps them byte for
+byte, not swept, also with `--strict`. The block holds:
+
+- `role`: `tax-rate`, `tax-rate-location`, or `zone-location`;
+- for `tax-rate`: `id`, `country`, and `state`, the columns of the
+  rate's ID, country, and state;
+- for `tax-rate-location` and `zone-location`: `id`, `code`, and `type`,
+  the columns of the rate's or zone's ID, the location code, and its
+  type.
+
+Each column that the block names is a match column, and needs no rule.
+Any other column rule is `keep`, and the table has no `keys`, `when`,
+`address`, `user`, `order`, or `customer`. An `INSERT` that leaves out a
+column that the block names stops the run.
+
+```yaml wanonymizer.yaml
+format: 1
+tables:
+  - suffix: acme_zone_locations
+    match: [zone_id, location_code, location_type]
+    locations:
+      role: zone-location
+      id: zone_id
+      code: location_code
+      type: location_type
+    columns:
+      label: keep
+```
+
+## Whole-table choices: action
+
+`action` decides what happens to all the rows of a table:
+
+- `keep`: the rows come out byte for byte, not swept, also with
+  `--strict`. Only the always list still applies (see
+  [The local file](#the-local-file-always-and-never)). Use it for a big
+  log or cache table that you know holds no personal data: it saves the
+  time of the sweep.
+- `sweep`: the rows are kept, the table's column and key rules apply,
+  and every other value is swept, also with `--strict`, which would
+  otherwise remove or empty it.
+- `empty`: the table keeps its `CREATE TABLE` and its other statements
+  but has no rows, also without `--strict`.
+
+A table with an `action` may name no `match` columns, so a suffix and an
+action are enough to cover a plugin's table; its match columns, if any,
+need no rule. A `keep` or `empty` table has no column, `keys`, `when`,
+`address`, or `locations` rules, and no `user`, `order`, or `customer`,
+as no rule applies to its rows. So a config cannot `keep` or `empty` a
+table that a built-in pack rules, such as `posts`: that fails the load. A
+`sweep` table has no `locations`. The built-in packs set no action.
+
+```yaml wanonymizer.yaml
+format: 1
+tables:
+  - suffix: acme_logs
+    action: empty
+  - suffix: acme_cache
+    action: keep
+  - suffix: acme_submissions
+    action: sweep
+    columns:
+      email: email
+      message: filler
+```
+
+## Changing a built-in rule
+
+A config table with the suffix of a built-in table adds to that table:
+its columns, keys, `when` blocks, and addresses join the built-in ones.
+It names no `match`, as the built-in table keeps its match columns, and
+it cannot change the table's `key` or `value` column. Where the config
+rules something otherwise than the built-in pack, the config's rule
+replaces the built-in one:
+
+- a column, a key, or a field of a serialized or JSON value (field by
+  field: the value's other field rules stay);
+- a `when` block's column;
+- the `user`, `order`, or `customer` column, and the `customer` key;
+- an address: the config's address replaces each built-in address that
+  shares one of its fields, and a field whose rule the config changes
+  leaves its address;
+- `locations`, and `action`.
+
+The report names each built-in rule that the config replaced, by the
+table's suffix and what it ruled:
+
+- `column <column>` and `key <key>`, such as `column comment_agent`;
+- `field <column or key>.<path>`, such as
+  `field _wp_attachment_metadata.image_meta.credit`;
+- `when <tested columns>: column <column>`, such as
+  `when hook: column args`;
+- `user column <column>`, `order column <column>`,
+  `customer column <column>`, and `customer key <key>`, each with the
+  built-in name;
+- `address <fields>` for a table's address, `keys address <fields>` for
+  one of a keys block, and `field <column or key> address <fields>` for
+  one inside a value, the fields joined by `, `;
+- `locations`, and `action <action>`.
+
+A config rule equal to the built-in one replaces nothing and is not
+listed. Two built-in packs that rule one thing
+differently still fail the load: only the config wins.
+
+For example, to keep the browser of each commenter, which core empties,
+and to remove the site's tagline, which core keeps:
+
+```yaml wanonymizer.yaml
+format: 1
+tables:
+  - suffix: comments
+    columns:
+      comment_agent: keep
+  - suffix: options
+    keys:
+      rules:
+        blogdescription: remove
+```
+
+The report then holds:
+
+```text
+built-in rule replaced by the config: comments column comment_agent
+built-in rule replaced by the config: options key blogdescription
+```
+
+A value that a config rule keeps is still swept.
+
+## The local file: always and never
+
+The local file holds:
+
+- `format`: `1`;
+- `always`: a list of words and phrases to replace wherever they stand;
+- `never`: a list of values that the sweep must leave as they are.
+
+Both lists are optional, and each entry is a string. An empty entry, an
+entry in both lists (compared in ASCII without case), and any other key
+fail the load.
+
+```yaml wanonymizer.local.yaml
+# Never commit this file: it can hold personal data.
+format: 1
+always:
+  - Zentrino
+  - Velmora Studio
+  - Café Lunora
+never:
+  - support@zentrino.example
+  - help desk
+  - 203.0.113.7
+```
+
+### The always list
+
+Each entry of `always` is replaced wherever it stands as a whole word or
+phrase, in any ASCII case: `Zentrino`, `ZENTRINO`, and `zentrino` all
+match. A letter outside ASCII, such as `é`, matches only as written. An
+occurrence is a whole word when the character before it and the one
+after it are not an ASCII letter, digit, or `_`, or a letter outside
+ASCII. So
+`Zentrino-Shop` and `zentrino.example` hold the entry, while
+`Zentrinos`, `zentrino_id`, and `MyZentrino` do not.
+
+Each occurrence becomes the entry's filler: ASCII letters of the
+entry's length in bytes, with a space where the entry has one and each
+word starting in upper case, such as `Qhwlrtak` for `Zentrino`. One
+entry gets one filler throughout a run, in any case of its occurrence,
+so the links between rows stay; another run draws another filler. As
+the filler has the entry's length in bytes, it fits every column the
+original fits, and a serialized value keeps its `s:` lengths.
+
+The list applies last, after the rules and the sweep, to every string
+value of the rows that the output holds: plain values, the strings
+inside serialized and JSON values (an entry written with `\u` escapes in
+JSON included), the tables with `action: keep`, the location rules, and
+the values that a rule keeps, such as post content, `siteurl`, `home`,
+and `guid`. A value that the never list kept is still checked. Table
+and column names, comments, and `CREATE TABLE` statements are not.
+
+**An entry that is in the site's domain changes the domain.** With
+`Zentrino` in the list, `https://zentrino.example` becomes
+`https://Qhwlrtak.example` in `siteurl`, `home`, each `guid`, and every
+link, so the copy runs under a domain that does not exist. Leave the
+domain's words out of the list if you need the domain, or change the
+domain after the import with WP-CLI, which stays the way to move a
+site:
+
+```sh
+wp search-replace <old-url> <new-url>
+```
+
+### The never list
+
+The sweep replaces the emails, phone numbers, public IP addresses,
+tokens, and values of known users that it finds in the values that no
+rule changes, and the values under a hinted field name (see
+[The sweep](../README.md#the-sweep)). An entry of `never` stops that,
+and only that: where what the sweep would replace equals an entry, in
+ASCII without case, it stays as it is. Use it for values that are not
+personal and that the copy needs, such as the shop's support address or
+its public phone number.
+
+- An email, a phone number, an IP address, or a token found inside a
+  value stays when the text that the sweep found equals an entry; the
+  others beside it are still replaced. Write a phone number as the dump
+  writes it, such as `+1 202-555-0199`.
+- A value under a hinted field name, or a value equal to a known user's
+  login, email, display name, or URL, stays when the whole value equals
+  an entry.
+- A rule still replaces the same value: `support@zentrino.example` in
+  `wp_users.user_email`, which a rule replaces, gets a new address.
+
+### What the lists never do
+
+No entry of either list is ever written to the report, the JSON report,
+stderr, or an error message: the report gives only counts. A load error
+of the local file names the file and the line, never an entry or a key
+that the file holds. The output itself holds the values that the never
+list kept, by design.
+
+## What the report shows
+
+A run with `--config` adds these lines at the top of the text report:
+
+```text
+config file read: wanonymizer.yaml
+config file read: wanonymizer.local.yaml
+built-in rule replaced by the config: comments column comment_agent
+built-in rule replaced by the config: options key blogdescription
+occurrences of the always list replaced: 11
+values kept by the never list: 5
+```
+
+and a line per dump table with a whole-table choice, after the tables:
+
+```text
+table wp_acme_cache, whole-table choice empty: 2 rows removed, its CREATE TABLE kept
+table wp_acme_log, whole-table choice keep: its rows kept as they are, not swept
+table wp_acme_queue, whole-table choice sweep: its rows kept, ruled where a rule names them, and swept, also with --strict
+```
+
+The config files are named as given to `--config`, and the local file
+by its derived path, only when it was read. The always count is the
+occurrences replaced; the never count is the values in which the never
+list kept something.
+
+The JSON report of `--report FILE` gets these keys, only in a run with
+`--config`:
+
+- `config_files`: the files read, as in the text report;
+- `table_actions`: each dump table with a whole-table choice, with
+  `name` and `action`;
+- `config_overrides`: each built-in rule that the config replaced, with
+  `suffix` and `what`, such as `{"suffix": "comments", "what": "column
+  comment_agent"}`;
+- `always_replaced` and `never_kept`: the two counts.
+
+The tables of the config show in the rest of the report as other
+tables do, with their columns, rows, and sweep counts. Neither report
+holds a value of the dump or an entry of the lists.
+
+## Load errors
+
+A file that fails to load stops the run before it writes anything, with
+exit 1 and one line on stderr:
+
+```text
+wanonymizer: <file>:<line>: <reason>
+wanonymizer: <file>: <reason>
+```
+
+The second form is for an error without a line, such as a missing file.
+`<file>` is the path as given to `--config`, or the derived local file.
+The config file fails to load on YAML that does not parse, a key that
+the format does not know, a rule outside the list, a `format` other
+than `1`, a suffix named twice, a `match` on a built-in table, or any
+other check of this page. The local file fails on YAML that does not
+parse, a key other than `format`, `always`, and `never`, a missing or
+wrong `format`, an entry that is not a string or is empty, and an entry
+in both lists; its errors never quote a word of the file.
+
+## Writing a pack
+
+A pack is the same YAML as a config file: `format: 1`, and at least one
+table. The built-in packs live in [`packs/`](../packs/), embedded in the
+binary: `core.yaml` loads first, then every other `*.yaml` in the order
+of its file name. A table of a later pack with the suffix of an earlier
+pack's table names no `match` and adds its rules to that table, as the
+WooCommerce pack does with the core tables. Unlike the config, a pack
+never replaces another pack's rule: a column, key, field, `when`
+column, `user`, `order`, or `customer` column, customer key, key or
+value column, address field, `locations`, or `action` that two packs
+rule differently fails the load, so no rule wins by the order of the
+packs. Give each rule a comment that says why, as the built-in packs
+do.
+
+Try a pack as a project config first: it takes the same keys, and
+`--config` loads it after the built-in packs.
+
+The format is `format: 1` until the first release. After it, a key that
+is added, removed, or changes meaning raises the format.

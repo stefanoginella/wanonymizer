@@ -40,8 +40,9 @@ post gets the password `wanonymizer-post`. A second pack has rules for
 WooCommerce 11.3.1: its orders, customers, addresses, sessions, keys,
 and settings (see
 [What a run changes in a WooCommerce shop](#what-a-run-changes-in-a-woocommerce-shop)).
-Rules for other plugins, WooCommerce extensions included, and a
-project config are planned, not shipped. See
+Rules for other plugins, WooCommerce extensions included, are planned,
+not shipped; a project config adds the rules of your own plugins and
+tables (see [The project config](#the-project-config)). See
 [What it does not cover yet](#what-it-does-not-cover-yet).
 
 ## Usage
@@ -64,7 +65,7 @@ Both exit 0. `wanonymizer anonymize --help` prints the flags of
 ```text
 wanonymizer anonymize [FILE] [-o FILE] [--style realistic|synthetic]
                       [--locale en|fr|es] [--prefix PREFIX]
-                      [--report FILE] [--strict]
+                      [--report FILE] [--config FILE] [--strict]
 ```
 
 It reads FILE, or stdin when FILE is absent or `-`. It writes the dump
@@ -137,6 +138,12 @@ Flags:
   file, or the same file as `-o`, is refused; two new paths that differ
   only in case count as the same file. A successful run saves the
   report first, then the dump.
+- `--config FILE`: also apply the project config FILE, and the always
+  and never lists of its local file beside it, such as
+  `wanonymizer.local.yaml` for `wanonymizer.yaml` (see
+  [The project config](#the-project-config)). Without it, the run reads
+  no config. An `-o` or `--report` path that names the config file or
+  its local file is refused.
 - `--strict`: remove what no rule names, instead of sweeping it. A
   table without a rule keeps its `CREATE TABLE` and its other
   statements but loses its rows, the rows of each key without a rule
@@ -151,14 +158,15 @@ Flags:
 
 - 0: the run succeeded.
 - 1: the run failed: the input holds a statement that the tool stops
-  on, or the input cannot be read, or the output cannot be written (a
-  closed pipe included), or SIGINT, SIGTERM, or SIGHUP stopped it.
+  on, or the input cannot be read, or a `--config` file or its local
+  file fails to load, or the output cannot be written (a closed pipe
+  included), or SIGINT, SIGTERM, or SIGHUP stopped it.
 - 2: a usage error: no command, an unknown command or flag, a flag
   without its value, a `--style` other than `realistic` or
   `synthetic`, a `--locale` other than `en`, `fr`, or `es`, a second
   FILE, an `-o` or `--report` path that names the
-  input file, or `-o` and `--report` that name the same file. The usage
-  goes to stderr.
+  input file, the config file, or its local file, or `-o` and
+  `--report` that name the same file. The usage goes to stderr.
 
 ### Realistic names
 
@@ -651,7 +659,8 @@ together with other records:
 Not covered by this pack: WooCommerce extensions, such as
 Subscriptions, Stripe, PayPal Payments, Memberships, and Bookings, and
 their options, whose tables and keys get the sweep only, or are
-removed with `--strict`, until a pack for them; a plugin's data inside
+removed with `--strict`, until a pack for them or your project config
+rules them; a plugin's data inside
 order item meta and cart items, such as a product add-on's text, kept
 and swept; and the older Action Scheduler stores
 (`scheduled-action` posts and `action_log` comments), kept and swept.
@@ -673,6 +682,12 @@ wp search-replace <old-url> <new-url>
 ```
 
 On a network, add `--network`.
+
+An entry of the always list of a project config that is a word of the
+domain, such as a brand, is replaced in the domain too, so the copy
+gets a domain that does not exist (see
+[The project config](#the-project-config)). `wp search-replace` stays
+the way to move the copy to another domain.
 
 ### Logging in after an import
 
@@ -988,7 +1003,10 @@ it fits. A value of a column that the dump does not name, such as a row
 of an `INSERT` without a column list and without a `CREATE TABLE`
 before it, is swept with no name and no length. With `--strict`, the
 rows and columns that no rule names are removed or emptied instead,
-and only the values that a rule keeps are swept.
+and only the values that a rule keeps are swept. A project config can
+change this per table (`action: keep`, `sweep`, or `empty`), and its
+never list keeps the values that it names where the sweep would
+replace them (see [The project config](#the-project-config)).
 
 A column that a `PRIMARY KEY` or a `UNIQUE` key of its `CREATE TABLE`
 holds, also as a part of a key of several columns, must keep its
@@ -1349,11 +1367,48 @@ is bounded at 64 MiB. The memory tests run dumps larger than 256 MiB
 on 1 core and on 16 or more, a shop of 1,000,000 orders among them,
 and the heap of each run stays under 256 MiB at its peak.
 
+### The project config
+
+A site with plugins or tables of its own covers them with a few lines
+of project config, without waiting for a new release. The config is
+two files:
+
+- `wanonymizer.yaml`, which you commit: the rules of your plugins'
+  tables, columns, and keys, in the format of the built-in packs; a
+  change to a built-in rule, which the report names; and a choice per
+  table to keep its rows as they are, sweep them, or empty the table;
+- `wanonymizer.local.yaml`, beside it, which you never commit: the
+  always list, words and phrases to replace wherever they stand, such
+  as a client's brand, and the never list, values that the sweep must
+  leave as they are, such as the shop's support address.
+
+```sh
+wanonymizer anonymize dump.sql -o out.sql --config wanonymizer.yaml
+```
+
+The local file can hold personal data. Keep it out of git with this
+line in your `.gitignore`:
+
+```text
+*.local.yaml
+```
+
+The report names the config files that it read, the tables with a
+whole-table choice, and the built-in rules that the config replaced,
+and counts the always and never hits; it never prints a word of the
+lists. [Packs and the project config](docs/packs.md) documents every
+key of both files and of the pack format, with examples.
+
 ### The report
 
 At the end of a successful run, the text report goes to stderr. A
 failed run prints only its error. The report lists:
 
+- with `--config`, first, the config files read, the built-in rules
+  that the config replaced, and the occurrences of the always list
+  replaced and the values that the never list kept, and, after the
+  tables, a line per table with a whole-table choice (see
+  [Packs and the project config](docs/packs.md#what-the-report-shows));
 - each users table, with its row count and its replaced, emptied, kept,
   and swept columns (the columns that no rule names; with `--strict`,
   they are listed as emptied);
@@ -1504,7 +1559,11 @@ table of keys swept without a rule in all (`keys_without_rule` and
 - `addresses_kept_by_rule` and `addresses_replaced_before_rules`: the
   two address counts of the text report, only in a run that met a
   WooCommerce address with a postcode or a city, and then both, the
-  second 0 on a FILE.
+  second 0 on a FILE;
+- `config_files`, `table_actions` (each with `name` and `action`),
+  `config_overrides` (each with `suffix` and `what`), `always_replaced`,
+  and `never_kept`: the facts of the project config, only in a run with
+  `--config`.
 
 Each `values_changed` holds the values changed per detector: `email`,
 `phone`, `ip`, `token`, `known_user`, and `name_hint`. With
@@ -1513,7 +1572,9 @@ Each `values_changed` holds the values changed per detector: `email`,
 `format`.
 
 Neither report holds a value from the dump: only table names, column
-names, the key names above, and counts.
+names, the key names above, the paths of the config files and the
+names of the rules that the config replaced, and counts. Neither holds
+a word of the always or never list.
 
 ### What it does not cover yet
 
@@ -1527,7 +1588,8 @@ names, the key names above, and counts.
   WooCommerce extensions such as Subscriptions, Stripe, PayPal
   Payments, Memberships, and Bookings included: their tables, and their
   keys that no rule names, get the sweep only, or are removed with
-  `--strict`.
+  `--strict`, unless your project config rules them (see
+  [The project config](#the-project-config)).
 - Rules for the JSON fields of plugins other than WooCommerce. Name
   hints apply to the JSON and serialized fields inside every swept
   value, a value that a rule keeps included (post content, kept
@@ -1545,8 +1607,6 @@ names, the key names above, and counts.
   [The risk that stays in a shop](#the-risk-that-stays-in-a-shop)).
 - Replacing the site domain: the run keeps it on purpose (see
   [The site domain](#the-site-domain)).
-- A project config, for rules of your own plugins' tables and columns,
-  and a choice per table to keep, sweep, or empty its rows.
 
 Until these are done, check the output yourself before you share it.
 What is fit to share with a given recipient remains your decision.
