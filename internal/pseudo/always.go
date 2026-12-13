@@ -26,7 +26,7 @@ func (g *Generator) Always(entry string, n int) string {
 	if entry == "" {
 		return ""
 	}
-	orig := lowerASCII(entry)
+	orig := LowerASCII(entry)
 	s := g.sum(kindAlways, orig)
 	if n > 0 {
 		s = g.sum(kindAlways+againSuffix, orig+"\x00"+strconv.Itoa(n))

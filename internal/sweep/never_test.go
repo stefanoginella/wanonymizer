@@ -35,14 +35,15 @@ func TestNeverEntriesStayAlikeWithDetectionAhead(t *testing.T) {
 		ahead.Detect(a, []byte(v))
 	}
 	ahead.UseAhead(a, nil)
-	for _, v := range neverValues {
+	kept := []int{1, 1, 1, 3} // the never entries of each value (F-13)
+	for i, v := range neverValues {
 		want, wc := alone.Value(v, "message", 0)
 		got, gc := ahead.Value(v, "message", 0)
 		if got != want || gc != wc {
 			t.Errorf("%q: %q %+v with the spans ahead, want %q %+v", v, got, gc, want, wc)
 		}
-		if gc.Never != 1 {
-			t.Errorf("%q: Never %d, want 1 per value", v, gc.Never)
+		if gc.Never != kept[i] {
+			t.Errorf("%q: Never %d, want %d, one per kept detection", v, gc.Never, kept[i])
 		}
 	}
 	got, _ := ahead.Value(neverValues[3], "message", 0)
@@ -73,8 +74,8 @@ func TestNeverPhoneUnderAPhoneHintAndInAnotherForm(t *testing.T) {
 	}
 }
 
-// M-006.AC-06, D-08: the count is of values whose replacement the never
-// list stopped: a value equal to an entry that the sweep would not
+// M-006.AC-06, D-08: the count is of what the never list stopped the
+// sweep from replacing: a value equal to an entry that the sweep would not
 // replace anyway (no detector, hint, or known user) is no kept value.
 func TestNeverCountsOnlyWhatTheSweepWouldReplace(t *testing.T) {
 	s, _ := newSweeper(t, pseudo.Realistic, "m006 never count")

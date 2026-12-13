@@ -171,7 +171,7 @@ func (Generator) Format(f fmt.State, _ rune) {
 // that equals it takes a shorter form of User <tag> (D-40). The error
 // names a column and its length, never a value.
 func (g *Generator) User(orig Original, lengths Lengths) (User, error) {
-	email := lowerASCII(orig.Email)
+	email := LowerASCII(orig.Email)
 	id, err := g.identity(orig.Login, email, orig.DisplayName, lengths)
 	if err != nil {
 		return User{}, err
@@ -514,9 +514,10 @@ func tooShort(column string, limit int) error {
 	return fmt.Errorf("pseudo: %s declares %d characters, too few for a replacement", column, limit)
 }
 
-// lowerASCII returns s with A to Z in lower case and every other byte
-// as it is.
-func lowerASCII(s string) string {
+// LowerASCII returns s with A to Z in lower case and every other byte
+// as it is: how the always and never lists of a project's config fold
+// case (M-006 D-07, D-08).
+func LowerASCII(s string) string {
 	for i := 0; i < len(s); i++ {
 		if c := s[i]; 'A' <= c && c <= 'Z' {
 			b := []byte(s)

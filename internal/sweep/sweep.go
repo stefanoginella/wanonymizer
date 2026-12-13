@@ -18,8 +18,8 @@ import (
 )
 
 // Counts holds, per detector, how many values it changed, and Never, how
-// many values held something that the sweep would have replaced and that
-// the never list kept (M-006 D-08).
+// many detections, and hinted or known user's values, the sweep would
+// have replaced and the never list kept (M-006 D-08).
 type Counts struct {
 	Email, Phone, IP, Token, KnownUser, NameHint int
 	Never                                        int
@@ -47,8 +47,10 @@ type Sweeper struct {
 	// D-01), the current Ahead first; see UseAhead.
 	ahead [2]*Ahead
 	// never holds the entries of the never list in ASCII lower case, nil
-	// for none, and neverLen the bytes of the longest (never.go).
+	// for none, neverCP those whose cp1252 bytes differ, in those bytes,
+	// and neverLen the bytes of the longest (never.go).
 	never    map[string]struct{}
+	neverCP  map[string]struct{}
 	neverLen int
 }
 
@@ -122,6 +124,10 @@ type Field struct {
 	// hint's replacement), as the value's charset holds it, in limit
 	// characters (0 for none) (M-010 D-03). Nil keeps it in UTF-8.
 	Name func(name string, limit int) string
+	// Latin1: the server reads the value in latin1, which MySQL reads as
+	// cp1252, so the never list compares its entries' cp1252 bytes too
+	// (M-006 D-16).
+	Latin1 bool
 }
 
 // Value sweeps one string value whose column, key, or field is name
@@ -186,7 +192,7 @@ func (s *Sweeper) sweep(value string, f Field, again []span) (string, Counts) {
 	}
 	if !f.Kept {
 		if repl, ok := s.knownValue(value); ok {
-			if s.isNever(value) {
+			if s.isNever(value, f.Latin1) {
 				return value, Counts{Never: 1}
 			}
 			repl = s.fitKnown(value, repl, limit)
@@ -200,7 +206,7 @@ func (s *Sweeper) sweep(value string, f Field, again []span) (string, Counts) {
 		}
 	}
 	if hinted && kind == hintPhone {
-		return s.phoneHinted(value, f.Path, limit, u, false, true)
+		return s.phoneHinted(value, f.Path, limit, u, false, true, f.Latin1)
 	}
 	if hinted {
 		return s.hintedCounts(value, f, kind)
@@ -210,16 +216,12 @@ func (s *Sweeper) sweep(value string, f Field, again []span) (string, Counts) {
 		// (AC-02), and the phone matcher is slow on its 7 digits or more.
 		return value, Counts{}
 	}
-	spans, kept := s.dropNever(value, withAgain(s.detect(value, f.Path), again))
-	var c Counts
-	if kept {
-		c.Never = 1
-	}
+	spans, kept := s.dropNever(value, withAgain(s.detect(value, f.Path), again), f.Latin1)
 	if len(spans) == 0 {
-		return value, c
+		return value, Counts{Never: kept}
 	}
 	v, rc := s.replace(value, spans, limit, u, false)
-	rc.Never = c.Never
+	rc.Never = kept
 	return v, rc
 }
 
@@ -322,18 +324,19 @@ func (s *Sweeper) hintedCounts(value string, f Field, kind hintKind) (string, Co
 // M-005 D-40); the sweep keeps its ASCII digits (the M-009 base values).
 // With never, the sweep's, a value equal to an entry of the never list
 // as a whole stays, and so does each span whose text equals one, which
-// no gap takes either (M-006 D-08); each counts under Never.
-func (s *Sweeper) phoneHinted(value string, path []string, limit int, unique, anyScript, never bool) (string, Counts) {
+// no gap takes either (M-006 D-08); each counts under Never. latin1 is
+// Field.Latin1.
+func (s *Sweeper) phoneHinted(value string, path []string, limit int, unique, anyScript, never, latin1 bool) (string, Counts) {
 	all := s.detect(value, path)
-	if never && s.isNever(value) {
+	if never && s.isNever(value, latin1) {
 		if len(all) > 0 || digitCount(value) > 0 {
 			return value, Counts{Never: 1} // the hint would replace it
 		}
 		return value, Counts{}
 	}
-	spans, kept := all, false
+	spans, kept := all, 0
 	if never {
-		spans, kept = s.dropNever(value, all)
+		spans, kept = s.dropNever(value, all, latin1)
 	}
 	if len(all) == 0 {
 		v := s.phone(value, phoneCountry(value), unique, anyScript)
@@ -363,11 +366,11 @@ func (s *Sweeper) phoneHinted(value string, path []string, limit int, unique, an
 	}
 	gap(len(value))
 	v, c := s.replace(b.String(), spans, limit, unique, anyScript)
-	if kept {
+	if kept > 0 {
 		if c == (Counts{}) && v != value {
 			c.NameHint = 1 // only a gap changed
 		}
-		c.Never = 1
+		c.Never = kept
 	}
 	return v, c
 }
@@ -384,7 +387,7 @@ func (s *Sweeper) Phone(value string, f Field) string {
 	if value == "" {
 		return value
 	}
-	v, _ := s.phoneHinted(value, f.Path, f.Limit, f.Unique, true, false)
+	v, _ := s.phoneHinted(value, f.Path, f.Limit, f.Unique, true, false, false)
 	return v
 }
 
@@ -627,7 +630,7 @@ func (s *Sweeper) hinted(value string, kind hintKind, f Field) (string, Counts) 
 			return value, Counts{}
 		}
 	}
-	if s.isNever(value) {
+	if s.isNever(value, f.Latin1) {
 		return value, Counts{Never: 1}
 	}
 	switch kind {

@@ -2227,7 +2227,7 @@ func (r *run) fieldsValue(tok dump.Token, column string, kr packs.KeyRule, p pla
 	defer func() { r.valueUser = nil }()
 	var kept keptFields
 	v, did, err := ruledValue(r.sw, orig, r.fieldRules(kr, p.cs, addrs, &kept, &ferr), kr.JSON, p)
-	did.counts = either(did.counts, kept.counts)
+	did.counts = either(did.counts, kept.total())
 	did.unreadable += len(kept.unreadable)
 	if err != nil && !errors.Is(err, errNoRoom) {
 		// The rewrite's errors all mean a value that cannot be read with

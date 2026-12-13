@@ -117,10 +117,21 @@ func sweepValue(sw *sweep.Sweeper, v []byte, p place) (out []byte, did swept, ok
 // "order" stays. counts is what the sweep changed in them, per detector
 // 0 or 1; unreadable, the strings among them that look serialized and
 // cannot be read whole, each emptied alone (D-09), counted once each,
-// however many times a fit rewrites the value.
+// however many times a fit rewrites the value; never, what the never
+// list kept in each string (M-006 D-08), counted once per string too.
 type keptFields struct {
 	counts     sweep.Counts
 	unreadable map[string]bool
+	never      map[string]int
+}
+
+// total returns counts with Never, the sum of never.
+func (k *keptFields) total() sweep.Counts {
+	c := k.counts
+	for _, n := range k.never {
+		c.Never += n
+	}
+	return c
 }
 
 // sweep returns old, a kept field's string, swept in limit characters
@@ -134,6 +145,13 @@ func (k *keptFields) sweep(sw *sweep.Sweeper, old []byte, limit int, cs dump.Cha
 		k.unreadable[string(old)] = true
 		return []byte{}
 	}
+	if did.counts.Never > 0 {
+		if k.never == nil {
+			k.never = map[string]int{}
+		}
+		k.never[string(old)] = did.counts.Never
+	}
+	did.counts.Never = 0
 	k.counts = either(k.counts, did.counts)
 	return v
 }
@@ -388,7 +406,8 @@ func (s *valueSweep) value(v []byte, path []string, limit, depth int, inJSON boo
 			}
 		}
 	}
-	nv, c := s.sw.Sweep(string(v), sweep.Field{Path: path, Limit: limit, Kept: s.kept, Unique: s.unique, Name: s.nameWriter(inJSON)})
+	nv, c := s.sw.Sweep(string(v), sweep.Field{Path: path, Limit: limit, Kept: s.kept, Unique: s.unique, Name: s.nameWriter(inJSON),
+		Latin1: s.cs == dump.CharsetLatin1})
 	s.counts = either(s.counts, c)
 	if nv == string(v) {
 		return v, false
@@ -650,7 +669,7 @@ func (s *valueSweep) leafLimit(old []byte) int {
 func (s *valueSweep) key(old []byte) []byte {
 	// A key is a name and data alike: the value detectors run on it,
 	// with no name hint and no known user (F-05).
-	nk, c := s.sw.Sweep(string(old), sweep.Field{Limit: s.leafLimit(old), Kept: true})
+	nk, c := s.sw.Sweep(string(old), sweep.Field{Limit: s.leafLimit(old), Kept: true, Latin1: s.cs == dump.CharsetLatin1})
 	s.counts = either(s.counts, c)
 	return []byte(nk)
 }
@@ -672,8 +691,8 @@ func looksJSON(v []byte) bool {
 
 // either returns per detector 1 when a or b holds one there, so that a
 // value counts once per detector, however many of its strings the
-// detector changed, and once under Never, however many of its strings
-// the never list kept (M-006 D-08).
+// detector changed; and under Never the sum of a's and b's, so that each
+// detection that the never list kept counts (M-006 D-08).
 func either(a, b sweep.Counts) sweep.Counts {
 	one := func(x, y int) int {
 		if x > 0 || y > 0 {
@@ -688,7 +707,7 @@ func either(a, b sweep.Counts) sweep.Counts {
 		Token:     one(a.Token, b.Token),
 		KnownUser: one(a.KnownUser, b.KnownUser),
 		NameHint:  one(a.NameHint, b.NameHint),
-		Never:     one(a.Never, b.Never),
+		Never:     a.Never + b.Never,
 	}
 }
 
