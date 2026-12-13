@@ -886,7 +886,11 @@ func Load(docs ...[]byte) (*Pack, error) {
 // tables of the packs as a later pack does, but where it rules otherwise
 // a rule of the packs (see the package comment), its rule replaces the
 // pack's instead of failing the load, and the replaced rules are
-// returned, in the order of the config. Two packs of base that rule one
+// returned: by the config's tables in the order of the file, and within
+// a table by kind (the user, order, and customer columns, the action,
+// the locations key, the columns, the addresses, the keys, then the when
+// blocks in the order of the file), each kind's rules sorted by name.
+// Two packs of base that rule one
 // thing differently still fail. The config may name no table, and no
 // suffix twice. Each error is a *LoadError: the packs of base are named
 // by their number from 1, and the config is unnamed.
