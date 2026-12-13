@@ -976,7 +976,7 @@ func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column, k ki
 		names = namesOf(defs)
 	}
 	r.table, r.kind = table, k
-	r.tableStrict = r.strict && table.Action() != packs.ActionSweep
+	r.tableStrict = r.strictFor(table)
 	r.cols = r.cols[:0]
 	r.keyCol, r.valueCol, r.hasWhen = -1, -1, false
 	r.whenCols = r.whenCols[:0]
@@ -1414,7 +1414,7 @@ func (r *run) createTable(st *dump.Statement) {
 		if r.listChoice(st.Table, table, names) {
 			return
 		}
-		strict := r.strict && table.Action() != packs.ActionSweep
+		strict := r.strictFor(table)
 		switch kindOf(table, names) {
 		case kindUsers:
 			r.rep.UsersTable(st.Table)
@@ -1463,6 +1463,13 @@ func (r *run) listChoice(name string, table *packs.Table, names []string) bool {
 		r.rep.TableWithoutRule(name)
 	}
 	return true
+}
+
+// strictFor reports whether --strict applies to the rows of a pack
+// table: the run has --strict, and the table's whole-table choice is not
+// sweep, which keeps and sweeps them (M-006 D-01).
+func (r *run) strictFor(table *packs.Table) bool {
+	return r.strict && table.Action() != packs.ActionSweep
 }
 
 // domainKey reports whether key, in the dump table named table, holds
