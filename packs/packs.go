@@ -93,6 +93,14 @@
 //     keeps matching and keeps them byte for byte: its column rules, if
 //     any, are keep, its match columns need none, and it has no keys,
 //     when blocks, addresses, or user, order, or customer column.
+//   - action: a whole-table choice (M-006 D-01): keep (the rows stay
+//     byte for byte, unswept), sweep (the rows stay, the column and key
+//     rules apply, and every other value is swept, also under --strict),
+//     or empty (no rows, the CREATE TABLE kept). A table with an action
+//     may name no match columns, and its match columns need no rule; a
+//     keep or empty table has no column, key, when, address, or
+//     locations rules, and no user, order, or customer column; a sweep
+//     table has no locations key.
 //
 // Key names and when values are compared in ASCII without case, like
 // column names. Unknown keys are rejected, so that a mistyped pack
@@ -101,12 +109,22 @@
 // Load reads one pack, or several in order (M-005): a table of a later
 // pack whose suffix is the suffix of a table of an earlier one adds its
 // column rules, its user, order, and customer columns, its key rules,
-// its addresses, its locations key, and its when blocks to that table,
-// and names no match columns, which stay those of the earlier table. A
-// column, a key, a when value's column, a user, order, customer, key, or
-// value column, a customer key, an address field, or a locations key
-// that two packs rule differently fails the load, so that no pack's rule
-// wins by the order of the packs.
+// its addresses, its locations key, its action, and its when blocks to
+// that table, and names no match columns, which stay those of the
+// earlier table. A column, a key, a when value's column, a user, order,
+// customer, key, or value column, a customer key, an address field, a
+// locations key, or an action that two packs rule differently fails the
+// load, so that no pack's rule wins by the order of the packs.
+//
+// LoadWithConfig reads a project's config document after the packs, as
+// a later pack, but where the config rules otherwise a column, a key, a
+// field of a serialized or JSON value (field by field: the value's other
+// field rules stay), a when block's column, a user, order, or customer
+// column, a customer key, an address, a locations key, or an action, its
+// rule replaces the pack's, and each replaced rule is listed (M-006
+// D-02). An address of the config replaces each address of the packs
+// that shares one of its fields; a field whose rule the config changes
+// leaves its address. A config document may name no table.
 package packs
 
 import (
@@ -116,7 +134,9 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"go.yaml.in/yaml/v4"
@@ -184,6 +204,86 @@ var rules = map[Rule]bool{
 	EmailOrID: true, IDEmail: true, EmailList: true, Hash: true,
 }
 
+// Action is the whole-table choice of a pack table (M-006 D-01), or ""
+// for a table without one.
+type Action string
+
+// The whole-table choices of a pack table.
+const (
+	ActionKeep  Action = "keep"  // the rows stay byte for byte, unswept, also under --strict
+	ActionSweep Action = "sweep" // the rows stay, the rules apply, the rest is swept, also under --strict
+	ActionEmpty Action = "empty" // no rows, the CREATE TABLE kept, also without --strict
+)
+
+// Override is a rule of the packs that the config document of
+// LoadWithConfig replaced (M-006 D-02). It holds names only, never a
+// value of a rule's table.
+type Override struct {
+	// Suffix is the suffix of the pack table, in lower case: users.
+	Suffix string
+	// What names the replaced rule: column X, key X, field X.a.b (the
+	// column or key, then the field's path), when C: column X (a when
+	// block by the columns that it tests), user column X, order column
+	// X, customer column X, customer key X, address X, Y (an address by
+	// its fields; keys address and field X address for those of a keys
+	// block and of a value), locations, or action X.
+	What string
+}
+
+// LoadError is the error of a pack document that fails to load: the
+// pack's name ("" for the one document of Load and for the config
+// document of LoadWithConfig), the line of its YAML that the error is
+// at (0 when none is known), and the reason, which names tables,
+// columns, keys, fields, and rules, never another value of the document.
+type LoadError struct {
+	Pack string
+	Line int
+	Err  error
+}
+
+func (e *LoadError) Error() string {
+	var b strings.Builder
+	if e.Pack != "" {
+		b.WriteString("pack " + e.Pack + ": ")
+	}
+	if e.Line > 0 {
+		fmt.Fprintf(&b, "line %d: ", e.Line)
+	}
+	b.WriteString(e.Err.Error())
+	return b.String()
+}
+
+func (e *LoadError) Unwrap() error { return e.Err }
+
+// atLine is an error at a line of a pack's YAML; its text is the
+// error's, and LoadError names the line.
+type atLine struct {
+	line int
+	err  error
+}
+
+func (e *atLine) Error() string { return e.err.Error() }
+
+func (e *atLine) Unwrap() error { return e.err }
+
+// withLine returns err at line, unless it is at a line already or line
+// is 0.
+func withLine(line int, err error) error {
+	if err == nil || line <= 0 || lineOf(err) > 0 {
+		return err
+	}
+	return &atLine{line: line, err: err}
+}
+
+// lineOf returns the line that err is at, or 0.
+func lineOf(err error) int {
+	var a *atLine
+	if errors.As(err, &a) {
+		return a.line
+	}
+	return 0
+}
+
 // userOnlyRules take their value from the row's user only, so a table
 // that uses one names its user column. first-name and last-name take it
 // from the row's user, else from the order's customer (D-05), else give
@@ -209,7 +309,12 @@ type Table struct {
 	whenCols  []string    // the columns that the when blocks test, in lower case, sorted
 	whens     []whenBlock // sorted by their tests
 	locations *Locations  // nil for a table whose rows hold no location rules
+	action    Action
 }
+
+// Action returns the whole-table choice of the table (M-006 D-01), or ""
+// when it has none.
+func (t *Table) Action() Action { return t.action }
 
 // whenBlock is a when block of a table (M-005 D-47): the values that its
 // columns must all hold in a row, and the rules that it gives columns
@@ -387,7 +492,10 @@ const (
 // a prefix too (D-26), for the longest such suffix: whether it is a pack
 // table cannot be told, so the run stops rather than guess. The pack
 // table is returned for Matched and ColumnsUnknown, and nil for NoRule.
-// Two tables of one suffix are merged by Load, so no two fits tie.
+// Two tables of one suffix are merged by Load, so no two fits tie. A
+// table with an action, no match columns, and no column rules (M-006
+// D-01) needs no column name, so with its columns unknown it is Matched
+// where its name fits.
 func (p *Pack) Match(name, prefix string, columns []string) (*Table, Match) {
 	var best *Table
 	for _, t := range p.tables {
@@ -407,7 +515,7 @@ func (p *Pack) Match(name, prefix string, columns []string) (*Table, Match) {
 	switch {
 	case best == nil:
 		return nil, NoRule
-	case len(columns) == 0:
+	case len(columns) == 0 && (len(best.match) > 0 || len(best.rules) > 0 || !best.names(name, prefix)):
 		return best, ColumnsUnknown
 	}
 	return best, Matched
@@ -462,6 +570,30 @@ func Core() (*Pack, error) {
 // every other embedded pack in the order of its file name, each loaded
 // after the ones before it as Load loads several packs.
 func Builtin() (*Pack, error) {
+	docs, err := builtinDocs()
+	if err != nil {
+		return nil, err
+	}
+	p, _, err := load(docs)
+	return p, err
+}
+
+// BuiltinWithConfig returns the built-in packs, loaded as Builtin loads
+// them, with a project's config document loaded after them as
+// LoadWithConfig loads it, and the built-in rules that the config
+// replaced (M-006 D-02). An error of the config document is a
+// *LoadError whose Pack is "".
+func BuiltinWithConfig(config []byte) (*Pack, []Override, error) {
+	docs, err := builtinDocs()
+	if err != nil {
+		return nil, nil, err
+	}
+	return load(append(docs, packDoc{data: config, config: true}))
+}
+
+// builtinDocs returns the built-in packs in their load order: core.yaml
+// first, then the others by file name.
+func builtinDocs() ([]packDoc, error) {
 	names, err := fs.Glob(builtin, "*.yaml")
 	if err != nil {
 		return nil, err
@@ -477,7 +609,7 @@ func Builtin() (*Pack, error) {
 			return nil, fmt.Errorf("pack %s: %w", docs[i].name, err)
 		}
 	}
-	return load(docs)
+	return docs, nil
 }
 
 // packFile, tableFile, keysFile, and whenFile are the YAML form of a
@@ -501,6 +633,9 @@ type tableFile struct {
 	Keys      *keysFile            `yaml:"keys"`
 	When      []whenFile           `yaml:"when"`
 	Locations *locationsFile       `yaml:"locations"`
+	Action    string               `yaml:"action"`
+
+	actionLine int // the line of the action in its pack's YAML, or 0
 }
 
 type keysFile struct {
@@ -547,6 +682,16 @@ func (w whenFile) label() string {
 	return "when " + strings.Join(parts, " and ")
 }
 
+// tested names the block by the columns that it tests, without their
+// values: when <column>, and each other after ", ".
+func (w whenFile) tested() string {
+	var cols []string
+	for _, t := range w.tests() {
+		cols = append(cols, t[0])
+	}
+	return "when " + strings.Join(cols, ", ")
+}
+
 // sameTests reports whether two blocks test the same columns for the
 // same values, the columns compared without case and the values in
 // ASCII without case.
@@ -562,19 +707,125 @@ func (w whenFile) sameTests(o whenFile) bool {
 	return slices.Equal(key(w), key(o))
 }
 
-// packDoc is one pack to load: its YAML and the name that its errors
-// start with, "" for none.
+// packDoc is one pack to load: its YAML, the name that its errors start
+// with, "" for none, and whether it is the config document of
+// LoadWithConfig.
 type packDoc struct {
-	name string
-	data []byte
+	name   string
+	data   []byte
+	config bool
 }
 
-func (d packDoc) wrap(err error) error {
-	if d.name == "" {
-		return err
-	}
-	return fmt.Errorf("pack %s: %w", d.name, err)
+// wrap returns err as the LoadError of the document, at err's own line
+// or else at line.
+func (d packDoc) wrap(line int, err error) error {
+	return &LoadError{Pack: d.name, Line: cmp.Or(lineOf(err), line), Err: err}
 }
+
+// docLines are the lines of the parts of a pack's YAML that its load
+// errors name: its format, each table, and each table's action.
+type docLines struct {
+	format  int
+	tables  []int
+	actions []int
+}
+
+// table returns the line of the i-th table, or 0.
+func (l docLines) table(i int) int {
+	if i < len(l.tables) {
+		return l.tables[i]
+	}
+	return 0
+}
+
+// linesOf returns the lines of a pack's YAML, which decodes.
+func linesOf(data []byte) docLines {
+	var out docLines
+	var root yaml.Node
+	if yaml.Load(data, &root) != nil || root.Kind != yaml.DocumentNode || len(root.Content) == 0 {
+		return out
+	}
+	value := func(n *yaml.Node, key string) *yaml.Node {
+		if n.Kind != yaml.MappingNode {
+			return nil
+		}
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			if n.Content[i].Value == key {
+				return n.Content[i+1]
+			}
+		}
+		return nil
+	}
+	doc := root.Content[0]
+	if f := value(doc, "format"); f != nil {
+		out.format = f.Line
+	}
+	if tables := value(doc, "tables"); tables != nil && tables.Kind == yaml.SequenceNode {
+		for _, t := range tables.Content {
+			out.tables = append(out.tables, t.Line)
+			line := 0
+			if a := value(t, "action"); a != nil {
+				line = a.Line
+			}
+			out.actions = append(out.actions, line)
+		}
+	}
+	return out
+}
+
+// yamlError returns the error of the YAML library rebuilt at its line,
+// with a reason of its own that quotes no value of the document: the
+// library's message can quote one.
+func yamlError(err error) error {
+	var many *yaml.LoadErrors
+	var one *yaml.LoadError
+	switch {
+	case errors.As(err, &many) && len(many.Errors) > 0:
+		one = many.Errors[0]
+	case errors.As(err, &one):
+	default:
+		return errors.New("not valid YAML")
+	}
+	return &atLine{line: one.Mark.Line, err: errors.New(yamlReason(string(one.Stage), one.Message))}
+}
+
+// yamlReason returns the reason of an error of the YAML library from its
+// stage and message: the names of a key that the format does not know
+// and of a key named twice, the fixed text of a reader, scanner, or
+// parser error, and else a text of its own.
+func yamlReason(stage, msg string) string {
+	switch stage {
+	case "constructor":
+		if m := reUnknownField.FindStringSubmatch(msg); m != nil {
+			return "unknown key " + m[1]
+		}
+		if m := reFieldTwice.FindStringSubmatch(msg); m != nil {
+			return "key " + m[1] + " is named twice"
+		}
+		if m := reKeyTwice.FindStringSubmatch(msg); m != nil {
+			if name, err := strconv.Unquote(m[1]); err == nil {
+				return "key " + name + " is named twice"
+			}
+			return "a key is named twice"
+		}
+		if strings.Contains(msg, "no documents") {
+			return "an empty document"
+		}
+		return "a value of the wrong type"
+	case "reader", "scanner", "parser":
+		// Their messages are fixed texts, which name a character at most.
+		return "not valid YAML: " + msg
+	}
+	return "not valid YAML"
+}
+
+// The constructor messages of the YAML library whose names yamlError
+// keeps: a key that the format does not know, and a key named twice.
+var (
+	reUnknownField = regexp.MustCompile(`^field (\S+) not found in type `)
+	reFieldTwice   = regexp.MustCompile(`^field (\S+) already set in type `)
+	reKeyTwice     = regexp.MustCompile(`^mapping key ("(?:[^"\\]|\\.)*") already defined`)
+)
 
 // Load decodes a pack from one YAML document, or one pack from several,
 // in order: a table of a later document whose suffix is the suffix of a
@@ -585,10 +836,12 @@ func (d packDoc) wrap(err error) error {
 // malformed keys or when block, two key patterns that leave the rule of
 // a name to the order of the map, a customer, an address, or a locations
 // key that breaks the checks of the package comment, a city or postcode
-// rule outside an address, and a column, key, when value, table column,
-// address field, or locations key that two documents rule differently,
+// rule outside an address, an unknown action or one beside rules that it
+// does not take, and a column, key, when value, table column, address
+// field, locations key, or action that two documents rule differently,
 // so that a mistyped pack fails instead of leaving a column or a key
-// without its rule.
+// without its rule. Each error of a document is a *LoadError, at a line
+// of its YAML where one is known.
 func Load(docs ...[]byte) (*Pack, error) {
 	if len(docs) == 0 {
 		return nil, errors.New("no pack")
@@ -600,44 +853,84 @@ func Load(docs ...[]byte) (*Pack, error) {
 			named[i].name = fmt.Sprint(i + 1)
 		}
 	}
-	return load(named)
+	p, _, err := load(named)
+	return p, err
 }
 
-func load(docs []packDoc) (*Pack, error) {
+// LoadWithConfig loads the pack documents base in order, as Load does,
+// then a project's config document (M-006): the config merges into the
+// tables of the packs as a later pack does, but where it rules otherwise
+// a rule of the packs (see the package comment), its rule replaces the
+// pack's instead of failing the load, and the replaced rules are
+// returned, in the order of the config. Two packs of base that rule one
+// thing differently still fail. The config may name no table, and no
+// suffix twice. Each error is a *LoadError: the packs of base are named
+// by their number from 1, and the config is unnamed.
+func LoadWithConfig(config []byte, base ...[]byte) (*Pack, []Override, error) {
+	docs := make([]packDoc, 0, len(base)+1)
+	for i, data := range base {
+		docs = append(docs, packDoc{name: fmt.Sprint(i + 1), data: data})
+	}
+	return load(append(docs, packDoc{data: config, config: true}))
+}
+
+func load(docs []packDoc) (*Pack, []Override, error) {
 	var files []tableFile          // the tables so far, merged
 	var tables []*Table            // the table of each file
+	var overrides []Override       // the rules that the config replaced
 	bySuffix := map[string][]int{} // the files of earlier packs by suffix in lower case
 	for _, d := range docs {
 		var f packFile
 		if err := yaml.Load(d.data, &f, yaml.WithKnownFields(), yaml.WithUniqueKeys()); err != nil {
-			return nil, d.wrap(err)
+			return nil, nil, d.wrap(0, yamlError(err))
 		}
+		lines := linesOf(d.data)
 		if f.Format != Format {
-			return nil, d.wrap(fmt.Errorf("format %d: only format %d is known", f.Format, Format))
+			return nil, nil, d.wrap(lines.format, fmt.Errorf("format %d: only format %d is known", f.Format, Format))
 		}
-		if len(f.Tables) == 0 {
-			return nil, d.wrap(errors.New("the pack names no table"))
+		if len(f.Tables) == 0 && !d.config {
+			return nil, nil, d.wrap(0, errors.New("the pack names no table"))
 		}
 		var added []tableFile
+		seen := map[string]bool{} // the suffixes of the config, in lower case
 		for i, tf := range f.Tables {
-			at := bySuffix[strings.ToLower(tf.Suffix)]
+			if i < len(lines.actions) {
+				tf.actionLine = lines.actions[i]
+			}
+			fail := func(err error) error {
+				return d.wrap(lines.table(i), fmt.Errorf("table %d: %w", i+1, err))
+			}
+			suffix := strings.ToLower(tf.Suffix)
+			if d.config && seen[suffix] && suffix != "" {
+				return nil, nil, fail(fmt.Errorf("%s: the suffix of an earlier table of the config", tf.Suffix))
+			}
+			seen[suffix] = true
+			at := bySuffix[suffix]
 			if len(at) > 1 {
-				return nil, d.wrap(fmt.Errorf("table %d: %s: the suffix of %d tables of earlier packs", i+1, tf.Suffix, len(at)))
+				return nil, nil, fail(fmt.Errorf("%s: the suffix of %d tables of earlier packs", tf.Suffix, len(at)))
 			}
 			if len(at) == 1 {
-				merged, err := mergeTable(files[at[0]], tf)
+				var ov *replaced
+				if d.config {
+					ov = &replaced{suffix: tables[at[0]].suffix}
+				}
+				merged, err := mergeTable(files[at[0]], tf, ov)
+				var t *Table
 				if err == nil {
-					tables[at[0]], err = newTable(merged)
+					t, err = newTable(merged)
 				}
 				if err != nil {
-					return nil, d.wrap(fmt.Errorf("table %d: %w", i+1, err))
+					return nil, nil, fail(err)
 				}
-				files[at[0]] = merged
+				tables[at[0]], files[at[0]] = t, merged
+				if ov != nil {
+					overrides = append(overrides, ov.list...)
+				}
 				continue
 			}
 			t, err := newTable(tf)
 			if err != nil {
-				return nil, d.wrap(fmt.Errorf("table %d: %w", i+1, err))
+				return nil, nil, fail(err)
 			}
 			added = append(added, tf)
 			tables = append(tables, t)
@@ -648,38 +941,67 @@ func load(docs []packDoc) (*Pack, error) {
 			files = append(files, tf)
 		}
 	}
-	return &Pack{tables: tables}, nil
+	return &Pack{tables: tables}, overrides, nil
+}
+
+// replaced collects the rules of a pack table that the config replaces
+// (M-006 D-02). A nil *replaced is the merge of two packs, where a rule
+// that both give differently fails the load.
+type replaced struct {
+	suffix string
+	list   []Override
+}
+
+// add lists a replaced rule.
+func (r *replaced) add(what string) {
+	r.list = append(r.list, Override{Suffix: r.suffix, What: what})
 }
 
 // mergeTable returns the table base with the rules of add, a table of a
 // later pack with base's suffix, or an error when add names match
 // columns or rules a column, a key, a when value's column, or a table
-// column otherwise than base. The result is checked as any table is.
-func mergeTable(base, add tableFile) (tableFile, error) {
+// column otherwise than base. With ov, add is the config's table, whose
+// rules replace those of base that it rules otherwise, each listed in
+// ov (M-006 D-02). The result is checked as any table is.
+func mergeTable(base, add tableFile, ov *replaced) (tableFile, error) {
 	s := base.Suffix
 	if len(add.Match) > 0 {
 		return tableFile{}, fmt.Errorf("%s: match: a table of an earlier pack keeps its match columns", s)
 	}
 	out := base
 	var err error
-	if out.User, err = mergeName(s, "user column", base.User, add.User, strings.ToLower); err != nil {
+	if out.User, err = mergeName(s, "user column", base.User, add.User, strings.ToLower, ov); err != nil {
 		return tableFile{}, err
 	}
-	if out.Order, err = mergeName(s, "order column", base.Order, add.Order, strings.ToLower); err != nil {
+	if out.Order, err = mergeName(s, "order column", base.Order, add.Order, strings.ToLower, ov); err != nil {
 		return tableFile{}, err
 	}
-	if out.Customer, err = mergeName(s, "customer column", base.Customer, add.Customer, strings.ToLower); err != nil {
+	if out.Customer, err = mergeName(s, "customer column", base.Customer, add.Customer, strings.ToLower, ov); err != nil {
 		return tableFile{}, err
 	}
-	if out.Locations, err = mergeLocations(s, base.Locations, add.Locations); err != nil {
+	if out.Action, err = mergeName(s, "action", base.Action, add.Action, func(a string) string { return a }, ov); err != nil {
 		return tableFile{}, err
 	}
-	out.Address = mergeAddresses(base.Address, add.Address, strings.ToLower)
-	out.Columns, err = mergeRules(base.Columns, add.Columns, strings.ToLower, func(name string, a, b yaml.Node) error {
-		return sameRule(a, b, false, fmt.Sprintf("%s: column %s", s, name))
+	if out.Action != base.Action {
+		out.actionLine = add.actionLine
+	}
+	if out.Locations, err = mergeLocations(s, base.Locations, add.Locations, ov); err != nil {
+		return tableFile{}, err
+	}
+	out.Columns, err = mergeRules(base.Columns, add.Columns, strings.ToLower, func(name, had string, a, b yaml.Node) (yaml.Node, error) {
+		return mergeRule(a, b, false, "", "column", name, had, s, ov)
 	})
 	if err != nil {
 		return tableFile{}, err
+	}
+	if ov == nil {
+		out.Address = mergeAddresses(base.Address, add.Address, strings.ToLower)
+	} else {
+		var gone []addressFile
+		out.Address, gone = overrideAddresses(base.Address, add.Address, strings.ToLower, nodeRules(out.Columns, strings.ToLower, false))
+		for _, a := range gone {
+			ov.add("address " + a.names())
+		}
 	}
 	if add.Keys != nil {
 		if base.Keys == nil {
@@ -687,21 +1009,29 @@ func mergeTable(base, add tableFile) (tableFile, error) {
 			out.Keys = &k
 		} else {
 			k := *base.Keys
-			if k.Key, err = mergeName(s, "key column", base.Keys.Key, add.Keys.Key, strings.ToLower); err != nil {
+			if k.Key, err = mergeName(s, "key column", base.Keys.Key, add.Keys.Key, strings.ToLower, nil); err != nil {
 				return tableFile{}, err
 			}
-			if k.Value, err = mergeName(s, "value column", base.Keys.Value, add.Keys.Value, strings.ToLower); err != nil {
+			if k.Value, err = mergeName(s, "value column", base.Keys.Value, add.Keys.Value, strings.ToLower, nil); err != nil {
 				return tableFile{}, err
 			}
-			if k.Customer, err = mergeName(s, "customer key", base.Keys.Customer, add.Keys.Customer, LowerASCII); err != nil {
+			if k.Customer, err = mergeName(s, "customer key", base.Keys.Customer, add.Keys.Customer, LowerASCII, ov); err != nil {
 				return tableFile{}, err
 			}
-			k.Address = mergeAddresses(base.Keys.Address, add.Keys.Address, LowerASCII)
-			k.Rules, err = mergeRules(base.Keys.Rules, add.Keys.Rules, LowerASCII, func(name string, a, b yaml.Node) error {
-				return sameRule(a, b, true, fmt.Sprintf("%s: key %s", s, name))
+			k.Rules, err = mergeRules(base.Keys.Rules, add.Keys.Rules, LowerASCII, func(name, had string, a, b yaml.Node) (yaml.Node, error) {
+				return mergeRule(a, b, true, "", "key", name, had, s, ov)
 			})
 			if err != nil {
 				return tableFile{}, err
+			}
+			if ov == nil {
+				k.Address = mergeAddresses(base.Keys.Address, add.Keys.Address, LowerASCII)
+			} else {
+				var gone []addressFile
+				k.Address, gone = overrideAddresses(base.Keys.Address, add.Keys.Address, LowerASCII, nodeRules(k.Rules, LowerASCII, true))
+				for _, a := range gone {
+					ov.add("keys address " + a.names())
+				}
 			}
 			out.Keys = &k
 		}
@@ -716,8 +1046,8 @@ func mergeTable(base, add tableFile) (tableFile, error) {
 			out.When = append(out.When, w)
 			continue
 		}
-		out.When[at].Columns, err = mergeRules(out.When[at].Columns, w.Columns, strings.ToLower, func(name string, a, b yaml.Node) error {
-			return sameRule(a, b, false, fmt.Sprintf("%s: %s: column %s", s, w.label(), name))
+		out.When[at].Columns, err = mergeRules(out.When[at].Columns, w.Columns, strings.ToLower, func(name, had string, a, b yaml.Node) (yaml.Node, error) {
+			return mergeRule(a, b, false, w.tested()+": ", "column", name, had, s+": "+w.label(), ov)
 		})
 		if err != nil {
 			return tableFile{}, err
@@ -728,21 +1058,26 @@ func mergeTable(base, add tableFile) (tableFile, error) {
 
 // mergeName returns the column or key that base names, or add when base
 // names none, and an error when both name one and they differ by fold,
-// the comparison of their names.
-func mergeName(suffix, what, base, add string, fold func(string) string) (string, error) {
+// the comparison of their names; with ov, add's, the replaced one of
+// base listed as what and its name.
+func mergeName(suffix, what, base, add string, fold func(string) string, ov *replaced) (string, error) {
 	switch {
 	case add == "" || fold(base) == fold(add):
 		return base, nil
 	case base == "":
+		return add, nil
+	case ov != nil:
+		ov.add(what + " " + base)
 		return add, nil
 	}
 	return "", fmt.Errorf("%s: %s %s: an earlier pack names %s", suffix, what, add, base)
 }
 
 // mergeRules returns base with the entries of add whose names, compared
-// by fold, base does not have; for a name that both have, same returns
-// the error of a different rule.
-func mergeRules[V any](base, add map[string]V, fold func(string) string, same func(name string, a, b V) error) (map[string]V, error) {
+// by fold, base does not have; for a name that both have, add's name and
+// base's had, merge returns the entry of the result, under base's name,
+// or the error of a different rule.
+func mergeRules[V any](base, add map[string]V, fold func(string) string, merge func(name, had string, a, b V) (V, error)) (map[string]V, error) {
 	out := maps.Clone(base)
 	if out == nil {
 		out = make(map[string]V, len(add))
@@ -753,14 +1088,167 @@ func mergeRules[V any](base, add map[string]V, fold func(string) string, same fu
 	}
 	for _, name := range slices.Sorted(maps.Keys(add)) {
 		if had, ok := names[fold(name)]; ok {
-			if err := same(name, base[had], add[name]); err != nil {
+			v, err := merge(name, had, base[had], add[name])
+			if err != nil {
 				return nil, err
 			}
+			out[had] = v
 			continue
 		}
 		out[name] = add[name]
 	}
 	return out, nil
+}
+
+// mergeRule returns the rule of a column or key that base and add both
+// rule, named name in add and had in base: base's when they give the
+// same rule, else an error that starts with at and names name (as
+// sameRule's) between two packs. With ov, add is the config's: its rule
+// replaces base's, field by field where both are the fields of a value
+// of one form, and each replaced rule is listed in ov as prefix, kind
+// (column or key), and had, or as prefix, field, and had.path.
+func mergeRule(base, add yaml.Node, key bool, prefix, kind, name, had, at string, ov *replaced) (yaml.Node, error) {
+	what := fmt.Sprintf("%s: %s %s", at, kind, name)
+	if ov == nil {
+		return base, sameRule(base, add, key, what)
+	}
+	rb, err := ruleOf(&add, key)
+	if err != nil {
+		return yaml.Node{}, fmt.Errorf("%s: %w", what, err)
+	}
+	ra, err := ruleOf(&base, key)
+	if err != nil {
+		return yaml.Node{}, fmt.Errorf("%s: %w", what, err)
+	}
+	switch {
+	case ra.equal(rb):
+		return base, nil
+	case ra.Fields != nil && rb.Fields != nil && ra.JSON == rb.JSON:
+		merged, gone := mergeFields(&base, &add)
+		for _, w := range gone {
+			ov.add(prefix + "field " + had + w)
+		}
+		return merged, nil
+	}
+	ov.add(prefix + kind + " " + had)
+	return add, nil
+}
+
+// mergeFields returns the rule node of a serialized or JSON value whose
+// field rules are base's with add's (the config's, of the same form) in
+// place of each of base's that names the same field as one of add's or
+// can name a string of one, and the replaced rules: .path for a field,
+// " address" and the fields for an address. add's addresses replace each
+// address of base that shares one of their fields; an address of base
+// keeps only the fields whose role rules (country, state, city,
+// postcode) the merged fields still give, and goes when it is left
+// without a country or without a city and a postcode. add's else, if
+// any, replaces base's.
+func mergeFields(base, add *yaml.Node) (yaml.Node, []string) {
+	form, bFields, bAddress, bElse := ruleParts(base)
+	_, aFields, aAddress, aElse := ruleParts(add)
+	var gone []string
+	fields := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+	for i := 0; i+1 < len(bFields.Content); i += 2 {
+		bp, br := bFields.Content[i], bFields.Content[i+1]
+		replace := false
+		for j := 0; j+1 < len(aFields.Content); j += 2 {
+			ap, ar := aFields.Content[j], aFields.Content[j+1]
+			switch {
+			case ap.Value == bp.Value:
+				replace = true
+				if ar.Value != br.Value {
+					gone = append(gone, "."+bp.Value)
+				}
+			case fieldsMeet(Field{Path: ap.Value, Rule: Rule(ar.Value)}, Field{Path: bp.Value, Rule: Rule(br.Value)}):
+				replace = true
+				gone = append(gone, "."+bp.Value)
+			}
+		}
+		if !replace {
+			fields.Content = append(fields.Content, bp, br)
+		}
+	}
+	fields.Content = append(fields.Content, aFields.Content...)
+	gone = slices.Compact(gone)
+
+	out := yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: []*yaml.Node{form, fields}}
+	rules := map[string]Rule{}
+	for i := 0; i+1 < len(fields.Content); i += 2 {
+		rules[fields.Content[i].Value] = Rule(fields.Content[i+1].Value)
+	}
+	bAddrs, bErr := addressesOf(bAddress)
+	aAddrs, aErr := addressesOf(aAddress)
+	switch {
+	case bErr != nil || aErr != nil:
+		// newTable reports what cannot be read.
+		if a := cmp.Or(aAddress, bAddress); a != nil {
+			out.Content = append(out.Content, scalarNode("address"), a)
+		}
+	default:
+		addrs, replaced := overrideAddresses(bAddrs, aAddrs, func(s string) string { return s }, func(f string) Rule { return rules[f] })
+		for _, a := range replaced {
+			gone = append(gone, " address "+a.names())
+		}
+		if len(addrs) > 0 {
+			seq := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
+			for _, a := range addrs {
+				seq.Content = append(seq.Content, a.node())
+			}
+			out.Content = append(out.Content, scalarNode("address"), seq)
+		}
+	}
+	if e := cmp.Or(aElse, bElse); e != nil {
+		out.Content = append(out.Content, scalarNode("else"), e)
+	}
+	return out, gone
+}
+
+// ruleParts returns the parts of the mapping node of a rule of a
+// value's fields, which ruleOf reads: the key node of its form
+// (serialized or json), its fields, and its address and else, nil when
+// it has none.
+func ruleParts(n *yaml.Node) (form, fields, address, other *yaml.Node) {
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		switch k := n.Content[i]; k.Value {
+		case "address":
+			address = n.Content[i+1]
+		case "else":
+			other = n.Content[i+1]
+		default:
+			form, fields = k, n.Content[i+1]
+		}
+	}
+	return form, fields, address, other
+}
+
+// scalarNode returns a node of a string.
+func scalarNode(s string) *yaml.Node {
+	return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: s}
+}
+
+// addressesOf decodes an address list node, none for nil.
+func addressesOf(n *yaml.Node) ([]addressFile, error) {
+	var out []addressFile
+	if n == nil {
+		return nil, nil
+	}
+	err := n.Load(&out, yaml.WithKnownFields(), yaml.WithUniqueKeys())
+	return out, err
+}
+
+// nodeRules returns a function that gives the rule of a column, or of a
+// key named exactly, by its name passed through fold, from rule nodes:
+// "" for a name without a rule, or whose rule cannot be read or is the
+// rules of its value's fields.
+func nodeRules(nodes map[string]yaml.Node, fold func(string) string, key bool) func(string) Rule {
+	rules := make(map[string]Rule, len(nodes))
+	for name, n := range nodes {
+		if r, err := ruleOf(&n, key); err == nil {
+			rules[fold(name)] = r.Rule
+		}
+	}
+	return func(name string) Rule { return rules[name] }
 }
 
 // sameRule returns an error, which starts with what, when the rules of
@@ -791,6 +1279,10 @@ func newTable(tf tableFile) (*Table, error) {
 		user:     strings.ToLower(tf.User),
 		order:    strings.ToLower(tf.Order),
 		customer: strings.ToLower(tf.Customer),
+		action:   Action(tf.Action),
+	}
+	if err := checkAction(tf); err != nil {
+		return nil, fmt.Errorf("%s: %w", tf.Suffix, err)
 	}
 	if tf.Locations != nil {
 		l, err := newLocations(*tf.Locations)
@@ -800,8 +1292,9 @@ func newTable(tf tableFile) (*Table, error) {
 		t.locations = l
 	}
 	// A table of location rules keeps every row as it is, so it needs no
-	// column rule (M-005 D-26).
-	if len(tf.Columns) == 0 && t.locations == nil {
+	// column rule (M-005 D-26), nor does a table with an action (M-006
+	// D-01).
+	if len(tf.Columns) == 0 && t.locations == nil && t.action == "" {
 		return nil, fmt.Errorf("%s: no column rules", tf.Suffix)
 	}
 	// In sorted order, so that the error of a column named twice is the
@@ -828,13 +1321,15 @@ func newTable(tf tableFile) (*Table, error) {
 		}
 		t.keys = k
 	}
-	if len(tf.Match) == 0 {
+	// A table with an action may name no match columns, and they need no
+	// rule: its suffix alone can cover a table (M-006 D-01).
+	if len(tf.Match) == 0 && t.action == "" {
 		return nil, fmt.Errorf("%s: no match columns", tf.Suffix)
 	}
 	for _, m := range tf.Match {
 		key := strings.ToLower(m)
 		_, ok := t.rules[key]
-		if !ok && (t.keys == nil || key != t.keys.value) && (t.locations == nil || !slices.Contains(t.locations.columns(), key)) {
+		if !ok && t.action == "" && (t.keys == nil || key != t.keys.value) && (t.locations == nil || !slices.Contains(t.locations.columns(), key)) {
 			return nil, fmt.Errorf("%s: match column %s has no rule", tf.Suffix, m)
 		}
 		t.match = append(t.match, key)
@@ -901,6 +1396,41 @@ func newTable(tf tableFile) (*Table, error) {
 		}
 	}
 	return t, nil
+}
+
+// checkAction reports whether a table's action is known and fits its
+// other keys (M-006 D-01): a keep or empty table has no column, key,
+// when, address, or locations rules, and no user, order, or customer
+// column, since no rule applies to its rows; a sweep table has no
+// locations key, whose rows stay as they are. The error of an unknown
+// action is at the action's line.
+func checkAction(tf tableFile) error {
+	a := Action(tf.Action)
+	switch a {
+	case "":
+		return nil
+	case ActionKeep, ActionEmpty:
+	case ActionSweep:
+		if tf.Locations != nil {
+			return fmt.Errorf("action %s: no locations key, as the rows of a table of location rules stay as they are", a)
+		}
+		return nil
+	default:
+		return withLine(tf.actionLine, fmt.Errorf("action: unknown, want %s, %s, or %s", ActionKeep, ActionSweep, ActionEmpty))
+	}
+	for _, other := range []struct {
+		what string
+		has  bool
+	}{
+		{"column rules", len(tf.Columns) > 0}, {"keys", tf.Keys != nil}, {"when blocks", len(tf.When) > 0},
+		{"address", len(tf.Address) > 0}, {"locations key", tf.Locations != nil},
+		{"user column", tf.User != ""}, {"order column", tf.Order != ""}, {"customer column", tf.Customer != ""},
+	} {
+		if other.has {
+			return fmt.Errorf("action %s: no %s, as no rule applies to the rows", a, other.what)
+		}
+	}
+	return nil
 }
 
 // checkRule reports whether rule is a rule of a column or a field.

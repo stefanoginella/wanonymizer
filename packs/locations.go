@@ -146,8 +146,9 @@ func (t *Table) checkLocations(suffix string) error {
 }
 
 // mergeLocations returns the locations key of base, or of add when base
-// has none, and an error when both have one and they differ.
-func mergeLocations(suffix string, base, add *locationsFile) (*locationsFile, error) {
+// has none, and an error when both have one and they differ; with ov,
+// add's (the config's, M-006 D-02), base's listed as replaced.
+func mergeLocations(suffix string, base, add *locationsFile, ov *replaced) (*locationsFile, error) {
 	switch {
 	case add == nil:
 		return base, nil
@@ -159,6 +160,10 @@ func mergeLocations(suffix string, base, add *locationsFile) (*locationsFile, er
 			strings.ToLower(l.Code), strings.ToLower(l.Type)}
 	}
 	if fold(*base) != fold(*add) {
+		if ov != nil {
+			ov.add("locations")
+			return add, nil
+		}
 		return nil, fmt.Errorf("%s: locations: an earlier pack names them differently", suffix)
 	}
 	return base, nil

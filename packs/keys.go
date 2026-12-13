@@ -220,8 +220,14 @@ func (p pattern) anyGlob() string {
 // serialized or json maps each field path to a rule, whose key address,
 // if any, lists the addresses of those fields (M-005 D-22), and whose
 // key else, if any, is hash, the rule of a value that is a hash whole
-// and no serialized or JSON text (M-005 D-30).
+// and no serialized or JSON text (M-005 D-30). An error is at the line
+// of the node, or of the part of it that fails.
 func ruleOf(n *yaml.Node, key bool) (KeyRule, error) {
+	r, err := decodeRule(n, key)
+	return r, withLine(n.Line, err)
+}
+
+func decodeRule(n *yaml.Node, key bool) (KeyRule, error) {
 	switch n.Kind {
 	case yaml.ScalarNode:
 		rule := Rule(n.Value)
@@ -294,7 +300,7 @@ func ruleOf(n *yaml.Node, key bool) (KeyRule, error) {
 	var files []addressFile
 	if address != nil {
 		if err := address.Load(&files, yaml.WithKnownFields(), yaml.WithUniqueKeys()); err != nil {
-			return KeyRule{}, fmt.Errorf("%s: address: %w", form, err)
+			return KeyRule{}, fmt.Errorf("%s: address: %w", form, yamlError(err))
 		}
 	}
 	addrs, err := fieldAddresses(files, out)

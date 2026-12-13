@@ -7,6 +7,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"go.yaml.in/yaml/v4"
 )
 
 // Address is one address of a row, a key set, or a serialized or JSON
@@ -54,6 +56,88 @@ func mergeAddresses(base, add []addressFile, fold func(string) string) []address
 		}
 	}
 	return out
+}
+
+// roles returns the fields of the address by role, in the order of
+// the format, each with its name as written, "" for none.
+func (a addressFile) roles() [5][2]string {
+	return [5][2]string{
+		{"country", a.Country}, {"country-state", a.CountryState}, {"state", a.State},
+		{"city", a.City}, {"postcode", a.Postcode},
+	}
+}
+
+// names returns the fields of the address joined by ", ", in the order
+// of the format: country, state, city, postcode.
+func (a addressFile) names() string {
+	var out []string
+	for _, f := range a.roles() {
+		if f[1] != "" {
+			out = append(out, f[1])
+		}
+	}
+	return strings.Join(out, ", ")
+}
+
+// node returns the YAML form of the address.
+func (a addressFile) node() *yaml.Node {
+	n := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+	for _, f := range a.roles() {
+		if f[1] != "" {
+			n.Content = append(n.Content, scalarNode(f[0]), scalarNode(f[1]))
+		}
+	}
+	return n
+}
+
+// overrideAddresses returns the addresses of add, a config's (M-006
+// D-02), then each of base that is not one of add's and shares no field
+// with one of add's (by fold), and the addresses of base that add
+// replaced, those that share a field. An address of base that stays
+// keeps only the fields whose rule, by ruleOf of the folded name, its
+// role still requires (a config rule that changes it takes the field out
+// of the address), and goes when it is left without its country or
+// without a city and a postcode.
+func overrideAddresses(base, add []addressFile, fold func(string) string, ruleOf func(field string) Rule) (out, replaced []addressFile) {
+	out = slices.Clone(add)
+	in := map[string]bool{}
+	for _, a := range add {
+		for _, f := range a.roles() {
+			if f[1] != "" {
+				in[fold(f[1])] = true
+			}
+		}
+	}
+	for _, b := range base {
+		if slices.ContainsFunc(add, func(a addressFile) bool { return a.folded(fold) == b.folded(fold) }) {
+			continue
+		}
+		shares := false
+		for _, f := range b.roles() {
+			shares = shares || f[1] != "" && in[fold(f[1])]
+		}
+		if shares {
+			replaced = append(replaced, b)
+			continue
+		}
+		kept := b
+		for _, f := range []struct {
+			role string
+			name *string
+		}{
+			{"country", &kept.Country}, {"country-state", &kept.CountryState}, {"state", &kept.State},
+			{"city", &kept.City}, {"postcode", &kept.Postcode},
+		} {
+			if *f.name != "" && ruleOf(fold(*f.name)) != addressRole[f.role] {
+				*f.name = ""
+			}
+		}
+		if kept.Country == "" && kept.CountryState == "" || kept.City == "" && kept.Postcode == "" {
+			continue
+		}
+		out = append(out, kept)
+	}
+	return out, replaced
 }
 
 // addressRole is the rule that each field of an address must have where

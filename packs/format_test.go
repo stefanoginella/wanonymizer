@@ -1,6 +1,7 @@
 package packs_test
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -914,5 +915,235 @@ func TestLoadReadsARecursiveJSONPathAndRejectsItElsewhere(t *testing.T) {
 				t.Errorf("Load error %q does not name %q", err, c.word)
 			}
 		})
+	}
+}
+
+// actionPack has a table of each whole-table choice of M-006 D-01: keep
+// and empty with no match columns, and sweep with match columns that
+// need no rule, a column rule, and key rules.
+const actionPack = `format: 1
+tables:
+  - suffix: acme_log
+    action: keep
+  - suffix: acme_cache
+    action: empty
+  - suffix: acme_queue
+    action: sweep
+    match: [id, opt_name, opt_value]
+    columns: {opt_name: keep, email: email}
+    keys:
+      key: opt_name
+      value: opt_value
+      rules: {acme_secret: remove}
+`
+
+// M-006 D-01, risk "a pack misses a column or a key": a table loads with
+// its action, a keep or empty table with no match columns matches by its
+// name alone, also where the dump gives no column names, a sweep table
+// keeps its rules, and a table with match columns or column rules whose
+// columns are unknown is still ColumnsUnknown, so the run stops rather
+// than leave a ruled column unruled.
+func TestATableWithAnActionLoadsAndMatchesByItsName(t *testing.T) {
+	p, err := packs.Load([]byte(actionPack))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	for _, c := range []struct {
+		name    string
+		columns []string
+		match   packs.Match
+		action  packs.Action
+	}{
+		{"wp_acme_log", nil, packs.Matched, packs.ActionKeep},
+		{"wp_acme_log", []string{"id", "message"}, packs.Matched, packs.ActionKeep},
+		{"wp_acme_cache", nil, packs.Matched, packs.ActionEmpty},
+		{"wp_acme_queue", []string{"id", "opt_name", "opt_value", "email"}, packs.Matched, packs.ActionSweep},
+		{"wp_acme_queue", nil, packs.ColumnsUnknown, packs.ActionSweep},
+	} {
+		tbl, m := p.Match(c.name, "", c.columns)
+		if m != c.match || tbl == nil || tbl.Action() != c.action {
+			t.Errorf("Match(%s, %v) = %v; want %v with action %s", c.name, c.columns, m, c.match, c.action)
+		}
+	}
+	if tbl, m := p.Match("wp_2_acme_log", "wp_", nil); m != packs.ColumnsUnknown || tbl == nil {
+		t.Errorf("Match(wp_2_acme_log, prefix wp_) = %v; want ColumnsUnknown, as the prefix does not fit", m)
+	}
+	queue, _ := p.Match("wp_acme_queue", "", []string{"id", "opt_name", "opt_value"})
+	if r, _ := queue.Rule("email"); r != packs.Email {
+		t.Errorf("sweep table: column email rule %q, want email", r)
+	}
+	if r, _ := queue.Keys().Rule("wp_acme_queue", "acme_secret"); r.Rule != packs.Remove {
+		t.Errorf("sweep table: key acme_secret rule %q, want remove", r.Rule)
+	}
+}
+
+// M-006 D-01, risk "a pack misses a column or a key": a keep or empty
+// table that also gives rules, a user, order, or customer column, or a
+// locations key, a sweep table with a locations key, and two packs that
+// give one table different actions fail to load and name the table, so
+// that no rule is silently left out.
+func TestLoadRejectsAnActionBesideWhatItDoesNotTake(t *testing.T) {
+	for _, c := range []struct{ name, table string }{
+		{"keep with a when block", "action: keep\n    match: [kind]\n    when: [{column: kind, value: x, columns: {kind: keep}}]"},
+		{"keep with an address", "action: keep\n    match: [c]\n    address: [{country: c, city: t}]"},
+		{"empty with a user column", "action: empty\n    match: [uid]\n    user: uid"},
+		{"empty with an order column", "action: empty\n    match: [oid]\n    order: oid"},
+		{"keep with a locations key", "action: keep\n    match: [i, c, s]\n    locations: {role: tax-rate, id: i, country: c, state: s}"},
+		{"sweep with a locations key", "action: sweep\n    match: [i, c, s]\n    locations: {role: tax-rate, id: i, country: c, state: s}"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			data := "format: 1\ntables:\n  - suffix: acme_t\n    " + c.table + "\n"
+			_, err := packs.Load([]byte(data))
+			if err == nil || !strings.Contains(err.Error(), "acme_t") || !strings.Contains(err.Error(), "action") {
+				t.Errorf("Load error %v of\n%s\ndoes not reject the action of acme_t", err, data)
+			}
+		})
+	}
+	other := []byte("format: 1\ntables:\n  - suffix: acme_log\n    action: empty\n")
+	if _, err := packs.Load([]byte(actionPack), other); err == nil || !strings.HasPrefix(err.Error(), "pack 2: ") || !strings.Contains(err.Error(), "action") {
+		t.Errorf("Load of two packs with two actions for acme_log: %v; want an error of pack 2 that names the action", err)
+	}
+}
+
+// M-006 AC-07 (an error at its line), risk "an original value appears in
+// a log, a report, or an error": a document that the YAML library cannot
+// read fails with the line of the fault and a reason of the packs' own,
+// never the library's message, which quotes the value.
+func TestALoadErrorNamesItsLineAndNoValue(t *testing.T) {
+	for _, c := range []struct {
+		name, doc string
+		line      int
+		word      string // what the reason names
+	}{
+		{"a format that is no number", "format: planted\n", 1, "wrong type"},
+		{"match columns that are no list", "format: 1\ntables:\n  - suffix: t\n    match: planted\n", 4, "wrong type"},
+		{"a value's address that is no list", "format: 1\ntables:\n  - suffix: t\n    match: [id]\n    columns:\n      id: keep\n      v:\n        serialized: {a: keep}\n        address: planted\n", 9, "wrong type"},
+		{"a key named twice", "format: 1\ntables:\n  - suffix: t\n    match: [id]\n    match: [planted]\n", 5, "match"},
+		{"a broken list", "format: 1\ntables:\n  - suffix: [planted\n", 4, "not valid YAML"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, _, err := packs.LoadWithConfig([]byte(c.doc))
+			var le *packs.LoadError
+			if !errors.As(err, &le) {
+				t.Fatalf("LoadWithConfig error %v, want a *LoadError", err)
+			}
+			if le.Pack != "" || le.Line != c.line || !strings.Contains(le.Err.Error(), c.word) {
+				t.Errorf("LoadError %q of pack %q at line %d; want the config at line %d naming %q", le.Err, le.Pack, le.Line, c.line, c.word)
+			}
+			if strings.Contains(err.Error(), "planted") {
+				t.Errorf("the error %q quotes a value of the document", err)
+			}
+		})
+	}
+}
+
+// overrideKindsBase and overrideKindsConfig: a config that rules
+// otherwise the order and customer columns, a JSON column's fields by a
+// path that meets them, the customer key, a locations key, and an action
+// of a pack, the M-006 D-02 kinds that config_test.go leaves out.
+const (
+	overrideKindsBase = `format: 1
+tables:
+  - suffix: orders
+    match: [id, ref, cust, cust2, meta_key, meta_value]
+    order: id
+    customer: cust
+    columns:
+      id: keep
+      ref: keep
+      cust: keep
+      cust2: keep
+      meta_key: keep
+      data: {json: {a.b: empty, a.c: empty}}
+    keys:
+      key: meta_key
+      value: meta_value
+      customer: _customer
+      rules: {_customer: keep, _customer2: keep}
+  - suffix: rates
+    match: [rid, rc, rs]
+    locations: {role: tax-rate, id: rid, country: rc, state: rs}
+  - suffix: acme_log
+    action: sweep
+`
+	overrideKindsConfig = `format: 1
+tables:
+  - suffix: orders
+    order: ref
+    customer: cust2
+    columns:
+      data: {json: {a.*: keep}}
+    keys: {customer: _customer2}
+  - suffix: rates
+    locations: {role: tax-rate, id: rid, country: rs, state: rc}
+  - suffix: acme_log
+    action: keep
+`
+)
+
+// M-006 D-02 (AC-04), risk "a pack misses a column or a key": the config
+// replaces the order and customer columns, the customer key, a locations
+// key, and an action; a field path of the config that can name a field
+// of the pack's replaces it, so no two paths meet; and each replaced
+// rule is listed in the order of the config, word for word.
+func TestAConfigReplacesTheOtherKindsOfRules(t *testing.T) {
+	p, overrides, err := packs.LoadWithConfig([]byte(overrideKindsConfig), []byte(overrideKindsBase))
+	if err != nil {
+		t.Fatalf("LoadWithConfig: %v", err)
+	}
+	orders, _ := p.Match("wp_orders", "", []string{"id", "ref", "cust", "cust2", "meta_key", "meta_value"})
+	data, _ := orders.Column("data")
+	if orders.Order() != "ref" || orders.Customer() != "cust2" || orders.Keys().Customer() != "_customer2" ||
+		!slices.Equal(data.Fields, []packs.Field{{Path: "a.*", Rule: packs.Keep}}) {
+		t.Errorf("orders: order %q, customer %q, customer key %q, data fields %v; want the config's ref, cust2, _customer2, and a.* keep",
+			orders.Order(), orders.Customer(), orders.Keys().Customer(), data.Fields)
+	}
+	rates, _ := p.Match("wp_rates", "", []string{"rid", "rc", "rs"})
+	if l := rates.Locations(); l == nil || l.Country != "rs" || l.State != "rc" {
+		t.Errorf("rates: locations %+v, want the config's", l)
+	}
+	if log, _ := p.Match("wp_acme_log", "", nil); log == nil || log.Action() != packs.ActionKeep {
+		t.Errorf("acme_log: want the config's action keep")
+	}
+	want := []packs.Override{
+		{Suffix: "orders", What: "order column id"},
+		{Suffix: "orders", What: "customer column cust"},
+		{Suffix: "orders", What: "field data.a.b"},
+		{Suffix: "orders", What: "field data.a.c"},
+		{Suffix: "orders", What: "customer key _customer"},
+		{Suffix: "rates", What: "locations"},
+		{Suffix: "acme_log", What: "action sweep"},
+	}
+	if !slices.Equal(overrides, want) {
+		t.Errorf("replaced rules %+v, want %+v", overrides, want)
+	}
+}
+
+// M-006 D-02, risk "a pack misses a column or a key": a config rule that
+// changes the city rule of a pack's address takes the city out of the
+// address, so the config loads; a config that names one suffix twice
+// fails, so that no config rule replaces another silently; a config with
+// an empty table list loads, and a pack with none still fails.
+func TestAConfigChangesAnAddressFieldAndNamesEachSuffixOnce(t *testing.T) {
+	const base = "format: 1\ntables:\n  - suffix: shops\n    match: [id, country, city]\n    address: [{country: country, city: city}]\n    columns: {id: keep, country: keep, city: city}\n"
+	p, overrides, err := packs.LoadWithConfig([]byte("format: 1\ntables:\n  - suffix: shops\n    columns: {city: keep}\n"), []byte(base))
+	if err != nil {
+		t.Fatalf("LoadWithConfig of a config that keeps an address's city: %v", err)
+	}
+	shops, _ := p.Match("wp_shops", "", []string{"id", "country", "city"})
+	if r, _ := shops.Rule("city"); r != packs.Keep || len(shops.Addresses()) != 0 ||
+		!slices.Equal(overrides, []packs.Override{{Suffix: "shops", What: "column city"}}) {
+		t.Errorf("city %q, addresses %+v, replaced %+v; want keep, no address, and column city", r, shops.Addresses(), overrides)
+	}
+
+	twice := "format: 1\ntables:\n  - suffix: acme_log\n    action: keep\n  - suffix: ACME_LOG\n    action: empty\n"
+	if _, _, err := packs.LoadWithConfig([]byte(twice), []byte(base)); err == nil || !strings.Contains(err.Error(), "table 2") {
+		t.Errorf("LoadWithConfig of a config with one suffix twice: %v; want an error of table 2", err)
+	}
+	if _, _, err := packs.LoadWithConfig([]byte("format: 1\ntables: []\n"), []byte(base)); err != nil {
+		t.Errorf("LoadWithConfig of a config with an empty table list: %v", err)
+	}
+	if _, err := packs.Load([]byte(base), []byte("format: 1\ntables: []\n")); err == nil {
+		t.Errorf("Load accepted a pack with an empty table list")
 	}
 }
