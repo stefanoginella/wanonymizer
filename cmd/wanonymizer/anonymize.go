@@ -1,6 +1,8 @@
 package main
 
 import (
+	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"slices"
@@ -155,6 +157,14 @@ func parseAnonymize(args []string) (anonymizeOptions, error) {
 		}
 		files = append(files, args[0])
 		args = args[1:]
+	}
+
+	// A --config with an empty value names no file: a usage error, as a
+	// flag without its value is (M-006 F-38).
+	named := false
+	fs.Visit(func(f *flag.Flag) { named = named || f.Name == "config" })
+	if named && opts.config == "" {
+		return opts, errors.New("--config needs a FILE, not an empty value")
 	}
 
 	switch len(files) {
