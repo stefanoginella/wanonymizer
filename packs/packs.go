@@ -998,10 +998,12 @@ func mergeTable(base, add tableFile, ov *replaced) (tableFile, error) {
 		out.Address = mergeAddresses(base.Address, add.Address, strings.ToLower)
 	} else {
 		var gone []addressFile
-		out.Address, gone = overrideAddresses(base.Address, add.Address, strings.ToLower, nodeRules(out.Columns, strings.ToLower, false))
+		var orphans []string
+		out.Address, gone, orphans = overrideAddresses(base.Address, add.Address, strings.ToLower, nodeRules(out.Columns, strings.ToLower, false))
 		for _, a := range gone {
 			ov.add("address " + a.names())
 		}
+		emptyOrphans(out.Columns, orphans, strings.ToLower, "column ", ov)
 	}
 	if add.Keys != nil {
 		if base.Keys == nil {
@@ -1028,10 +1030,12 @@ func mergeTable(base, add tableFile, ov *replaced) (tableFile, error) {
 				k.Address = mergeAddresses(base.Keys.Address, add.Keys.Address, LowerASCII)
 			} else {
 				var gone []addressFile
-				k.Address, gone = overrideAddresses(base.Keys.Address, add.Keys.Address, LowerASCII, nodeRules(k.Rules, LowerASCII, true))
+				var orphans []string
+				k.Address, gone, orphans = overrideAddresses(base.Keys.Address, add.Keys.Address, LowerASCII, nodeRules(k.Rules, LowerASCII, true))
 				for _, a := range gone {
 					ov.add("keys address " + a.names())
 				}
+				emptyOrphans(k.Rules, orphans, LowerASCII, "key ", ov)
 			}
 			out.Keys = &k
 		}
@@ -1186,9 +1190,17 @@ func mergeFields(base, add *yaml.Node) (yaml.Node, []string) {
 			out.Content = append(out.Content, scalarNode("address"), a)
 		}
 	default:
-		addrs, replaced := overrideAddresses(bAddrs, aAddrs, func(s string) string { return s }, func(f string) Rule { return rules[f] })
+		addrs, replaced, orphans := overrideAddresses(bAddrs, aAddrs, func(s string) string { return s }, func(f string) Rule { return rules[f] })
 		for _, a := range replaced {
 			gone = append(gone, " address "+a.names())
+		}
+		// A city or postcode field whose address went takes empty (M-006
+		// D-14).
+		for i := 0; i+1 < len(fields.Content); i += 2 {
+			if slices.Contains(orphans, fields.Content[i].Value) {
+				fields.Content[i+1] = scalarNode(string(Empty))
+				gone = append(gone, "."+fields.Content[i].Value)
+			}
 		}
 		if len(addrs) > 0 {
 			seq := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
@@ -1249,6 +1261,21 @@ func nodeRules(nodes map[string]yaml.Node, fold func(string) string, key bool) f
 		}
 	}
 	return func(name string) Rule { return rules[name] }
+}
+
+// emptyOrphans gives each column or key of orphans, a city or postcode
+// whose address went (overrideAddresses), the rule empty in nodes, by
+// its name passed through fold, and lists its replaced rule as kind and
+// its name: such a rule only works inside an address (M-006 D-14).
+func emptyOrphans(nodes map[string]yaml.Node, orphans []string, fold func(string) string, kind string, ov *replaced) {
+	for _, o := range orphans {
+		for name := range nodes {
+			if fold(name) == fold(o) {
+				nodes[name] = *scalarNode(string(Empty))
+				ov.add(kind + name)
+			}
+		}
+	}
 }
 
 // sameRule returns an error, which starts with what, when the rules of

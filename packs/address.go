@@ -97,14 +97,25 @@ func (a addressFile) node() *yaml.Node {
 // keeps only the fields whose rule, by ruleOf of the folded name, its
 // role still requires (a config rule that changes it takes the field out
 // of the address), and goes when it is left without its country or
-// without a city and a postcode.
-func overrideAddresses(base, add []addressFile, fold func(string) string, ruleOf func(field string) Rule) (out, replaced []addressFile) {
+// without a city and a postcode. orphans are the city and postcode
+// fields of the addresses that add replaced or that went, as base names
+// them, whose rule is still city or postcode and that no address of out
+// holds: a rule that only works inside an address, which the caller
+// turns into empty (M-006 D-14).
+func overrideAddresses(base, add []addressFile, fold func(string) string, ruleOf func(field string) Rule) (out, replaced []addressFile, orphans []string) {
 	out = slices.Clone(add)
 	in := map[string]bool{}
 	for _, a := range add {
 		for _, f := range a.roles() {
 			if f[1] != "" {
 				in[fold(f[1])] = true
+			}
+		}
+	}
+	gone := func(b addressFile) {
+		for _, f := range []struct{ role, name string }{{"city", b.City}, {"postcode", b.Postcode}} {
+			if f.name != "" && !in[fold(f.name)] && ruleOf(fold(f.name)) == addressRole[f.role] {
+				orphans = append(orphans, f.name)
 			}
 		}
 	}
@@ -118,6 +129,7 @@ func overrideAddresses(base, add []addressFile, fold func(string) string, ruleOf
 		}
 		if shares {
 			replaced = append(replaced, b)
+			gone(b)
 			continue
 		}
 		kept := b
@@ -133,11 +145,12 @@ func overrideAddresses(base, add []addressFile, fold func(string) string, ruleOf
 			}
 		}
 		if kept.Country == "" && kept.CountryState == "" || kept.City == "" && kept.Postcode == "" {
+			gone(b)
 			continue
 		}
 		out = append(out, kept)
 	}
-	return out, replaced
+	return out, replaced, orphans
 }
 
 // addressRole is the rule that each field of an address must have where
