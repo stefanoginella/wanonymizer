@@ -1481,7 +1481,11 @@ func keyColumn(rep *report.Report, name string, table *packs.Table, column strin
 // rule that can apply to it, its when blocks' included: replaced when a
 // rule replaces it, else emptied when a rule empties it, else kept;
 // swept when no rule names it, or with --strict emptied (M-004 D-02).
-// The rules of its fields replace it (M-005 D-15).
+// The rules of its fields replace it (M-005 D-15). A column that a when
+// block of the project's config rules takes the weakest class of its
+// rules instead, kept before emptied before replaced, so that a column
+// that the config keeps in some rows is never named replaced (M-006
+// D-02).
 func columnClass(table *packs.Table, column string, strict bool) report.Class {
 	if table.Locations() != nil {
 		// Its rows stay as they are, not swept (M-005 D-26).
@@ -1495,10 +1499,17 @@ func columnClass(table *packs.Table, column string, strict bool) report.Class {
 	if c == report.Swept && strict {
 		c = report.Emptied
 	}
+	weakest := table.ConfigWhen(column)
 	for _, w := range table.WhenRules(column) {
 		wc := classOf(w.Rule)
 		if w.Fields != nil {
 			wc = report.Replaced
+		}
+		if weakest {
+			if wc == report.Kept || wc == report.Emptied && c == report.Replaced {
+				c = wc
+			}
+			continue
 		}
 		switch wc {
 		case report.Replaced:

@@ -310,11 +310,18 @@ type Table struct {
 	whens     []whenBlock // sorted by their tests
 	locations *Locations  // nil for a table whose rows hold no location rules
 	action    Action
+	cfgWhen   map[string]bool // the columns that a when block of the config rules, in lower case
 }
 
 // Action returns the whole-table choice of the table (M-006 D-01), or ""
 // when it has none.
 func (t *Table) Action() Action { return t.action }
+
+// ConfigWhen reports whether a when block of a project's config rules
+// the column, compared without case (M-006 D-02): its rules then differ
+// by row in ways that the config chose, so the report names the
+// weakest of them, never a column that some rows keep as replaced.
+func (t *Table) ConfigWhen(column string) bool { return t.cfgWhen[strings.ToLower(column)] }
 
 // whenBlock is a when block of a table (M-005 D-47): the values that its
 // columns must all hold in a row, and the rules that it gives columns
@@ -636,6 +643,10 @@ type tableFile struct {
 	Action    string               `yaml:"action"`
 
 	actionLine int // the line of the action in its pack's YAML, or 0
+	// cfgWhen are the columns, in lower case, that a when block of a
+	// project's config rules (M-006): the report gives them the class
+	// of the weakest of their rules (Table.ConfigWhen).
+	cfgWhen []string
 }
 
 type keysFile struct {
@@ -897,6 +908,13 @@ func load(docs []packDoc) (*Pack, []Override, error) {
 			if i < len(lines.actions) {
 				tf.actionLine = lines.actions[i]
 			}
+			if d.config {
+				for _, w := range tf.When {
+					for c := range w.Columns {
+						tf.cfgWhen = append(tf.cfgWhen, strings.ToLower(c))
+					}
+				}
+			}
 			fail := func(err error) error {
 				return d.wrap(lines.table(i), fmt.Errorf("table %d: %w", i+1, err))
 			}
@@ -1043,13 +1061,19 @@ func mergeTable(base, add tableFile, ov *replaced) (tableFile, error) {
 	// A block of add that tests what a block of base tests adds its
 	// columns to it; any other is a block of its own, which newTable
 	// checks against the others (M-005 D-47).
+	// With ov, a column of a config block that base's block does not
+	// rule takes the place of base's table rule in the rows that the
+	// block meets, so that rule is listed too.
 	out.When = slices.Clone(base.When)
+	out.cfgWhen = add.cfgWhen
 	for _, w := range add.When {
 		at := slices.IndexFunc(out.When, w.sameTests)
 		if at < 0 || w.checkTests(0) != nil {
+			whenReplaced(base.Columns, out.Columns, w.Columns, nil, w.tested()+": ", ov)
 			out.When = append(out.When, w)
 			continue
 		}
+		whenReplaced(base.Columns, out.Columns, w.Columns, out.When[at].Columns, w.tested()+": ", ov)
 		out.When[at].Columns, err = mergeRules(out.When[at].Columns, w.Columns, strings.ToLower, func(name, had string, a, b yaml.Node) (yaml.Node, error) {
 			return mergeRule(a, b, false, w.tested()+": ", "column", name, had, s+": "+w.label(), ov)
 		})
@@ -1075,6 +1099,61 @@ func mergeName(suffix, what, base, add string, fold func(string) string, ov *rep
 		return add, nil
 	}
 	return "", fmt.Errorf("%s: %s %s: an earlier pack names %s", suffix, what, add, base)
+}
+
+// whenReplaced lists in ov, under prefix, each table rule of base (a
+// pack's columns) that a column rule of a config when block, cols, takes
+// the place of in the rows that the block meets (M-006 D-02): a column
+// that the block's own rules in base, had, do not name (those are
+// mergeRule's), whose table rule the config leaves as base gives it in
+// merged (else it is listed as a column already), and whose block rule
+// differs from it. Where both are the fields of a value of one form,
+// each field of base's that the block does not rule the same is listed,
+// as the block's rule replaces the whole column rule; else the column.
+// A rule that cannot be read is newTable's to report.
+func whenReplaced(base, merged, cols, had map[string]yaml.Node, prefix string, ov *replaced) {
+	if ov == nil {
+		return
+	}
+	find := func(m map[string]yaml.Node, name string) (string, yaml.Node, bool) {
+		for n, v := range m {
+			if strings.ToLower(n) == strings.ToLower(name) {
+				return n, v, true
+			}
+		}
+		return "", yaml.Node{}, false
+	}
+	for _, c := range slices.Sorted(maps.Keys(cols)) {
+		if _, _, ok := find(had, c); ok {
+			continue
+		}
+		name, bn, ok := find(base, c)
+		if !ok {
+			continue
+		}
+		_, mn, _ := find(merged, c)
+		rb, errB := ruleOf(&bn, false)
+		rm, errM := ruleOf(&mn, false)
+		an := cols[c]
+		ra, errA := ruleOf(&an, false)
+		if errB != nil || errM != nil || errA != nil || !rm.equal(rb) || ra.equal(rb) {
+			continue
+		}
+		if rb.Fields == nil || ra.Fields == nil || rb.JSON != ra.JSON {
+			ov.add(prefix + "column " + name)
+			continue
+		}
+		listed := false
+		for _, f := range rb.Fields {
+			if !slices.Contains(ra.Fields, f) {
+				ov.add(prefix + "field " + name + "." + f.Path)
+				listed = true
+			}
+		}
+		if !listed {
+			ov.add(prefix + "column " + name)
+		}
+	}
 }
 
 // mergeRules returns base with the entries of add whose names, compared
@@ -1307,6 +1386,12 @@ func newTable(tf tableFile) (*Table, error) {
 		order:    strings.ToLower(tf.Order),
 		customer: strings.ToLower(tf.Customer),
 		action:   Action(tf.Action),
+	}
+	for _, c := range tf.cfgWhen {
+		if t.cfgWhen == nil {
+			t.cfgWhen = map[string]bool{}
+		}
+		t.cfgWhen[c] = true
 	}
 	if err := checkAction(tf); err != nil {
 		return nil, fmt.Errorf("%s: %w", tf.Suffix, err)
