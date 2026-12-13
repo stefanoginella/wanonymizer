@@ -330,6 +330,31 @@ type jsonReport struct {
 	// A new key does not raise "format"; nil when the report has none.
 	AddressesKeptByRule          *int `json:"addresses_kept_by_rule"`
 	AddressesReplacedBeforeRules *int `json:"addresses_replaced_before_rules"`
+	// The keys of the project config (M-006), on a run with --config: the
+	// config files read, as given and derived (D-05); each dump table with
+	// a whole-table choice (D-01); each built-in rule that the config
+	// replaced (D-02); and the counts of the always and never lists (D-06,
+	// D-08). nil when the report has none.
+	ConfigFiles     []string             `json:"config_files"`
+	TableActions    []jsonTableAction    `json:"table_actions"`
+	ConfigOverrides []jsonConfigOverride `json:"config_overrides"`
+	AlwaysReplaced  *int                 `json:"always_replaced"`
+	NeverKept       *int                 `json:"never_kept"`
+}
+
+// jsonTableAction is a dump table whose config table sets a whole-table
+// choice: keep, sweep, or empty (M-006 D-01).
+type jsonTableAction struct {
+	Name   string `json:"name"`
+	Action string `json:"action"`
+}
+
+// jsonConfigOverride is a built-in rule that a config rule replaced
+// (M-006 D-02): the pack table's suffix, and what it rules, as "column
+// X", "key Y", or "field Y.a.b".
+type jsonConfigOverride struct {
+	Suffix string `json:"suffix"`
+	What   string `json:"what"`
 }
 
 // jsonCounts is what the sweep changed, per detector of M-004.AC-07:
@@ -425,7 +450,7 @@ type jsonTableWithoutRule struct {
 }
 
 // decodeReport decodes the --report file with the keys of D-13, of
-// M-003, of M-004.AC-07, and of M-005.AC-05 and AC-07 only.
+// M-003, of M-004.AC-07, of M-005.AC-05 and AC-07, and of M-006 only.
 func decodeReport(t *testing.T, data []byte) jsonReport {
 	t.Helper()
 	dec := json.NewDecoder(bytes.NewReader(data))

@@ -1,0 +1,9 @@
+format: 1
+always:
+  - Zorblex
+  - Maison Éclat
+never:
+  - help@acme-shop.it
+  - "+1 202-555-0100"
+  - 93.184.216.34
+  - helpdesk team
