@@ -210,7 +210,7 @@ func (r *run) resolve(i int) {
 		for j := range c {
 			op := &c[j]
 			if op.kind == opAddress && !op.done && int(op.addr) == i {
-				op.val, op.done = p.keep([]byte(r.draw(&r.set.addrs[i], int(op.role), int(op.limit)))), true
+				op.val, op.done = p.keep(r.final([]byte(r.draw(&r.set.addrs[i], int(op.role), int(op.limit))))), true
 			}
 		}
 	}
@@ -407,7 +407,15 @@ func (p *pending) flush(out *dump.Output) error {
 }
 
 // writeToken writes a token as it is, or holds it while a key set waits.
+// A row value whose string holds an entry of the always list is written
+// with them replaced (final).
 func (r *run) writeToken(tok dump.Token) error {
+	if r.always != nil && tok.Column >= 0 && (tok.Type == dump.TokString || tok.Type == dump.TokHex) && !tok.Empty() {
+		if v, n := r.always.Replace(tok.Decode()); n > 0 {
+			r.alwaysN += n
+			return r.writeFinal(tok, v)
+		}
+	}
 	if r.pend.active() {
 		r.pend.add(pendOp{kind: opToken, typ: tok.Type, tok: r.pend.keep(tok.Raw)})
 		return r.bound()
@@ -417,6 +425,7 @@ func (r *run) writeToken(tok dump.Token) error {
 
 // writeValue writes a replaced value, or holds it while a key set waits.
 func (r *run) writeValue(v []byte) error {
+	v = r.final(v)
 	if r.pend.active() {
 		r.pend.add(pendOp{kind: opValue, val: r.pend.keep(v)})
 		return r.bound()
@@ -427,11 +436,29 @@ func (r *run) writeValue(v []byte) error {
 // writeValueLike writes a value in the form of tok, or holds it while a
 // key set waits.
 func (r *run) writeValueLike(tok dump.Token, v []byte) error {
+	return r.writeFinal(tok, r.final(v))
+}
+
+// writeFinal writes v in the form of tok as writeValueLike does, with
+// the always list already applied to v.
+func (r *run) writeFinal(tok dump.Token, v []byte) error {
 	if r.pend.active() {
 		r.pend.add(pendOp{kind: opValueLike, typ: tok.Type, tok: r.pend.keep(tok.Raw), val: r.pend.keep(v)})
 		return r.bound()
 	}
 	return r.out.WriteValueLike(tok, v)
+}
+
+// final returns v, a string value that the run writes, with the
+// entries of the always list replaced, last (M-006 D-07), and counts
+// them.
+func (r *run) final(v []byte) []byte {
+	if r.always == nil {
+		return v
+	}
+	v, n := r.always.Replace(v)
+	r.alwaysN += n
+	return v
 }
 
 // valueAddresses is the addresses of a serialized or JSON value (D-25):

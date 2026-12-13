@@ -61,6 +61,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/stefanoginella/wanonymizer/internal/always"
 	"github.com/stefanoginella/wanonymizer/internal/config"
 	"github.com/stefanoginella/wanonymizer/internal/dump"
 	"github.com/stefanoginella/wanonymizer/internal/pseudo"
@@ -287,8 +288,14 @@ func Run(opts Options, stdin io.Reader, stdout, stderr io.Writer, random io.Read
 	}
 	r := newRun(opts, in, out, gen, sw, pack, rep)
 	r.users, r.shop = users, sh
+	if opts.Config != nil {
+		r.always = always.New(opts.Config.Always, gen.Always)
+	}
 	if err := r.stream(); err != nil {
 		return o.fail(err)
+	}
+	if opts.Config != nil {
+		r.rep.AlwaysReplaced(r.alwaysN)
 	}
 	if firstErr != nil {
 		// The run reads what the first pass read, so it stops at the
@@ -519,6 +526,12 @@ type run struct {
 	sw     *sweep.Sweeper
 	pack   *packs.Pack
 	rep    *report.Report
+
+	// always replaces the entries of the config's always list in every
+	// string value that the run writes, last (M-006 D-06, D-07); nil for
+	// none. alwaysN counts the occurrences that it replaced.
+	always  *always.Replacer
+	alwaysN int
 
 	// first: the run is the first pass (M-003 D-09), which reads only the
 	// rows of the users tables and writes nothing. users are the users

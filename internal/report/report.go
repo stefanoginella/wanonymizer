@@ -183,6 +183,9 @@ type Report struct {
 	overrides []jsonConfigOverride
 	actions   []*tableAction
 	actionOf  map[string]*tableAction
+	// always counts the occurrences of the entries of the always list
+	// that the run replaced (D-06).
+	always int
 }
 
 // The whole-table choices of a config table (M-006 D-01), as the report
@@ -296,6 +299,13 @@ func (r *Report) Config(files ...string) {
 // or "key Y".
 func (r *Report) ConfigOverride(suffix, what string) {
 	r.overrides = append(r.overrides, jsonConfigOverride{Suffix: suffix, What: what})
+}
+
+// AlwaysReplaced adds n occurrences of the entries of the config's
+// always list that the run replaced (M-006 D-06): the report gives their
+// number, never an entry.
+func (r *Report) AlwaysReplaced(n int) {
+	r.always += n
 }
 
 // TableAction lists a dump table whose config table sets a whole-table
@@ -850,6 +860,7 @@ type jsonReport struct {
 	ConfigFiles     []string             `json:"config_files,omitzero"`
 	TableActions    []jsonTableAction    `json:"table_actions,omitzero"`
 	ConfigOverrides []jsonConfigOverride `json:"config_overrides,omitzero"`
+	AlwaysReplaced  *int                 `json:"always_replaced,omitempty"`
 }
 
 // jsonTableAction is a dump table with a whole-table choice (M-006 D-01).
@@ -955,6 +966,8 @@ func (r *Report) WriteJSON(w io.Writer) error {
 	if r.config {
 		j.ConfigFiles = append([]string{}, r.files...)
 		j.ConfigOverrides = append([]jsonConfigOverride{}, r.overrides...)
+		always := r.always
+		j.AlwaysReplaced = &always
 		j.TableActions = []jsonTableAction{}
 		for _, a := range r.actions {
 			j.TableActions = append(j.TableActions, jsonTableAction{Name: a.name, Action: a.action})
@@ -1087,13 +1100,17 @@ func (r *Report) WriteText(w io.Writer) error {
 }
 
 // writeConfig writes a line per config file that the run read, and per
-// built-in rule that the config replaced (M-006 D-05, D-02).
+// built-in rule that the config replaced (M-006 D-05, D-02), and the
+// occurrences of the always list that the run replaced (D-06).
 func (r *Report) writeConfig(b *strings.Builder) {
 	for _, f := range r.files {
 		b.WriteString("config file read: " + printable(f) + "\n")
 	}
 	for _, o := range r.overrides {
 		b.WriteString("built-in rule replaced by the config: " + printable(o.Suffix) + " " + printable(o.What) + "\n")
+	}
+	if r.config {
+		b.WriteString("occurrences of the always list replaced: " + strconv.Itoa(r.always) + "\n")
 	}
 }
 
