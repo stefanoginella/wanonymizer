@@ -22,7 +22,8 @@ and signups, fills comment bodies with filler text, and removes the
 secrets, sessions, and transients. It keeps and sweeps every other
 value: the rows of the tables of plugins and themes, the rows of each
 key that no rule names, the columns that no rule names, and the values
-that a rule keeps, such as post content. The sweep replaces the
+that a rule keeps, such as post content; --config can give such a
+table rules, or keep or empty it whole. The sweep replaces the
 emails, phone numbers, public IP addresses, and values of known users
 that it finds, cuts out keys and tokens, and keeps every other byte.
 It reads FILE, or stdin when FILE is absent or -, plain or
@@ -31,8 +32,9 @@ stderr. Give the dump as a FILE, so that profile and comment names and
 the values of known users match their users.
 
 What stays: names, addresses, and other text that the sweep finds no
-pattern in; the site domain; the IDs and dates, which can link a row
-to the live site's public author data. No password of the dump works:
+pattern in; the site domain, but for the words of a --config always
+list in it; the IDs and dates, which can link a row to the live
+site's public author data. No password of the dump works:
 set one with wp user update after the import. Check the output before
 you share it.
 
