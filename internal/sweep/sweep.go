@@ -17,9 +17,12 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/pseudo"
 )
 
-// Counts holds, per detector, how many values it changed.
+// Counts holds, per detector, how many values it changed, and Never, how
+// many values held something that the sweep would have replaced and that
+// the never list kept (M-006 D-08).
 type Counts struct {
 	Email, Phone, IP, Token, KnownUser, NameHint int
+	Never                                        int
 }
 
 // Sweeper sweeps the values of one run. It is not safe for concurrent
@@ -43,6 +46,10 @@ type Sweeper struct {
 	// ahead holds the spans that workers found ahead of the sweep (M-009
 	// D-01), the current Ahead first; see UseAhead.
 	ahead [2]*Ahead
+	// never holds the entries of the never list in ASCII lower case, nil
+	// for none, and neverLen the bytes of the longest (never.go).
+	never    map[string]struct{}
+	neverLen int
 }
 
 // New returns a sweeper whose replacements come from gen.
@@ -139,7 +146,9 @@ func (s *Sweeper) Value(value, name string, limit int) (string, Counts) {
 // wins wherever it sits, and else the innermost name with a hint gives
 // the kind (D-36); a name with no hint of its own, one that names a
 // setting included, keeps the outer kind. A name with hints of several
-// kinds gets the first kind of the list.
+// kinds gets the first kind of the list. A known user's value, a hinted
+// value, or a detector's span equal to an entry of the never list stays
+// as it is (Never; M-006 D-08).
 //
 // It returns the new value, every byte that no detector changed as it
 // is, and how many values each detector changed: 0 or 1 each. A
@@ -177,6 +186,9 @@ func (s *Sweeper) sweep(value string, f Field, again []span) (string, Counts) {
 	}
 	if !f.Kept {
 		if repl, ok := s.knownValue(value); ok {
+			if s.isNever(value) {
+				return value, Counts{Never: 1}
+			}
 			repl = s.fitKnown(value, repl, limit)
 			if f.Name != nil {
 				repl = f.Name(repl, limit)
@@ -188,7 +200,7 @@ func (s *Sweeper) sweep(value string, f Field, again []span) (string, Counts) {
 		}
 	}
 	if hinted && kind == hintPhone {
-		return s.phoneHinted(value, f.Path, limit, u, false)
+		return s.phoneHinted(value, f.Path, limit, u, false, true)
 	}
 	if hinted {
 		return s.hintedCounts(value, f, kind)
@@ -198,11 +210,17 @@ func (s *Sweeper) sweep(value string, f Field, again []span) (string, Counts) {
 		// (AC-02), and the phone matcher is slow on its 7 digits or more.
 		return value, Counts{}
 	}
-	spans := withAgain(s.detect(value, f.Path), again)
-	if len(spans) == 0 {
-		return value, Counts{}
+	spans, kept := s.dropNever(value, withAgain(s.detect(value, f.Path), again))
+	var c Counts
+	if kept {
+		c.Never = 1
 	}
-	return s.replace(value, spans, limit, u, false)
+	if len(spans) == 0 {
+		return value, c
+	}
+	v, rc := s.replace(value, spans, limit, u, false)
+	rc.Never = c.Never
+	return v, rc
 }
 
 // withAgain returns spans, sorted by start, with each span of again
@@ -271,7 +289,7 @@ func detect(value string, path []string, phones *phoneCache) []span {
 // find none.
 func (s *Sweeper) hintedCounts(value string, f Field, kind hintKind) (string, Counts) {
 	v, c := s.hinted(value, kind, f)
-	if c == (Counts{}) {
+	if c == (Counts{}) || c.Never > 0 {
 		return v, c
 	}
 	var found Counts
@@ -302,9 +320,22 @@ func (s *Sweeper) hintedCounts(value string, f Field, kind hintKind) (string, Co
 // as a name hint only when none did (D-23). With anyScript, the phone
 // rule's, a decimal digit of any script is a digit (pseudo.PhoneAnyScript;
 // M-005 D-40); the sweep keeps its ASCII digits (the M-009 base values).
-func (s *Sweeper) phoneHinted(value string, path []string, limit int, unique, anyScript bool) (string, Counts) {
-	spans := s.detect(value, path)
-	if len(spans) == 0 {
+// With never, the sweep's, a value equal to an entry of the never list
+// as a whole stays, and so does each span whose text equals one, which
+// no gap takes either (M-006 D-08); each counts under Never.
+func (s *Sweeper) phoneHinted(value string, path []string, limit int, unique, anyScript, never bool) (string, Counts) {
+	all := s.detect(value, path)
+	if never && s.isNever(value) {
+		if len(all) > 0 || digitCount(value) > 0 {
+			return value, Counts{Never: 1} // the hint would replace it
+		}
+		return value, Counts{}
+	}
+	spans, kept := all, false
+	if never {
+		spans, kept = s.dropNever(value, all)
+	}
+	if len(all) == 0 {
 		v := s.phone(value, phoneCountry(value), unique, anyScript)
 		if v == value {
 			return value, Counts{}
@@ -325,18 +356,25 @@ func (s *Sweeper) phoneHinted(value string, path []string, limit int, unique, an
 			b.WriteString(g)
 		}
 	}
-	for _, sp := range spans {
+	for _, sp := range all {
 		gap(sp.start)
 		b.WriteString(value[sp.start:sp.end])
 		at = sp.end
 	}
 	gap(len(value))
-	return s.replace(b.String(), spans, limit, unique, anyScript)
+	v, c := s.replace(b.String(), spans, limit, unique, anyScript)
+	if kept {
+		if c == (Counts{}) && v != value {
+			c.NameHint = 1 // only a gap changed
+		}
+		c.Never = 1
+	}
+	return v, c
 }
 
 // Phone returns the phone rule's replacement of a value at f (M-005):
 // what Sweep gives the value under a phone hint, with no known user
-// matched and nothing counted. A number that the phone detector finds
+// matched, no never list read (M-006 D-08), and nothing counted. A number that the phone detector finds
 // gets the number of D-06 that it gets in any other value, with the
 // calling code that the detector read, and each other part with a digit,
 // a number written as digits only included, gets one too. A decimal
@@ -346,7 +384,7 @@ func (s *Sweeper) Phone(value string, f Field) string {
 	if value == "" {
 		return value
 	}
-	v, _ := s.phoneHinted(value, f.Path, f.Limit, f.Unique, true)
+	v, _ := s.phoneHinted(value, f.Path, f.Limit, f.Unique, true, false)
 	return v
 }
 
@@ -574,21 +612,28 @@ func (s *Sweeper) unique(kind, orig string, draw func(n int) (string, bool)) str
 // emptied, an email by the email rule, an IP address by the IP rule
 // (one of keptPrefixes kept), a name of the style, written by f.Name. A
 // replacement that cannot fit f's limit is empty. A value under a phone
-// hint goes to phoneHinted.
+// hint goes to phoneHinted. A value that it would replace and that
+// equals an entry of the never list stays, counted under Never (M-006
+// D-08).
 func (s *Sweeper) hinted(value string, kind hintKind, f Field) (string, Counts) {
 	var v string
 	var err error
 	limit := f.Limit
-	switch kind {
-	case hintEmail:
-		v = s.email(value, limit)
-	case hintIP:
+	if kind == hintIP {
 		if a, err := netip.ParseAddr(value); err == nil && inKept(a.Unmap()) && (!f.Unique || s.keep(a)) {
 			// An address of keptPrefixes stays, as the detectors keep it
 			// (M-010 AC-05); a UNIQUE column counts it as taken, and
 			// draws it again when another original holds it (D-21).
 			return value, Counts{}
 		}
+	}
+	if s.isNever(value) {
+		return value, Counts{Never: 1}
+	}
+	switch kind {
+	case hintEmail:
+		v = s.email(value, limit)
+	case hintIP:
 		v = s.ip(value, limit, f.Unique)
 	case hintFullName:
 		v, err = s.gen.Name(value, nil, limit)

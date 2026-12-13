@@ -184,8 +184,10 @@ type Report struct {
 	actions   []*tableAction
 	actionOf  map[string]*tableAction
 	// always counts the occurrences of the entries of the always list
-	// that the run replaced (D-06).
+	// that the run replaced (D-06); never the values that the never list
+	// kept from the sweep (D-08).
 	always int
+	never  int
 }
 
 // The whole-table choices of a config table (M-006 D-01), as the report
@@ -306,6 +308,13 @@ func (r *Report) ConfigOverride(suffix, what string) {
 // number, never an entry.
 func (r *Report) AlwaysReplaced(n int) {
 	r.always += n
+}
+
+// NeverKept adds n values in which the config's never list kept what
+// the sweep would have replaced (M-006 D-08): the report gives their
+// number, never an entry or a value.
+func (r *Report) NeverKept(n int) {
+	r.never += n
 }
 
 // TableAction lists a dump table whose config table sets a whole-table
@@ -861,6 +870,7 @@ type jsonReport struct {
 	TableActions    []jsonTableAction    `json:"table_actions,omitzero"`
 	ConfigOverrides []jsonConfigOverride `json:"config_overrides,omitzero"`
 	AlwaysReplaced  *int                 `json:"always_replaced,omitempty"`
+	NeverKept       *int                 `json:"never_kept,omitempty"`
 }
 
 // jsonTableAction is a dump table with a whole-table choice (M-006 D-01).
@@ -968,6 +978,8 @@ func (r *Report) WriteJSON(w io.Writer) error {
 		j.ConfigOverrides = append([]jsonConfigOverride{}, r.overrides...)
 		always := r.always
 		j.AlwaysReplaced = &always
+		never := r.never
+		j.NeverKept = &never
 		j.TableActions = []jsonTableAction{}
 		for _, a := range r.actions {
 			j.TableActions = append(j.TableActions, jsonTableAction{Name: a.name, Action: a.action})
@@ -1101,7 +1113,8 @@ func (r *Report) WriteText(w io.Writer) error {
 
 // writeConfig writes a line per config file that the run read, and per
 // built-in rule that the config replaced (M-006 D-05, D-02), and the
-// occurrences of the always list that the run replaced (D-06).
+// occurrences of the always list that the run replaced (D-06), and the
+// values that the never list kept from the sweep (D-08).
 func (r *Report) writeConfig(b *strings.Builder) {
 	for _, f := range r.files {
 		b.WriteString("config file read: " + printable(f) + "\n")
@@ -1111,6 +1124,7 @@ func (r *Report) writeConfig(b *strings.Builder) {
 	}
 	if r.config {
 		b.WriteString("occurrences of the always list replaced: " + strconv.Itoa(r.always) + "\n")
+		b.WriteString("values kept by the never list: " + strconv.Itoa(r.never) + "\n")
 	}
 }
 

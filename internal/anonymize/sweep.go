@@ -61,6 +61,7 @@ func (r *run) sweepToken(tok dump.Token, p place, unreadable func()) (report.Cou
 	for range did.unreadable {
 		unreadable()
 	}
+	r.neverN += did.counts.Never
 	if bytes.Equal(v, orig) {
 		// Nothing changed: the value keeps its bytes as written.
 		return report.Counts{}, r.writeToken(tok)
@@ -671,7 +672,8 @@ func looksJSON(v []byte) bool {
 
 // either returns per detector 1 when a or b holds one there, so that a
 // value counts once per detector, however many of its strings the
-// detector changed.
+// detector changed, and once under Never, however many of its strings
+// the never list kept (M-006 D-08).
 func either(a, b sweep.Counts) sweep.Counts {
 	one := func(x, y int) int {
 		if x > 0 || y > 0 {
@@ -686,6 +688,7 @@ func either(a, b sweep.Counts) sweep.Counts {
 		Token:     one(a.Token, b.Token),
 		KnownUser: one(a.KnownUser, b.KnownUser),
 		NameHint:  one(a.NameHint, b.NameHint),
+		Never:     one(a.Never, b.Never),
 	}
 }
 

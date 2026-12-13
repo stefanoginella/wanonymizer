@@ -267,6 +267,9 @@ func Run(opts Options, stdin io.Reader, stdout, stderr io.Writer, random io.Read
 	}
 
 	sw := sweep.New(gen)
+	if opts.Config != nil {
+		sw.Never(opts.Config.Never)
+	}
 	var users userTables
 	var firstErr error
 	sh := newShop()
@@ -296,6 +299,7 @@ func Run(opts Options, stdin io.Reader, stdout, stderr io.Writer, random io.Read
 	}
 	if opts.Config != nil {
 		r.rep.AlwaysReplaced(r.alwaysN)
+		r.rep.NeverKept(r.neverN)
 	}
 	if firstErr != nil {
 		// The run reads what the first pass read, so it stops at the
@@ -532,6 +536,9 @@ type run struct {
 	// none. alwaysN counts the occurrences that it replaced.
 	always  *always.Replacer
 	alwaysN int
+	// neverN counts the values in which the config's never list kept
+	// what the sweep would have replaced (M-006 D-08).
+	neverN int
 
 	// first: the run is the first pass (M-003 D-09), which reads only the
 	// rows of the users tables and writes nothing. users are the users
@@ -2227,6 +2234,7 @@ func (r *run) fieldsValue(tok dump.Token, column string, kr packs.KeyRule, p pla
 	for range did.unreadable {
 		unreadable()
 	}
+	r.neverN += did.counts.Never
 	if addrs != nil {
 		for i := range addrs.found {
 			r.count(&addrs.found[i])
