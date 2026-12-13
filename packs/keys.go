@@ -18,13 +18,64 @@ const prefixMark = "{prefix}"
 // Keys are the rules of a table of keys and values: the rule of a row's
 // value comes from the key in the row's key column.
 type Keys struct {
-	suffix    string
-	key       string             // the key column in lower case
-	value     string             // the value column in lower case
-	exact     map[string]KeyRule // keyed by the name in lower case
-	patterns  []pattern          // the longest first
-	customer  string             // the customer key in lower case, or ""
+	suffix string
+	key    string // the key column in lower case
+	value  string // the value column in lower case
+	// tiers are the key rules, by name: those of a project's config
+	// first, which come before the packs' (M-006 D-02), then the packs';
+	// without a config, the first tier is empty.
+	tiers     [2]keyTier
+	customer  string // the customer key in lower case, or ""
 	addresses []Address
+}
+
+// keyTier is a set of key rules, which picks one rule for a key name.
+type keyTier struct {
+	exact    map[string]KeyRule // keyed by the name in lower case
+	patterns []pattern          // the longest first
+}
+
+// rule returns the rule of a key, in ASCII lower case, in a table of
+// prefix: the exact name's, else the first pattern's that matches it.
+func (t *keyTier) rule(prefix, key string) (KeyRule, bool) {
+	if r, ok := t.exact[key]; ok {
+		return r, true
+	}
+	for _, p := range t.patterns {
+		rest := key
+		if p.prefix {
+			var ok bool
+			if rest, ok = strings.CutPrefix(key, prefix); !ok {
+				continue
+			}
+		}
+		if globMatch(p.glob, rest) {
+			return p.rule, true
+		}
+	}
+	return KeyRule{}, false
+}
+
+// named returns the rule of a key that the rules name exactly, in ASCII
+// lower case, as it can be in some table: the config's exact rule, else
+// the rule of the config's first pattern that can match it with some
+// prefix, else the packs' exact rule; "" for a key that no rule names
+// exactly. Load checks a customer key and the fields of an address by
+// it.
+func (k *Keys) named(key string) Rule {
+	if r, ok := k.tiers[0].exact[key]; ok {
+		return r.Rule
+	}
+	r, ok := k.tiers[1].exact[key]
+	if !ok {
+		return ""
+	}
+	for _, p := range k.tiers[0].patterns {
+		if globMatch(p.anyGlob(), key) {
+			return p.rule.Rule
+		}
+	}
+	return r.Rule
 }
 
 // KeyRule is the rule of a key's value, or of a column's: a rule, or
@@ -96,24 +147,15 @@ func (k *Keys) Addresses() []Address { return k.addresses }
 // Rule returns the rule of a key in the dump table named table, and
 // false when no name of the rules matches it: the row has no rule. An
 // exact name wins over a pattern, and a longer pattern over a shorter
-// one; {prefix} is the table's name without the pack table's suffix.
+// one; {prefix} is the table's name without the pack table's suffix. A
+// rule of a project's config that matches the key wins over every rule
+// of the packs (M-006 D-02).
 func (k *Keys) Rule(table, key string) (KeyRule, bool) {
 	key = LowerASCII(key)
-	if r, ok := k.exact[key]; ok {
-		return r, true
-	}
-	table = LowerASCII(table)
-	prefix := strings.TrimSuffix(table, k.suffix)
-	for _, p := range k.patterns {
-		rest := key
-		if p.prefix {
-			var ok bool
-			if rest, ok = strings.CutPrefix(key, prefix); !ok {
-				continue
-			}
-		}
-		if globMatch(p.glob, rest) {
-			return p.rule, true
+	prefix := strings.TrimSuffix(LowerASCII(table), k.suffix)
+	for i := range k.tiers {
+		if r, ok := k.tiers[i].rule(prefix, key); ok {
+			return r, true
 		}
 	}
 	return KeyRule{}, false
@@ -121,9 +163,12 @@ func (k *Keys) Rule(table, key string) (KeyRule, bool) {
 
 // all returns every rule of the keys.
 func (k *Keys) all() []KeyRule {
-	out := slices.Collect(maps.Values(k.exact))
-	for _, p := range k.patterns {
-		out = append(out, p.rule)
+	var out []KeyRule
+	for _, t := range k.tiers {
+		out = append(out, slices.Collect(maps.Values(t.exact))...)
+		for _, p := range t.patterns {
+			out = append(out, p.rule)
+		}
 	}
 	return out
 }
@@ -139,7 +184,9 @@ func (t *Table) newKeys(kf keysFile) (*Keys, error) {
 		suffix: t.suffix,
 		key:    strings.ToLower(kf.Key),
 		value:  strings.ToLower(kf.Value),
-		exact:  make(map[string]KeyRule),
+	}
+	for i := range k.tiers {
+		k.tiers[i].exact = make(map[string]KeyRule)
 	}
 	if k.key == k.value {
 		return nil, fmt.Errorf("key column %s is the value column", kf.Key)
@@ -169,11 +216,15 @@ func (t *Table) newKeys(kf keysFile) (*Keys, error) {
 		if strings.ContainsAny(glob, "{}") {
 			return nil, fmt.Errorf("key %s: { and } only in a leading %s", name, prefixMark)
 		}
+		tier := &k.tiers[1]
+		if kf.config[lower] {
+			tier = &k.tiers[0]
+		}
 		if !hasPrefix && !strings.Contains(glob, "*") {
-			k.exact[lower] = rule
+			tier.exact[lower] = rule
 			continue
 		}
-		k.patterns = append(k.patterns, pattern{
+		tier.patterns = append(tier.patterns, pattern{
 			name:   lower,
 			prefix: hasPrefix,
 			glob:   glob,
@@ -181,11 +232,15 @@ func (t *Table) newKeys(kf keysFile) (*Keys, error) {
 			rule:   rule,
 		})
 	}
-	slices.SortStableFunc(k.patterns, func(a, b pattern) int { return cmp.Compare(b.length, a.length) })
-	for i, a := range k.patterns {
-		for _, b := range k.patterns[i+1:] {
-			if a.length == b.length && globsMeet(a.anyGlob(), b.anyGlob()) {
-				return nil, fmt.Errorf("keys %s and %s are patterns of one length that can match one name", a.name, b.name)
+	// Two patterns of one length are checked within a tier: between the
+	// tiers, the config's wins.
+	for _, tier := range k.tiers {
+		slices.SortStableFunc(tier.patterns, func(a, b pattern) int { return cmp.Compare(b.length, a.length) })
+		for i, a := range tier.patterns {
+			for _, b := range tier.patterns[i+1:] {
+				if a.length == b.length && globsMeet(a.anyGlob(), b.anyGlob()) {
+					return nil, fmt.Errorf("keys %s and %s are patterns of one length that can match one name", a.name, b.name)
+				}
 			}
 		}
 	}
@@ -196,7 +251,7 @@ func (t *Table) newKeys(kf keysFile) (*Keys, error) {
 		switch {
 		case t.order == "":
 			return nil, fmt.Errorf("customer key %s: %w", kf.Customer, errNoOrder)
-		case k.exact[k.customer].Rule != Keep:
+		case k.named(k.customer) != Keep:
 			return nil, fmt.Errorf("customer key %s: its rule must be keep, named exactly", kf.Customer)
 		}
 	}

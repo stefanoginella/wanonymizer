@@ -336,20 +336,24 @@ func (k *Keys) addAddresses(files []addressFile) error {
 			}
 		}
 	}
-	addrs, err := newAddresses(files, LowerASCII, func(key string) Rule { return k.exact[key].Rule })
+	addrs, err := newAddresses(files, LowerASCII, k.named)
 	if err != nil {
 		return err
 	}
-	rules := make(map[string]Rule, len(k.exact))
-	for name, r := range k.exact {
-		rules[name] = r.Rule
+	rules := make(map[string]Rule)
+	for i := len(k.tiers) - 1; i >= 0; i-- {
+		for name, r := range k.tiers[i].exact {
+			rules[name] = r.Rule
+		}
 	}
 	if err := checkAddressed("key", rules, addrs); err != nil {
 		return err
 	}
-	for _, p := range k.patterns {
-		if r := p.rule.Rule; r == City || r == Postcode {
-			return fmt.Errorf("key %s: a %s rule on a pattern: an address names its keys exactly", p.name, r)
+	for _, t := range k.tiers {
+		for _, p := range t.patterns {
+			if r := p.rule.Rule; r == City || r == Postcode {
+				return fmt.Errorf("key %s: a %s rule on a pattern: an address names its keys exactly", p.name, r)
+			}
 		}
 	}
 	k.addresses = addrs

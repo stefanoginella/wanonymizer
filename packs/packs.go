@@ -124,7 +124,11 @@
 // rule replaces the pack's, and each replaced rule is listed (M-006
 // D-02). An address of the config replaces each address of the packs
 // that shares one of its fields; a field whose rule the config changes
-// leaves its address. A config document may name no table.
+// leaves its address, and a city or postcode left outside every address
+// takes empty (D-14). The config's key rules come before the packs':
+// a key that a config rule matches, exactly or by a pattern, takes it.
+// A config when block replaces the table's rules in the rows that it
+// meets. A config document may name no table.
 package packs
 
 import (
@@ -222,8 +226,11 @@ type Override struct {
 	// Suffix is the suffix of the pack table, in lower case: users.
 	Suffix string
 	// What names the replaced rule: column X, key X, field X.a.b (the
-	// column or key, then the field's path), when C: column X (a when
-	// block by the columns that it tests), user column X, order column
+	// column or key, then the field's path), key X for Y (a key rule X
+	// of the packs whose keys a config key rule Y of another name also
+	// matches, and wins), when C: column X (a when block by the columns
+	// that it tests, or the table rule that a config block replaces in
+	// the rows that it meets), user column X, order column
 	// X, customer column X, customer key X, address X, Y (an address by
 	// its fields; keys address and field X address for those of a keys
 	// block and of a value), locations, or action X.
@@ -657,6 +664,12 @@ type keysFile struct {
 	// A rule is a scalar (a rule name) or a mapping (serialized: or
 	// json:), so each is decoded from its node by ruleOf.
 	Rules map[string]yaml.Node `yaml:"rules"`
+
+	// config are the names of Rules, in ASCII lower case, that a
+	// project's config gives, merged into a pack's keys (M-006 D-02):
+	// they come before the pack's rules (Keys.Rule). nil when every rule
+	// is of one kind.
+	config map[string]bool
 }
 
 type whenFile struct {
@@ -1047,13 +1060,20 @@ func mergeTable(base, add tableFile, ov *replaced) (tableFile, error) {
 			if ov == nil {
 				k.Address = mergeAddresses(base.Keys.Address, add.Keys.Address, LowerASCII)
 			} else {
+				// The config's key rules come before the packs' (Keys.Rule),
+				// so a config rule of another name that can match a key of
+				// a pack's rule takes its place there, listed too.
+				k.config = make(map[string]bool, len(add.Keys.Rules))
+				for name := range add.Keys.Rules {
+					k.config[LowerASCII(name)] = true
+				}
+				keysReplaced(base.Keys.Rules, add.Keys.Rules, ov)
 				var gone []addressFile
-				var orphans []string
-				k.Address, gone, orphans = overrideAddresses(base.Keys.Address, add.Keys.Address, LowerASCII, nodeRules(k.Rules, LowerASCII, true))
+				k.Address, gone, _ = overrideAddresses(base.Keys.Address, add.Keys.Address, LowerASCII, keyRules(k.Rules, k.config))
 				for _, a := range gone {
 					ov.add("keys address " + a.names())
 				}
-				emptyOrphans(k.Rules, orphans, LowerASCII, "key ", ov)
+				emptyUnaddressed(k.Rules, k.config, k.Address, ov)
 			}
 			out.Keys = &k
 		}
@@ -1352,6 +1372,125 @@ func emptyOrphans(nodes map[string]yaml.Node, orphans []string, fold func(string
 			if fold(name) == fold(o) {
 				nodes[name] = *scalarNode(string(Empty))
 				ov.add(kind + name)
+			}
+		}
+	}
+}
+
+// keyGlob returns a key name in ASCII lower case as a glob of the names
+// that it can match in any table: an exact name as it is, a pattern with
+// {prefix} as *, since a table's prefix can be any run of characters.
+func keyGlob(name string) string {
+	low := LowerASCII(name)
+	if rest, ok := strings.CutPrefix(low, prefixMark); ok {
+		return "*" + rest
+	}
+	return low
+}
+
+// keysReplaced lists in ov each key rule of base, a pack's, that a key
+// rule of add, the config's, of another name takes the place of for
+// some key (M-006 D-02): the config's key rules come first (Keys.Rule),
+// so a config rule that can match a key that a pack's rule matches, and
+// rules it otherwise, wins there, as "key <pack's> for <config's>". A
+// pack's exact name that the config also names exactly, or a config
+// exact name that a pack also names exactly, is mergeRule's; a rule
+// that cannot be read is newKeys' to report.
+func keysReplaced(base, add map[string]yaml.Node, ov *replaced) {
+	exact := func(m map[string]yaml.Node, name string) bool {
+		if strings.Contains(keyGlob(name), "*") {
+			return false
+		}
+		for n := range m {
+			if LowerASCII(n) == LowerASCII(name) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, cn := range slices.Sorted(maps.Keys(add)) {
+		an := add[cn]
+		ra, err := ruleOf(&an, true)
+		if err != nil {
+			continue
+		}
+		for _, bn := range slices.Sorted(maps.Keys(base)) {
+			if LowerASCII(bn) == LowerASCII(cn) || exact(add, bn) || exact(base, cn) {
+				continue
+			}
+			if !globsMeet(keyGlob(bn), keyGlob(cn)) {
+				continue
+			}
+			node := base[bn]
+			if rb, err := ruleOf(&node, true); err != nil || rb.equal(ra) {
+				continue
+			}
+			ov.add("key " + bn + " for " + cn)
+		}
+	}
+}
+
+// keyRules returns a function that gives the rule of a key named
+// exactly, in ASCII lower case, from the merged rule nodes of a keys
+// block whose names in config are the config's: the config's exact
+// rule, else the rule of the config's longest pattern that can match it
+// in some table, else the pack's exact rule; "" for none, or for a rule
+// that cannot be read or is the rules of its value's fields.
+func keyRules(nodes map[string]yaml.Node, config map[string]bool) func(string) Rule {
+	exact := nodeRules(nodes, LowerASCII, true)
+	type pat struct {
+		glob   string
+		length int
+		rule   Rule
+	}
+	var pats []pat
+	for name, n := range nodes {
+		g := keyGlob(name)
+		if !config[LowerASCII(name)] || !strings.Contains(g, "*") {
+			continue
+		}
+		if r, err := ruleOf(&n, true); err == nil {
+			own := strings.TrimPrefix(LowerASCII(name), prefixMark)
+			pats = append(pats, pat{glob: g, length: len(own) - strings.Count(own, "*"), rule: r.Rule})
+		}
+	}
+	slices.SortFunc(pats, func(a, b pat) int { return cmp.Or(cmp.Compare(b.length, a.length), strings.Compare(a.glob, b.glob)) })
+	return func(key string) Rule {
+		if config[key] {
+			return exact(key)
+		}
+		for _, p := range pats {
+			if globMatch(p.glob, key) {
+				return p.rule
+			}
+		}
+		return exact(key)
+	}
+}
+
+// emptyUnaddressed gives each key of nodes that is not the config's
+// (config) and whose rule is city or postcode, but that no address
+// names, the rule empty, and lists it unless a config rule of another
+// name is listed for it already: its address went, or a config pattern
+// took it out (M-006 D-14), and such a rule only works inside an
+// address.
+func emptyUnaddressed(nodes map[string]yaml.Node, config map[string]bool, addrs []addressFile, ov *replaced) {
+	in := map[string]bool{}
+	for _, a := range addrs {
+		for _, f := range a.roles() {
+			in[LowerASCII(f[1])] = true
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(nodes)) {
+		low := LowerASCII(name)
+		if config[low] || in[low] {
+			continue
+		}
+		n := nodes[name]
+		if r, err := ruleOf(&n, true); err == nil && (r.Rule == City || r.Rule == Postcode) {
+			nodes[name] = *scalarNode(string(Empty))
+			if !slices.ContainsFunc(ov.list, func(o Override) bool { return strings.HasPrefix(o.What, "key "+name+" for ") }) {
+				ov.add("key " + name)
 			}
 		}
 	}
