@@ -188,7 +188,10 @@ built-in suffixes end in each other, so no built-in table changes its
 rules this way. A config suffix that ends in a built-in suffix, such as
 `acme_postmeta` or `wp_users`, takes the dump tables that it fits from
 the built-in table, whole: none of the built-in table's rules applies
-to them, and the report names the built-in table taken (see
+to them. The report names the built-in table as taken by the config's
+suffix, whatever the dump holds: with `--prefix`, a full-name suffix
+such as `wp_users` fits no table, since only PREFIX plus the suffix
+fits (see
 [Taking a built-in table whole](#taking-a-built-in-table-whole)).
 
 A dump table that no pack table fits has no rule: its rows are kept and
@@ -681,18 +684,41 @@ rules do. A config table with an `action` on a built-in suffix and no
 takes only the dump tables that the built-in table took: `keep` on
 `users` takes `wp_users`, not a plugin's `wp_acme_users` without core's
 users columns, and, like the built-in table, needs the dump to give the
-columns of its tables. A `match` of the config table replaces them. A
-config table whose suffix ends in a built-in suffix has only its own
-`match`. A `keep` or `empty` table still
-holds no rules of its own (see
-[Whole-table choices](#whole-table-choices-action)). With a config
-table `wp_users` that rules only a plugin's phone column, the dump
-table `wp_users` gets that phone rule and none of core's `users` rules:
-its other columns, the logins and emails included, are swept as the
-columns that no rule names (emptied with `--strict`).
+columns of its tables. A `match` of the config table replaces them, and
+the built-in table keeps the dump tables that this `match` does not
+fit: `keep` on `users` with `match: [acme_flag]` takes a users table
+with an `acme_flag` column, while a `wp_users` without one keeps core's
+rules. A config table whose suffix ends in a built-in suffix has only
+its own `match`, which it needs when it has rules (see
+[Whole-table choices](#whole-table-choices-action)); a `keep` or
+`empty` table still holds no rules of its own. With a config table
+`wp_users` whose `match` and rules name only a plugin's phone column,
+the dump table `wp_users` gets that phone rule and none of core's
+`users` rules: its other columns, the logins and emails included, are
+swept as the columns that no rule names (emptied with `--strict`).
+
+**Taking `users` takes its protection.** Core's `users` rules replace
+each login, email, and display name and set every `user_pass` to a
+value that matches no password. A config table that takes `users`
+drops them. `keep` writes the logins, emails, and password hashes as
+they are, so the old passwords work in the copy. `sweep`, or a suffix
+such as `wp_users` whose rules leave those columns unnamed, leaves them
+to the sweep: it replaces the emails that it finds and, with a FILE,
+the logins and display names as values of known users, and it empties
+each `user_pass` by its name hint `pass` (see
+[Name hints](../README.md#name-hints)) instead of writing core's fixed
+value; on stdin, a login or a display name of the taken table stays.
+The users of a taken table stay known users: with a FILE, the first
+pass still reads their logins, emails, display names, and URLs by
+core's rules, so the sweep replaces them in every other swept table
+too.
 
 The report names each built-in table taken, by its suffix, with the
-config suffix that takes it, among the built-in rules replaced:
+config suffix that takes it, among the built-in rules replaced. The
+line names what the config takes, whatever the dump holds: it comes
+from the config's suffixes, also when no dump table is taken, such as
+a full-name suffix like `wp_users` under `--prefix`, which fits no
+table:
 
 ```yaml wanonymizer.yaml
 format: 1
@@ -717,8 +743,10 @@ The local file holds:
 - `never`: a list of values that the sweep must leave as they are.
 
 Both lists are optional, and each entry is a string. An empty entry, an
-entry in both lists (compared in ASCII without case), a key named twice,
-and any other key fail the load.
+`always` entry with neither a letter nor a digit (such as `--` or
+`+ / +`, which no filler could change), an entry in both lists
+(compared in ASCII without case), a key named twice, and any other key
+fail the load.
 
 ```yaml wanonymizer.local.yaml
 # Never commit this file: it can hold personal data.
@@ -743,29 +771,41 @@ after it are not an ASCII letter, digit, or `_`, or a letter outside
 ASCII. So
 `Zentrino-Shop` and `zentrino.example` hold the entry, while
 `Zentrinos`, `zentrino_id`, and `MyZentrino` do not. In a statement that
-the server reads in latin1, an entry is matched in its latin1 (cp1252)
-bytes, such as `Caf\xe9 Lunora`, and an entry with a character that
-latin1 does not hold, such as `ł`, matches nothing there; a byte that
-is a letter of latin1, such as `\xe9` for `é`, is a letter too. In text that holds JSON escapes,
+the server reads in latin1, an entry is matched both in its latin1
+(cp1252) bytes, such as `Caf\xe9 Lunora`, and in its UTF-8 bytes, as
+old sites store UTF-8 text in latin1 tables; an entry with a character
+that latin1 does not hold, such as `ł`, matches its UTF-8 bytes there.
+A byte that is a letter of latin1, such as `\xe9` for `é`, is a letter
+too. A serialized value in such a statement is read in its latin1
+bytes, and the strings of a JSON value in UTF-8, as PHP's
+`json_decode()` reads them. In text that holds JSON escapes,
 such as the block attributes of a post's content, an escape next to an
 occurrence counts as the character that it writes: `\n`, `\"`, and
 `\u003e` part words, and `\u00e9` joins them.
 
 Each occurrence becomes the entry's filler, which keeps the entry's
-shape: an ASCII letter for each ASCII letter, a letter outside ASCII of
-the same length in UTF-8 for each letter outside ASCII (one of latin1
-where latin1 holds the entry's letter), and every other character, such
-as a space, a digit, or a `-`, as it is; each word starts in upper case.
-So `Zentrino` becomes a filler such as `Qhwlrtak`, and `Café Lunora` one
-such as `Vozü Dakhmr`. One entry gets one filler text throughout a run,
-in any case of its occurrence, so the links between rows stay; another
-run draws another filler. In a statement that the server reads in
-latin1, the filler is written in its latin1 bytes. As the filler has
-the entry's length in bytes, in UTF-8 and in latin1, and in characters,
-it fits every column the original fits, and a serialized value keeps
-its `s:` lengths. A filler never holds an entry as a whole word: one
-that would is drawn again. As the filler changes only letters, an
-entry without a letter, such as `2026`, stays as it is.
+shape: an ASCII letter for each ASCII letter, an ASCII digit for each
+ASCII digit, a letter outside ASCII of the same length in UTF-8 for
+each letter outside ASCII (one of latin1 where latin1 holds the entry's
+letter), and every other character, such as a space, a `-`, or a `.`,
+as it is. A letter that starts the entry or follows white space is in
+upper case, and every other letter in lower case, also one after a
+`-`, an apostrophe, or a digit. So `Zentrino` becomes a filler such as
+`Qhwlrtak`, `Café Lunora` one such as `Vozü Dakhmr`, and an order
+number `40817-22` one such as `93150-67`. One entry gets one filler
+text throughout a run, in any case of its occurrence, so the links
+between rows stay; another run draws another filler. In a statement
+that the server reads in latin1, the filler is written in the form of
+each occurrence: in latin1 bytes where the entry is in latin1 bytes,
+in UTF-8 bytes where it is in UTF-8. As the filler has the entry's
+length in bytes, in UTF-8 and in latin1, and in characters, it fits
+every column the original fits, and a serialized value keeps its `s:`
+lengths. A filler never holds an entry as a whole word: one that would
+is drawn again, and where every draw would, as when the list holds
+each one-letter word, the entry becomes a mask of its shape instead,
+`*` for each ASCII letter and digit, `·` for each letter of two bytes,
+and a sign of the same length for a longer one, which holds no entry. The report counts only the occurrences
+that changed.
 
 The list applies last, after the rules and the sweep, to every string
 literal that the output holds: the string values of the rows, the
@@ -920,8 +960,9 @@ an `action`, or any
 other check of this page. The local file fails on YAML that does not
 parse, a key other than `format`, `always`, and `never`, one of those
 keys named twice, a missing or wrong `format`, an entry that is not a
-string or is empty, and an entry in both lists; its errors never quote
-a word of the file.
+string or is empty, an `always` entry with neither a letter nor a
+digit, and an entry in both lists; its errors never quote a word of
+the file.
 
 ## Writing a pack
 

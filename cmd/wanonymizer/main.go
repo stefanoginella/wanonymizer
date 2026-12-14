@@ -35,7 +35,8 @@ Commands:
               dump, and sweep each value that no rule changes, the
               tables of plugins included, for emails, phone numbers,
               IP addresses, and keys; names in text and the domain
-              stay, and no password of the dump works
+              stay, and no password of the dump works (unless
+              anonymize --config takes the users table whole)
 
 Flags:
   -h, --help     print this help

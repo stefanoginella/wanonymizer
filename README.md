@@ -332,7 +332,10 @@ site: on a public WordPress site, `/?author=<ID>` and
 The report says so in its not-checked lines.
 
 Because of the fixed `user_pass`, no one can log in with an old
-password after an import of the output. To log in, set a password with
+password after an import of the output, as long as the built-in users
+rules apply: a project config that takes the users table whole keeps
+its password hashes, or leaves them to the sweep, instead (see
+[Logging in after an import](#logging-in-after-an-import)). To log in, set a password with
 WP-CLI: see [Logging in after an import](#logging-in-after-an-import).
 
 ### What a run changes in the other core tables
@@ -694,8 +697,15 @@ the way to move the copy to another domain.
 No password of the dump works in the output: every `user_pass` of a
 users table that the rules cover holds one fixed value that matches no
 password, and with `--prefix`, the sweep empties the `user_pass` of a
-users table of another prefix, which matches no password either. After the import, find a
-user's ID and its new login, then set a password for it with WP-CLI:
+users table of another prefix, which matches no password either. This
+holds while the built-in users rules apply. A project config that
+takes the users table whole drops them: with `action: keep`, its logins,
+emails, and password hashes stay as they are, so the old passwords
+work in the copy, and with `action: sweep`, or a suffix such as
+`wp_users`, the sweep reads them in place of the rules (see
+[docs/packs.md](docs/packs.md#taking-a-built-in-table-whole)).
+After the import, find a user's ID and its new login, then set a
+password for it with WP-CLI:
 
 ```sh
 wp user list --fields=ID,user_login,user_email,roles
@@ -703,8 +713,8 @@ wp user update <ID> --user_pass=<new>
 ```
 
 Then log in to wp-admin with that user's new login or email and the new
-password. Neither the output nor the report holds a working login
-password.
+password. With the built-in users rules, neither the output nor the
+report holds a working login password.
 
 ### FILE, stdin, and the names
 
@@ -723,7 +733,8 @@ names of the users table of the longest prefix that its own name starts
 with, in the same database: `wp_2_comments` takes those of `wp_users`.
 A user ID without a users row gets names of its own. The first pass
 also gives the sweep its known users: the login, email, display name,
-and URL of every user of every users table (see
+and URL of every user of every users table, also of one that a project
+config takes whole, whose rows then follow the config's choice (see
 [What the sweep finds](#what-the-sweep-finds)).
 
 On stdin, from a pipe, or from another input that is not a regular

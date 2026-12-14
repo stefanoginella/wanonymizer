@@ -34,8 +34,9 @@ the values of known users match their users.
 What stays: names, addresses, and other text that the sweep finds no
 pattern in; the site domain, but for the words of a --config always
 list in it; the IDs and dates, which can link a row to the live
-site's public author data. No password of the dump works:
-set one with wp user update after the import. Check the output before
+site's public author data. No password of the dump works, unless
+--config takes the users table whole: set one with wp user update
+after the import. Check the output before
 you share it.
 
 Flags:
