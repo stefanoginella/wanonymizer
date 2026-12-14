@@ -2503,7 +2503,7 @@ func (r *run) fieldRules(kr packs.KeyRule, cs dump.Charset, addrs *valueAddresse
 			}
 			return v
 		}
-		rules[i] = fieldRule{rule: rr, draw: draw}
+		rules[i] = fieldRule{rule: rr, draw: draw, exact: rule == packs.Literal}
 	}
 	return rules
 }
@@ -2512,10 +2512,12 @@ func (r *run) fieldRules(kr packs.KeyRule, cs dump.Charset, addrs *valueAddresse
 // JSON value (fieldRules): rule, whose Replace gives each its full
 // replacement, and draw, which gives the replacement of old in limit
 // characters (0 for none), or an error when none fits, for a value that
-// the full replacements take past its column (M-005 D-33).
+// the full replacements take past its column (M-005 D-33); exact: the
+// literal rule, whose text is never cut or emptied (M-007 D-07).
 type fieldRule struct {
-	rule rewrite.Rule
-	draw func(old []byte, limit int) ([]byte, error)
+	rule  rewrite.Rule
+	draw  func(old []byte, limit int) ([]byte, error)
+	exact bool
 }
 
 // replace returns the replacement of a decoded value under a rule, outside

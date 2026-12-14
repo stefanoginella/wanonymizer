@@ -286,8 +286,18 @@ list, or a map fails the load. `value` is the one key of its map, and
 `value` alone, as a rule name, fails the load too. An empty or NULL
 value stays as it is, as with every other rule. Inside a serialized
 value the run writes the string's `s:` length again, and inside a JSON
-value it writes the text with JSON escapes. The text is never cut: a
-text longer than its column stops the run. Like every value, it passes
+value it writes the text with JSON escapes. Under a connection
+charset other than UTF-8, the text takes the form that the server
+reads there, as a realistic name does: under latin1 its cp1252 form,
+each character that cp1252 lacks in its ASCII form (inside a JSON
+value, the UTF-8 text with `\u` escapes, as PHP writes JSON), and
+under any other charset, or none declared, its ASCII form; under
+latin1 an `s:` length counts the UTF-8 bytes of the cp1252 form, as a
+WordPress that reads latin1 tables over a UTF-8 connection writes it.
+The text is never cut or
+emptied: a text that its column cannot hold, alone or inside a
+serialized or JSON value that it takes past the column's length,
+stops the run. Like every value, it passes
 the [always list](#the-always-list) last. Two packs that give one
 column, key, or field different texts fail the load; a config's text
 replaces a built-in one (see [Changing a built-in rule](#changing-a-built-in-rule)).

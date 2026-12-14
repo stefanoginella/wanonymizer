@@ -261,7 +261,10 @@ func ruledValue(sw *sweep.Sweeper, v []byte, fields []fieldRule, json bool, p pl
 // or a login keeps its tag, and its original keeps its one full
 // replacement elsewhere in the run, as the full one is drawn first. A
 // string's growth is counted as written in the value: inside a JSON
-// string with its escapes, else with the digits of its s:.
+// string with its escapes, else with the digits of its s:. A literal
+// rule's text (M-007 D-07) is never cut or emptied: it takes its full
+// growth, so a value that it alone takes past its column has no room
+// left, and ruledValue stops with errNoRoom (F-11).
 func (s *valueSweep) fitRules(fields []fieldRule, json bool, n int) []rewrite.Rule {
 	rules := make([]rewrite.Rule, len(fields))
 	for i, f := range fields {
@@ -296,6 +299,19 @@ func (s *valueSweep) fitRules(fields []fieldRule, json bool, n int) []rewrite.Ru
 				nb, err = draw(old, limit)
 			}
 			return nil, false
+		}
+		if f.exact {
+			rr.Replace = func(old []byte) []byte {
+				n--
+				nb, err := draw(old, 0)
+				if err != nil {
+					return old // not reached: a literal with no limit
+				}
+				s.top -= size(nb) - size(old)
+				return nb
+			}
+			rules[i] = rr
+			continue
 		}
 		rr.Replace = func(old []byte) []byte {
 			was := size(old)
