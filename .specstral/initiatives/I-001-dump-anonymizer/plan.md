@@ -54,7 +54,7 @@ A stream filter in Go: it reads a dump statement by statement, rewrites values b
 | M-010 | replacement-values | | | → spec.md | |
 | M-005 | woocommerce-pack | | | → spec.md | |
 | M-006 | project-config | | | → spec.md | |
-| M-007 | woocommerce-extensions-pack | feature | strict | Shops with the common paid extensions are covered by rules, not by the detectors alone. | Packs for WooCommerce Subscriptions, the Stripe and PayPal gateway data, Memberships, and Bookings. Out: other gateways and extensions. |
+| M-007 | woocommerce-extensions-pack | | | → spec.md | |
 | M-008 | forms-pack | feature | strict | Form entries, the densest personal data outside orders, are covered by rules. | Packs for Gravity Forms, WPForms, Contact Form 7 with Flamingo, Fluent Forms, and Ninja Forms: entries, entry meta, notification settings, and stored keys. Out: the forms of Elementor and Bricks (a roadmap row). |
 
 ## Decisions

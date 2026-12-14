@@ -37,6 +37,7 @@
 - B-024: With `--strict`, a ruled serialized or JSON value keeps and sweeps its unnamed fields, so the free text of WooCommerce's email settings (subject, heading, preheader, additional content of all 27 `woocommerce_<id>_settings`) stays, where an unruled option is removed; decide whether `--strict` empties the unnamed fields of a ruled value in every pack (an engine change that alters core and pack output) (M-005 F-51, accepted in uat) (added 2026-12-11)
 - B-026: The JSON report's `table_actions` entry of an `empty` table could carry the count of rows it removed, which only the text report gives (needs an AC change of M-006.AC-03) (added 2026-12-13)
 - B-027: An always entry stored as UTF-8 bytes in a latin1 table and dumped over a utf8mb4 connection comes out double-encoded (`Müller` as `MÃ¼ller`); no form of the list matches it, so the entry stays readable as mojibake; decide whether the lists also match the double-encoded form (M-006 F-86, outside D-20 and D-25) (added 2026-12-14)
+- B-028: A pack for Teams for WooCommerce Memberships, a separate paid add-on: a team invitation's `post_title` is the invitee's email and its `post_password` the invitation token, and the team posts name their members per seat ([R-010](research/R-010-woocommerce-extensions-data.md)); out of M-007's scope (added 2026-12-14)
 
 ## Deferred
 
