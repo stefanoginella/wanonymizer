@@ -27,6 +27,7 @@ Open blockers (8), for the user: two gate-3 questions (Q1: config tables over bu
 ## AC tests
 
 - 7945060: go test -short ./cmd/wanonymizer/ ./packs/ → 12 failing in cmd/wanonymizer (`--config` is not a flag: exit 2; `docs/packs.md` missing), packs_test does not build (no `packs.LoadWithConfig`, `packs.Override`); green by design: the AC-01 contrast that a run without `--config` ignores a `wanonymizer.yaml` in the working directory
+- ce86d27: go test -short -count=1 ./cmd/wanonymizer/ ./packs/ → 10 failing: a config action on a built-in suffix still fails with the D-10 load error, no `table, taken by` override, the always filler of a non-ASCII entry is ASCII only, the latin1 phrase stays, a varchar(24) value comes out at 25 characters (D-19, D-20)
 
 ## Blockers
 
