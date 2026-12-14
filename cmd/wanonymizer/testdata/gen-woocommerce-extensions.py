@@ -64,6 +64,7 @@ w.EMAILS.update({
     "scnry.health@scnry-mail.it": "health",
 })
 w.PHONES["2015550142"] = "p8"
+w.PHONES["4417"] = "p9"
 
 ADA_EMAIL = "rcnry.ada@mail.test"
 ADA, BOB, GIFT, GUEST = w.ADA, w.BOB, w.GIFT, w.GUEST
@@ -94,16 +95,19 @@ def removed(row):
     return any(isinstance(x, Removed) for x in row)
 
 
-# The staging lock of Subscriptions (R-010): the URL with the marker
-# inserted at its midpoint, as PHP's intval(strlen / 2) cuts it.
+# The staging lock of Subscriptions 9.5.0 (D-11,
+# WCS_Staging::get_duplicate_site_lock_key): the scheme, then the rest of
+# the URL with the marker at intval(strlen / 2) of the rest.
 MARKER = "_[wc_subscriptions_siteurl]_"
 
 
 def stored(url):
-    return url[:len(url) // 2] + MARKER + url[len(url) // 2:]
+    scheme, rest = url.split("://", 1)
+    return scheme + "://" + rest[:len(rest) // 2] + MARKER + rest[len(rest) // 2:]
 
 
 LOCK = stored("https://example.invalid")
+assert LOCK == "https://example_[wc_subscriptions_siteurl]_.invalid", LOCK
 
 # --- subscriptions, renewal, switch: orders of the M-005 shape -----------------
 
@@ -348,11 +352,19 @@ for user, key, cell in [
     (23, "_ppcp_target_customer_id", K("kcnryVaultCust23")),
     (23, "ppcp_customer_id", K("KCNRY-23")),
     (23, "_wcs_subscription_ids_cache", K("a:1:{i:0;i:110;}")),
-    # Memberships profile fields (D-04): kept and swept.
+    # Memberships profile fields (D-10): keys without a rule, kept and
+    # swept with their name hints. The phone hint draws the digits of a
+    # text field again and keeps its other bytes, the sweep replaces the
+    # email in it; a birth date and an address part are emptied, a full
+    # name gets a name; a checkbox and a multi-select with no hint stay.
     (23, "_wc_memberships_profile_field_phone_note",
-     C(cat(L("Call the kcnry desk or write to "), email_span("scnry.pf@scnry-mail.it")))),
+     C(cat(L("Call the kcnry desk on "), phone_span("4417"), L(" or write to "),
+           email_span("scnry.pf@scnry-mail.it")))),
     (23, "_wc_memberships_profile_field_newsletter", K("yes")),
     (23, "_wc_memberships_profile_field_interests", K('a:2:{i:0;s:3:"tea";i:1;s:6:"coffee";}')),
+    (23, "_wc_memberships_profile_field_date_of_birth", E("1979-08-14")),
+    (23, "_wc_memberships_profile_field_home_address", E("14 Rcnry Terrace, Rcnry-York")),
+    (23, "_wc_memberships_profile_field_full_name", R("Rcnry-Fern Rcnry-Member", "{{author - pffull %d}}" % LONG)),
     (24, "wp__stripe_customer_id", K("cus_kcnryBob002")),
     (24, "_wcs_subscription_ids_cache", K("a:1:{i:0;i:113;}")),
     (24, "_paypal_subscription_id", E("I-RCNRYUSR0024")),
@@ -385,12 +397,15 @@ def email_settings(addr):
     ]))
 
 
+# The Stripe key canaries keep the key prefix but break the run of
+# letters and digits after it with a hyphen, so that no secret scanner
+# reads them as a live or test key (review F-30); each one is unique.
 def webhook_data(n):
     return a_([
-        ("id", s_(Z("we_rcnryCANARY%d" % n))),
+        ("id", s_(Z("we_rcnry-id-%d" % n))),
         ("url", s_(Z("https://kcnry-shop.test/?wc-api=wc_stripe"))),
-        ("signing_secret", s_(Z("whsec_rcnryCANARY%d" % n))),
-        ("secret", s_(Z("whsec_rcnryCANARYsecret%d" % n))),
+        ("signing_secret", s_(Z("whsec_rcnry-sign-%d" % n))),
+        ("secret", s_(Z("whsec_rcnry-secret-%d" % n))),
     ])
 
 
@@ -398,15 +413,15 @@ STRIPE_SETTINGS = a_([
     ("enabled", s_("yes")),
     ("title", s_("Credit Card (Stripe)")),
     ("testmode", s_("no")),
-    ("publishable_key", s_(Z("pk_test_rcnryCANARYa"))),
-    ("secret_key", s_(Z("sk_test_rcnryCANARYb"))),
-    ("webhook_secret", s_(Z("whsec_rcnryCANARYc"))),
-    ("refresh_token", s_(Z("rt_rcnryCANARYd"))),
+    ("publishable_key", s_(Z("pk_test_rcnry-a"))),
+    ("secret_key", s_(Z("sk_test_rcnry-b"))),
+    ("webhook_secret", s_(Z("whsec_rcnry-c"))),
+    ("refresh_token", s_(Z("rt_rcnry-d"))),
     ("webhook_data", webhook_data(1)),
-    ("test_publishable_key", s_(Z("pk_test_rcnryCANARYe"))),
-    ("test_secret_key", s_(Z("sk_test_rcnryCANARYf"))),
-    ("test_webhook_secret", s_(Z("whsec_rcnryCANARYg"))),
-    ("test_refresh_token", s_(Z("rt_rcnryCANARYh"))),
+    ("test_publishable_key", s_(Z("pk_test_rcnry-e"))),
+    ("test_secret_key", s_(Z("sk_test_rcnry-f"))),
+    ("test_webhook_secret", s_(Z("whsec_rcnry-g"))),
+    ("test_refresh_token", s_(Z("rt_rcnry-h"))),
     ("test_webhook_data", webhook_data(2)),
     ("connection_type", s_("connect")),
     ("pmc_enabled", s_("yes")),
@@ -472,7 +487,7 @@ opt("woocommerce_expired_subscription_settings", email_settings("rcnry.expired@m
 opt("woocommerce_suspended_subscription_settings", email_settings("rcnry.suspended@mail.test"))
 opt("woocommerce_reactivated_subscription_settings", email_settings("rcnry.reactivated@mail.test"))
 opt("woocommerce_stripe_settings", C(STRIPE_SETTINGS))
-opt("wc_stripe_agentic_commerce_webhook_secret", E("whsec_rcnryCANARYagentic"))
+opt("wc_stripe_agentic_commerce_webhook_secret", E("whsec_rcnry-agentic"))
 opt("wcstripe_cache_live_account_data", RM(STRIPE_ACCOUNT_CACHE), "off")
 opt("wcstripe_cache_live_payment_method_for_source_pm_xcnryCache01", RM(STRIPE_PM_CACHE), "off")
 opt("wcstripe_prefetch_live_account_data", RM("xcnry-prefetch-1765065600"), "off")
@@ -518,6 +533,8 @@ DEFERRED = cat(
       '"charge","customer":"cus_kcnryAda001","payment_intent":"pi_kcnry111","payment_method":"'),
     Z("pm_rcnryCharge0111"),
     L('","description":"Kcnry caf\\u00e9 order 111","receipt_email":"'), email_span(ADA_EMAIL),
+    # The charge's receipt opens without the shop's account: emptied (D-12).
+    L('","receipt_url":"'), Z("https://pay.stripe.com/receipts/payment/rcnryRcpt0111"),
     L('","billing_details":{"name":"'), ADA_NAME,
     L('","email":"'), email_span(ADA_EMAIL),
     L('","phone":"'), phone_span("+1 201-555-0142"),
@@ -585,8 +602,12 @@ TABLES["wp_woocommerce_order_items"][2].extend([
     [N(8), K("Kcnry Tea Club"), K("line_item"), N(113)],
     [N(9), K("Kcnry Tea Club"), K("line_item"), N(112)],
 ])
-DELETED_RECIPIENT = ('wcsg_deleted_recipient_data_{"display_name":"Rcnry Former Recipient","shipping_address":'
-                     '{"address_1":"3 Rcnry Way","city":"Rcnry-Leeds","postcode":"LS1 4AP","country":"GB"}}')
+# The deleted recipient's data as Subscriptions 9.5.0 writes it
+# (WCSG_Recipient_Management::maybe_remove_recipient): the display name
+# and the recipient's shipping address, flat, in one JSON object.
+DELETED_RECIPIENT = ('wcsg_deleted_recipient_data_{"display_name":"Rcnry Former Recipient","first_name":"Rcnry-Former",'
+                     '"last_name":"Rcnry-Gone","company":"Rcnry Former Co","address_1":"3 Rcnry Way",'
+                     '"address_2":"Rcnry Flat 2","city":"Rcnry-Leeds","state":"","postcode":"LS1 4AP","country":"GB"}')
 PROFILE_ITEM = a_([
     ("phone_note", s_(cat(L("Call me via "), email_span("scnry.pfitem@scnry-mail.it")))),
     ("interests", a_([(0, s_("tea")), (1, s_("coffee"))])),
@@ -631,47 +652,58 @@ PP = "WooCommerce\\PayPalCommerce\\ApiClient\\Entity\\"
 ORDER_CLASS = PP + "Order"
 
 
-def priv(cls, name):
-    return "\0" + cls + "\0" + name
-
-
-def prot(name):
-    return "\0*\0" + name
-
-
 def obj(cls, pairs):
+    """A serialized object of cls whose properties are all private, as
+    every property of the PayPal Payments 4.2.3 entities is: each name
+    behind the \\0Class\\0 prefix that PHP gives a private property."""
     out = L('O:%d:"%s":%d:{' % (blen(cls), cls, len(pairs)))
     for k, v in pairs:
-        out += s_(k) + v
+        out += s_("\0" + cls + "\0" + k) + v
     return out + L("}")
 
 
+def date_time(date):
+    """A PHP DateTime as serialize() writes it: its public date,
+    timezone_type, and timezone. date is a part list or a str."""
+    return cat(L('O:8:"DateTime":3:{'), s_("date"), s_(date), s_("timezone_type"), i_(3), s_("timezone"),
+               s_("UTC"), L("}"))
+
+
+# The payer of PayPal Payments 4.2.3 (Entity/Payer.php): its birth date a
+# DateTime in birthdate, which gets a fixed date in the same form, so
+# that PHP still reads the session (D-14); its tax ID inside tax_info
+# (Entity/PayerTaxInfo.php) emptied.
 PAYER = obj(PP + "Payer", [
-    (prot("name"), obj(PP + "PayerName", [(prot("given_name"), s_(ADA.first_span())),
-                                          (prot("surname"), s_(ADA.last_span()))])),
-    (prot("email_address"), s_(email_span(ADA_EMAIL))),
-    (prot("payer_id"), s_("KCNRYPAYER23")),
-    (prot("birth_date"), s_(Z("1986-04-03"))),
-    (prot("address"), obj(PP + "Address", [
-        (prot("country_code"), s_("GB")),
-        (prot("address_line_1"), s_(street_span("12 Rcnry Road"))),
-        (prot("address_line_2"), s_(street_span("Flat Rcnry 3"))),
-        (prot("admin_area_2"), s_(city_span("Rcnry-Cambridge"))),
-        (prot("admin_area_1"), s_("")),
-        (prot("postal_code"), s_(postcode_span("GB", "CB1 2AB"))),
+    ("name", obj(PP + "PayerName", [("given_name", s_(ADA.first_span())), ("surname", s_(ADA.last_span()))])),
+    ("email_address", s_(email_span(ADA_EMAIL))),
+    ("payer_id", s_("KCNRYPAYER23")),
+    ("birthdate", date_time(F("1986-04-03 00:00:00.000000", "1970-01-01 00:00:00.000000"))),
+    ("address", obj(PP + "Address", [
+        ("country_code", s_("GB")),
+        ("address_line_1", s_(street_span("12 Rcnry Road"))),
+        ("address_line_2", s_(street_span("Flat Rcnry 3"))),
+        ("admin_area_1", s_("")),
+        ("admin_area_2", s_(city_span("Rcnry-Cambridge"))),
+        ("postal_code", s_(postcode_span("GB", "CB1 2AB"))),
     ])),
-    (prot("phone"), obj(PP + "PhoneWithType", [
-        (prot("type"), s_("HOME")),
-        (prot("phone"), obj(PP + "Phone", [(prot("national_number"), s_(phone_span("2015550142")))])),
+    ("phone", obj(PP + "PhoneWithType", [
+        ("type", s_("HOME")),
+        ("phone", obj(PP + "Phone", [("national_number", s_(phone_span("2015550142")))])),
     ])),
-    (prot("tax_info"), obj(PP + "PayerTaxInfo", [(prot("tax_id"), s_(Z("rcnry-tax-id-0001"))),
-                                                 (prot("tax_id_type"), s_("BR_CPF"))])),
+    ("tax_info", obj(PP + "PayerTaxInfo", [("tax_id", s_(Z("rcnry-tax-id-0001"))), ("type", s_("BR_CPF"))])),
 ])
+# The PayPal order (Entity/Order.php), every property in its order; its
+# create_time is a DateTime that no rule names, kept.
 PAYPAL_ORDER = obj(ORDER_CLASS, [
-    (priv(ORDER_CLASS, "id"), s_("KCNRYPPORDER115")),
-    (priv(ORDER_CLASS, "intent"), s_("CAPTURE")),
-    (priv(ORDER_CLASS, "payer"), PAYER),
-    (priv(ORDER_CLASS, "status"), obj(PP + "OrderStatus", [(priv(PP + "OrderStatus", "status"), s_("APPROVED"))])),
+    ("id", s_("KCNRYPPORDER115")),
+    ("create_time", date_time("2026-11-15 10:00:00.000000")),
+    ("purchase_units", L("a:0:{}")),
+    ("payer", PAYER),
+    ("order_status", obj(PP + "OrderStatus", [("status", s_("APPROVED"))])),
+    ("intent", s_("CAPTURE")),
+    ("update_time", L("N;")),
+    ("payment_source", L("N;")),
+    ("links", L("N;")),
 ])
 CHECKOUT_FORM = a_([
     ("billing_first_name", s_(ADA.first_span())),
@@ -696,7 +728,18 @@ CHECKOUT_FORM = a_([
     ("terms_note", s_("Kcnry's \"terms\" \\ read")),
     ("terms", s_("on")),
 ])
-PPCP = a_([("order", PAYPAL_ORDER), ("checkout_form", CHECKOUT_FORM)])
+# The session's ppcp value as SessionHandler::make_array writes it
+# (modules/ppcp-session/src/SessionHandler.php): the Order object itself.
+PPCP = a_([
+    ("order", PAYPAL_ORDER),
+    ("bn_code", s_("")),
+    ("insufficient_funding_tries", i_(0)),
+    ("funding_source", s_("paypal")),
+    ("checkout_form", CHECKOUT_FORM),
+    ("payer_action_order_id", s_("")),
+    ("created_order_id", s_("KCNRYPPORDER115")),
+    ("free_trial_vaulted", b_(False)),
+])
 
 
 def ada_session():

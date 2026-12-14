@@ -24,13 +24,15 @@ import (
 //   - gift subscription 113 of user 24, billed under a name other than
 //     the account's and shipped to user 25 (carol), its recipient;
 //   - membership 120 of user 23 with its plan 121, a note by WooCommerce
-//     and one by staff, a login token, and profile fields in user meta,
-//     order item meta, and the session;
+//     and one by staff, a login token, and profile fields in user meta
+//     (slugs with and without a name hint), order item meta, and the
+//     session;
 //   - booking 130 of order 101 with its resource 131 and person type 132,
 //     an availability row from Google Calendar, and the calendar options;
 //   - Stripe and PayPal settings, caches, and transients; payment tokens
 //     and their meta; the session of user 23 with the PayPal order object
-//     and checkout form (ppcp); and the Stripe webhook args of Action
+//     in its 4.2.3 shape (private properties, the payer's birth date a
+//     DateTime) and checkout form (ppcp); and the Stripe webhook args of Action
 //     Scheduler, two over 191 characters (actions 4 and 6), one under
 //     (action 5, an address with no country beside it).
 const extFixture = "woocommerce-extensions"
@@ -43,23 +45,37 @@ const (
 
 // extValues are the original values of the fixture that hold no canary
 // marker and that the run replaces or empties: those of the M-005 shop,
-// and the card digits, birth dates, PayPal phone number, and the
+// and the card digits, birth dates (a Klarna token's, the PayPal payer's,
+// and a Memberships profile field's), PayPal phone number, and the
 // postcode of a deleted gift recipient of the extensions. None may be in
 // the output or a report.
 var extValues = append(slices.Clone(wooValues),
-	"9183", "9184", "9185", "9187", "1987-06-05", "1986-04-03", "2015550142", "LS1 4AP")
-
-// extLock returns the staging lock that Subscriptions stores for url
-// (R-010, class-wcs-staging.php): the URL with the marker
-// _[wc_subscriptions_siteurl]_ inserted at its midpoint, the byte that
-// PHP's intval(strlen / 2) names.
-func extLock(url string) string {
-	return url[:len(url)/2] + "_[wc_subscriptions_siteurl]_" + url[len(url)/2:]
-}
+	"9183", "9184", "9185", "9187", "1987-06-05", "1986-04-03", "1979-08-14", "2015550142", "LS1 4AP")
 
 // extFixedLock is the one value of both staging-lock options in every
-// output (M-007 D-05, D-07): the lock of https://example.invalid.
-var extFixedLock = extLock("https://example.invalid")
+// output (M-007 D-05, D-07, D-11): https://example.invalid in the form
+// that Subscriptions 9.5.0 stores (WCS_Staging::get_duplicate_site_lock_key,
+// class-wcs-staging.php:172-183), the scheme, then the rest of the URL
+// with the marker _[wc_subscriptions_siteurl]_ at intval(strlen / 2) of
+// the rest.
+const extFixedLock = "https://example_[wc_subscriptions_siteurl]_.invalid"
+
+// extProfileFieldKeys are the Memberships profile field keys of user 23
+// in the fixture: keys without a rule (D-10), kept and swept with their
+// name hints, listed in the report, and removed under --strict.
+var extProfileFieldKeys = []string{
+	"_wc_memberships_profile_field_phone_note", "_wc_memberships_profile_field_newsletter",
+	"_wc_memberships_profile_field_interests", "_wc_memberships_profile_field_date_of_birth",
+	"_wc_memberships_profile_field_home_address", "_wc_memberships_profile_field_full_name",
+}
+
+// extSharedMembershipKeys are the postmeta keys of membership 120 that
+// other plugins write too (D-15): its dates and links, keys without a
+// rule, kept and swept by default and removed under --strict.
+var extSharedMembershipKeys = []string{
+	"_start_date", "_end_date", "_cancelled_date", "_paused_date", "_order_id", "_product_id", "_subscription_id",
+	"_previous_owners",
+}
 
 // extRemovedOptions are the options that the run removes (D-02): the
 // Stripe caches and transients, the PayPal Payments transients, and the

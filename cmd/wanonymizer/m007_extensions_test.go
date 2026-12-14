@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -18,9 +19,12 @@ import (
 // once, leaves no canary marker (replaced, removed, or swept) and no
 // original card digits, birth date, phone number, postcode, or IP
 // address in the output, on stderr, or in the --report JSON. Edges: the
-// canaries inside the private and protected properties of the PayPal
-// order object in the session, inside the Stripe settings' webhook_data,
-// and in a transient beside its timeout row.
+// canaries inside the private properties of the PayPal order object in
+// the session (in its PayPal Payments 4.2.3 shape, the payer's birth
+// date a DateTime, D-14), inside the Stripe settings' webhook_data, in a
+// Stripe charge's receipt_url (D-12), in Memberships profile fields
+// whose slugs hold a name hint (D-10), and in a transient beside its
+// timeout row.
 func TestExtensionsDumpLeavesNoCanaryInTheOutputOrTheReports(t *testing.T) {
 	in := readTestdata(t, extFixture+".sql")
 	for _, v := range extValues {
@@ -34,9 +38,13 @@ func TestExtensionsDumpLeavesNoCanaryInTheOutputOrTheReports(t *testing.T) {
 		}
 	}
 	session := wooRowByID(t, in, "wp_woocommerce_sessions", "1")[2]
-	if !strings.Contains(session, "\x00WooCommerce\\PayPalCommerce\\ApiClient\\Entity\\Order\x00payer") ||
-		!strings.Contains(session, "\x00*\x00email_address") {
-		t.Fatal("the session holds no PayPal order object with private and protected properties")
+	const pp = "WooCommerce\\PayPalCommerce\\ApiClient\\Entity\\"
+	if !strings.Contains(session, "\x00"+pp+"Order\x00payer") || !strings.Contains(session, "\x00"+pp+"Payer\x00email_address") ||
+		!strings.Contains(session, "\x00"+pp+"Payer\x00birthdate\";O:8:\"DateTime\":3:{") {
+		t.Fatal("the session holds no PayPal order object with private properties and a DateTime birth date")
+	}
+	if !strings.Contains(extArgs(t, in, "4"), `"receipt_url":"https://pay.stripe.com/receipts/payment/rcnry`) {
+		t.Fatal("the Stripe webhook args hold no canary in receipt_url")
 	}
 	if !strings.Contains(wooOptions(t, in)["woocommerce_stripe_settings"], `"signing_secret";s:18:"whsec_rcnry`) {
 		t.Fatal("the Stripe settings hold no canary inside webhook_data")
@@ -61,8 +69,10 @@ func TestExtensionsDumpLeavesNoCanaryInTheOutputOrTheReports(t *testing.T) {
 // of Scope holds its replacement by kind (names by M-005 D-05 with the
 // subscription's customer, the fixed company, street, and city values,
 // postcodes, emails, phones, IPs, filler of the original's byte length,
-// emptied secrets and payment method IDs, the fixed staging lock, removed
-// rows absent), one original gets one value of a kind in every table,
+// emptied secrets, payment method IDs, and Stripe receipt URL (D-12), the
+// fixed staging lock (D-11), the PayPal payer's fixed birth date (D-14),
+// the profile fields by their name hints (D-10), removed rows absent),
+// one original gets one value of a kind in every table,
 // key, and field, every other byte is kept, and every serialized value
 // reads whole with its new s: lengths.
 func TestExtensionsDumpMatchesItsTemplate(t *testing.T) {
@@ -430,7 +440,9 @@ var extKeptOrderKeys = []string{
 
 // extKeptUserKeys are the user meta keys that M-007 keeps: the gateway
 // customer IDs, the subscription ID cache, the gift recipient's flags,
-// and the checkbox and multi-select profile fields (D-04).
+// and the checkbox and multi-select profile fields, keys without a rule
+// whose names hold no name hint, which the default run's sweep keeps
+// (D-10).
 var extKeptUserKeys = []string{
 	"wp__stripe_customer_id", "_ppcp_target_customer_id", "ppcp_customer_id", "_wcs_subscription_ids_cache",
 	"wcsg_recipient_activated", "wcsg_update_account", "_wc_memberships_profile_field_newsletter",
@@ -450,7 +462,10 @@ var extKeptUserKeys = []string{
 // the tables of Subscriptions and Bookings but the availability title
 // and the health check's message, the payment tokens but the token, the
 // scheduled actions of the extensions, the kept IDs inside the Stripe
-// webhook args, and the PayPal order and payer IDs of the session.
+// webhook args, and the PayPal order and payer IDs, the order's status
+// and create time, and the time zone of the payer's birth date in the
+// session. The membership's dates and links sit in keys that other
+// plugins write too (D-15): kept by the default run, which this is.
 func TestExtensionsKeepGatewayIDsDatesStatusesAndLinks(t *testing.T) {
 	in := readTestdata(t, extFixture+".sql")
 	r, _ := wooRun(t, in, testutil.Realistic, testutil.FileInput, "ext kept")
@@ -526,8 +541,10 @@ func TestExtensionsKeepGatewayIDsDatesStatusesAndLinks(t *testing.T) {
 	}
 	ppIn := sessionPPCP(t, wooRowByID(t, in, "wp_woocommerce_sessions", "1")[2])
 	ppOut := sessionPPCP(t, wooRowByID(t, out, "wp_woocommerce_sessions", "1")[2])
-	for _, p := range []string{"order/id", "order/intent", "order/status/status", "order/payer/payer_id",
-		"order/payer/address/country_code", "checkout_form/payment_method", "checkout_form/terms_note"} {
+	for _, p := range []string{"order/id", "order/intent", "order/order_status/status", "order/create_time/date",
+		"order/create_time/timezone", "order/payer/payer_id", "order/payer/birthdate/timezone",
+		"order/payer/tax_info/type", "order/payer/address/country_code", "created_order_id", "funding_source",
+		"checkout_form/payment_method", "checkout_form/terms_note"} {
 		if ppIn[p] == "" || ppOut[p] != ppIn[p] {
 			t.Errorf("session ppcp %s: %q became %q, want it kept", p, ppIn[p], ppOut[p])
 		}
@@ -579,12 +596,21 @@ func TestExtensionsMembershipNotesByWooCommerceKeepTheirTextAndStaffNotesBecomeF
 	}
 }
 
-// M-007.AC-03 (D-04): Memberships profile field values keep every byte
-// that the sweep does not replace: a text field in user meta keeps its
-// text around the email that the sweep replaces, a checkbox yes and a
-// serialized multi-select keep their bytes; the profile fields of an
-// order item keep their structure, the multi-select's options, and the
-// checkbox, the text around the swept email too; and the session's
+// reProfilePhoneNote is the profile field phone_note of user 23 after
+// the run: its text kept, its digits drawn again, its email replaced.
+var reProfilePhoneNote = regexp.MustCompile(`^Call the kcnry desk on ([0-9]{4}) or write to (.+)$`)
+
+// M-007.AC-03 (D-10 for the user meta form, D-04 for the order item and
+// session forms): Memberships profile field values keep every byte that
+// the sweep does not replace. In user meta, a profile field key is a key
+// without a rule, swept with its name hints: a text field whose slug
+// holds the hint phone keeps its text, with its digits drawn again as a
+// phone number of the original's shape and its email replaced; a
+// date_of_birth and a home_address slug are emptied; a full_name slug
+// gets a name; a checkbox yes and a serialized multi-select, whose slugs
+// hold no hint, keep their bytes. The profile fields of an order item
+// keep their structure, the multi-select's options, and the checkbox,
+// the text around the swept email too; and the session's
 // member_profile_fields keeps its bytes.
 func TestExtensionsProfileFieldsKeepEveryByteThatTheSweepDoesNotReplace(t *testing.T) {
 	in := readTestdata(t, extFixture+".sql")
@@ -592,9 +618,25 @@ func TestExtensionsProfileFieldsKeepEveryByteThatTheSweepDoesNotReplace(t *testi
 	mustExit(t, r, 0)
 	out := r.stdout
 	umIn, umOut := wooMeta(t, in, "wp_usermeta")["23"], wooMeta(t, out, "wp_usermeta")["23"]
+	for _, key := range extProfileFieldKeys {
+		if umIn[key] == "" {
+			t.Fatalf("user 23 has no profile field %s in the fixture", key)
+		}
+	}
 	const text = "_wc_memberships_profile_field_phone_note"
-	if v, ok := strings.CutPrefix(umOut[text], "Call the kcnry desk or write to "); !ok || !testutil.ReRealisticEmail.MatchString(v) {
-		t.Errorf("user meta %s: %q, want %q with the email replaced and every other byte kept", text, umOut[text], umIn[text])
+	if m := reProfilePhoneNote.FindStringSubmatch(umOut[text]); m == nil || m[1] == "4417" ||
+		!testutil.ReRealisticEmail.MatchString(m[2]) || m[2] == "scnry.pf@scnry-mail.it" {
+		t.Errorf("user meta %s: %q, want %q with the digits 4417 drawn again, the email replaced, and every other byte kept "+
+			"(the phone hint, D-10)", text, umOut[text], umIn[text])
+	}
+	for _, key := range []string{"_wc_memberships_profile_field_date_of_birth", "_wc_memberships_profile_field_home_address"} {
+		if v, ok := umOut[key]; !ok || v != "" {
+			t.Errorf("user meta %s: %q, want it emptied by its name hint (D-10)", key, v)
+		}
+	}
+	const full = "_wc_memberships_profile_field_full_name"
+	if v := umOut[full]; v == "" || v == umIn[full] || strings.Contains(v, "Rcnry") {
+		t.Errorf("user meta %s: %q, want a name in place of %q by its name hint (D-10)", full, v, umIn[full])
 	}
 	for _, key := range []string{"_wc_memberships_profile_field_newsletter", "_wc_memberships_profile_field_interests"} {
 		if umOut[key] != umIn[key] {
@@ -623,12 +665,83 @@ func TestExtensionsProfileFieldsKeepEveryByteThatTheSweepDoesNotReplace(t *testi
 	}
 }
 
-// M-007.AC-04 (D-05, D-07): run in each style, wc_subscriptions_siteurl
-// and wcs_ignore_duplicate_siteurl_notice, which hold two different
-// input URLs (a host, and a host with a path) in Subscriptions' stored
-// form, both hold the one fixed URL https://example.invalid in that
-// form: the marker _[wc_subscriptions_siteurl]_ inserted at its
-// midpoint. Edge: an empty option stays empty.
+// M-007.AC-03 (D-10, D-15; constitution: never silent): the Memberships
+// profile field keys of user meta and the membership dates and links
+// under postmeta keys that other plugins write too (_start_date,
+// _end_date, _order_id, _product_id, _subscription_id, and the like), and
+// commentmeta notified, are keys without a rule: the default run's
+// report names each of them among its table's keys without a rule, and
+// --strict removes their rows, while the membership's login token, which
+// a rule empties, stays as a row.
+func TestExtensionsMembershipKeysWithoutARuleAreReportedAndRemovedUnderStrict(t *testing.T) {
+	in := readTestdata(t, extFixture+".sql")
+	pmIn := wooMeta(t, in, "wp_postmeta")[extMembership]
+	for _, key := range append(slices.Clone(extSharedMembershipKeys), "_renewal_login_token") {
+		if _, ok := pmIn[key]; !ok {
+			t.Fatalf("membership %s has no postmeta %s in the fixture", extMembership, key)
+		}
+	}
+	if wooMeta(t, in, "wp_commentmeta")["6"]["notified"] == "" {
+		t.Fatal("membership note 6 has no commentmeta notified in the fixture")
+	}
+	t.Run("default", func(t *testing.T) {
+		r, raw := wooRun(t, in, testutil.Realistic, testutil.FileInput, "ext keys without a rule")
+		mustExit(t, r, 0)
+		rep := decodeReport(t, raw)
+		for table, keys := range map[string][]string{
+			"wp_usermeta":    extProfileFieldKeys,
+			"wp_postmeta":    {"_start_date", "_end_date", "_order_id", "_product_id", "_subscription_id"},
+			"wp_commentmeta": {"notified"},
+		} {
+			i := slices.IndexFunc(rep.KeyTables, func(k jsonKeyTable) bool { return k.Name == table })
+			if i < 0 {
+				t.Errorf("the report has no key table %s", table)
+				continue
+			}
+			var names []string
+			for _, k := range rep.KeyTables[i].KeysWithoutRule {
+				names = append(names, k.Name)
+			}
+			for _, k := range keys {
+				if !slices.Contains(names, k) {
+					t.Errorf("%s: the report's keys without a rule %q do not name %s", table, names, k)
+				}
+			}
+		}
+	})
+	t.Run("--strict", func(t *testing.T) {
+		r, _ := wooRun(t, in, testutil.Realistic, testutil.FileInput, "ext keys without a rule strict", "--strict")
+		mustExit(t, r, 0)
+		um := wooMeta(t, r.stdout, "wp_usermeta")["23"]
+		for _, key := range extProfileFieldKeys {
+			if v, ok := um[key]; ok {
+				t.Errorf("wp_usermeta 23 %s: %q is still in the output of --strict, want the row removed (D-10)", key, v)
+			}
+		}
+		pm := wooMeta(t, r.stdout, "wp_postmeta")[extMembership]
+		for _, key := range extSharedMembershipKeys {
+			if v, ok := pm[key]; ok {
+				t.Errorf("wp_postmeta %s %s: %q is still in the output of --strict, want the row removed (D-15)", extMembership, key, v)
+			}
+		}
+		if v, ok := wooMeta(t, r.stdout, "wp_commentmeta")["6"]["notified"]; ok {
+			t.Errorf("wp_commentmeta 6 notified: %q is still in the output of --strict, want the row removed (D-15)", v)
+		}
+		if v, ok := pm["_renewal_login_token"]; !ok || !emptiedWhole(v) {
+			t.Errorf("wp_postmeta %s _renewal_login_token: %q (row kept: %v), want the row kept and its value emptied by its rule",
+				extMembership, v, ok)
+		}
+	})
+}
+
+// M-007.AC-04 (D-05, D-07, D-11): run in each style,
+// wc_subscriptions_siteurl and wcs_ignore_duplicate_siteurl_notice, which
+// hold two different input URLs (a host, and a host with a path) in
+// Subscriptions' stored form, both hold the one fixed URL
+// https://example.invalid in the form that Subscriptions 9.5.0 stores,
+// word for word: https://example_[wc_subscriptions_siteurl]_.invalid, the
+// marker at the midpoint of the URL after its scheme. Edge: an empty
+// option stays empty.
 func TestExtensionsStagingLockHoldsTheFixedURLInSubscriptionsForm(t *testing.T) {
 	in := readTestdata(t, extFixture+".sql")
 	opts := wooOptions(t, in)
@@ -681,15 +794,15 @@ var extStripeRuled = func() map[string]string {
 
 // extSessionRuled are the paths inside the session of user 23 that a
 // rule rewrites: those of the M-005 session, the PayPal payer's names,
-// email, birth date, address, phone, and tax ID, and the posted checkout
-// form's address fields.
+// email, birth date (the date of its DateTime, D-14), address, phone,
+// and tax ID, and the posted checkout form's address fields.
 var extSessionRuled = func() map[string]string {
 	m := maps.Clone(wooSessionRuled)
 	for _, p := range []string{"name/given_name", "name/surname", "email_address", "address/address_line_1",
-		"address/address_line_2", "address/admin_area_2", "address/postal_code", "phone/phone/national_number"} {
+		"address/address_line_2", "address/admin_area_2", "address/postal_code", "phone/phone/national_number",
+		"birthdate/date"} {
 		m["ppcp/order/payer/"+p] = ruleReplaced
 	}
-	m["ppcp/order/payer/birth_date"] = ruleEmptied
 	m["ppcp/order/payer/tax_info/tax_id"] = ruleEmptied
 	for _, f := range []string{"billing_first_name", "billing_last_name", "billing_company", "billing_address_1",
 		"billing_address_2", "billing_city", "billing_postcode", "billing_phone", "billing_email", "shipping_first_name",
@@ -703,19 +816,22 @@ var extSessionRuled = func() map[string]string {
 // each style, every serialized and JSON value that a rule rewrites inside
 // unserializes (or decodes) whole, with each s: length its new byte
 // count, to the structure of its input: the same kinds, keys, and order,
-// objects with their class names and \0Class\0 and \0*\0 property
-// prefixes, and the same strings and scalars but at the fields that a
-// rule rewrites or the sweep replaces, which hold the rule's value
-// (emptied, or a replacement that is not empty): the Stripe settings,
-// the PayPal Payments settings, the session of user 23 with its PayPal
-// order object and checkout form, the fraud result of order 115 (posts
-// and HPOS), the profile fields of an order item, and the Stripe webhook
-// and intent metadata args. Edges: SQL escapes (\0, \\, \', \") inside
-// the session strings; a \u escape in the webhook JSON; args over 191
-// characters in extended_args, and args under 191 that stay under.
+// objects with their class names and \0Class\0 property prefixes, and
+// the same strings and scalars but at the fields that a rule rewrites or
+// the sweep replaces, which hold the rule's value (emptied, or a
+// replacement that is not empty): the Stripe settings, the PayPal
+// Payments settings, the session of user 23 with its PayPal order object
+// and checkout form, the fraud result of order 115 (posts and HPOS), the
+// profile fields of an order item, and the Stripe webhook and intent
+// metadata args. The PayPal payer's birth date (D-14) stays a readable
+// DateTime: its date the fixed 1970-01-01 00:00:00.000000, its
+// timezone_type and timezone kept, as is the order's create_time, a
+// DateTime that no rule names. Edges: SQL escapes (\0, \\, \', \")
+// inside the session strings; a \u escape in the webhook JSON; args over
+// 191 characters in extended_args, and args under 191 that stay under.
 func TestExtensionsRewrittenSerializedAndJSONValuesKeepTheirStructure(t *testing.T) {
 	in := readTestdata(t, extFixture+".sql")
-	if !bytes.Contains(insertOf(t, in, "wp_woocommerce_sessions"), []byte(`\0*\0`)) ||
+	if !bytes.Contains(insertOf(t, in, "wp_woocommerce_sessions"), []byte(`\0WooCommerce\\PayPalCommerce\\ApiClient\\Entity\\Payer\0`)) ||
 		!bytes.Contains(insertOf(t, in, "wp_woocommerce_sessions"), []byte(`Kcnry\'s \"terms\" \\ read`)) {
 		t.Fatal("the fixture's session holds no \\0 or quote and backslash escapes")
 	}
@@ -745,6 +861,10 @@ func TestExtensionsRewrittenSerializedAndJSONValuesKeepTheirStructure(t *testing
 				map[string]string{"client_id": ruleEmptied, "client_secret": ruleEmptied, "merchant_email": ruleReplaced})
 			check("session 1", wooRowByID(t, in, "wp_woocommerce_sessions", "1")[2], wooRowByID(t, out, "wp_woocommerce_sessions", "1")[2],
 				extSessionRuled)
+			pp := sessionPPCP(t, wooRowByID(t, out, "wp_woocommerce_sessions", "1")[2])
+			if got := pp["order/payer/birthdate/date"]; got != "1970-01-01 00:00:00.000000" {
+				t.Errorf("session 1: the PayPal payer's birthdate date is %q, want the fixed 1970-01-01 00:00:00.000000 (D-14)", got)
+			}
 			for _, table := range []string{"wp_postmeta", "wp_wc_orders_meta"} {
 				check(table+" 115 _ppcp_paypal_fraud_result", wooMeta(t, in, table)[extSwitch]["_ppcp_paypal_fraud_result"],
 					wooMeta(t, out, table)[extSwitch]["_ppcp_paypal_fraud_result"], map[string]string{"card_last_digits": ruleEmptied})
@@ -758,7 +878,7 @@ func TestExtensionsRewrittenSerializedAndJSONValuesKeepTheirStructure(t *testing
 				ruled map[string]string
 			}{
 				{"4", map[string]string{
-					obj + "payment_method": ruleEmptied, obj + "receipt_email": ruleReplaced,
+					obj + "payment_method": ruleEmptied, obj + "receipt_email": ruleReplaced, obj + "receipt_url": ruleEmptied,
 					obj + "billing_details/name": ruleReplaced, obj + "billing_details/email": ruleReplaced,
 					obj + "billing_details/phone": ruleReplaced, obj + "billing_details/address/line1": ruleReplaced,
 					obj + "billing_details/address/line2": ruleReplaced, obj + "billing_details/address/city": ruleReplaced,

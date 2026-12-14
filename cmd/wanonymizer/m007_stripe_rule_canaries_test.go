@@ -103,6 +103,21 @@ var stripeWebhookProbes = func() []stripeProbe {
 		{o + "charges/data/0/shipping/address/country", "NL", probeKept},
 		{o + "charges/data/0/shipping/address/city", "Rcnry-Utrecht", probeCity},
 		{o + "charges/data/0/shipping/address/postal_code", "1012 AB", probePostcode},
+		// D-12: a receipt or voucher URL opens the payer's document
+		// without the shop's account, and a Cash App cashtag, a Boleto
+		// tax ID, and the last 4 digits of an IBAN are personal data
+		// that the sweep does not find: emptied.
+		{o + "receipt_url", "https://pay.stripe.com/receipts/rcnryRcptA", probeEmptied},
+		{o + "charges/data/0/receipt_url", "https://pay.stripe.com/receipts/rcnryRcptB", probeEmptied},
+		{o + "next_action/boleto_display_details/hosted_voucher_url", "https://payments.stripe.com/rcnryBoleto", probeEmptied},
+		{o + "next_action/oxxo_display_details/hosted_voucher_url", "https://payments.stripe.com/rcnryOxxo", probeEmptied},
+		{o + "next_action/display_bank_transfer_instructions/hosted_instructions_url", "https://payments.stripe.com/rcnryXfer",
+			probeEmptied},
+		{o + "payment_method_details/cashapp/cashtag", "$rcnryCashtag", probeEmptied},
+		{o + "payment_method_details/boleto/tax_id", "rcnry-cpf-0001", probeEmptied},
+		{o + "payment_method_details/ideal/iban_last4", "rcnry-iban-1", probeEmptied},
+		{o + "payment_method_details/bancontact/iban_last4", "rcnry-iban-2", probeEmptied},
+		{o + "payment_method_details/sepa_debit/iban_last4", "rcnry-iban-3", probeEmptied},
 	}
 	// The address places of an event's object with no country beside
 	// them, whose city and postcode are emptied (record D-09).
@@ -135,6 +150,8 @@ var stripeMetadataProbes = []stripeProbe{
 	{"request/card_present/generated_card", "pm_rcnryProbe06", probeEmptied},
 	{"request/ideal/verified_name", "Rcnry-Vida Rcnry-Meta", probeName},
 	{"request/paypal/payer_name", "Rcnry-Pam Rcnry-Meta", probeName},
+	// D-12: a Boleto tax ID in the payment method data of the request.
+	{"request/payment_method_data/boleto/tax_id", "rcnry-cpf-0002", probeEmptied},
 }
 
 // M-007.AC-01, AC-02 (F-42, F-43; risk: a pack misses a key, P×I 9):
@@ -142,7 +159,9 @@ var stripeMetadataProbes = []stripeProbe{
 // extended_args (args over 191 characters, all the strings of a hook
 // in one) and in args (one string each, under 191 characters): names,
 // emails, and phones replaced, street lines the fixed street, payment method
-// IDs and card fragments emptied, a city and postcode with their
+// IDs and card fragments emptied, receipt and hosted voucher and
+// instructions URLs, a Cash App cashtag, a Boleto tax ID, and the last 4
+// digits of an IBAN emptied (D-12), a city and postcode with their
 // country beside them by the address rules, and the city and postcode
 // of every other address place of an event emptied. No original is
 // left, and the sweep changes nothing in the args: each string is a
