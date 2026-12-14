@@ -18,19 +18,23 @@ import (
 // counts in bytes.
 const literalText = `https://example.invalid/"é"`
 
+// literalRule is the literal rule of literalText in YAML, single-quoted,
+// as literalText holds no single quote.
+const literalRule = `{value: '` + literalText + `'}`
+
 const literalPack = `format: 1
 tables:
   - suffix: acme_items
     match: [id, lock, data, payload]
     columns:
       id: keep
-      lock: {value: 'https://example.invalid/"é"'}
+      lock: ` + literalRule + `
       data:
         serialized:
-          site.url: {value: 'https://example.invalid/"é"'}
+          site.url: ` + literalRule + `
       payload:
         json:
-          site.url: {value: 'https://example.invalid/"é"'}
+          site.url: ` + literalRule + `
   - suffix: acme_meta
     match: [meta_id, meta_key, meta_value]
     columns: {meta_id: keep, meta_key: keep}
@@ -38,7 +42,7 @@ tables:
       key: meta_key
       value: meta_value
       rules:
-        lock: {value: 'https://example.invalid/"é"'}
+        lock: ` + literalRule + `
 `
 
 // literalRow reads a row of acme_items in the output: the ID, then the
