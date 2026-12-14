@@ -728,7 +728,7 @@ switch order is an order, with the same rules.
 | the staging lock, `wc_subscriptions_siteurl` and `wcs_ignore_duplicate_siteurl_notice` | the fixed URL `https://example.invalid` in the form that Subscriptions stores, `https://exa_[wc_subscriptions_siteurl]_mple.invalid`, whatever the live URL; an empty option stays empty |
 | a gift's recipient email (`_recipient_user_email_address`) | the new address that the same address gets everywhere in the run, as in the recipient's users row; a recipient is a user, with the core and WooCommerce rules |
 | a deleted gift recipient's data on a line item (`wcsg_deleted_recipient_data`) | emptied |
-| the PayPal Standard subscription profile IDs (`_paypal_subscription_id`, `_old_paypal_subscriber_id`, `_old_paypal_subscription_id`, `_switched_paypal_subscription_id`), in order and user meta | emptied |
+| the PayPal Standard subscription profile IDs (`_paypal_subscription_id`, `_old_paypal_subscriber_id`, `_old_paypal_subscription_id`, `_switched_paypal_subscription_id`) in order meta, and `_paypal_subscription_id` in user meta | emptied |
 | the external trigger token (`woocommerce_subscriptions_external_trigger_token`), the PayPal API usernames of `wcs_paypal_rt_enabled_accounts`, and the PayPal profile IDs of `wcs_paypal_credentials_error_affected_profiles` | emptied, each string of a list; the list kept |
 | the recipients of the six admin emails of Subscriptions (new renewal and switch orders, cancelled, expired, suspended, and reactivated subscriptions) | as the recipients of WooCommerce's own emails |
 | the order key, the transaction ID, the schedule dates (`_schedule_*`), the billing period and interval, the statuses, the PayPal IPN tracking IDs, and the links between subscriptions, orders, users, and products | kept |
@@ -1832,9 +1832,10 @@ it is, and so can hold a word of either list.
   [The project config](#the-project-config)).
 - Files outside the dump, such as the Memberships profile field uploads
   and CSV exports under `uploads/`: the tool reads a SQL dump only.
-- Rules for the JSON fields of plugins other than WooCommerce. Name
-  hints apply to the JSON and serialized fields inside every swept
-  value, a value that a rule keeps included (post content, kept
+- Rules for the JSON fields of plugins other than WooCommerce and its
+  Subscriptions and Stripe extensions. Name hints apply to the JSON
+  and serialized fields inside every swept value, a value that a rule
+  keeps included (post content, kept
   options, and the `meta` of signups), so a form plugin's merge tag
   under a hinted field name is emptied or replaced: in a WPForms form,
   `sender_address` `{admin_email}` is emptied as an address part, and a
