@@ -17,7 +17,7 @@ The review (8 lenses, a second pass on unread files, 32 verifiers) gave 54 findi
 - [x] T-05: the PayPal Payments pack with the retired Express Checkout keys
 - [x] T-06: the Memberships and Bookings packs
 - [x] T-07: the README, `docs/packs.md`, and `testing.md`
-- [ ] review
+- [x] review (skipped: UI/a11y: no UI; agent instructions: no prompts, skills, or agent files changed); open findings are blockers F-12, F-16, F-42, F-55, F-56
 - [ ] verify
 
 ## AC tests
@@ -29,6 +29,10 @@ The review (8 lenses, a second pass on unread files, 32 verifiers) gave 54 findi
 ## Blockers
 
 - F-12: an event whose own object is a Stripe payment method or source (for example `payment_method.attached`, `notification.data.object.id` = `pm_…`) keeps its `id`; no pack rule tells it from a kept charge or intent `id` at the same path. Options: a value-dependent rule (empty a value that starts with `pm_`, `src_`, or `card_`), a conditional field rule (when the sibling `object` is `payment_method` or `source`), or accept the risk that README.md and docs/packs.md now name.
+- F-16: closed in text, not proven: the AC-07 uat run on DDEV did not run (it reads `uploads/wc-logs/` for a gateway request).
+- F-42: the legacy-card `address_city` and `address_zip` rules of the Stripe args have no canary that only they empty (their canaries sit under `'**.source': empty-all`).
+- F-55: D-16's `empty-all` empties a Stripe customer ID (`cus_`) inside a payment method or source object, against D-01; keep it with `'**.customer': keep`, or amend D-01 and the kept-IDs line.
+- F-56: a Boleto voucher PDF link, a microdeposit verification URL, and a redirect URL with the intent's client secret stay in the Stripe args beside the emptied voucher URL; empty them under D-12, or accept.
 
 ## Findings
 
@@ -47,7 +51,7 @@ The review (8 lenses, a second pass on unread files, 32 verifiers) gave 54 findi
 | F-13 | Medium | medium | no | security | packs/woocommerce-stripe.yaml:220 | sensitive-data-exposure: Stripe `receipt_url` (and likely hosted voucher URLs) kept; Scope keeps "the rest" | fixed in 3edc9c8 (D-12; red: a33d963, `receipt_url` and the hosted URLs kept) |
 | F-14 | Medium | high | no | test quality | cmd/wanonymizer/m007_report_test.go:28 | missing-ac-test: the kept-IDs line's key and `when` triggers are not tested alone | fixed in 3b6bcd9 (the new tests fail with each trigger branch deleted) |
 | F-15 | Medium | high | no | documentation quality | cmd/wanonymizer/testdata/uat/M-007.AC-07-import-check.md:208 | doc-wrong: `grep -ci 'gateway'` and `grep -c 'Subscriptions'` (:207) pass without the lines they check | fixed in a33d963 (D-13, the AC-07 checklist greps the exact lines) |
-| F-16 | Medium | medium | no | documentation quality | cmd/wanonymizer/testdata/uat/M-007.AC-07-import-check.md:287 | doc-wrong: the debug.log grep cannot show that no gateway request was tried | fixed in a33d963 (D-13, the checklist reads `uploads/wc-logs/`) |
+| F-16 | Medium | medium | no | documentation quality | cmd/wanonymizer/testdata/uat/M-007.AC-07-import-check.md:287 | doc-wrong: the debug.log grep cannot show that no gateway request was tried | blocker: closed in text, not proven: the AC-07 uat run on DDEV |
 | F-17 | Low | medium | no | simplicity | packs/woocommerce-memberships.yaml:143 | unneeded-code: `member_profile_fields: keep` changes no output | fixed in cbcb764 |
 | F-18 | Low | medium | no | simplicity | packs/woocommerce-memberships.yaml:93 | unneeded-code: a `when` block that repeats the table's `keep` | fixed in cbcb764 |
 | F-19 | Low | medium | no | simplicity | packs/woocommerce-bookings.yaml:121 | unneeded-code: a `when` block that repeats the table's `keep` | fixed in cbcb764 |
@@ -67,7 +71,7 @@ The review (8 lenses, a second pass on unread files, 32 verifiers) gave 54 findi
 | F-35 | Low | high | no | simplicity | internal/anonymize/literal_rule_test.go:27 | duplicate-logic: the pack repeats `literalText` four times | fixed in 4b06573 |
 | F-37 | Medium | high | no | documentation quality | cmd/wanonymizer/testdata/gen-woocommerce-extensions.py:6 | doc-wrong: "a canary in every ruled value" is false; same defect as F-42 and F-44 | fixed in the record commit after 3b6bcd9 (testing.md :41 and :59 point to the new tests); the AC-file docstrings listed |
 | F-41 | Medium | high | no | test quality | packs/woocommerce-paypal-payments.yaml:67 | missing-ac-test: the three PayPal token-cache transients have no canary | fixed in 46023aa (fails with the pack and core transient rules deleted; core `_transient_*` also removes these rows) |
-| F-42 | Medium | high | no | test quality | packs/woocommerce-stripe.yaml:234 | missing-ac-test: legacy card, source, fingerprint, `charges.data.*`, and else-emptied Stripe address rules have no canary | fixed in b62f32d (each Stripe hook line deleted alone fails a test) |
+| F-42 | Medium | high | no | test quality | packs/woocommerce-stripe.yaml:234 | missing-ac-test: legacy card, source, fingerprint, `charges.data.*`, and else-emptied Stripe address rules have no canary | blocker: open after fix round 2: e2a194a moved the legacy-card canaries under `'**.source': empty-all`, so a mutant deleting `'**.address_city'` and `'**.address_zip'` survives |
 | F-43 | Medium | high | no | test quality | packs/woocommerce-stripe.yaml:357 | missing-ac-test: the `args` copies of both Stripe hooks' rules have no canary | fixed in b62f32d |
 | F-44 | Medium | high | no | test quality | packs/woocommerce-paypal-payments.yaml:274 | missing-ac-test: session checkout form `shipping_company`, `shipping_address_2`, `shipping_phone` have no canary | fixed in 46023aa |
 | F-45 | Low | medium | no | test quality | packs/woocommerce-subscriptions.yaml:243 | missing-ac-test: no `wcs_health_check_runs` row | fixed in b09ed09 |
@@ -77,6 +81,8 @@ The review (8 lenses, a second pass on unread files, 32 verifiers) gave 54 findi
 | F-49 | Medium | medium | no | correctness | packs/woocommerce-subscriptions.yaml:42 | wrong-result: equal lock and notice values may hide the duplicate-site notice | rejected: refuted, class-wcs-staging.php:173 builds the key from the copy's current URL; the notice shows on every copy host |
 | F-53 | Medium | low | no | verifier | packs/woocommerce-paypal-payments.yaml:252 | lead: PayPal 4.2.3 stores `birthdate` as a DateTime (Payer.php:46); the sweep empties its strings and PHP cannot unserialize the session | fixed in f68f7e0 (D-14; red: a33d963, the DateTime's date and timezone emptied) |
 | F-54 | Medium | low | yes | verifier | internal/report/report.go:709 | lead: the key-name filter hides only runs of 6+ digits, so a base62 gateway ID in a key without a rule reaches the report | listed: pre-existing (M-003 D-12) |
+| F-55 | Medium | medium | no | spec/intent | packs/woocommerce-stripe.yaml:206 | ac-not-met: the recursive `empty-all` of D-16 also empties a gateway customer ID (`cus_`) inside an expanded payment method or source object, against D-01 and the kept-IDs report line | blocker (confirmed, red repro; no fix round left; a fix: `'**.customer': keep` in the four JSON blocks) |
+| F-56 | Medium | medium | yes | security | packs/woocommerce-stripe.yaml:261 | sensitive-data-exposure: a Boleto's `next_action.boleto_display_details.pdf` (the voucher as a PDF), `verify_with_microdeposits.hosted_verification_url`, and `redirect_to_url.url` (with the intent's client secret) are kept beside the emptied voucher URL (D-12) | blocker (confirmed, red repro; no fix round left) |
 
 
 ## Decisions
