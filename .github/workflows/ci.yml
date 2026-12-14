@@ -56,12 +56,21 @@ jobs:
           go-version-file: go.mod
           cache-dependency-path: go.mod
       # Called directly: windows-latest has no make on its PATH. The race
-      # detector needs cgo on Windows (not on macOS): the image ships gcc,
-      # so go turns cgo on by default. cmd/wanonymizer takes 8 to 10
-      # minutes under -race on these runners, past go test's default
-      # 10-minute timeout on a slow macOS run: 25m gives it margin.
+      # detector needs cgo on Windows: the image ships gcc, so go turns
+      # cgo on by default. cmd/wanonymizer takes 8 to 10 minutes under
+      # -race on these runners, past go test's default 10-minute timeout:
+      # 25m gives it margin.
       - name: go test -race ./...
+        if: runner.os != 'macOS'
         run: go test -race -timeout 25m ./...
+      # macOS runs the tests without -race (M-007 report D-18): the check
+      # job already runs them under -race on Linux, and hosted macOS
+      # runners are scarce, so the job keeps one for a few minutes, not
+      # about 15. -short skips the large-input memory tests, which the
+      # check job runs.
+      - name: go test -short ./...
+        if: runner.os == 'macOS'
+        run: go test -short -timeout 25m ./...
       - name: go build ./...
         run: go build ./...
 
