@@ -204,11 +204,14 @@ func TestWholeTableChoicesKeepEmptyAndSweepTheirTables(t *testing.T) {
 	}
 }
 
-// M-006.AC-04, D-02: the config's keep on users.user_activation_key, a
-// core column that core empties, keeps its value, and its remove on
+// M-006.AC-04, D-02, D-19: the config's keep on users.user_activation_key,
+// a core column that core empties, keeps its value, and its remove on
 // options.blogdescription, a core key that core keeps, removes the row;
 // the text and JSON reports name both replaced built-in rules by suffix
-// and column or key, word for word.
+// and column or key, and the built-in table postmeta that the config
+// table acme_postmeta takes (its suffix ends in postmeta), word for word;
+// the config tables users, options, and postmeta, of a built-in suffix
+// and with no action, merge rule by rule and take no table.
 func TestAConfigRuleReplacesTheBuiltInRule(t *testing.T) {
 	in := readTestdata(t, configFixture)
 	r, rep := wooRun(t, in, testutil.Realistic, testutil.FileInput, "override", "--config", configCopy(t, false))
@@ -221,7 +224,11 @@ func TestAConfigRuleReplacesTheBuiltInRule(t *testing.T) {
 		t.Errorf("wp_options keeps blogdescription, which the config removes")
 	}
 	j := decodeReport(t, rep)
-	want := []jsonConfigOverride{{"options", "key blogdescription"}, {"users", "column user_activation_key"}}
+	want := []jsonConfigOverride{
+		{"options", "key blogdescription"},
+		{"postmeta", "table, taken by acme_postmeta"},
+		{"users", "column user_activation_key"},
+	}
 	got := slices.Clone(j.ConfigOverrides)
 	slices.SortFunc(got, func(a, b jsonConfigOverride) int { return strings.Compare(a.Suffix+" "+a.What, b.Suffix+" "+b.What) })
 	if !slices.Equal(got, want) {
@@ -236,4 +243,107 @@ func TestAConfigRuleReplacesTheBuiltInRule(t *testing.T) {
 		!slices.Contains(u.Kept, "user_activation_key") || slices.Contains(u.Emptied, "user_activation_key") {
 		t.Errorf("users table wp_users: want user_activation_key kept, not emptied: %+v", u)
 	}
+}
+
+// assertTakenTable checks that the JSON report's config_overrides is
+// want alone, and that a line of the text report names it by its suffix
+// and what (D-19).
+func assertTakenTable(t *testing.T, stderr []byte, j jsonReport, want jsonConfigOverride) {
+	t.Helper()
+	if !slices.Equal(j.ConfigOverrides, []jsonConfigOverride{want}) {
+		t.Errorf("config_overrides %+v, want %+v alone", j.ConfigOverrides, want)
+	}
+	if len(reportLines(stderr, want.Suffix, want.What)) == 0 {
+		t.Errorf("no line of the text report names the built-in table taken, %s %s:\n%s", want.Suffix, want.What, stderr)
+	}
+}
+
+// M-006.AC-03, D-01, D-19: a whole-table choice on a built-in table loads
+// and applies, with and without --strict, and takes the built-in table
+// whole: keep on the suffix users, and on the suffix wp_users, which ends
+// in users, gives wp_users byte for byte; empty on the WooCommerce suffix
+// actionscheduler_logs keeps the CREATE TABLE of wp_actionscheduler_logs
+// with no rows. The text and JSON reports name the dump table with its
+// choice and list the built-in table taken, by its suffix and the config
+// suffix that takes it ("table, taken by <config suffix>").
+func TestAWholeTableChoiceTakesABuiltInTable(t *testing.T) {
+	for _, c := range []struct {
+		name, fixture, config, table, action string
+		taken                                jsonConfigOverride
+	}{
+		{"keep on users", configFixture, "  - suffix: users\n    action: keep\n",
+			"wp_users", "keep", jsonConfigOverride{"users", "table, taken by users"}},
+		{"keep on wp_users", configFixture, "  - suffix: wp_users\n    action: keep\n",
+			"wp_users", "keep", jsonConfigOverride{"users", "table, taken by wp_users"}},
+		{"empty on actionscheduler_logs", wooFixture + ".sql", "  - suffix: actionscheduler_logs\n    action: empty\n",
+			"wp_actionscheduler_logs", "empty", jsonConfigOverride{"actionscheduler_logs", "table, taken by actionscheduler_logs"}},
+	} {
+		for _, strict := range []bool{false, true} {
+			name := c.name
+			var extra []string
+			if strict {
+				name, extra = c.name+" --strict", []string{"--strict"}
+			}
+			t.Run(name, func(t *testing.T) {
+				in := readTestdata(t, c.fixture)
+				cfg := writeFile(t, t.TempDir(), "wanonymizer.yaml", []byte("format: 1\ntables:\n"+c.config))
+				r, rep := wooRun(t, in, testutil.Realistic, testutil.FileInput, "take "+name, append([]string{"--config", cfg}, extra...)...)
+				mustExit(t, r, 0)
+				switch c.action {
+				case "keep":
+					if got, want := insertOf(t, r.stdout, c.table), insertOf(t, in, c.table); !bytes.Equal(got, want) {
+						t.Errorf("%s (keep) changed:\nwant %s\ngot  %s", c.table, want, got)
+					}
+				case "empty":
+					if got, want := createTableOf(t, r.stdout, c.table), createTableOf(t, in, c.table); got != want {
+						t.Errorf("the CREATE TABLE of %s (empty) changed:\nwant %s\ngot  %s", c.table, want, got)
+					}
+					if rows := rowCells(t, r.stdout, c.table); len(rows) != 0 {
+						t.Errorf("%s (empty) has %d rows, want none", c.table, len(rows))
+					}
+				}
+				j := decodeReport(t, rep)
+				if got, want := tableActions(j), map[string]string{c.table: c.action}; !maps.Equal(got, want) {
+					t.Errorf("table_actions %v, want %v", got, want)
+				}
+				if len(reportLines(r.stderr, "table "+c.table, c.action)) == 0 {
+					t.Errorf("no line of the text report names %s with its choice %s:\n%s", c.table, c.action, r.stderr)
+				}
+				assertTakenTable(t, r.stderr, j, c.taken)
+			})
+		}
+	}
+
+	t.Run("keep on users with a column rule fails to load", func(t *testing.T) {
+		dir := t.TempDir()
+		cfg := writeFile(t, dir, "wanonymizer.yaml", []byte("format: 1\ntables:\n  - suffix: users\n    action: keep\n    columns:\n      user_login: keep\n"))
+		writeFile(t, dir, "wanonymizer.local.yaml", []byte(plantedLocal))
+		configLoadFails(t, cfg, cfg, anyLine, 0)
+	})
+}
+
+// M-006.AC-04, D-03, D-19: a config table whose suffix ends in a built-in
+// suffix takes the dump tables that it fits whole: with the config table
+// wp_users ruling only acme_phone, wp_users gets its phone rule
+// (acme_phone replaced by a phone number of its length) and none of
+// core's users rules (user_activation_key, which core empties, stays
+// reset-pending), and the text and JSON reports list the built-in table
+// users as taken by wp_users, as the one replaced built-in rule.
+func TestAConfigSuffixThatEndsInABuiltInSuffixTakesItsTable(t *testing.T) {
+	in := readTestdata(t, configFixture)
+	cfg := writeFile(t, t.TempDir(), "wanonymizer.yaml",
+		[]byte("format: 1\ntables:\n  - suffix: wp_users\n    match: [acme_phone]\n    columns:\n      acme_phone: phone\n"))
+	r, rep := wooRun(t, in, testutil.Realistic, testutil.FileInput, "take wp_users", "--config", cfg)
+	mustExit(t, r, 0)
+	users := wooRows(t, r.stdout, "wp_users")
+	if len(users) != 2 || len(users[0]) != 11 {
+		t.Fatalf("wp_users has rows %q, want 2 of 11 values", users)
+	}
+	if phone := users[0][10]; phone == "+1 202-555-0131" || len(phone) != len("+1 202-555-0131") {
+		t.Errorf("wp_users 1 acme_phone %q: want the config phone rule's replacement of +1 202-555-0131", phone)
+	}
+	if key := users[0][7]; key != "reset-pending" {
+		t.Errorf("wp_users 1 user_activation_key %q: want reset-pending, as core's empty does not apply to a table that the config takes", key)
+	}
+	assertTakenTable(t, r.stderr, decodeReport(t, rep), jsonConfigOverride{"users", "table, taken by wp_users"})
 }

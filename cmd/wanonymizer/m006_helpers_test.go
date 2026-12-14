@@ -135,17 +135,82 @@ func alwaysSpans(v string) []alwaysSpan {
 	return out
 }
 
-var (
-	reOneFillerWord = regexp.MustCompile(`^[A-Za-z]+$`)
-	reFillerText    = regexp.MustCompile(`^[A-Za-z .,]*[A-Za-z][A-Za-z .,]*$`)
-)
+// reFillerText is the form of the text that the filler rule of a pack
+// writes.
+var reFillerText = regexp.MustCompile(`^[A-Za-z .,]*[A-Za-z][A-Za-z .,]*$`)
+
+// cp1252High are the characters of the bytes 0x80 to 0x9F of cp1252,
+// the charset that MySQL calls latin1, by byte; 0 where the byte has
+// none. The bytes 0xA0 to 0xFF are the characters U+00A0 to U+00FF.
+var cp1252High = [32]rune{
+	0x20AC, 0, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021,
+	0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0, 0x017D, 0,
+	0, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,
+	0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0, 0x017E, 0x0178,
+}
+
+// inCP1252 reports whether cp1252 holds the character r.
+func inCP1252(r rune) bool {
+	return r < 0x80 || 0xA0 <= r && r <= 0xFF || r != 0 && slices.Contains(cp1252High[:], r)
+}
+
+// fromCP1252 returns the cp1252 bytes b as UTF-8 text, and false when a
+// byte is none of cp1252.
+func fromCP1252(b string) (string, bool) {
+	var out strings.Builder
+	for i := range len(b) {
+		r := rune(b[i])
+		if 0x80 <= r && r < 0xA0 {
+			if r = cp1252High[r-0x80]; r == 0 {
+				return "", false
+			}
+		}
+		out.WriteRune(r)
+	}
+	return out.String(), true
+}
+
+// asciiLetter reports whether r is a letter of A to Z in either case.
+func asciiLetter(r rune) bool { return 'a' <= r && r <= 'z' || 'A' <= r && r <= 'Z' }
+
+// fillerShaped reports whether f is filler text of the shape of the
+// always entry entry (D-20): an ASCII letter for each ASCII letter of the
+// entry, a non-ASCII letter of the same UTF-8 byte length for each
+// non-ASCII letter (one that cp1252 holds where cp1252 holds the
+// entry's), and each other character of the entry as it is; so f has
+// the entry's length in characters and in UTF-8 bytes, and in cp1252
+// bytes too where cp1252 holds the entry.
+func fillerShaped(entry, f string) bool {
+	if !utf8.ValidString(f) || utf8.RuneCountInString(f) != utf8.RuneCountInString(entry) {
+		return false
+	}
+	got := []rune(f)
+	for i, e := range []rune(entry) {
+		g := got[i]
+		switch {
+		case asciiLetter(e):
+			if !asciiLetter(g) {
+				return false
+			}
+		case e >= utf8.RuneSelf && unicode.IsLetter(e):
+			if g < utf8.RuneSelf || !unicode.IsLetter(g) || utf8.RuneLen(g) != utf8.RuneLen(e) || inCP1252(e) && !inCP1252(g) {
+				return false
+			}
+		case g != e:
+			return false
+		}
+	}
+	return true
+}
 
 // checkAlways checks that out is in with each occurrence of an always
 // entry (alwaysSpans) replaced by its entry's filler, and every other byte
 // kept: the same length in bytes, the same filler for an entry in every
 // place (fillers, by entry, filled on first sight), filler text of the
-// entry's byte length that is not the entry (one word for a one-word
-// entry), and no entry left as a whole word. It returns the occurrences.
+// entry's shape (fillerShaped: its length in bytes and in characters, a
+// non-ASCII letter only where the entry has one, one word for a one-word
+// entry) that is not the entry, and no entry left as a whole word. It
+// returns the occurrences.
 func checkAlways(t *testing.T, where, in, out string, fillers map[int]string) int {
 	t.Helper()
 	spans := alwaysSpans(in)
@@ -159,15 +224,11 @@ func checkAlways(t *testing.T, where, in, out string, fillers map[int]string) in
 			t.Errorf("%s: %q became %q outside the always entries", where, in[at:s.start], out[at:s.start])
 		}
 		f, entry := out[s.start:s.end], alwaysEntries[s.entry]
-		form := reFillerText
-		if !strings.Contains(entry, " ") {
-			form = reOneFillerWord
-		}
 		switch prev, ok := fillers[s.entry]; {
 		case foldASCII(f) == foldASCII(entry):
 			t.Errorf("%s: the always entry %q stays as %q", where, entry, f)
-		case !form.MatchString(f):
-			t.Errorf("%s: %q, the replacement of the always entry %q, is not filler text of its kind", where, f, entry)
+		case !fillerShaped(entry, f):
+			t.Errorf("%s: %q, the replacement of the always entry %q, is not filler text of the entry's shape", where, f, entry)
 		case ok && f != prev:
 			t.Errorf("%s: the always entry %q became %q, but %q elsewhere in the run", where, entry, f, prev)
 		case !ok:

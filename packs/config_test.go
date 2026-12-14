@@ -95,9 +95,11 @@ func TestMatchTakesTheLongestSuffixThatFits(t *testing.T) {
 	}
 }
 
-// M-006.AC-02, D-03: a config table whose suffix ends in a built-in
-// one's wins over it for the dump tables that its name fits, though the
-// config loads after the built-in packs.
+// M-006.AC-02, D-03, D-19: a config table whose suffix ends in a
+// built-in one's wins over it for the dump tables that its name fits,
+// though the config loads after the built-in packs, and the built-in
+// table that it takes is listed as replaced, by its suffix and the
+// config suffix that takes it.
 func TestAConfigTableWithALongerSuffixWinsOverTheBuiltInOne(t *testing.T) {
 	base := []byte("format: 1\ntables:\n" + suffixTables[1])
 	config := []byte("format: 1\ntables:\n" + suffixTables[2])
@@ -105,8 +107,8 @@ func TestAConfigTableWithALongerSuffixWinsOverTheBuiltInOne(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadWithConfig: %v", err)
 	}
-	if len(overrides) != 0 {
-		t.Errorf("a config table of a new suffix replaced the built-in rules %v", overrides)
+	if want := []packs.Override{{Suffix: "postmeta", What: "table, taken by acme_postmeta"}}; !slices.Equal(overrides, want) {
+		t.Errorf("the replaced rules %+v, want %+v", overrides, want)
 	}
 	cols := []string{"meta_id", "meta_key", "meta_value", "acme_extra"}
 	if tbl, m := p.Match("wp_acme_postmeta", "", cols); m != packs.Matched || tbl.Prefix("wp_acme_postmeta") != "wp_" {
@@ -263,6 +265,76 @@ func TestAConfigRuleReplacesTheBuiltInRuleAndIsListed(t *testing.T) {
 			t.Errorf("the replaced rules list %+v, which the config repeats or adds", o)
 		}
 	}
+}
+
+// usersColumns are the columns of a core users table with a plugin
+// column, acme_phone.
+var usersColumns = []string{
+	"ID", "user_login", "user_pass", "user_nicename", "user_email", "user_url",
+	"user_registered", "user_activation_key", "user_status", "display_name", "acme_phone",
+}
+
+// M-006.AC-04, D-19: a config table takes a built-in table whole when it
+// gives an action on a built-in suffix (keep on users, empty on the
+// WooCommerce actionscheduler_logs) or when its suffix ends in a built-in
+// suffix (wp_users): the config loads, the dump tables that it takes get
+// its action or rules and none of the built-in table's rules, a dump
+// table that its suffix does not fit (wp_2_users) keeps the built-in
+// rules, and the built-in table taken is the one replaced rule listed,
+// as "table, taken by <config suffix>".
+func TestAConfigTableTakesABuiltInTableWhole(t *testing.T) {
+	// taken loads the config tables after the built-in packs, checks that
+	// the replaced rules are taken alone, and returns the table that the
+	// dump table name with columns gets, which must hold no built-in rule
+	// of the column builtIn.
+	taken := func(t *testing.T, tables, name string, columns []string, builtIn string, want packs.Override) (*packs.Pack, *packs.Table) {
+		t.Helper()
+		p, overrides, err := packs.BuiltinWithConfig([]byte("format: 1\ntables:\n" + tables))
+		if err != nil {
+			t.Fatalf("BuiltinWithConfig: %v", err)
+		}
+		if !slices.Equal(overrides, []packs.Override{want}) {
+			t.Errorf("the replaced rules %+v, want %+v alone", overrides, want)
+		}
+		tbl, m := p.Match(name, "", columns)
+		if m != packs.Matched || tbl == nil {
+			t.Fatalf("Match(%s) = %v, want the config table", name, m)
+		}
+		if r, ok := tbl.Rule(builtIn); ok {
+			t.Errorf("%s: column %s has the rule %q, want none in a table that the config takes", name, builtIn, r)
+		}
+		return p, tbl
+	}
+
+	t.Run("keep on users", func(t *testing.T) {
+		_, tbl := taken(t, "  - suffix: users\n    action: keep\n", "wp_users", usersColumns, "user_login",
+			packs.Override{Suffix: "users", What: "table, taken by users"})
+		if tbl.Action() != packs.ActionKeep {
+			t.Errorf("wp_users: action %q, want keep", tbl.Action())
+		}
+	})
+	t.Run("empty on actionscheduler_logs", func(t *testing.T) {
+		_, tbl := taken(t, "  - suffix: actionscheduler_logs\n    action: empty\n", "wp_actionscheduler_logs",
+			[]string{"log_id", "action_id", "message", "log_date_gmt", "log_date_local"}, "message",
+			packs.Override{Suffix: "actionscheduler_logs", What: "table, taken by actionscheduler_logs"})
+		if tbl.Action() != packs.ActionEmpty {
+			t.Errorf("wp_actionscheduler_logs: action %q, want empty", tbl.Action())
+		}
+	})
+	t.Run("rules on wp_users", func(t *testing.T) {
+		p, tbl := taken(t, "  - suffix: wp_users\n    match: [acme_phone]\n    columns:\n      acme_phone: phone\n", "wp_users", usersColumns, "user_login",
+			packs.Override{Suffix: "users", What: "table, taken by wp_users"})
+		if r, _ := tbl.Rule("acme_phone"); r != packs.Phone {
+			t.Errorf("wp_users: acme_phone rule %q, want the config's phone", r)
+		}
+		other, m := p.Match("wp_2_users", "", usersColumns)
+		if m != packs.Matched || other == nil {
+			t.Fatalf("Match(wp_2_users) = %v, want core's users table", m)
+		}
+		if r, _ := other.Rule("user_login"); r != packs.Login {
+			t.Errorf("wp_2_users: user_login rule %q, want core's login, as the suffix wp_users does not fit it", r)
+		}
+	})
 }
 
 // M-006.AC-04, D-02: the override is the config's alone: two built-in

@@ -1039,8 +1039,9 @@ func TestALoadErrorNamesItsLineAndNoValue(t *testing.T) {
 
 // overrideKindsBase and overrideKindsConfig: a config that rules
 // otherwise the order and customer columns, a JSON column's fields by a
-// path that meets them, the customer key, a locations key, and an action
-// of a pack, the M-006 D-02 kinds that config_test.go leaves out.
+// path that meets them, the customer key, and a locations key of a pack,
+// the M-006 D-02 kinds that config_test.go leaves out, and an action on a
+// pack's table, which takes the table whole (D-19).
 const (
 	overrideKindsBase = `format: 1
 tables:
@@ -1081,11 +1082,12 @@ tables:
 `
 )
 
-// M-006 D-02 (AC-04), risk "a pack misses a column or a key": the config
-// replaces the order and customer columns, the customer key, a locations
-// key, and an action; a field path of the config that can name a field
-// of the pack's replaces it, so no two paths meet; and each replaced
-// rule is listed word for word, sorted by suffix, then by rule.
+// M-006 D-02, D-19 (AC-04), risk "a pack misses a column or a key": the
+// config replaces the order and customer columns, the customer key, and
+// a locations key, and its action takes the pack's table acme_log whole;
+// a field path of the config that can name a field of the pack's
+// replaces it, so no two paths meet; and each replaced rule and the
+// table taken are listed word for word, sorted by suffix, then by rule.
 func TestAConfigReplacesTheOtherKindsOfRules(t *testing.T) {
 	p, overrides, err := packs.LoadWithConfig([]byte(overrideKindsConfig), []byte(overrideKindsBase))
 	if err != nil {
@@ -1106,7 +1108,7 @@ func TestAConfigReplacesTheOtherKindsOfRules(t *testing.T) {
 		t.Errorf("acme_log: want the config's action keep")
 	}
 	want := []packs.Override{
-		{Suffix: "acme_log", What: "action sweep"},
+		{Suffix: "acme_log", What: "table, taken by acme_log"},
 		{Suffix: "orders", What: "customer column cust"},
 		{Suffix: "orders", What: "customer key _customer"},
 		{Suffix: "orders", What: "field data.a.b"},

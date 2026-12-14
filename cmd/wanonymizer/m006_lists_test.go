@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
 )
@@ -80,10 +81,12 @@ func alwaysRun(t *testing.T, cfg, seed string) map[int]string {
 	return fillers
 }
 
-// M-006.AC-05, D-06, D-07 (risks: a rewritten value breaks the dump, a
-// replacement reversed): with the local file beside the config, each
-// whole-word or whole-phrase occurrence of an always entry, in any ASCII
-// case, becomes one filler of the entry's byte length in the whole run:
+// M-006.AC-05, D-06, D-07, D-20 (risks: a rewritten value breaks the
+// dump, a replacement reversed): with the local file beside the config,
+// each whole-word or whole-phrase occurrence of an always entry, in any
+// ASCII case, becomes one filler of the entry's shape (its byte length,
+// its length in characters, a non-ASCII letter where the É of Maison
+// Éclat is) in the whole run:
 // in plain values, inside a serialized value (its s: lengths right),
 // inside a JSON value (also where the phrase has a JSON escape of its
 // É), in a keep table, and in siteurl; zorblexcorp and zorblex_x stay;
@@ -201,6 +204,88 @@ func TestAlwaysEntriesInGeneratedValuesKeepEveryOtherByte(t *testing.T) {
 	for i, v := range values {
 		checkAlways(t, fmt.Sprintf("row %d", i+1), v, got[i][1].val, fillers)
 	}
+}
+
+// alwaysOnlyConfig writes a committed config that names no table and a
+// local file beside it with the always entries of the fixture, and
+// returns the committed file's path.
+func alwaysOnlyConfig(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	cfg := writeFile(t, dir, "wanonymizer.yaml", []byte("format: 1\n"))
+	writeFile(t, dir, "wanonymizer.local.yaml", []byte("format: 1\nalways:\n  - Zorblex\n  - Maison Éclat\n"))
+	return cfg
+}
+
+// M-006.AC-05, D-20 (review finding F-01; risk: a rewritten value breaks
+// the dump): the lists match in the statement's charset, so Maison Éclat
+// and Zorblex are replaced also where the statement reads its strings as
+// latin1, by a _latin1 introducer under SET NAMES utf8mb4 and under SET
+// NAMES latin1, with the same filler text as in the UTF-8 value of the
+// run, written in cp1252 bytes: each value keeps its length in bytes in
+// its charset, and every other byte.
+func TestAnAlwaysEntryHasOneFillerInUTF8AndInLatin1(t *testing.T) {
+	const text = "Visit Maison Éclat, by Zorblex."
+	latin1 := strings.ReplaceAll(text, "É", "\xc9")
+	table := func(name string) string {
+		return ddl(name, []string{"`id` bigint unsigned NOT NULL", "`body` text NOT NULL"})
+	}
+	dump := "-- MySQL dump 10.13  Distrib 8.4.3, for Linux (x86_64)\n" +
+		"/*!40101 SET NAMES utf8mb4 */;\n" +
+		table("wp_acme_notes") + insert("wp_acme_notes", "(1,'"+text+"')", "(2,_latin1'"+latin1+"')") +
+		"/*!40101 SET NAMES latin1 */;\n" +
+		table("wp_acme_more") + insert("wp_acme_more", "(1,'"+latin1+"')")
+	r := runCLI(t, []string{"anonymize", "--config", alwaysOnlyConfig(t), writeFile(t, t.TempDir(), "dump.sql", []byte(dump))},
+		nil, testutil.SeededReader("always latin1"))
+	mustExit(t, r, 0)
+
+	notes, more := rowCells(t, r.stdout, "wp_acme_notes"), rowCells(t, r.stdout, "wp_acme_more")
+	if len(notes) != 2 || len(more) != 1 || len(notes[0]) != 2 || len(notes[1]) != 2 || len(more[0]) != 2 {
+		t.Fatalf("the output rows of wp_acme_notes %v and wp_acme_more %v, want 2 and 1 of 2 values", notes, more)
+	}
+	fillers := map[int]string{}
+	if n := checkAlways(t, "utf8mb4 value", text, notes[0][1].val, fillers); n != 2 {
+		t.Fatalf("the utf8mb4 value holds %d always entries, want 2", n)
+	}
+	for _, c := range []struct {
+		where string
+		got   cell
+	}{{"_latin1 value", notes[1][1]}, {"SET NAMES latin1 value", more[0][1]}} {
+		if len(c.got.val) != len(latin1) {
+			t.Errorf("%s: %d bytes in cp1252 became %d: %q", c.where, len(latin1), len(c.got.val), c.got.val)
+			continue
+		}
+		got, ok := fromCP1252(c.got.val)
+		if !ok {
+			t.Errorf("%s: %q is not cp1252 text", c.where, c.got.val)
+			continue
+		}
+		checkAlways(t, c.where+", read as cp1252", text, got, fillers)
+	}
+}
+
+// M-006.AC-05, D-06, D-20 (review finding F-18): a varchar(24) value at
+// its full 24 characters, which holds Maison Éclat, keeps its length in
+// bytes and comes out within the 24 characters of its column.
+func TestAnAlwaysFillerFitsTheColumnOfItsValue(t *testing.T) {
+	const value = "Visit Maison Éclat today"
+	if utf8.RuneCountInString(value) != 24 {
+		t.Fatalf("the value has %d characters, want 24", utf8.RuneCountInString(value))
+	}
+	dump := "/*!40101 SET NAMES utf8mb4 */;\n" +
+		ddl("wp_acme_titles", []string{"`id` bigint unsigned NOT NULL", "`title` varchar(24) NOT NULL"}) +
+		insert("wp_acme_titles", "(1,'"+value+"')")
+	r := runCLI(t, []string{"anonymize", "--config", alwaysOnlyConfig(t)}, strings.NewReader(dump), testutil.SeededReader("always column"))
+	mustExit(t, r, 0)
+	rows := rowCells(t, r.stdout, "wp_acme_titles")
+	if len(rows) != 1 || len(rows[0]) != 2 {
+		t.Fatalf("the output rows of wp_acme_titles %v, want 1 of 2 values", rows)
+	}
+	got := rows[0][1].val
+	if n := utf8.RuneCountInString(got); n > 24 || len(got) != len(value) {
+		t.Errorf("title %q: %d characters and %d bytes, want within the 24 characters of varchar(24) and %d bytes", got, n, len(got), len(value))
+	}
+	checkAlways(t, "wp_acme_titles title", value, got, map[int]string{})
 }
 
 // M-006.AC-06, D-08: with the local file beside the config, the never
