@@ -564,6 +564,10 @@ type run struct {
 	// reading is what the run reads from the rows of the current INSERT,
 	// in modeRead and modeKeep; nil for nothing.
 	reading *reading
+	// learn reads, with no first pass, the users of the rows of the
+	// current INSERT, of a users table that a config table takes whole
+	// (M-006 D-23); nil for none.
+	learn *learner
 
 	// What the run knows of the tables of the current database (D-37),
 	// by name in lower case: the columns of each CREATE TABLE so far,
@@ -840,7 +844,7 @@ func (r *run) start(st *dump.Statement) error {
 			return err
 		}
 	}
-	r.stmt, r.mode, r.rows, r.reading = st, modeCopy, 0, nil
+	r.stmt, r.mode, r.rows, r.reading, r.learn = st, modeCopy, 0, nil, nil
 	if st == nil || st.Class != dump.ClassInsert {
 		return nil
 	}
@@ -864,13 +868,21 @@ func (r *run) start(st *dump.Statement) error {
 		r.sweepInsert(st, defs)
 		return nil
 	}
-	if r.first {
-		if tk := table.Taken(st.Table, r.prefix, names); tk != nil && kindOf(tk, names) == kindUsers {
-			// A users table that a config table takes whole (M-006 D-19)
-			// still gives the sweep its known users (D-23): the first
-			// pass reads it by the rules of the users table it takes,
-			// and the run writes its rows by the config's choice.
+	if tk := table.Taken(st.Table, r.prefix, names); tk != nil && kindOf(tk, names) == kindUsers {
+		// A users table that a config table takes whole (M-006 D-19)
+		// still gives the sweep its known users (D-23): the first pass
+		// reads it by the rules of the users table it takes; with no
+		// first pass, the run reads each row by them as it comes, and
+		// writes it by the config's choice.
+		switch {
+		case r.first:
 			table = tk
+		case r.users == nil:
+			values := st.Columns
+			if values == nil {
+				values = namesOf(defs)
+			}
+			r.learn = newLearner(tk, values, defs)
 		}
 	}
 	if r.listChoice(st.Table, table, names) {
@@ -1609,6 +1621,15 @@ func (r *run) token(tok dump.Token) error {
 		}
 		return nil
 	}
+	if r.learn != nil && tok.Row >= 0 {
+		return r.learnToken(tok)
+	}
+	return r.modeToken(tok)
+}
+
+// modeToken handles a token of the current statement in the run, by the
+// statement's mode.
+func (r *run) modeToken(tok dump.Token) error {
 	switch r.mode {
 	case modeDrop, modeEmpty:
 		if tok.Type == dump.TokRowClose {
@@ -1899,17 +1920,7 @@ func (r *run) decide() error {
 	if r.identity {
 		var orig pseudo.Original
 		for _, c := range r.idCols {
-			v := string(r.heldValue(c))
-			switch r.cols[c].rule {
-			case packs.Login:
-				orig.Login = v
-			case packs.Email:
-				orig.Email = v
-			case packs.DisplayName:
-				// Only compared, so that the row never gets it back
-				// (D-30).
-				orig.DisplayName = v
-			}
+			setOriginal(&orig, r.cols[c].rule, string(r.heldValue(c)))
 		}
 		u, err := r.gen.User(orig, r.lengths)
 		if err != nil {
@@ -1917,7 +1928,11 @@ func (r *run) decide() error {
 		}
 		row.user = u
 		if r.kind == kindUsers {
-			r.knowUser(orig, u)
+			url := ""
+			if r.urlCol >= 0 {
+				url = string(r.heldValue(r.urlCol))
+			}
+			r.knowUser(orig, u, url)
 		}
 		if r.first {
 			r.keepPerson(orig, u)
@@ -1995,16 +2010,150 @@ func (r *run) decide() error {
 	return nil
 }
 
-// knowUser gives the sweep the login, email, display name, and URL of
-// the current users row with the replacements that the row gets for
-// them, so that a swept value equal to one gets the same (D-03).
-func (r *run) knowUser(orig pseudo.Original, u pseudo.User) {
+// setOriginal sets in orig the value v of a users row's column of the
+// rule, when the rule is login, email, or display name.
+func setOriginal(orig *pseudo.Original, rule packs.Rule, v string) {
+	switch rule {
+	case packs.Login:
+		orig.Login = v
+	case packs.Email:
+		orig.Email = v
+	case packs.DisplayName:
+		// Only compared, so that the row never gets it back (D-30).
+		orig.DisplayName = v
+	}
+}
+
+// knowUser gives the sweep the login, email, display name, and URL (""
+// for none) of the current users row with the replacements that the row
+// gets for them, so that a swept value equal to one gets the same
+// (D-03).
+func (r *run) knowUser(orig pseudo.Original, u pseudo.User, url string) {
 	r.sw.Know(orig.Login, u.Login)
 	r.sw.Know(orig.Email, u.Email)
 	r.sw.Know(orig.DisplayName, u.DisplayName)
-	if r.urlCol >= 0 {
-		r.sw.Know(string(r.heldValue(r.urlCol)), u.URL)
+	r.sw.Know(url, u.URL)
+}
+
+// learner reads, in a run with no first pass, the rows of an INSERT of a
+// users table that a config table takes whole (M-006 D-19) by the rules
+// of the users table that it takes, so that the sweep knows their users
+// (D-23), as the rows of a users table on stdin give the sweep their
+// users for the values after them (D-03). When the run may sweep the
+// row's values, it holds the row's tokens until its login, email,
+// display name, and URL are read, so that those are swept with its user
+// known; the run writes the row by the config's choice.
+type learner struct {
+	// rules: by value position, the login, email, display-name, or URL
+	// rule of the column, "" for another; url is the position of the URL
+	// that knowUser reads, or -1; need counts the positions of a rule.
+	rules   []packs.Rule
+	url     int
+	need    int
+	lengths pseudo.Lengths
+	// The current row: its values of the positions of a rule, the
+	// positions still to read, whether its user is known, and its tokens
+	// held until then.
+	vals    []string
+	left    int
+	learned bool
+	toks    held
+}
+
+// newLearner returns the learner of an INSERT whose values are of the
+// columns values, of a dump table with the columns defs (nil when
+// unknown), that the users table tk would rule, or nil when its rows take
+// no users-row replacement there, as insert says: no column of the
+// INSERT has a login, slug, or display-name rule.
+func newLearner(tk *packs.Table, values []string, defs []column) *learner {
+	byName := make(map[string]int, len(defs))
+	for _, d := range defs {
+		byName[strings.ToLower(d.name)] = d.length
 	}
+	l := &learner{rules: make([]packs.Rule, len(values)), url: -1, vals: make([]string, len(values))}
+	identity := false
+	for i, name := range values {
+		kr, _ := tk.Column(name)
+		length := byName[strings.ToLower(name)]
+		switch kr.Rule {
+		case packs.Login:
+			l.lengths.Login, identity = length, true
+		case packs.Email:
+			l.lengths.Email = length
+		case packs.DisplayName:
+			l.lengths.DisplayName, identity = length, true
+		case packs.Slug:
+			l.lengths.Slug, identity = length, true
+			continue
+		case packs.URL:
+			l.lengths.URL = length
+			if l.url >= 0 {
+				continue
+			}
+			l.url = i
+		default:
+			continue
+		}
+		l.rules[i] = kr.Rule
+		l.need++
+	}
+	if !identity {
+		return nil
+	}
+	return l
+}
+
+// learnToken handles a token of a row of the current INSERT, whose users
+// the run learns: it reads the row's values of a rule, gives the sweep
+// the row's user once they are read, or at the row's end, and then
+// handles the row's tokens held so far and the rest by the mode.
+func (r *run) learnToken(tok dump.Token) error {
+	l := r.learn
+	if tok.Type == dump.TokRowOpen {
+		l.left, l.learned = l.need, false
+		clear(l.vals)
+		l.toks.reset()
+	}
+	if l.learned {
+		return r.modeToken(tok)
+	}
+	if tok.Column >= 0 && tok.Column < len(l.rules) && l.rules[tok.Column] != "" {
+		l.vals[tok.Column] = string(tok.Decode())
+		l.left--
+	}
+	if l.left > 0 && tok.Type != dump.TokRowClose {
+		if r.mode != modeSweep && r.mode != modeRules {
+			// keep writes the row as it is, empty writes none of it: no
+			// value of it is swept.
+			return r.modeToken(tok)
+		}
+		if len(l.toks.arena)+len(tok.Raw) > maxHeld {
+			return r.stop(reasonHeld, nil)
+		}
+		l.toks.add(tok)
+		return nil
+	}
+	l.learned = true
+	var orig pseudo.Original
+	for i, rule := range l.rules {
+		setOriginal(&orig, rule, l.vals[i])
+	}
+	u, err := r.gen.User(orig, l.lengths)
+	if err != nil {
+		return r.stop(reasonReplace, err)
+	}
+	url := ""
+	if l.url >= 0 {
+		url = l.vals[l.url]
+	}
+	r.knowUser(orig, u, url)
+	for i := range l.toks.toks {
+		if err := r.modeToken(l.toks.token(i)); err != nil {
+			return err
+		}
+	}
+	l.toks.reset()
+	return r.modeToken(tok)
 }
 
 // keepPerson keeps, in the first pass, the new display name and login

@@ -703,15 +703,18 @@ value that matches no password. A config table that takes `users`
 drops them. `keep` writes the logins, emails, and password hashes as
 they are, so the old passwords work in the copy. `sweep`, or a suffix
 such as `wp_users` whose rules leave those columns unnamed, leaves them
-to the sweep: it replaces the emails that it finds and, with a FILE,
-the logins and display names as values of known users, and it empties
-each `user_pass` by its name hint `pass` (see
+to the sweep: it replaces the emails that it finds and the logins and
+display names as values of known users, and it empties each
+`user_pass` by its name hint `pass` (see
 [Name hints](../README.md#name-hints)) instead of writing core's fixed
-value; on stdin, a login or a display name of the taken table stays.
-The users of a taken table stay known users: with a FILE, the first
-pass still reads their logins, emails, display names, and URLs by
-core's rules, so the sweep replaces them in every other swept table
-too.
+value. The users of a taken table stay known users: with a FILE, the
+first pass still reads their logins, emails, display names, and URLs
+by core's rules, so the sweep replaces them in every other swept table
+too. On stdin, the run reads each row of the taken table by core's
+rules as it comes, before it sweeps or writes the row, so the sweep
+knows that row's user in the row itself and in the tables after it,
+as for any users table on stdin (see
+[FILE, stdin, and the names](../README.md#file-stdin-and-the-names)).
 
 The report names each built-in table taken, by its suffix, with the
 config suffix that takes it, among the built-in rules replaced. The

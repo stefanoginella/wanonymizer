@@ -744,8 +744,10 @@ like a guest's: in the style of `--style` (realistic, in the language
 of `--locale`, or synthetic with `--style synthetic`), and the same for
 the same original, but they
 do not match the new names of their users, and the report says so. The
-sweep then knows only the users whose rows came earlier in the dump:
-in a plugin table that the dump holds before its users table, as
+sweep then knows only the users whose rows came earlier in the dump,
+also those of a users table that a project config takes whole, as the
+run reads each of its rows before it writes the row by the config's
+choice: in a plugin table that the dump holds before its users table, as
 mysqldump writes `wp_actionscheduler_logs` before `wp_users`, a user's
 login, display name, or URL stays as it is, unless a name hint covers
 its field (an email is still found as an email). To match them, save
