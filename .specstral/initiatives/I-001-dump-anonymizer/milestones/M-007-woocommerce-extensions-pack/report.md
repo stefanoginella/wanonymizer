@@ -23,6 +23,7 @@ The review (8 lenses, a second pass on unread files, 32 verifiers) gave 54 findi
 ## AC tests
 
 - 4386e0a: go test -run 'TestExtensions|TestTheReportsNameEveryPack|TestAnonymizeWritesTheBytesOfTheBaseTree|TestAnonymizeReportsEachCoreTable' ./cmd/wanonymizer/ → 14 failing: no extension packs, no literal rule, no new report lines (canaries stay, caches and secrets kept, the staging lock keeps its URL, the packs line names only core and WooCommerce); AC-07 is the uat checklist `cmd/wanonymizer/testdata/uat/M-007.AC-07-import-check.md`
+- a33d963: go test -count=1 -run 'TestExtensions|TestSharedMetaKeys|TestPayPal|TestTheKeptIDsLine|TestTheReportsNameEveryPack|TestStripe|TestSubscriptionsHealth|TestUnknownMemberships' ./cmd/wanonymizer/ → 8 failing (amendments D-10 to D-15): profile field keys still kept by a rule (D-10); the lock in the whole-URL form (D-11); receipt and voucher URLs, cashtag, tax ID, IBAN last 4 kept (D-12); the DateTime birth date emptied, not fixed (D-14); D-13 is the AC-07 checklist; green: D-15, fixed in 54cd28c
 
 
 ## Findings
