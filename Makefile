@@ -46,10 +46,12 @@ tidy:
 # held-options memory tests skip themselves under -race, where they are
 # 10 to 20 times slower (the shop and options tests kept the -race run
 # past go test's 10-minute limit on the macOS CI runner), so they run on
-# their own without it (M-004 review F-39, M-009 D-02, M-005).
+# their own without it (M-004 review F-39, M-009 D-02, M-005). The -race
+# run of cmd/wanonymizer takes 7 to 10 minutes on the Linux CI runner,
+# so it gets the 25-minute timeout of the CI test job.
 test:
-	@echo '==> go test -race ./...'
-	@go test -race ./...
+	@echo '==> go test -race -timeout 25m ./...'
+	@go test -race -timeout 25m ./...
 	@echo '==> go test (the swept-table, phone-cache, users-first, shop, and held-options memory tests, without -race)'
 	@go test -count=1 -run '^(TestAnonymizeSweepsALargePluginTableInBoundedMemory|TestAnonymizeSweepsRepeatedTextsPastTheCacheBoundInBoundedMemory|TestAnonymizeSweepsALargeTableAfter50000UsersInBoundedMemory|TestAnonymizeFirstPassReadsTheShopsRulesAndOrderLinksInBoundedMemory|TestOptionsHeldOutputStaysUnderTheHeapLimit)$$' ./cmd/wanonymizer/
 
