@@ -4,7 +4,7 @@ id: M-007
 
 ## Checklist
 
-- [ ] T-01: the literal rule of D-07 in `packs/`, `internal/anonymize`, and `internal/rewrite` paths; `architecture.md` and `docs/packs.md` name it
+- [x] T-01: the literal rule of D-07 in `packs/`, `internal/anonymize`, and `internal/rewrite` paths; `architecture.md` and `docs/packs.md` name it
 - [ ] T-02: load order of the extension packs after `woocommerce.yaml`, and the report lines (packs with rules, kept IDs and dates)
 - [ ] T-03: the Subscriptions pack
 - [ ] T-04: the Stripe pack
