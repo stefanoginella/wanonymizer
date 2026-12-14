@@ -113,15 +113,9 @@ tables:
       rules:
         _booking_status_sync: keep
 
-  # wp_woocommerce_order_itemmeta: the bookings of a line item (a
-  # serialized list of booking IDs): kept, as the table keeps every
-  # value.
-  - suffix: woocommerce_order_itemmeta
-    when:
-      - column: meta_key
-        value: _booking_id
-        columns:
-          meta_value: keep
+  # wp_woocommerce_order_itemmeta needs no rule here: the bookings of a
+  # line item (_booking_id, a serialized list of booking IDs) are kept,
+  # as woocommerce.yaml keeps every value of the table.
 
   # The tables of Bookings. A bookable product's resources: links only,
   # kept.

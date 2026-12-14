@@ -76,15 +76,13 @@ tables:
       rules:
         _wc_memberships_access_granted: keep
 
-  # wp_woocommerce_order_itemmeta: the profile fields that the member
-  # typed at checkout ({slug => value}): kept and swept (D-04), as the
-  # table keeps every value.
-  - suffix: woocommerce_order_itemmeta
-    when:
-      - column: meta_key
-        value: _wc_memberships_member_profile_fields
-        columns:
-          meta_value: keep
+  # wp_woocommerce_order_itemmeta needs no rule here: the profile fields
+  # that the member typed at checkout
+  # (_wc_memberships_member_profile_fields, {slug => value}) are kept
+  # and swept (D-04), as woocommerce.yaml keeps and sweeps every value
+  # of the table. So are the profile fields and uploaded file IDs of a
+  # cart before checkout, the session's member_profile_fields, as
+  # woocommerce.yaml sweeps every session field that it does not name.
 
   # wp_usermeta: the profile field values and the member's notices.
   - suffix: usermeta
@@ -123,11 +121,3 @@ tables:
           comment_author: keep
           comment_content: keep
           comment_agent: keep
-
-  # wp_woocommerce_sessions: the profile fields and uploaded file IDs
-  # of a cart before checkout: kept and swept (D-04).
-  - suffix: woocommerce_sessions
-    columns:
-      session_value:
-        serialized:
-          member_profile_fields: keep
