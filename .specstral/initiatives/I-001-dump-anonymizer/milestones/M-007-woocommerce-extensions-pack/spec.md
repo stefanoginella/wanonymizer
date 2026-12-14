@@ -5,7 +5,7 @@ type: feature
 rigor: strict
 uat: yes
 status: building
-spec_hash: 86e381ecfdae39adf19c6a7b8c47b02c631e4454befee84362b6dd63c6b796f9
+spec_hash: e74e8bae0837bec715bcd8fb9b5317550e01b06a15d6b63b4cae47a0ad547ae7
 ac_test_commits:
   - 4386e0a5e4bbe934750bf14b300bc556fdd77ca0 86e381ecfdae
 ---
@@ -87,3 +87,4 @@ Five built-in packs on top of the WooCommerce pack of M-005, for the versions th
 - D-12: In the Stripe Action Scheduler args, `receipt_url`, the hosted voucher and instructions URLs of `next_action`, Cash App `cashtag`, Boleto `tax_id`, and `iban_last4` are emptied; it narrows Scope's "the rest kept and swept" for Stripe. Why: a receipt or voucher URL opens the live payer document without the shop's account, and a tax ID or account fragment is personal data that the sweep does not find; the PayPal pack empties the same kinds (review F-13 and F-02, the user's choice, 2026-12-14).
 - D-13: The AC-07 checklist checks the exact report lines (the packs line and the kept-IDs line) and the WooCommerce log folder `wp-content/uploads/wc-logs/` for a gateway request, and uses no result label (review F-15, F-16, F-27, the user's choice, 2026-12-14).
 - D-14: The PayPal payer birth date, which PayPal Payments 4.2.3 stores as a `DateTime` in the private `birthdate` property of the session's `Payer` object, gets a fixed date in the same `DateTime` form, not emptied, so PHP still reads the session back; it replaces "birth date … emptied" of Scope (PayPal Payments) for the birth date. The fixture models the real 4.2.3 shape (review F-53, the user's choice, 2026-12-14).
+- D-15: Membership dates, statuses, and links stored under postmeta keys that other plugins also use (`_start_date`, `_end_date`, `_order_id`, `_product_id`, `_subscription_id`, and the like) and commentmeta `notified` get no rule: kept and swept in the default run, named in the report as keys without a rule, and removed under `--strict`; it narrows Scope (Memberships) "membership dates … kept" to the default run. Why: a postmeta key rule cannot see the post type, and a `keep` rule on these names also kept another plugin's rows unreported, past `--strict`, and printed the kept-IDs line on a dump with no extension (review F-05, the user's choice, 2026-12-14).
