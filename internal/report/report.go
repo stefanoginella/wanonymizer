@@ -314,8 +314,9 @@ func (r *Report) Config(files ...string) {
 }
 
 // ConfigOverride lists a built-in rule that the config replaced (M-006
-// D-02): the pack table's suffix, and what it rules, such as "column X"
-// or "key Y".
+// D-02), or a built-in table that it took whole (D-19): the pack
+// table's suffix, and what it rules, such as "column X", "key Y", or
+// "table, taken by S".
 func (r *Report) ConfigOverride(suffix, what string) {
 	r.overrides = append(r.overrides, jsonConfigOverride{Suffix: suffix, What: what})
 }

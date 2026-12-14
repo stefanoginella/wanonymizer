@@ -1375,8 +1375,9 @@ two files:
 
 - `wanonymizer.yaml`, which you commit: the rules of your plugins'
   tables, columns, and keys, in the format of the built-in packs; a
-  change to a built-in rule, which the report names; and a choice per
-  table to keep its rows as they are, sweep them, or empty the table;
+  change to a built-in rule, or a built-in table taken whole, which the
+  report names; and a choice per table to keep its rows as they are,
+  sweep them, or empty the table;
 - `wanonymizer.local.yaml`, beside it, which you never commit: the
   always list, words and phrases to replace wherever they stand, such
   as a client's brand, and the never list, values that the sweep must
@@ -1400,8 +1401,8 @@ The report of each run names the local file that it read, so you can
 check that git ignores it.
 
 The report names the config files that it read, the tables with a
-whole-table choice, and the built-in rules that the config replaced,
-and counts the always and never hits; it never prints a word of the
+whole-table choice, and the built-in rules and tables that the config
+replaced, and counts the always and never hits; it never prints a word of the
 lists. [Packs and the project config](docs/packs.md) documents every
 key of both files and of the pack format, with examples.
 
@@ -1411,7 +1412,7 @@ At the end of a successful run, the text report goes to stderr. A
 failed run prints only its error. The report lists:
 
 - with `--config`, first, the config files read, the built-in rules
-  that the config replaced, and the occurrences of the always list
+  and tables that the config replaced, and the occurrences of the always list
   replaced and the values that the never list kept, and, after the
   tables, a line per table with a whole-table choice (see
   [Packs and the project config](docs/packs.md#what-the-report-shows));

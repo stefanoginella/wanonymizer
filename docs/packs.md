@@ -35,6 +35,7 @@ Contents:
 - [A shop's location rules: locations](#a-shops-location-rules-locations)
 - [Whole-table choices: action](#whole-table-choices-action)
 - [Changing a built-in rule](#changing-a-built-in-rule)
+- [Taking a built-in table whole](#taking-a-built-in-table-whole)
 - [The local file: always and never](#the-local-file-always-and-never)
 - [What the report shows](#what-the-report-shows)
 - [Load errors](#load-errors)
@@ -147,11 +148,16 @@ The config file is a pack document: `format: 1` and `tables:`, with the
 keys of [The pack format](#the-pack-format). A config file that names no
 table is valid (`format: 1` alone). The run loads it after the built-in
 packs: a config table whose suffix is the suffix of a built-in table,
-such as `users` or `options`, adds its rules to that table; any other
-config table is a table of its own. Where the config rules a column, a
-key, or a field otherwise than a built-in pack, the config's rule wins,
-and the report names the built-in rule that it replaced (see
-[Changing a built-in rule](#changing-a-built-in-rule)).
+such as `users` or `options`, adds its rules to that table, unless it
+gives an `action`; any other config table is a table of its own. Where
+the config rules a column, a key, or a field otherwise than a built-in
+pack, the config's rule wins, and the report names the built-in rule
+that it replaced (see
+[Changing a built-in rule](#changing-a-built-in-rule)). A config table
+with an `action` on a built-in suffix, or with a suffix that ends in a
+built-in suffix, such as `wp_users`, takes the built-in table whole, and
+the report names the table taken (see
+[Taking a built-in table whole](#taking-a-built-in-table-whole)).
 
 The local file holds three keys: `format`, `always`, and `never`. See
 [The local file: always and never](#the-local-file-always-and-never).
@@ -179,7 +185,11 @@ wins. With a config table `acme_postmeta`, the dump table
 core rules, in the same run. A table whose columns do not hold the match
 columns of the longer suffix takes the shorter one that it fits. No two
 built-in suffixes end in each other, so no built-in table changes its
-rules this way.
+rules this way. A config suffix that ends in a built-in suffix, such as
+`acme_postmeta` or `wp_users`, takes the dump tables that it fits from
+the built-in table, whole: none of the built-in table's rules applies
+to them, and the report names the built-in table taken (see
+[Taking a built-in table whole](#taking-a-built-in-table-whole)).
 
 A dump table that no pack table fits has no rule: its rows are kept and
 swept, or removed with `--strict`. A dump table whose name ends in a
@@ -532,9 +542,10 @@ A table with an `action` may name no `match` columns, so a suffix and an
 action are enough to cover a plugin's table; its match columns, if any,
 need no rule. A `keep` or `empty` table has no column, `keys`, `when`,
 `address`, or `locations` rules, and no `user`, `order`, or `customer`,
-as no rule applies to its rows. So a config cannot `keep` or `empty` a
-table that a built-in pack rules, such as `posts`: that fails the load. A
-`sweep` table has no `locations`. The built-in packs set no action.
+as no rule applies to its rows. A `sweep` table has no `locations`. The
+built-in packs set no action. A config `action` on a built-in suffix,
+such as `posts`, takes the built-in table whole: see
+[Taking a built-in table whole](#taking-a-built-in-table-whole).
 
 ```yaml wanonymizer.yaml
 format: 1
@@ -552,7 +563,8 @@ tables:
 
 ## Changing a built-in rule
 
-A config table with the suffix of a built-in table adds to that table:
+A config table with the suffix of a built-in table and no `action` adds
+to that table:
 its columns, keys, `when` blocks, and addresses join the built-in ones.
 It names no `match`, as the built-in table keeps its match columns, and
 it cannot change the table's `key` or `value` column. Where the config
@@ -583,10 +595,9 @@ replaces the built-in one:
   `column postcode`;
 - `locations`.
 
-A config `action` replaces no built-in rule, as the built-in packs set
-none. On a table that a built-in pack rules, `keep` and `empty` fail the
-load (see [Whole-table choices](#whole-table-choices-action)), and
-`sweep` adds the choice to the built-in rules.
+A config table with an `action` on a built-in suffix adds nothing to
+the built-in table: it takes it whole (see
+[Taking a built-in table whole](#taking-a-built-in-table-whole)).
 
 The report names each built-in rule that the config replaced, by the
 table's suffix and what it ruled:
@@ -615,7 +626,8 @@ table's suffix and what it ruled:
 The lines come sorted by the table's suffix, then by what each rule
 ruled, as text in byte order: so by its kind, such as `address`,
 `column`, `customer column`, `field`, `key`, `keys address`,
-`locations`, `order column`, `user column`, and `when`, then by its
+`locations`, `order column`, `table` (a built-in table taken whole),
+`user column`, and `when`, then by its
 name. The order of the config file does not change it.
 
 A config rule equal to the built-in one replaces nothing and is not
@@ -645,6 +657,47 @@ built-in rule replaced by the config: options key blogdescription
 ```
 
 A value that a config rule keeps is still swept.
+
+## Taking a built-in table whole
+
+A config table takes a built-in table whole, instead of adding to its
+rules, when:
+
+- it gives an `action` on a built-in suffix, such as `- suffix: users`
+  with `action: keep`, or `- suffix: actionscheduler_logs` with
+  `action: empty` for WooCommerce's big log table; or
+- its suffix ends in a built-in suffix, such as `wp_users` or
+  `acme_postmeta`: it takes the dump tables that its suffix fits, by the
+  longest suffix (see
+  [How a dump table gets its rules](#how-a-dump-table-gets-its-rules)),
+  and a dump table that it does not fit, such as `wp_2_users`, keeps
+  the built-in rules.
+
+None of the built-in table's rules, nor its match columns, applies to
+the dump tables that the config table takes: only the config table's
+own `action`, `match`, and rules do. A `keep` or `empty` table still
+holds no rules of its own (see
+[Whole-table choices](#whole-table-choices-action)). With a config
+table `wp_users` that rules only a plugin's phone column, the dump
+table `wp_users` gets that phone rule and none of core's `users` rules:
+its other columns, the logins and emails included, are swept as the
+columns that no rule names (emptied with `--strict`).
+
+The report names each built-in table taken, by its suffix, with the
+config suffix that takes it, among the built-in rules replaced:
+
+```yaml wanonymizer.yaml
+format: 1
+tables:
+  - suffix: users
+    action: keep
+```
+
+```text
+built-in rule replaced by the config: users table, taken by users
+```
+
+A taken table gets only that line, never a line per built-in rule.
 
 ## The local file: always and never
 
@@ -808,9 +861,10 @@ The JSON report of `--report FILE` gets these keys, only in a run with
 - `config_files`: the files read, as in the text report;
 - `table_actions`: each dump table with a whole-table choice, with
   `name` and `action`;
-- `config_overrides`: each built-in rule that the config replaced, with
-  `suffix` and `what`, such as `{"suffix": "comments", "what": "column
-  comment_agent"}`;
+- `config_overrides`: each built-in rule that the config replaced, and
+  each built-in table that it took whole, with `suffix` and `what`, such
+  as `{"suffix": "comments", "what": "column comment_agent"}` and
+  `{"suffix": "users", "what": "table, taken by wp_users"}`;
 - `always_replaced` and `never_kept`: the two counts.
 
 The tables of the config show in the rest of the report as other
@@ -843,7 +897,8 @@ The second form is for an error without a line, such as a missing file.
 `<file>` is the path as given to `--config`, or the derived local file.
 The config file fails to load on YAML that does not parse, a key that
 the format does not know, a rule outside the list, a `format` other
-than `1`, a suffix named twice, a `match` on a built-in table, or any
+than `1`, a suffix named twice, a `match` on a built-in suffix without
+an `action`, or any
 other check of this page. The local file fails on YAML that does not
 parse, a key other than `format`, `always`, and `never`, one of those
 keys named twice, a missing or wrong `format`, an entry that is not a

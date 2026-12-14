@@ -120,9 +120,12 @@
 // a later pack, but where the config rules otherwise a column, a key, a
 // field of a serialized or JSON value (field by field: the value's other
 // field rules stay), a when block's column, a user, order, or customer
-// column, a customer key, an address, a locations key, or an action, its
-// rule replaces the pack's, and each replaced rule is listed (M-006
-// D-02). An address of the config replaces each address of the packs
+// column, a customer key, an address, or a locations key, its rule
+// replaces the pack's, and each replaced rule is listed (M-006 D-02).
+// A config table with an action on a suffix of the packs, or with a
+// suffix that ends in one, takes the pack table whole instead (D-19):
+// none of its rules or match columns applies where the config table
+// does, and the table taken is listed. An address of the config replaces each address of the packs
 // that shares one of its fields; a field whose rule the config changes
 // leaves its address, and a city or postcode left outside every address
 // takes empty (D-14). The config's key rules come before the packs':
@@ -233,7 +236,9 @@ type Override struct {
 	// the rows that it meets), user column X, order column
 	// X, customer column X, customer key X, address X, Y (an address by
 	// its fields; keys address and field X address for those of a keys
-	// block and of a value), locations, or action X.
+	// block and of a value), locations, or table, taken by S (the whole
+	// pack table, which the config table of the suffix S takes: M-006
+	// D-19).
 	What string
 }
 
@@ -888,7 +893,10 @@ func Load(docs ...[]byte) (*Pack, error) {
 // pack's instead of failing the load, and the replaced rules are
 // returned sorted by the pack table's suffix, then by Override.What,
 // which starts with the rule's kind and then names it, as bytes compare.
-// Two packs of base that rule one
+// A config table with an action on a suffix of the packs, or with a
+// suffix that ends in one, takes the pack table (of the longest such
+// suffix) whole, listed as one Override (D-19). Two packs of base that
+// rule one
 // thing differently still fail. The config may name no table, and no
 // suffix twice. Each error is a *LoadError: the packs of base are named
 // by their number from 1, and the config is unnamed.
@@ -942,6 +950,17 @@ func load(docs []packDoc) (*Pack, []Override, error) {
 			if len(at) > 1 {
 				return nil, nil, fail(fmt.Errorf("%s: the suffix of %d tables of earlier packs", tf.Suffix, len(at)))
 			}
+			if len(at) == 1 && d.config && tf.Action != "" {
+				// A config action on a suffix of the packs takes their
+				// table whole (M-006 D-19): none of its rules applies.
+				t, err := newTable(tf)
+				if err != nil {
+					return nil, nil, fail(err)
+				}
+				overrides = append(overrides, taken(tables[at[0]].suffix, suffix))
+				tables[at[0]], files[at[0]] = t, tf
+				continue
+			}
 			if len(at) == 1 {
 				var ov *replaced
 				if d.config {
@@ -964,6 +983,21 @@ func load(docs []packDoc) (*Pack, []Override, error) {
 			t, err := newTable(tf)
 			if err != nil {
 				return nil, nil, fail(err)
+			}
+			if d.config {
+				// A config suffix that ends in a suffix of the packs takes
+				// the dump tables that both fit, by the longest suffix
+				// (M-006 D-03, D-19): the pack table of the longest such
+				// suffix is taken there.
+				var under string
+				for s := range bySuffix {
+					if len(s) > len(under) && len(s) < len(suffix) && strings.HasSuffix(suffix, s) {
+						under = s
+					}
+				}
+				if under != "" {
+					overrides = append(overrides, taken(tables[bySuffix[under][0]].suffix, suffix))
+				}
 			}
 			added = append(added, tf)
 			tables = append(tables, t)
@@ -991,6 +1025,12 @@ func load(docs []packDoc) (*Pack, []Override, error) {
 type replaced struct {
 	suffix string
 	list   []Override
+}
+
+// taken is the Override of the pack table of suffix that the config
+// table of the suffix by takes whole (M-006 D-19).
+func taken(suffix, by string) Override {
+	return Override{Suffix: suffix, What: "table, taken by " + by}
 }
 
 // add lists a replaced rule.
