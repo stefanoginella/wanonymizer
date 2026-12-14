@@ -1117,8 +1117,11 @@ for the five extension packs (each value and the risk that stays in
   left to the sweep.
 - Memberships: it empties the renewal login token; keeps a membership
   note by WooCommerce and its usernames, swept, and gives a staff note
-  the core comment rules; and keeps the dates, the links, and the
-  profile field values, swept.
+  the core comment rules; and keeps the profile field values, swept. A
+  membership's dates and links sit in meta keys that other plugins
+  write too (`_start_date`, `_order_id`, …): they have no rule, so they
+  are kept and swept and listed as keys without a rule, and `--strict`
+  removes them.
 - Bookings: it turns an availability rule's title into filler; empties
   the Google Calendar client ID, secret, and calendar ID; removes the
   refresh token, the stored encryption key and salt, and the token

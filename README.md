@@ -777,7 +777,8 @@ the constant `WCS_FORCE_EMAIL` sends the subscription emails again.
 | Data | In the output |
 |---|---|
 | the renewal login token (`_renewal_login_token`), which logs the member in through the renew link | emptied |
-| a membership's dates, paused intervals, and status, its lock (`post_password`, `um_` and a random ID), and its links to the member, plan, order, product, subscription, group, and previous owners | kept |
+| a membership's status, its lock (`post_password`, `um_` and a random ID), and its links to the member and plan (the post's author and parent) | kept |
+| a membership's dates (`_start_date`, `_end_date`, `_cancelled_date`, `_paused_date`, `_free_trial_end_date`), paused intervals, `_locked`, and links to its order, product, subscription, group, and previous owners (`_order_id`, `_product_id`, `_subscription_id`, `_has_installment_plan`, `_group_id`, `_previous_owners`), and a note's `notified` | no rule, as other plugins write the same keys on their own posts: kept, and swept, which leaves a date or an ID as it is, and listed as keys without a rule; with `--strict`, removed |
 | a membership note (comment type `user_membership_note`) that WooCommerce writes itself, author `WooCommerce` | its author, agent, and body kept, and swept; its email by the core comment rule. A transfer note keeps the two usernames it quotes |
 | a membership note that staff write | the core comment rules (see [comments and commentmeta](#comments-and-commentmeta)): the body becomes filler and the agent is emptied |
 | the profile field values: user meta `_wc_memberships_profile_field_<slug>`, order item meta `_wc_memberships_member_profile_fields`, and the session's `member_profile_fields` | kept, and swept, so a select or checkbox value still matches its options; a project config can rule a site's own field |

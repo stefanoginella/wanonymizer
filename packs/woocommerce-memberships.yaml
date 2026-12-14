@@ -17,8 +17,9 @@
 # session. Written from the 1.26.11 code and the 1.30 data docs: a key
 # of a later version that R-010 does not name has no rule here, is kept
 # and swept, and the report lists it as a key without a rule. The login
-# token is emptied; the dates, statuses, the post lock, and the links
-# are kept; a note by WooCommerce itself is kept and swept, a note by
+# token is emptied; the statuses and the post lock are kept; the dates
+# and links sit in keys that other plugins write too, so they have no
+# rule and are kept and swept, as a date or an ID is; a note by WooCommerce itself is kept and swept, a note by
 # staff gets the core comment rules (D-03); the profile field values are
 # kept and swept (D-04).
 format: 1
@@ -45,31 +46,21 @@ tables:
         columns:
           post_password: keep
 
-  # wp_postmeta: a membership's dates and links, and the order and
-  # product meta of Memberships.
+  # wp_postmeta: a membership's login token, and the order and product
+  # meta of Memberships. A membership's dates (_start_date, _end_date,
+  # _cancelled_date, _paused_date, _free_trial_end_date), paused
+  # intervals, lock, and links (_product_id, _order_id, _subscription_id,
+  # _has_installment_plan, _group_id, _previous_owners) have no rule:
+  # other plugins write the same keys on their own posts, whose rows
+  # stay keys without a rule. They are kept and swept, which leaves a
+  # date or an ID as it is, listed in the report, and removed with
+  # --strict.
   - suffix: postmeta
     keys:
       rules:
         # The renewal login token ({expires, token}) logs the member in
         # through the renew URL: emptied.
         _renewal_login_token: empty
-        # The membership's dates, paused intervals, and lock: kept.
-        _start_date: keep
-        _end_date: keep
-        _cancelled_date: keep
-        _paused_date: keep
-        _paused_intervals: keep
-        _locked: keep
-        _free_trial_end_date: keep
-        # The links: the product and order that granted the membership,
-        # its subscription and installment plan, its group, and the
-        # previous owners ({time => user ID}) of a transferred one: kept.
-        _product_id: keep
-        _order_id: keep
-        _subscription_id: keep
-        _has_installment_plan: keep
-        _group_id: keep
-        _previous_owners: keep
         # The memberships an order granted ({membership ID =>
         # {already_granted, granting_order_status}}), and the
         # Memberships settings of products and posts: kept.
@@ -117,7 +108,9 @@ tables:
   # transfer note keeps the two usernames it quotes. Its email,
   # woocommerce@ and the shop's host, gets the core comment rule. A note
   # that staff wrote keeps the core comment rules: the author and email
-  # are replaced, the body becomes filler, and the agent is emptied.
+  # are replaced, the body becomes filler, and the agent is emptied. A
+  # note's commentmeta notified (whether it went to the member) has no
+  # rule, as other plugins write the same key: kept and swept.
   - suffix: comments
     when:
       - match:
@@ -127,12 +120,6 @@ tables:
           comment_author: keep
           comment_content: keep
           comment_agent: keep
-
-  # wp_commentmeta: whether a membership note went to the member.
-  - suffix: commentmeta
-    keys:
-      rules:
-        notified: keep
 
   # wp_woocommerce_sessions: the profile fields and uploaded file IDs
   # of a cart before checkout: kept and swept (D-04).
