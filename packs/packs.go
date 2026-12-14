@@ -316,7 +316,15 @@ var userOnlyRules = map[Rule]bool{Nickname: true}
 // Pack is a decoded rule pack.
 type Pack struct {
 	tables []*Table
+	names  []string // the names of the built-in packs that it holds (Names)
 }
+
+// Names returns the names of the built-in packs that the pack holds, as
+// the report names them (M-007 D-08): the first pack loaded (core), then
+// the packs of the WooCommerce extensions, then the packs that they
+// extend (WooCommerce), each group in its load order; none for a pack
+// of Load or LoadWithConfig.
+func (p *Pack) Names() []string { return p.names }
 
 // Table is a table of a pack: its suffix, its match columns, the rule
 // of each column it names, and its keys and when blocks.
@@ -341,6 +349,31 @@ type Table struct {
 	// tables of one suffix that fit, Match takes it.
 	taken *Table
 	over  bool
+	// ext: a pack of a WooCommerce extension declared the table (M-007);
+	// extWhen: one of its when blocks is such a pack's (Extension).
+	ext, extWhen bool
+}
+
+// Extension reports whether a row of the table whose when columns hold
+// values, in the order of WhenColumns, is a row that a pack of a
+// WooCommerce extension rules (M-007): every row of a table that such a
+// pack declares, and a row that meets a when block whose tests such a
+// pack wrote first. A row of a table of keys whose key has such a
+// pack's rule is one too, which KeyRule.Extension tells. The report
+// then says what those packs keep.
+func (t *Table) Extension(values []string) bool {
+	if t.ext {
+		return true
+	}
+	if !t.extWhen {
+		return false
+	}
+	for i := range t.whens {
+		if b := &t.whens[i]; b.ext && b.holds(values) {
+			return true
+		}
+	}
+	return false
 }
 
 // Taken returns the pack table that t, a table of a project's config,
@@ -373,6 +406,7 @@ type whenBlock struct {
 	tests []whenTest         // sorted by column
 	cols  map[string]KeyRule // keyed by the column in lower case
 	label string             // "when <column> is <value> and ...", as written
+	ext   bool               // a pack of a WooCommerce extension wrote its tests first (M-007)
 }
 
 // whenTest is a column that a when block tests and the value that it
@@ -599,13 +633,36 @@ func (t *Table) holds(columns []string) bool {
 }
 
 // builtin holds the built-in packs: core.yaml and the packs that merge
-// into it (M-005).
+// into it (M-005, M-007).
 //
 //go:embed *.yaml
 var builtin embed.FS
 
 // coreFile is the built-in pack that Builtin loads first.
 const coreFile = "core.yaml"
+
+// builtinPack is a built-in pack: its embedded file, its name in the
+// report (M-007 D-08), and whether it is the pack of a WooCommerce
+// extension, whose rows make the report say what such packs keep
+// (Table.Extension).
+type builtinPack struct {
+	file, name string
+	extension  bool
+}
+
+// builtinPacks are the built-in packs in their load order: core.yaml
+// first, woocommerce.yaml next, then the packs of the WooCommerce
+// extensions, which merge into the tables that woocommerce.yaml declares
+// with their match columns (M-007).
+var builtinPacks = []builtinPack{
+	{file: coreFile, name: "core"},
+	{file: "woocommerce.yaml", name: "WooCommerce"},
+	{file: "woocommerce-subscriptions.yaml", name: "Subscriptions", extension: true},
+	{file: "woocommerce-stripe.yaml", name: "Stripe", extension: true},
+	{file: "woocommerce-paypal-payments.yaml", name: "PayPal Payments", extension: true},
+	{file: "woocommerce-memberships.yaml", name: "Memberships", extension: true},
+	{file: "woocommerce-bookings.yaml", name: "Bookings", extension: true},
+}
 
 // Core returns the core pack, decoded from the embedded core.yaml.
 func Core() (*Pack, error) {
@@ -619,9 +676,9 @@ func Core() (*Pack, error) {
 	return nil, fmt.Errorf("core pack: %w", err)
 }
 
-// Builtin returns the built-in packs as one pack: core.yaml first, then
-// every other embedded pack in the order of its file name, each loaded
-// after the ones before it as Load loads several packs.
+// Builtin returns the built-in packs as one pack, in the order of
+// builtinPacks, each loaded after the ones before it as Load loads
+// several packs.
 func Builtin() (*Pack, error) {
 	docs, err := builtinDocs()
 	if err != nil {
@@ -644,22 +701,24 @@ func BuiltinWithConfig(config []byte) (*Pack, []Override, error) {
 	return load(append(docs, packDoc{data: config, config: true}))
 }
 
-// builtinDocs returns the built-in packs in their load order: core.yaml
-// first, then the others by file name.
+// builtinDocs returns the built-in packs in their load order, that of
+// builtinPacks, and an error for an embedded pack that it does not
+// list, which would never load.
 func builtinDocs() ([]packDoc, error) {
 	names, err := fs.Glob(builtin, "*.yaml")
 	if err != nil {
 		return nil, err
 	}
-	docs := []packDoc{{name: coreFile}}
 	for _, name := range names {
-		if name != coreFile {
-			docs = append(docs, packDoc{name: name})
+		if !slices.ContainsFunc(builtinPacks, func(b builtinPack) bool { return b.file == name }) {
+			return nil, fmt.Errorf("pack %s: not in the load order of the built-in packs", name)
 		}
 	}
-	for i := range docs {
-		if docs[i].data, err = builtin.ReadFile(docs[i].name); err != nil {
-			return nil, fmt.Errorf("pack %s: %w", docs[i].name, err)
+	docs := make([]packDoc, len(builtinPacks))
+	for i, b := range builtinPacks {
+		docs[i] = packDoc{name: b.file, title: b.name, ext: b.extension}
+		if docs[i].data, err = builtin.ReadFile(b.file); err != nil {
+			return nil, fmt.Errorf("pack %s: %w", b.file, err)
 		}
 	}
 	return docs, nil
@@ -693,6 +752,9 @@ type tableFile struct {
 	// project's config rules (M-006): the report gives them the class
 	// of the weakest of their rules (Table.ConfigWhen).
 	cfgWhen []string
+	// ext: a pack of a WooCommerce extension declared the table first
+	// (M-007, Table.Extension).
+	ext bool
 }
 
 type keysFile struct {
@@ -709,6 +771,9 @@ type keysFile struct {
 	// they come before the pack's rules (Keys.Rule). nil when every rule
 	// is of one kind.
 	config map[string]bool
+	// ext are the names of Rules, in ASCII lower case, that a pack of a
+	// WooCommerce extension named first (M-007, KeyRule.Extension).
+	ext map[string]bool
 }
 
 type whenFile struct {
@@ -720,6 +785,8 @@ type whenFile struct {
 	// A rule is a scalar (a rule name) or a mapping (serialized: or
 	// json:), so each is decoded from its node by ruleOf (M-005 D-30).
 	Columns map[string]yaml.Node `yaml:"columns"`
+
+	ext bool // a pack of a WooCommerce extension wrote its tests first (M-007)
 }
 
 // tests returns the columns and values that the block tests, as written:
@@ -772,11 +839,14 @@ func (w whenFile) sameTests(o whenFile) bool {
 
 // packDoc is one pack to load: its YAML, the name that its errors start
 // with, "" for none, and whether it is the config document of
-// LoadWithConfig.
+// LoadWithConfig; for a built-in pack, its name in the report (title)
+// and whether it is the pack of a WooCommerce extension (ext).
 type packDoc struct {
 	name   string
 	data   []byte
 	config bool
+	title  string
+	ext    bool
 }
 
 // wrap returns err as the LoadError of the document, at err's own line
@@ -977,6 +1047,21 @@ func load(docs []packDoc) (*Pack, []Override, error) {
 					}
 				}
 			}
+			if d.ext {
+				// What a pack of a WooCommerce extension writes first is
+				// its own (M-007): a merge keeps the mark of the pack
+				// that named a key or a block's tests first.
+				tf.ext = true
+				for j := range tf.When {
+					tf.When[j].ext = true
+				}
+				if tf.Keys != nil {
+					tf.Keys.ext = make(map[string]bool, len(tf.Keys.Rules))
+					for name := range tf.Keys.Rules {
+						tf.Keys.ext[LowerASCII(name)] = true
+					}
+				}
+			}
 			fail := func(err error) error {
 				return d.wrap(lines.table(i), fmt.Errorf("table %d: %w", i+1, err))
 			}
@@ -1071,7 +1156,24 @@ func load(docs []packDoc) (*Pack, []Override, error) {
 		}
 		return strings.Compare(a.What, b.What)
 	})
-	return &Pack{tables: append(tables, beside...)}, overrides, nil
+	return &Pack{tables: append(tables, beside...), names: docNames(docs)}, overrides, nil
+}
+
+// docNames returns the names of the built-in packs of docs in the order
+// of Pack.Names: the first, then those of the WooCommerce extensions,
+// then the others.
+func docNames(docs []packDoc) []string {
+	var names, last []string
+	for _, d := range docs {
+		switch {
+		case d.title == "":
+		case len(names) == 0 || d.ext:
+			names = append(names, d.title)
+		default:
+			last = append(last, d.title)
+		}
+	}
+	return append(names, last...)
 }
 
 // replaced collects the rules of a pack table that the config replaces
@@ -1161,6 +1263,22 @@ func mergeTable(base, add tableFile, ov *replaced) (tableFile, error) {
 			})
 			if err != nil {
 				return tableFile{}, err
+			}
+			if len(add.Keys.ext) > 0 {
+				// A key that base names keeps base's mark.
+				k.ext = maps.Clone(base.Keys.ext)
+				if k.ext == nil {
+					k.ext = make(map[string]bool, len(add.Keys.ext))
+				}
+				named := make(map[string]bool, len(base.Keys.Rules))
+				for name := range base.Keys.Rules {
+					named[LowerASCII(name)] = true
+				}
+				for name := range add.Keys.ext {
+					if !named[name] {
+						k.ext[name] = true
+					}
+				}
 			}
 			if ov == nil {
 				k.Address = mergeAddresses(base.Keys.Address, add.Keys.Address, LowerASCII)
@@ -1640,6 +1758,7 @@ func newTable(tf tableFile) (*Table, error) {
 		order:    strings.ToLower(tf.Order),
 		customer: strings.ToLower(tf.Customer),
 		action:   Action(tf.Action),
+		ext:      tf.ext,
 	}
 	for _, c := range tf.cfgWhen {
 		if t.cfgWhen == nil {
@@ -1863,7 +1982,8 @@ func (t *Table) addWhens(suffix string, blocks []whenFile) error {
 		if len(w.Columns) == 0 {
 			return fmt.Errorf("%s: %s: no column rules", suffix, label)
 		}
-		b := whenBlock{cols: make(map[string]KeyRule, len(w.Columns)), label: label}
+		b := whenBlock{cols: make(map[string]KeyRule, len(w.Columns)), label: label, ext: w.ext}
+		t.extWhen = t.extWhen || w.ext
 		for _, wt := range w.tests() {
 			column := strings.ToLower(wt[0])
 			b.tests = append(b.tests, whenTest{at: slices.Index(t.whenCols, column), column: column, value: LowerASCII(wt[1])})

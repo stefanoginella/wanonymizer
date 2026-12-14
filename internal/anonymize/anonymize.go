@@ -277,6 +277,7 @@ func Run(opts Options, stdin io.Reader, stdout, stderr io.Writer, random io.Read
 		users, firstErr = firstPass(opts, gen, sw, pack, sh)
 	}
 	rep := report.New(opts.Version, styleName(opts.Style))
+	rep.Packs(pack.Names()...)
 	if opts.Strict {
 		rep.Strict()
 	}
@@ -1912,6 +1913,15 @@ func (r *run) decide() error {
 		}
 		row.key, row.keyName = kr, key
 		r.domainRow = r.always != nil && domainKey(r.stmt.Table, key)
+	}
+	var whenVals []string
+	if r.hasWhen {
+		whenVals = r.whenVals
+	}
+	if r.table.Extension(whenVals) || r.keyCol >= 0 && row.key.Extension {
+		// A row that a pack of a WooCommerce extension rules, removed or
+		// not (M-007).
+		r.rep.Extension()
 	}
 	if row.drop {
 		row.toks.reset()

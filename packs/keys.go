@@ -104,6 +104,11 @@ type KeyRule struct {
 	// Value is the text of the literal rule, when Rule is Literal (M-007
 	// D-07); else "".
 	Value string
+	// Extension tells that the rule is a key's that a pack of a
+	// WooCommerce extension named first, not one of a project's config
+	// (M-007): a row with that key is one that such a pack rules
+	// (Table.Extension). It is no part of the rule: equal ignores it.
+	Extension bool
 }
 
 // equal reports whether two rules are the same.
@@ -219,6 +224,7 @@ func (t *Table) newKeys(kf keysFile) (*Keys, error) {
 		if err != nil {
 			return nil, fmt.Errorf("key %s: %w", name, err)
 		}
+		rule.Extension = kf.ext[lower] && !kf.config[lower]
 		glob, hasPrefix := strings.CutPrefix(lower, prefixMark)
 		if strings.ContainsAny(glob, "{}") {
 			return nil, fmt.Errorf("key %s: { and } only in a leading %s", name, prefixMark)

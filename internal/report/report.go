@@ -55,13 +55,16 @@ const textKeyNames = 50
 // that the filter of D-12 does not show.
 const otherKey = "(a key that the report does not name)"
 
-// The lines on what a run did not check. They are fixed text.
+// The lines on what a run did not check. They are fixed text, but the
+// first, which packsLine builds from the packs of the run.
 const (
-	lineOtherTables = "Only the tables of the core and WooCommerce packs have rules: every other table, " +
+	// M-007 D-08: the start and the end of the line on the tables
+	// without a rule, around the packs that have rules, and, with a
+	// project config (M-006), the config.
+	lineOtherTablesStart = "Only the tables of the "
+	lineOtherTablesEnd   = " have rules: every other table, " +
 		"the tables of other plugins and themes included, is a table without a rule."
-	// M-006: with a project config, its tables have rules too.
-	lineOtherTablesConfig = "Only the tables of the core and WooCommerce packs and of the project config have rules: " +
-		"every other table, the tables of other plugins and themes included, is a table without a rule."
+	lineOtherTablesConfig = " and of the project config"
 	// M-004 D-02: with --strict, what no rule names leaves unread.
 	lineStrict = "With --strict, the rows of the tables and keys without a rule were removed, " +
 		"and the strings, hex, and bit values of the columns that no rule names were emptied, without a sweep; " +
@@ -100,6 +103,10 @@ const (
 	// M-005 D-01, D-13, D-41: what a shop's orders keep.
 	lineOrders = "Order dates, totals, and transaction IDs were kept: together they can match a bank statement, " +
 		"a card payment, or a record of the payment gateway, which names the payer."
+	// M-007 D-01: what the packs of the WooCommerce extensions keep.
+	lineExtensions = "Payment gateway customer, intent, charge, order, and refund IDs and subscription, membership, " +
+		"and booking dates were kept: with the shop's gateway account, an ID opens the payer's record, " +
+		"and the dates can match a bank statement or a calendar."
 	// M-003 D-09: a run without the first pass.
 	lineOwnNames = "The dump was read once, from stdin, a pipe, a path under /dev, or another input that is not a regular file, " +
 		"so first and last names, nicknames, and comment authors were drawn on their own: " +
@@ -165,6 +172,10 @@ type Report struct {
 	onePass  bool // the dump was read once, with no first pass (M-003 D-09)
 	strict   bool // the run has --strict (M-004 D-02)
 	orders   bool // the run met an order row of a shop (M-005 D-41)
+	ext      bool // the run met a row that a pack of a WooCommerce extension rules (M-007)
+	// packs are the names of the built-in packs of the run, as the line
+	// on the tables without a rule gives them (M-007 D-08).
+	packs []string
 
 	// What the sweep checked (M-004): the swept columns of the users
 	// tables, the ruled tables, and the tables of keys, in the order of
@@ -520,6 +531,41 @@ func (r *Report) Order() {
 	r.orders = true
 }
 
+// Extension records that the run met a row that a pack of a WooCommerce
+// extension rules (M-007), so that the report says that gateway IDs and
+// subscription, membership, and booking dates stay.
+func (r *Report) Extension() {
+	r.ext = true
+}
+
+// Packs sets the names of the built-in packs of the run (M-007 D-08),
+// in the order that the line on the tables without a rule names them.
+func (r *Report) Packs(names ...string) {
+	r.packs = names
+}
+
+// packsLine returns the line on the tables without a rule: the packs
+// whose tables have rules, and the project config when the run has one.
+func (r *Report) packsLine() string {
+	var b strings.Builder
+	b.WriteString(lineOtherTablesStart)
+	switch n := len(r.packs); n {
+	case 0:
+		b.WriteString("packs")
+	case 1:
+		b.WriteString(r.packs[0] + " pack")
+	case 2:
+		b.WriteString(r.packs[0] + " and " + r.packs[1] + " packs")
+	default:
+		b.WriteString(strings.Join(r.packs[:n-1], ", ") + ", and " + r.packs[n-1] + " packs")
+	}
+	if r.config {
+		b.WriteString(lineOtherTablesConfig)
+	}
+	b.WriteString(lineOtherTablesEnd)
+	return b.String()
+}
+
 // Address counts an address that the run met (M-005): one billing or
 // shipping address of one owner, such as an order, a user, or the store,
 // with a postcode or a city. kept tells that a tax or shipping rule kept
@@ -861,10 +907,7 @@ func (r *Report) EmptiedColumn(table, column string, n int) {
 
 // notChecked returns the lines on what the run did not check.
 func (r *Report) notChecked() []string {
-	lines := []string{lineOtherTables}
-	if r.config {
-		lines[0] = lineOtherTablesConfig
-	}
+	lines := []string{r.packsLine()}
 	if len(r.users) > 0 {
 		lines = append(lines, lineLinked)
 		if r.style == "realistic" {
@@ -886,6 +929,9 @@ func (r *Report) notChecked() []string {
 	}
 	if r.orders {
 		lines = append(lines, lineOrders)
+	}
+	if r.ext {
+		lines = append(lines, lineExtensions)
 	}
 	lines = append(lines, lineSweepNames, lineSweepWords, lineSweepForms)
 	if r.swept() {
