@@ -27,16 +27,46 @@ import (
 // mixes hold no shop_order, so no excerpt value may change); the line of
 // the addresses kept by a rule (AC-05; the base dumps hold no tax or
 // shipping table, so no stdin advice, D-44); and the not-checked line
-// that names the packs with rules (wooBaseReport).
+// that names the packs with rules (wooBaseReport), which M-007.AC-06
+// (superseding M-005.AC-09) changes: the line of the run, the one line
+// that names every built-in pack, the five extension packs among them
+// (packsLineError), takes the place of the base's. The base dumps hold
+// no row of an extension, so no line on the kept gateway IDs and dates.
 
-// The not-checked line on the tables with rules: the base's, and the one
-// of AC-09, which names the core and WooCommerce packs, word for word.
-const (
-	baseLineOtherTables = "Only the tables of the core pack have rules: every other table, " +
-		"the tables of plugins and themes included, is a table without a rule."
-	wooLineOtherTables = "Only the tables of the core and WooCommerce packs have rules: every other table, " +
-		"the tables of other plugins and themes included, is a table without a rule."
-)
+// baseLineOtherTables is the base's not-checked line on the tables with
+// rules.
+const baseLineOtherTables = "Only the tables of the core pack have rules: every other table, " +
+	"the tables of plugins and themes included, is a table without a rule."
+
+// gotPacksLine returns the not-checked line on the packs with rules of
+// got, a text report (text true) or a --report JSON of a run, and fails
+// the test unless got holds one such line and it names every built-in
+// pack (M-007.AC-06); a line that names fewer still takes the base's
+// place, so that the compare goes on to the rest of the report.
+func gotPacksLine(t *testing.T, what string, got []byte, text bool) string {
+	t.Helper()
+	var lines []string
+	if text {
+		for _, l := range strings.Split(string(got), "\n") {
+			if s, ok := strings.CutPrefix(l, "  - "); ok && isPacksLine(s) {
+				lines = append(lines, s)
+			}
+		}
+	} else {
+		for _, l := range decodeReport(t, got).NotChecked {
+			if isPacksLine(l) {
+				lines = append(lines, l)
+			}
+		}
+	}
+	if len(lines) != 1 {
+		t.Fatalf("%s: %d not-checked lines on the packs with rules, want 1: %q", what, len(lines), lines)
+	}
+	if why := packsLineError(lines[0], false); why != "" {
+		t.Errorf("%s: the not-checked line %q does not name every built-in pack: %s", what, lines[0], why)
+	}
+	return lines[0]
+}
 
 // wooLineAddrKept is the address line of the report on the addresses
 // whose postcode or city a tax or shipping rule kept (AC-05; D-12). The
@@ -341,8 +371,10 @@ func wooPhoneError(got, orig string) string {
 
 // wooBaseReport returns base, the text report (text true) or the
 // --report JSON of the M-009 base of a case, with the differences that
-// AC-09 allows applied: the not-checked line that names the core and
-// WooCommerce packs; post_excerpt of each posts table moved from kept to
+// AC-09 allows applied: the not-checked line that names the packs with
+// rules, which M-007.AC-06 takes from got, the run's report of the same
+// form, once it names every built-in pack (gotPacksLine); post_excerpt
+// of each posts table moved from kept to
 // replaced; the keys of wooUserMetaKinds out of each usermeta table's
 // keys without a rule, their rows rewritten, and their sweep counts out
 // of the table's; and, when the dump holds addresses (a billing_city
@@ -351,12 +383,13 @@ func wooPhoneError(got, orig string) string {
 // base dumps hold no tax or shipping table (D-44, F-09): the text report
 // holds no line on the addresses replaced before the rules and no advice
 // of a FILE.
-func wooBaseReport(t *testing.T, what string, base []byte, text, strict bool) []byte {
+func wooBaseReport(t *testing.T, what string, base, got []byte, text, strict bool) []byte {
 	t.Helper()
+	line := gotPacksLine(t, what, got, text)
 	if text {
-		return wooBaseText(t, what, string(base), strict)
+		return wooBaseText(t, what, string(base), line, strict)
 	}
-	return wooBaseJSON(t, what, base, strict)
+	return wooBaseJSON(t, what, base, line, strict)
 }
 
 // movePostExcerpt returns the kept and replaced lists of a posts table
@@ -420,13 +453,13 @@ var (
 )
 
 // wooBaseText applies the differences of AC-09 to a base text report.
-func wooBaseText(t *testing.T, what, base string, strict bool) []byte {
+func wooBaseText(t *testing.T, what, base, packsLine string, strict bool) []byte {
 	t.Helper()
 	old := "  - " + baseLineOtherTables + "\n"
 	if strings.Count(base, old) != 1 {
 		t.Fatalf("%s: the base holds the not-checked line on the core pack %d times, want 1", what, strings.Count(base, old))
 	}
-	base = strings.Replace(base, old, "  - "+wooLineOtherTables+"\n", 1)
+	base = strings.Replace(base, old, "  - "+packsLine+"\n", 1)
 	lines := strings.Split(base, "\n")
 	addresses := 0
 	var out []string
@@ -660,7 +693,7 @@ func strNodes(ss []string) []*jsonNode {
 var jsonCountKeys = []string{"email", "phone", "ip", "token", "known_user", "name_hint"}
 
 // wooBaseJSON applies the differences of AC-09 to a base --report JSON.
-func wooBaseJSON(t *testing.T, what string, base []byte, strict bool) []byte {
+func wooBaseJSON(t *testing.T, what string, base []byte, packsLine string, strict bool) []byte {
 	t.Helper()
 	d := json.NewDecoder(bytes.NewReader(base))
 	d.UseNumber()
@@ -679,7 +712,7 @@ func wooBaseJSON(t *testing.T, what string, base []byte, strict bool) []byte {
 	found := 0
 	for _, v := range nc.vals {
 		if v.str() == baseLineOtherTables {
-			v.val = wooLineOtherTables
+			v.val = packsLine
 			found++
 		}
 	}

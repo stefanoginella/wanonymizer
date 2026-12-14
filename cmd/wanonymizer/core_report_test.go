@@ -231,7 +231,8 @@ func coreReportRun(t *testing.T, fx coreFixture, input string, extra ...string) 
 	return r, data, decodeReport(t, data)
 }
 
-// M-005.AC-09 (supersedes M-004.AC-07; M-005 D-28): on each core
+// M-007.AC-06 (supersedes M-005.AC-09, which superseded M-004.AC-07;
+// M-005 D-28): on each core
 // fixture, with the built-in packs, with and without --strict, from a
 // FILE and from stdin, the --report JSON lists each users table and
 // ruled table with its rows and its replaced, emptied, kept, and swept
@@ -244,8 +245,9 @@ func coreReportRun(t *testing.T, fx coreFixture, input string, extra ...string) 
 // unreadable values by table and key or column; each table without a
 // rule with its rows swept and what the sweep changed (default) or its
 // rows removed (--strict); the not-checked lines on what the sweep does
-// not find, and the one line, word for word, that names the core and
-// WooCommerce packs as the packs with rules. The text report on stderr
+// not find, and the one line that names the packs with rules: the core
+// and WooCommerce packs and the five extension packs of M-007, between
+// the words of M-005's line (packsLineError). The text report on stderr
 // names the same tables, counts, keys, columns, and not-checked lines.
 // Neither holds a value of the dump.
 func TestAnonymizeReportsEachCoreTableItsKeysAndItsUnreadableValues(t *testing.T) {
@@ -276,8 +278,10 @@ func TestAnonymizeReportsEachCoreTableItsKeysAndItsUnreadableValues(t *testing.T
 							packs = append(packs, l)
 						}
 					}
-					if !slices.Equal(packs, []string{wooLineOtherTables}) {
-						t.Errorf("the not_checked lines on the packs with rules are %q, want the one line %q", packs, wooLineOtherTables)
+					if len(packs) != 1 {
+						t.Errorf("the not_checked lines on the packs with rules are %q, want one", packs)
+					} else if why := packsLineError(packs[0], false); why != "" {
+						t.Errorf("the not_checked line on the packs with rules %q does not name every built-in pack: %s", packs[0], why)
 					}
 				})
 			}
