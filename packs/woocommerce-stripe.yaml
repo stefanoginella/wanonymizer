@@ -202,9 +202,12 @@ tables:
   # payment made) and card fragments (the last 4 digits, the
   # fingerprint) are emptied; the id of a payment method or source
   # object, which a recursive path does not reach, is kept and swept.
-  # The rest (event, charge, intent, customer IDs, the order ID and key,
-  # the signature, and a Cash App cashtag, a Boleto tax ID, or the last
-  # 4 digits of an IBAN) is kept and swept.
+  # A receipt URL and the hosted voucher and instructions URLs of a
+  # next_action, which open the payer's document without the shop's
+  # account, a Cash App cashtag, a Boleto tax ID, and the last 4 digits
+  # of an IBAN are emptied wherever they sit (D-12). The rest (event,
+  # charge, intent, customer IDs, the order ID and key, the signature)
+  # is kept and swept.
   - suffix: actionscheduler_actions
     when:
       # wc_stripe_deferred_webhook: {type, data, notification}, the whole
@@ -248,6 +251,12 @@ tables:
               '**.generated_card': empty
               '**.last4': empty
               '**.fingerprint': empty
+              '**.receipt_url': empty
+              '**.hosted_voucher_url': empty
+              '**.hosted_instructions_url': empty
+              '**.cashtag': empty
+              '**.tax_id': empty
+              '**.iban_last4': empty
               notification.data.object.billing_details.address.country: keep
               notification.data.object.billing_details.address.state: keep
               notification.data.object.billing_details.address.city: city
@@ -316,6 +325,12 @@ tables:
               '**.generated_card': empty
               '**.last4': empty
               '**.fingerprint': empty
+              '**.receipt_url': empty
+              '**.hosted_voucher_url': empty
+              '**.hosted_instructions_url': empty
+              '**.cashtag': empty
+              '**.tax_id': empty
+              '**.iban_last4': empty
               notification.data.object.billing_details.address.country: keep
               notification.data.object.billing_details.address.state: keep
               notification.data.object.billing_details.address.city: city
@@ -385,6 +400,12 @@ tables:
               '**.generated_card': empty
               '**.last4': empty
               '**.fingerprint': empty
+              '**.receipt_url': empty
+              '**.hosted_voucher_url': empty
+              '**.hosted_instructions_url': empty
+              '**.cashtag': empty
+              '**.tax_id': empty
+              '**.iban_last4': empty
             else: hash
           extended_args:
             json:
@@ -404,3 +425,9 @@ tables:
               '**.generated_card': empty
               '**.last4': empty
               '**.fingerprint': empty
+              '**.receipt_url': empty
+              '**.hosted_voucher_url': empty
+              '**.hosted_instructions_url': empty
+              '**.cashtag': empty
+              '**.tax_id': empty
+              '**.iban_last4': empty
