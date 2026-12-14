@@ -864,6 +864,15 @@ func (r *run) start(st *dump.Statement) error {
 		r.sweepInsert(st, defs)
 		return nil
 	}
+	if r.first {
+		if tk := table.Taken(st.Table, r.prefix, names); tk != nil && kindOf(tk, names) == kindUsers {
+			// A users table that a config table takes whole (M-006 D-19)
+			// still gives the sweep its known users (D-23): the first
+			// pass reads it by the rules of the users table it takes,
+			// and the run writes its rows by the config's choice.
+			table = tk
+		}
+	}
 	if r.listChoice(st.Table, table, names) {
 		// A whole-table choice (M-006 D-01), also with --strict: keep
 		// writes every token as it is, unswept, as the rows of a shop's

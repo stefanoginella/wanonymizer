@@ -126,8 +126,9 @@
 // suffix that ends in one, takes the pack table whole instead (D-19):
 // none of its rules applies where the config table does, and the table
 // taken is listed. A config action on a suffix of the packs, with no
-// match of its own, keeps the pack table's match columns (D-21). An
-// address of the config replaces each address of the packs that shares
+// match of its own, keeps the pack table's match columns (D-21); with
+// one, the pack table keeps the dump tables that this match does not
+// fit. An address of the config replaces each address of the packs that shares
 // one of its fields; a field whose rule the config changes
 // leaves its address, and a city or postcode left outside every address
 // takes empty (D-14). The config's key rules come before the packs':
@@ -325,6 +326,26 @@ type Table struct {
 	locations *Locations  // nil for a table whose rows hold no location rules
 	action    Action
 	cfgWhen   map[string]bool // the columns that a when block of the config rules, in lower case
+	// taken: the pack table that this table of a project's config takes
+	// whole (M-006 D-19), or nil. over: the table is a config action on
+	// the suffix of taken with match columns of its own, which leaves
+	// taken the dump tables that its match does not fit, so of two
+	// tables of one suffix that fit, Match takes it.
+	taken *Table
+	over  bool
+}
+
+// Taken returns the pack table that t, a table of a project's config,
+// takes whole (M-006 D-19), when that table's name and match columns fit
+// the dump table of the name and the columns, with prefix as Match
+// reads it; else nil. A dump table that it would rule still gives the
+// run what it reads there before the rules: the known users of a users
+// table (D-23).
+func (t *Table) Taken(name, prefix string, columns []string) *Table {
+	if t.taken == nil || len(columns) == 0 || !t.taken.names(name, prefix) || !t.taken.holds(columns) {
+		return nil
+	}
+	return t.taken
 }
 
 // Action returns the whole-table choice of the table (M-006 D-01), or ""
@@ -513,14 +534,17 @@ const (
 // a prefix too (D-26), for the longest such suffix: whether it is a pack
 // table cannot be told, so the run stops rather than guess. The pack
 // table is returned for Matched and ColumnsUnknown, and nil for NoRule.
-// Two tables of one suffix are merged by Load, so no two fits tie. A
+// Two tables of one suffix are merged by Load, but for a config action
+// on a pack table's suffix with match columns of its own, which leaves
+// the pack table the dump tables that its match does not fit (M-006
+// D-19): where both fit, the config table wins. A
 // table with an action, no match columns, and no column rules (M-006
 // D-01) needs no column name, so with its columns unknown it is Matched
 // where its name fits.
 func (p *Pack) Match(name, prefix string, columns []string) (*Table, Match) {
 	var best *Table
 	for _, t := range p.tables {
-		if best != nil && len(t.suffix) <= len(best.suffix) {
+		if best != nil && (len(t.suffix) < len(best.suffix) || len(t.suffix) == len(best.suffix) && !t.over) {
 			continue
 		}
 		if len(columns) == 0 {
@@ -914,8 +938,13 @@ func load(docs []packDoc) (*Pack, []Override, error) {
 	var files []tableFile          // the tables so far, merged
 	var tables []*Table            // the table of each file
 	var overrides []Override       // the rules that the config replaced
+	var beside []*Table            // the config tables beside the pack table of their suffix
 	bySuffix := map[string][]int{} // the files of earlier packs by suffix in lower case
 	for _, d := range docs {
+		var packTables []*Table // with the config, the tables of the packs before it
+		if d.config {
+			packTables = slices.Clone(tables)
+		}
 		var f packFile
 		if err := yaml.Load(d.data, &f, yaml.WithKnownFields(), yaml.WithUniqueKeys()); err != nil {
 			return nil, nil, d.wrap(0, yamlError(err))
@@ -954,18 +983,27 @@ func load(docs []packDoc) (*Pack, []Override, error) {
 			}
 			if len(at) == 1 && d.config && tf.Action != "" {
 				// A config action on a suffix of the packs takes their
-				// table whole (M-006 D-19): none of its rules applies.
-				// Without a match of its own, it keeps the pack table's
-				// match columns (D-21), so it takes no dump table that the
-				// pack table did not.
-				if len(tf.Match) == 0 {
+				// table whole (M-006 D-19): none of its rules applies
+				// where the config table does. Without a match of its
+				// own, it keeps the pack table's match columns (D-21), so
+				// it takes the dump tables of the pack table, and no
+				// other. With one, it takes the dump tables that its match
+				// fits, and the pack table keeps the others.
+				own := len(tf.Match) > 0
+				if !own {
 					tf.Match = slices.Clone(files[at[0]].Match)
 				}
 				t, err := newTable(tf)
 				if err != nil {
 					return nil, nil, fail(err)
 				}
+				t.taken = packTables[at[0]]
 				overrides = append(overrides, taken(tables[at[0]].suffix, suffix))
+				if own {
+					t.over = true
+					beside = append(beside, t)
+					continue
+				}
 				tables[at[0]], files[at[0]] = t, tf
 				continue
 			}
@@ -1004,6 +1042,7 @@ func load(docs []packDoc) (*Pack, []Override, error) {
 					}
 				}
 				if under != "" {
+					t.taken = packTables[bySuffix[under][0]]
 					overrides = append(overrides, taken(tables[bySuffix[under][0]].suffix, suffix))
 				}
 			}
@@ -1024,7 +1063,7 @@ func load(docs []packDoc) (*Pack, []Override, error) {
 		}
 		return strings.Compare(a.What, b.What)
 	})
-	return &Pack{tables: tables}, overrides, nil
+	return &Pack{tables: append(tables, beside...)}, overrides, nil
 }
 
 // replaced collects the rules of a pack table that the config replaces
