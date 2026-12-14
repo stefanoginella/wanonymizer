@@ -50,11 +50,9 @@ func TestASignalRunsTheFailurePath(t *testing.T) {
 					t.Fatal(err)
 				}
 				_ = inR.Close()
-				if _, err := inW.WriteString(head); err != nil {
-					t.Fatal(err)
-				}
+				writeUntilStreamed(t, inW, head)
 				waitForTempFiles(t, dir, map[bool]int{true: 2, false: 1}[toFile])
-				time.Sleep(50 * time.Millisecond) // the run reads head and waits for more
+				time.Sleep(50 * time.Millisecond) // the run reads the rest of the pipe and waits for more
 
 				if err := cmd.Process.Signal(sig); err != nil {
 					t.Fatal(err)
@@ -99,6 +97,33 @@ func TestASignalRunsTheFailurePath(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// heldPadding is the length of the open value after head: more than a
+// pipe holds (64 KiB on macOS and by default on Linux, at most 1 MiB)
+// plus the 64 KiB that the run peeks at before it loads its packs.
+const heldPadding = 4 << 20
+
+// writeUntilStreamed writes head and then an open value of heldPadding
+// bytes, and returns once the pipe took them all: the run then streams
+// the row of head, past the packs that it loads before it reads on (a
+// sleep alone let a signal on a slow runner come while it loaded them,
+// before any token was written).
+func writeUntilStreamed(t *testing.T, w *os.File, head string) {
+	t.Helper()
+	done := make(chan error, 1)
+	go func() {
+		_, err := w.WriteString(head + "'" + strings.Repeat("x", heldPadding))
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the run did not read its input within 10s")
 	}
 }
 
