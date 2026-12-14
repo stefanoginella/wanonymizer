@@ -480,7 +480,8 @@ type column struct {
 	unique bool
 	rule   packs.Rule // "" for a column that no rule names (D-09), or whose fields hold its rules
 	// fields: the rules of the fields of its values, when its rule is
-	// serialized: or json: (Fields not nil).
+	// serialized: or json: (Fields not nil), or the literal rule with its
+	// text (M-007 D-07).
 	fields packs.KeyRule
 }
 
@@ -1021,7 +1022,7 @@ func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column, k ki
 		rule := kr.Rule
 		lower := strings.ToLower(name)
 		c := column{name: name, length: byName[lower].length, unique: byName[lower].unique, rule: rule}
-		if kr.Fields != nil {
+		if kr.Fields != nil || rule == packs.Literal {
 			c.fields = kr
 		}
 		r.cols = append(r.cols, c)
@@ -2255,7 +2256,7 @@ func (r *run) value(tok dump.Token, c int) error {
 	}
 	// WriteValue drops an introducer: the value is read in the
 	// connection charset.
-	v, err := r.replace(rule, tok.Decode(), r.cols[c].length, r.stmt.Charset())
+	v, err := r.replaceText(rule, fields.Value, tok.Decode(), r.cols[c].length, r.stmt.Charset())
 	if err != nil {
 		return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", r.cols[c].name, err))
 	}
@@ -2323,9 +2324,10 @@ func (r *run) keyValue(tok dump.Token) error {
 		return r.sweepKeyValue(tok)
 	}
 	if kr.Fields == nil {
-		v, err := r.replace(kr.Rule, tok.Decode(), r.cols[r.valueCol].length, r.stmt.Charset())
+		col := r.cols[r.valueCol]
+		v, err := r.replaceText(kr.Rule, kr.Value, tok.Decode(), col.length, r.stmt.Charset())
 		if err != nil {
-			return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", r.cols[r.valueCol].name, err))
+			return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", col.name, err))
 		}
 		return r.writeValue(v)
 	}
@@ -2450,7 +2452,8 @@ func (r *run) fieldsValue(tok dump.Token, column string, kr packs.KeyRule, p pla
 // ferr, and its string stays as it is. A city or postcode of an address
 // takes its value from addrs, drawn with its address (D-25). In a serialized value, a name is
 // written as cs holds it, and in cp1252 bytes under latin1 its s: counts
-// its UTF-8 bytes (M-010 D-22). In a JSON value, a name stays in UTF-8
+// its UTF-8 bytes (M-010 D-22), as does a literal rule's text (M-007
+// D-07). In a JSON value, a name stays in UTF-8
 // under latin1 and is written with \u for each character from U+0080,
 // as PHP's json_encode() writes it by default, so that the JSON text
 // stays ASCII, which latin1 holds (M-010 AC-03). Each rule's draw gives
@@ -2465,10 +2468,10 @@ func (r *run) fieldRules(kr packs.KeyRule, cs dump.Charset, addrs *valueAddresse
 		switch {
 		case kr.JSON && cs == dump.CharsetLatin1:
 			rcs, rr.ASCII = dump.CharsetUTF8, true
-		case !kr.JSON && cs == dump.CharsetLatin1 && nameRule(rule):
+		case !kr.JSON && cs == dump.CharsetLatin1 && (nameRule(rule) || rule == packs.Literal):
 			rr.Count = cp1252Len[[]byte]
 		}
-		path := f.Path
+		path, text := f.Path, f.Value
 		draw := func(old []byte, limit int) ([]byte, error) {
 			if rule == packs.Keep {
 				return kept.sweep(r.sw, old, limit, rcs), nil
@@ -2478,7 +2481,7 @@ func (r *run) fieldRules(kr packs.KeyRule, cs dump.Charset, addrs *valueAddresse
 					return []byte(v), nil
 				}
 			}
-			return r.replace(rule, old, limit, rcs)
+			return r.replaceText(rule, text, old, limit, rcs)
 		}
 		rr.Replace = func(old []byte) []byte {
 			v, err := draw(old, 0)
@@ -2585,6 +2588,35 @@ func (r *run) replace(rule packs.Rule, orig []byte, limit int, cs dump.Charset) 
 	}
 	if nameRule(rule) {
 		v = nameIn(v, cs, limit)
+	}
+	return []byte(v), nil
+}
+
+// replaceText returns the replacement of a decoded value under a rule as
+// replace does, and under the literal rule its text (M-007 D-07), which
+// an empty value does not take (D-10).
+func (r *run) replaceText(rule packs.Rule, text string, orig []byte, limit int, cs dump.Charset) ([]byte, error) {
+	if rule != packs.Literal {
+		return r.replace(rule, orig, limit, cs)
+	}
+	if len(orig) == 0 {
+		return orig, nil
+	}
+	return literal(text, limit, cs)
+}
+
+// literal returns the text of a literal rule (M-007 D-07), UTF-8, as cs
+// holds it: as nameIn writes a name, so in cp1252 bytes under latin1.
+// It is never cut: a text longer than limit characters (zero for none)
+// is an error, which quotes no part of it.
+func literal(text string, limit int, cs dump.Charset) ([]byte, error) {
+	v := nameIn(text, cs, 0)
+	n := len(v)
+	if cs == dump.CharsetUTF8 {
+		n = utf8.RuneCountInString(v)
+	}
+	if limit > 0 && n > limit {
+		return nil, fmt.Errorf("the column declares %d characters, too few for the rule's text", limit)
 	}
 	return []byte(v), nil
 }

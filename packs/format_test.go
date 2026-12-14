@@ -1149,3 +1149,150 @@ func TestAConfigChangesAnAddressFieldAndNamesEachSuffixOnce(t *testing.T) {
 		t.Errorf("Load accepted a pack with an empty table list")
 	}
 }
+
+// literalBase rules a column, a when block's column, a key, and a
+// serialized and a JSON field with the literal rule of M-007 D-07.
+const literalBase = `format: 1
+tables:
+  - suffix: things
+    match: [id, kind, lock]
+    columns:
+      id: keep
+      kind: keep
+      lock: {value: "https://example.invalid/é"}
+      data:
+        serialized: {site.url: {value: "lock A"}, site.name: empty}
+      payload:
+        json: {"**.url": {value: "lock B"}}
+    when:
+      - column: kind
+        value: copy
+        columns:
+          lock: {value: "lock C"}
+  - suffix: thingmeta
+    match: [meta_id, meta_key, meta_value]
+    columns: {meta_id: keep, meta_key: keep}
+    keys:
+      key: meta_key
+      value: meta_value
+      rules:
+        siteurl: {value: "lock D"}
+`
+
+// M-007 D-07, AC-04, risk "a pack misses a column or a key": the literal
+// rule {value: "<text>"} loads on a column, a when block's column, a key,
+// and a serialized and a JSON field, each with its text, UTF-8 included.
+func TestLoadReadsTheLiteralRuleOfAColumnAKeyAndAField(t *testing.T) {
+	p, err := packs.Load([]byte(literalBase))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	things, _ := p.Match("wp_things", "", []string{"id", "kind", "lock"})
+	if r, _ := things.Column("lock"); r.Rule != packs.Literal || r.Value != "https://example.invalid/é" {
+		t.Errorf("column lock: %+v, want the literal rule of its text", r)
+	}
+	if r, _ := things.RowColumn([]string{"COPY"}, "lock"); r.Rule != packs.Literal || r.Value != "lock C" {
+		t.Errorf("column lock where kind is copy: %+v, want the when block's literal rule", r)
+	}
+	if r, _ := things.Column("data"); !slices.Equal(r.Fields, []packs.Field{{Path: "site.name", Rule: packs.Empty}, {Path: "site.url", Rule: packs.Literal, Value: "lock A"}}) {
+		t.Errorf("column data: fields %+v, want site.url the literal rule beside site.name empty", r.Fields)
+	}
+	if r, _ := things.Column("payload"); !r.JSON || !slices.Equal(r.Fields, []packs.Field{{Path: "**.url", Rule: packs.Literal, Value: "lock B"}}) {
+		t.Errorf("column payload: %+v, want the JSON field **.url the literal rule", r)
+	}
+	meta, _ := p.Match("wp_thingmeta", "", []string{"meta_id", "meta_key", "meta_value"})
+	if r, ok := meta.Keys().Rule("wp_thingmeta", "SiteURL"); !ok || r.Rule != packs.Literal || r.Value != "lock D" {
+		t.Errorf("key siteurl: %+v, %v; want the literal rule", r, ok)
+	}
+}
+
+// M-007 D-07, risk "a pack misses a column or a key": a literal rule
+// whose value is no text, is empty, sits beside another key, or is
+// written as a rule name fails the load, on a column, a key, and a
+// field, and the error names the rule but quotes no value.
+func TestLoadRejectsALiteralRuleThatIsNoText(t *testing.T) {
+	for _, c := range []struct {
+		name, old, new, word string // word: what the error names
+	}{
+		{"a number", `lock: {value: "https://example.invalid/é"}`, "lock: {value: 1234}", "not a text"},
+		{"a boolean", `lock: {value: "https://example.invalid/é"}`, "lock: {value: true}", "not a text"},
+		{"a null", `lock: {value: "https://example.invalid/é"}`, "lock: {value: null}", "not a text"},
+		{"a list", `lock: {value: "https://example.invalid/é"}`, "lock: {value: [planted]}", "not a text"},
+		{"a map", `lock: {value: "https://example.invalid/é"}`, "lock: {value: {planted: x}}", "not a text"},
+		{"an empty text", `lock: {value: "https://example.invalid/é"}`, `lock: {value: ""}`, "empty text"},
+		{"a rule name", `lock: {value: "https://example.invalid/é"}`, "lock: value", "map"},
+		{"another key beside it", `lock: {value: "https://example.invalid/é"}`, `lock: {value: "planted", json: {a: empty}}`, "one key"},
+		{"a key's number", `siteurl: {value: "lock D"}`, "siteurl: {value: 42}", "not a text"},
+		{"a field's number", `site.url: {value: "lock A"}`, "site.url: {value: 7.5}", "not a text"},
+		{"a JSON field's empty text", `"**.url": {value: "lock B"}`, `"**.url": {value: ''}`, "empty text"},
+		{"a when column's list", `lock: {value: "lock C"}`, "lock: {value: [planted]}", "not a text"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			data := strings.Replace(literalBase, c.old, c.new, 1)
+			if data == literalBase {
+				t.Fatalf("the case does not change the pack")
+			}
+			_, err := packs.Load([]byte(data))
+			if err == nil {
+				t.Fatalf("Load accepted the pack:\n%s", data)
+			}
+			if !strings.Contains(err.Error(), c.word) || !strings.Contains(err.Error(), "value") {
+				t.Errorf("Load error %q does not name the rule value and %q", err, c.word)
+			}
+			if strings.Contains(err.Error(), "planted") || strings.Contains(err.Error(), "example.invalid") {
+				t.Errorf("Load error %q quotes a value of the pack", err)
+			}
+		})
+	}
+}
+
+// M-007 D-07 (the merge never picks a winner silently), M-006 D-02: a
+// later pack that rules a column, a key, or a field with another
+// literal text fails the load, and the same text loads; a config with
+// another text replaces the pack's rule and lists it.
+func TestTwoPacksWhoseLiteralTextsDifferFailAndAConfigReplacesOne(t *testing.T) {
+	for _, c := range []struct {
+		name, table, word string // table: the later pack's table; word: what the error names
+	}{
+		{"a column", `suffix: things
+    columns: {lock: {value: "https://example.invalid/e"}}`, "lock"},
+		{"a key", `suffix: thingmeta
+    keys: {rules: {SITEURL: {value: "lock E"}}}`, "SITEURL"},
+		{"a field", `suffix: things
+    columns: {data: {serialized: {site.url: {value: "lock E"}, site.name: empty}}}`, "data"},
+		{"a literal against a rule name", `suffix: things
+    columns: {lock: url}`, "lock"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			later := "format: 1\ntables:\n  - " + c.table + "\n"
+			_, err := packs.Load([]byte(literalBase), []byte(later))
+			if err == nil {
+				t.Fatalf("Load accepted the later pack:\n%s", later)
+			}
+			if !strings.Contains(err.Error(), c.word) || !strings.HasPrefix(err.Error(), "pack 2: ") || strings.Contains(err.Error(), "lock E") {
+				t.Errorf("Load error %q does not name pack 2 and %q, or quotes a text", err, c.word)
+			}
+		})
+	}
+	same := "format: 1\ntables:\n  - suffix: things\n    columns: {lock: {value: \"https://example.invalid/é\"}}\n"
+	if _, err := packs.Load([]byte(literalBase), []byte(same)); err != nil {
+		t.Errorf("Load of a later pack with the same literal text: %v", err)
+	}
+
+	config := "format: 1\ntables:\n  - suffix: things\n    columns: {lock: {value: \"lock E\"}, data: {serialized: {site.url: {value: \"lock F\"}}}}\n"
+	p, overrides, err := packs.LoadWithConfig([]byte(config), []byte(literalBase))
+	if err != nil {
+		t.Fatalf("LoadWithConfig: %v", err)
+	}
+	things, _ := p.Match("wp_things", "", []string{"id", "kind", "lock"})
+	if r, _ := things.Column("lock"); r.Rule != packs.Literal || r.Value != "lock E" {
+		t.Errorf("column lock: %+v, want the config's text", r)
+	}
+	if r, _ := things.Column("data"); !slices.Contains(r.Fields, packs.Field{Path: "site.url", Rule: packs.Literal, Value: "lock F"}) {
+		t.Errorf("column data: fields %+v, want site.url the config's text", r.Fields)
+	}
+	want := []packs.Override{{Suffix: "things", What: "column lock"}, {Suffix: "things", What: "field data.site.url"}}
+	if !slices.Equal(overrides, want) {
+		t.Errorf("replaced %+v, want %+v", overrides, want)
+	}
+}

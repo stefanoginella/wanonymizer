@@ -273,6 +273,21 @@ Every rule but `remove` leaves an empty or NULL value as it is.
 | `hash` | a trailing run of 32 or more hex digits drawn again in hex of its length and case, unique in the run; any other value kept, as `keep` |
 | `remove` | for a key only: the row leaves the output, whatever its value |
 | `empty-all` | for a field of a serialized or JSON value only: every string under the field emptied, whatever its shape; its keys, numbers, and structure kept |
+| `{value: "<text>"}` | the text, written as a map: the literal rule, for a column, a key, or a field of a serialized or JSON value |
+
+The literal rule writes the same text for every value that it takes,
+such as a fixed URL that a plugin compares with the site's:
+`lock: {value: "https://example.invalid"}`. The text is a YAML string
+of UTF-8, not empty; quote it, since a number, a boolean, a null, a
+list, or a map fails the load. `value` is the one key of its map, and
+`value` alone, as a rule name, fails the load too. An empty or NULL
+value stays as it is, as with every other rule. Inside a serialized
+value the run writes the string's `s:` length again, and inside a JSON
+value it writes the text with JSON escapes. The text is never cut: a
+text longer than its column stops the run. Like every value, it passes
+the [always list](#the-always-list) last. Two packs that give one
+column, key, or field different texts fail the load; a config's text
+replaces a built-in one (see [Changing a built-in rule](#changing-a-built-in-rule)).
 
 The README tells more about each replacement: see
 [Realistic names](../README.md#realistic-names) and
@@ -339,6 +354,7 @@ tables:
         json:
           "**.email": email
           customer.phone: phone
+          shop.url: {value: "https://example.invalid"}
         else: hash
 ```
 

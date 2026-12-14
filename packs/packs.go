@@ -38,7 +38,10 @@
 //     column of one, and a column is in one address at most.
 //   - a column's rule is a rule, or serialized: or json:, the rules of
 //     the fields of its PHP-serialized or JSON value, as for a key's
-//     value below (M-005 D-15).
+//     value below (M-005 D-15). A rule of a column, a key, or a field
+//     can also be the literal rule, the map {value: "<text>"}: a text
+//     of UTF-8, not empty, that takes the place of the value (M-007
+//     D-07); an empty or NULL value stays as it is.
 //   - keys: a table of keys and values, such as usermeta: the key
 //     column, the value column, customer and address as for a table
 //     (the customer key named exactly, kept; an address names keys
@@ -200,6 +203,11 @@ const (
 	// structure: a rule of a serialized or JSON field only (report
 	// D-44).
 	EmptyAll Rule = "empty-all"
+
+	// Literal writes a given text (M-007 D-07): written as the map
+	// {value: "<text>"}, never as a name, for a column, a key, or a
+	// field; the text is KeyRule.Value or Field.Value.
+	Literal Rule = "value"
 )
 
 // rules are the rules of a column, and of a field of a serialized or
@@ -1357,10 +1365,10 @@ func mergeFields(base, add *yaml.Node) (yaml.Node, []string) {
 			switch {
 			case ap.Value == bp.Value:
 				replace = true
-				if ar.Value != br.Value {
+				if fieldRule(ar) != fieldRule(br) {
 					gone = append(gone, "."+bp.Value)
 				}
-			case fieldsMeet(Field{Path: ap.Value, Rule: Rule(ar.Value)}, Field{Path: bp.Value, Rule: Rule(br.Value)}):
+			case fieldsMeet(Field{Path: ap.Value, Rule: fieldRule(ar).Rule}, Field{Path: bp.Value, Rule: fieldRule(br).Rule}):
 				replace = true
 				gone = append(gone, "."+bp.Value)
 			}
@@ -1375,7 +1383,7 @@ func mergeFields(base, add *yaml.Node) (yaml.Node, []string) {
 	out := yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: []*yaml.Node{form, fields}}
 	rules := map[string]Rule{}
 	for i := 0; i+1 < len(fields.Content); i += 2 {
-		rules[fields.Content[i].Value] = Rule(fields.Content[i+1].Value)
+		rules[fields.Content[i].Value] = fieldRule(fields.Content[i+1]).Rule
 	}
 	bAddrs, bErr := addressesOf(bAddress)
 	aAddrs, aErr := addressesOf(aAddress)
@@ -1410,6 +1418,16 @@ func mergeFields(base, add *yaml.Node) (yaml.Node, []string) {
 		out.Content = append(out.Content, scalarNode("else"), e)
 	}
 	return out, gone
+}
+
+// fieldRule returns the rule of a field's node as mergeFields compares
+// it: a rule name, or the literal rule and its text (M-007 D-07); a node
+// that cannot be read is newTable's to report.
+func fieldRule(n *yaml.Node) Field {
+	if text, ok, err := literalOf(n); ok && err == nil {
+		return Field{Rule: Literal, Value: text}
+	}
+	return Field{Rule: Rule(n.Value)}
 }
 
 // ruleParts returns the parts of the mapping node of a rule of a
@@ -1783,6 +1801,9 @@ func checkAction(tf tableFile) error {
 
 // checkRule reports whether rule is a rule of a column or a field.
 func checkRule(rule Rule) error {
+	if rule == Literal {
+		return fmt.Errorf("%s is written as the map {%s: <text>}", Literal, Literal)
+	}
 	if rule == Remove {
 		return errors.New("remove is a rule of a key only")
 	}

@@ -7,6 +7,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"go.yaml.in/yaml/v4"
 )
@@ -100,11 +101,14 @@ type KeyRule struct {
 	// that is a hash whole, 32 or more hex digits; or "", so that every
 	// value that cannot be read with Fields is unreadable.
 	Else Rule
+	// Value is the text of the literal rule, when Rule is Literal (M-007
+	// D-07); else "".
+	Value string
 }
 
 // equal reports whether two rules are the same.
 func (r KeyRule) equal(o KeyRule) bool {
-	return r.Rule == o.Rule && r.JSON == o.JSON && r.Else == o.Else &&
+	return r.Rule == o.Rule && r.Value == o.Value && r.JSON == o.JSON && r.Else == o.Else &&
 		slices.Equal(r.Fields, o.Fields) && slices.Equal(r.Addresses, o.Addresses)
 }
 
@@ -115,6 +119,9 @@ func (r KeyRule) equal(o KeyRule) bool {
 type Field struct {
 	Path string
 	Rule Rule
+	// Value is the text of the literal rule, when Rule is Literal (M-007
+	// D-07); else "".
+	Value string
 }
 
 // pattern is a key name with * or {prefix}.
@@ -271,15 +278,45 @@ func (p pattern) anyGlob() string {
 }
 
 // ruleOf decodes the rule of a key, or of a column when key is false: a
-// rule name (remove only for a key), or a mapping whose one key
-// serialized or json maps each field path to a rule, whose key address,
-// if any, lists the addresses of those fields (M-005 D-22), and whose
-// key else, if any, is hash, the rule of a value that is a hash whole
-// and no serialized or JSON text (M-005 D-30). An error is at the line
-// of the node, or of the part of it that fails.
+// rule name (remove only for a key), the literal rule {value: "<text>"}
+// (M-007 D-07), or a mapping whose one key serialized or json maps each
+// field path to a rule, whose key address, if any, lists the addresses
+// of those fields (M-005 D-22), and whose key else, if any, is hash, the
+// rule of a value that is a hash whole and no serialized or JSON text
+// (M-005 D-30). An error is at the line of the node, or of the part of
+// it that fails.
 func ruleOf(n *yaml.Node, key bool) (KeyRule, error) {
 	r, err := decodeRule(n, key)
 	return r, withLine(n.Line, err)
+}
+
+// literalOf decodes the literal rule of a mapping node, {value: "<text>"}
+// (M-007 D-07), and ok when the node names value. The text is a YAML
+// string of UTF-8, not empty, and value is the map's one key. An error
+// quotes no part of the text.
+func literalOf(n *yaml.Node) (text string, ok bool, err error) {
+	if n.Kind != yaml.MappingNode {
+		return "", false, nil
+	}
+	var v *yaml.Node
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		if n.Content[i].Value == string(Literal) {
+			v = n.Content[i+1]
+		}
+	}
+	switch {
+	case v == nil:
+		return "", false, nil
+	case len(n.Content) != 2:
+		return "", true, fmt.Errorf("%s: the one key of its map", Literal)
+	case v.Kind != yaml.ScalarNode || v.ShortTag() != "!!str":
+		return "", true, withLine(v.Line, fmt.Errorf("%s: not a text; quote it", Literal))
+	case v.Value == "":
+		return "", true, withLine(v.Line, fmt.Errorf("%s: an empty text; the rule %s writes ''", Literal, Empty))
+	case !utf8.ValidString(v.Value):
+		return "", true, withLine(v.Line, fmt.Errorf("%s: not UTF-8 text", Literal))
+	}
+	return v.Value, true, nil
 }
 
 func decodeRule(n *yaml.Node, key bool) (KeyRule, error) {
@@ -293,6 +330,9 @@ func decodeRule(n *yaml.Node, key bool) (KeyRule, error) {
 		}
 		return KeyRule{Rule: rule}, nil
 	case yaml.MappingNode:
+		if text, ok, err := literalOf(n); ok {
+			return KeyRule{Rule: Literal, Value: text}, err
+		}
 	default:
 		return KeyRule{}, errors.New("not a rule")
 	}
@@ -325,11 +365,19 @@ func decodeRule(n *yaml.Node, key bool) (KeyRule, error) {
 	var out []Field
 	for i := 0; i+1 < len(fields.Content); i += 2 {
 		path, value := fields.Content[i], fields.Content[i+1]
-		if value.Kind != yaml.ScalarNode {
+		text, literal, err := literalOf(value)
+		switch {
+		case err != nil:
+			return KeyRule{}, withLine(value.Line, fmt.Errorf("%s: %s: %w", form, path.Value, err))
+		case value.Kind != yaml.ScalarNode && !literal:
 			return KeyRule{}, fmt.Errorf("%s: %s: not a rule", form, path.Value)
 		}
 		if err := checkPath(path.Value, form == "json"); err != nil {
 			return KeyRule{}, fmt.Errorf("%s: %w", form, err)
+		}
+		if literal {
+			out = append(out, Field{Path: path.Value, Rule: Literal, Value: text})
+			continue
 		}
 		rule := Rule(value.Value)
 		if rule == EmptyAll && recursive(path.Value) {
