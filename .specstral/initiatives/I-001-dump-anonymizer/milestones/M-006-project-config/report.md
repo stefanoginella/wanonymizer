@@ -1,12 +1,19 @@
 ---
 id: M-006
+changelog:
+  - "Added: `anonymize --config FILE` applies a project config: rules for custom tables, columns, keys, and serialized and JSON fields in the pack format, merged with the built-in packs, and a local `<name>.local.yaml` (never committed) with always and never word lists."
+  - "Added: whole-table choices `action: keep`, `sweep`, or `empty` for a config table; an action on a built-in suffix, or a longer suffix, takes the built-in table whole."
+  - "Added: the always list replaces each whole-word occurrence of its entries with a filler of the same shape and length, in UTF-8 and latin1 dumps, inside serialized and JSON values; the never list keeps the values equal to its entries that the sweep would replace."
+  - "Added: the report names the config files read, the whole-table choices, the built-in rules and tables the config replaced, and counts the always and never hits, and masks always entries in the names it prints."
+  - "Changed: a dump table takes the pack table with the longest suffix that fits it, whatever the load order."
+  - "Added: `docs/packs.md`, the reference of the pack format and the project config."
 ---
 
 ## Summary
 
-M-006 builds the project config: `anonymize --config FILE` with its local sibling `<name>.local<ext>`; the longest-suffix table match (B-020 settled); the config load with built-in rule overrides listed in the report (`packs.LoadWithConfig`, `BuiltinWithConfig`); the whole-table `action: keep | sweep | empty`; `internal/config`; the always list (`internal/always`, its own Aho-Corasick matcher, D-13) and the never list (`internal/sweep`); report keys `config_files`, `table_actions`, `config_overrides`, `always_replaced`, `never_kept`; `docs/packs.md` and a README section. AC tests: 7945060. Review: 8 lenses plus 5 reviewers of the files first left unread, 58 findings, verifiers on every Medium+, 2 fix rounds re-reviewed (combined and security). Verify passed (`make check` in full, AC-test commit red, DoD, `specstral check`).
+M-006 builds the project config (`--config FILE` and its local `.local` file), the longest-suffix match (B-020 settled), config rules over built-in rules with each replaced rule in the report, whole-table `keep | sweep | empty`, the always list (`internal/always`, own Aho-Corasick, D-13) and the never list, the report keys, and `docs/packs.md`. The user amended the spec twice in review (D-19: a config table takes a built-in table whole and the report lists it; D-20: the filler keeps the entry's shape) and decided D-24 (digits drawn as digits) and D-25 (latin1 statements match both forms). AC tests: 7945060, ce86d27. Two reviews (87 findings, verifiers on every Medium+, two fix rounds each, re-reviewed); verify passed (`make check` in full, both AC-test commits red, DoD after the docs fix 3fcfcf2).
 
-Open blockers (8), for the user: two gate-3 questions (Q1: config tables over built-in tables, F-02, F-12, F-14; Q2: the always filler of non-ASCII entries, F-01, F-18, an AC-05 test change), and three review findings left after fix round 2 (F-56, F-57, F-58). The saved reproduction tests of the open findings are in `.specstral/.local/tmp/repro/` (kept for the session that decides them).
+Open blockers for the release (4): F-56, F-57, F-87, all on the edges of AC-07 and the known users; the saved reproduction tests of F-56 and F-87 are in `.specstral/.local/tmp/repro/` and `repro2/`.
 
 ## Checklist
 
@@ -21,8 +28,8 @@ Open blockers (8), for the user: two gate-3 questions (Q1: config tables over bu
 - [x] verify (checker: `make check` passed in full: gofmt, vet and golangci-lint on 6 targets and the host, tidy, `go test -race ./...` with the memory tests, the memory tests without -race, build, check-deps; the internal and packs race tests rerun fresh; DoD: the config fixture's golden dump with canaries covers each new rule kind, README and docs/packs.md match a run; `specstral check` clean; AC-test commit 7945060 red at its commit; visual check skipped: no UI)
 - [x] T-08: a config table takes a built-in table whole, listed in the report (spec D-19) (6462ed6, 0d56ec2)
 - [x] T-09: the always filler keeps the entry's shape, lists match in the statement's charset (spec D-20) (7715787)
-- [ ] review (amendments D-19, D-20)
-- [ ] verify (amendments D-19, D-20)
+- [x] review (amendments D-19, D-20; lenses: spec/intent, correctness, security, simplicity, test quality, performance, data/API contract, documentation quality; skipped: UI/a11y: no UI; agent instructions: none changed; unread files: docs and tests read by the documentation and test quality lenses; 2 fix rounds re-reviewed; F-87 open as a blocker)
+- [x] verify (amendments D-19, D-20; checker at 12494e6: `make check` in full with -count=1 passed on 6 targets and the host; `specstral check` clean; AC-test commits 7945060 and ce86d27 red at their commits; DoD docs failed on the F-56 and F-57 claims, fixed in 3fcfcf2 (fix loop 1, re-read); visual check skipped: no UI)
 
 ## AC tests
 
@@ -34,13 +41,14 @@ Open blockers (8), for the user: two gate-3 questions (Q1: config tables over bu
 - F-56: a dump name holding a never entry reaches stderr and the JSON report (AC-07); repro saved at `.specstral/.local/tmp/repro/never_name_report_repro_test.go`.
 - F-57: a run stop error names a column or table holding an always entry (AC-07: error messages).
 - F-58: a name filler in the report next to the kept identifier in the output maps the filler back to its entry; masking the occurrence (as the fallback does) would avoid it.
+- F-87: on stdin, a config users table that takes `users` draws two users per row; a row with no login and no email gets a display name other than its known user's; repro saved at `.specstral/.local/tmp/repro2/dup_user_known_repro_test.go`.
 
 ## Findings
 
 | ID | Severity | Confidence | Pre-existing | Lens | Location | Text | Result |
 |---|---|---|---|---|---|---|---|
-| F-01 | High | high | no | correctness | internal/always/always.go:58 | edge-path: an always entry with a non-ASCII letter is never matched in a latin1 statement or `_latin1` literal (panel: 3 confirmed) | blocker |
-| F-02 | High | high | no | security | packs/packs.go:908 | insecure-default: a config suffix that ends in a built-in suffix (`wp_users`) takes the table by the longest suffix with no load error (D-10 bypassed) and no replaced-rule line (panel: 2 confirmed, 1 refuted citing D-03 and the AC-04 test's exact override list) | blocker |
+| F-01 | High | high | no | correctness | internal/always/always.go:58 | edge-path: an always entry with a non-ASCII letter is never matched in a latin1 statement or `_latin1` literal (panel: 3 confirmed) | fixed in 7715787, 3490161 (spec D-20 and D-25; AC-test ce86d27 red: the latin1 phrase stays) |
+| F-02 | High | high | no | security | packs/packs.go:908 | insecure-default: a config suffix that ends in a built-in suffix (`wp_users`) takes the table by the longest suffix with no load error (D-10 bypassed) and no replaced-rule line (panel: 2 confirmed, 1 refuted citing D-03 and the AC-04 test's exact override list) | fixed in 6462ed6 (spec D-19: the takeover is listed; AC-test ce86d27 red: no `table, taken by` override) |
 | F-03 | High | high | no | security | packs/packs.go:1046 | sensitive-data-exposure: a config `when` block with other tests replaces core column rules unlisted, and the report calls the kept columns replaced | fixed in 267648e (red: when_override_repro_test.go: originals kept, config_overrides []) |
 | F-04 | High | high | no | security | packs/packs.go:1090 | sensitive-data-exposure: a config exact key under a built-in key pattern (and the reverse) replaces the built-in rule unlisted | fixed in 2766f96 (red: config_key_pattern_override_repro_test.go, config_pattern_over_exact_repro_test.go: overrides []) |
 | F-05 | Medium | high | no | documentation quality | internal/report/report.go:86 | doc-wrong: the report says the site domain was kept while the always list changed it (also spec/intent at :796) | fixed in 46fc2f7 (red at 6b6dcde: config_report_lines_repro_test.go: the "kept everywhere" line present) |
@@ -50,13 +58,13 @@ Open blockers (8), for the user: two gate-3 questions (Q1: config tables over bu
 | F-09 | Medium | high | no | data/API contract | README.md:1554 | contract-undocumented: `swept_tables` "empty with --strict" is false with a config `sweep` table | fixed in 092b0da |
 | F-10 | Medium | high | no | spec/intent | internal/report/report.go:1222 | ac-not-met: an always entry in a key, column, or table name reaches stderr and the JSON report (also security at :542) | fixed in 46fc2f7, dee4130 (red: always_keyname_repro_test.go, always_name_substring_repro_test.go: stderr and JSON hold the entry) |
 | F-11 | Medium | high | no | spec/intent | internal/anonymize/address.go:413 | ac-not-met: the always list skips string literals outside rows (COMMENT, DEFAULT) | fixed in 46fc2f7 (red: always_ddl_repro_test.go: "Zorblex leads" kept) |
-| F-12 | Medium | high | no | spec/intent | packs/packs.go:1430 | ac-not-met: a config `keep` or `empty` on a built-in-ruled table fails the load (D-10), while AC-03 and D-01 name any config table | blocker |
+| F-12 | Medium | high | no | spec/intent | packs/packs.go:1430 | ac-not-met: a config `keep` or `empty` on a built-in-ruled table fails the load (D-10), while AC-03 and D-01 name any config table | fixed in 6462ed6 (spec D-19 replaces D-10; AC-test ce86d27 red: D-10 load error) |
 | F-13 | Medium | high | no | spec/intent | internal/sweep/sweep.go:216 | ac-not-met: never_kept counts cells, not kept values | fixed in 6b6dcde (red: never_kept_count_repro_test.go: Never = 1, want 2) |
-| F-14 | Medium | high | no | test quality | packs/packs.go:920 | missing-ac-test: no test fails when the D-10 load check goes (mutation survived) | blocker |
+| F-14 | Medium | high | no | test quality | packs/packs.go:920 | missing-ac-test: no test fails when the D-10 load check goes (mutation survived) | fixed in ce86d27 (the D-19 AC tests replace the D-10 check) |
 | F-15 | Medium | high | no | test quality | cmd/wanonymizer/m006_config_test.go:68 | missing-ac-test: the text report of config-ruled core tables is not checked (mutation survived) | fixed in 198c05a (new test config_text_report_test.go) |
 | F-16 | Medium | high | no | correctness | internal/always/match.go:190 | edge-path: an entry right after a JSON escape in text (Gutenberg attributes) stays (also security) | fixed in 46fc2f7 (red: escape_repro_test.go: n=1, two left) |
 | F-17 | Medium | high | no | correctness | internal/always/match.go:203 | edge-path: a latin1 letter byte counts as a word boundary, so an entry inside a longer word is replaced | fixed in 46fc2f7 (red: always_latin1_word_repro_test.go) |
-| F-18 | Medium | high | no | correctness | internal/pseudo/always.go:35 | edge-path: the ASCII filler of a non-ASCII entry has more characters than the entry, past its column (also data/API) | blocker |
+| F-18 | Medium | high | no | correctness | internal/pseudo/always.go:35 | edge-path: the ASCII filler of a non-ASCII entry has more characters than the entry, past its column (also data/API) | fixed in 7715787 (spec D-20; AC-test ce86d27 red: 25 characters in a varchar(24)) |
 | F-19 | Medium | high | no | correctness | internal/sweep/never.go:59 | edge-path: a never entry with a non-ASCII letter never equals a latin1 value | fixed in 6b6dcde (red: never_latin1_repro_test.go: never_kept 0) |
 | F-23 | Low | medium | no | simplicity | internal/sweep/never.go:34 | duplicate-logic: new copies of ASCII lower-casing | fixed in 6b6dcde, 46fc2f7 |
 | F-24 | Low | medium | no | simplicity | internal/anonymize/anonymize.go:1404 | duplicate-logic: the "--strict unless sweep" rule written twice | fixed in a335d6c |
@@ -82,6 +90,31 @@ Open blockers (8), for the user: two gate-3 questions (Q1: config tables over bu
 | F-56 | Medium | high | yes | spec/intent | internal/anonymize/anonymize.go:300 | ac-not-met: a name holding a never entry reaches stderr and the JSON report (also security) | blocker |
 | F-57 | Medium | high | yes | spec/intent | internal/anonymize/anonymize.go:2102 | ac-not-met: a run stop error names a column or table holding an always entry (also :1124, :912; also security) | blocker |
 | F-58 | Medium | medium | no | security | internal/always/always.go:186 | sensitive-data-exposure: a name filler in the report next to the kept identifier in the output maps the filler back to its entry | blocker |
+| F-64 | High | high | no | correctness | internal/pseudo/always.go:99 | wrong-result: an always entry with no letter kept itself as its filler in every run, counted as replaced, and could mark the domain as changed (panel: 3 confirmed; also spec/intent, data/API, security, documentation) | fixed in 3490161 (D-24; red: always_letterless_repro_test.go: the entry itself in 256 of 256 draws, always_replaced 4 for 1 change) |
+| F-65 | Medium | high | no | spec/intent | internal/always/always.go:360 | regression: in a latin1 statement, an accented entry in UTF-8 bytes was no longer replaced in plain and serialized values (also data/API, correctness, security) | fixed in 3490161 (D-25; red: always_latin1_utf8_repro_test.go: always_replaced 2, want 6) |
+| F-69 | Medium | high | yes | documentation quality | README.md:694 | doc-wrong: "no password of the dump works" is false when a config takes `users` with `keep` | fixed in a27bffb |
+| F-70 | Medium | high | no | documentation quality | docs/packs.md:694 | doc-wrong: the takeover line is a config fact, not a dump fact (one verifier confirmed with `--prefix`, one refuted citing D-19) | fixed in a27bffb (D-22, docs) |
+| F-75 | Medium | high | no | correctness | packs/packs.go:969 | edge-path: a config action with its own `match` on a built-in suffix removed the built-in table for dump tables it does not fit | fixed in c30cbcb (red: takeover_own_match_repro_test.go: NoRule for wp_users) |
+| F-76 | Medium | high | no | test quality | internal/pseudo/always.go:22 | missing-ac-test: 3-byte and 4-byte letters of the filler untested (mutants survived) | fixed in 3490161 (always_multibyte_test.go) |
+| F-77 | Medium | high | no | test quality | internal/always/always.go:343 | missing-ac-test: JSON and serialized values in latin1 statements untested (mutants survived) | fixed in 3490161 (latin1_json_serialized_test.go) |
+| F-78 | Medium | high | no | test quality | cmd/wanonymizer/m006_config_test.go:274 | missing-ac-test: a `sweep` takeover of a built-in table untested | fixed in c30cbcb (sweep_takeover_test.go) |
+| F-79 | Medium | high | no | test quality | packs/packs.go:961 | missing-ac-test: a takeover with its own `match` untested (mutant survived) | fixed in 97b5891 (takeover_keeps_own_match_test.go) |
+| F-84 | High | high | no | security | packs/packs.go:969 | sensitive-data-exposure: a taken users table gave the sweep no known users (panel: 2 confirmed at Medium, 1 refuted citing D-19) | fixed in c30cbcb (D-23; red: taken_users_known_repro_test.go: jdoe and Jane Doe stay) |
+| F-85 | Medium | high | yes | security | internal/anonymize/anonymize.go:867 | sensitive-data-exposure: on stdin, a taken users table gave the sweep no known users | fixed in 12494e6 (red: taken_users_known_stdin_repro_test.go: 6 subtests) |
+| F-86 | Medium | medium | yes | security | internal/always/always.go:209 | sensitive-data-exposure: an entry stored double-encoded (UTF-8 in a latin1 table, dumped over utf8mb4) is not matched | listed, B-027 (outside D-20 and D-25) |
+| F-87 | Medium | high | no | correctness | internal/anonymize/anonymize.go:885 | regression: on stdin, a config users table that takes `users` draws two users per row; a row with no login and no email gets a display name other than its known user's | blocker |
+| F-59 | Low | medium | no | simplicity | internal/always/always.go:199 | duplicate-logic: toCP1252 copied cp1252.Encode | fixed in 3490161 |
+| F-60 | Low | medium | no | simplicity | internal/always/always.go:117 | unneeded-code: a nil test that could not decide | fixed in 3490161 |
+| F-62 | Low | high | no | performance | internal/always/always.go:316 | target-miss: latin1 values scanned twice | fixed in 3490161 |
+| F-63 | Low | high | no | performance | internal/always/always.go:75 | unbounded-read: the second automaton always built | fixed in 3490161 |
+| F-66 | Low | medium | no | spec/intent | .specstral/architecture/pack-format.md:14 | constitution-break: `action` still listed as a replaced rule | fixed in 68ab31e |
+| F-67 | Low | high | no | spec/intent | report.md:9 | plan-drift: the summary still counted 8 blockers | fixed at the close |
+| F-68 | Low | high | no | data/API contract | .specstral/architecture/pack-format.md:8 | contract-undocumented: the `table, taken by` form | fixed in 68ab31e |
+| F-71 | Low | high | no | documentation quality | docs/packs.md:766 | doc-wrong: "a filler never holds an entry" | fixed in a27bffb |
+| F-72 | Low | high | no | documentation quality | docs/packs.md:758 | doc-wrong: upper case only after white space | fixed in a27bffb |
+| F-73 | Low | high | no | documentation quality | docs/packs.md:748 | doc-wrong: JSON strings in a latin1 value read in UTF-8 | fixed in a27bffb |
+| F-74 | Low | high | no | documentation quality | docs/packs.md:689 | doc-unclear: a `wp_users` table with rules needs its own `match` | fixed in a27bffb |
+| F-61 | Low | medium | no | simplicity | cmd/wanonymizer/m006_helpers_test.go:145 | duplicate-logic: a third cp1252 table in an AC-test file | listed (+4 more Low: F-80 in an AC-test file, F-81 to F-83 test gaps of the always and packs internals) |
 | F-20 | Low | medium | no | simplicity | packs/packs.go:638 | unneeded-code: the actionLine plumbing | listed |
 | F-21 | Low | low | no | simplicity | packs/packs.go:745 | duplicate-logic: each pack document parsed twice | listed |
 | F-22 | Low | medium | no | simplicity | internal/config/config.go:279 | duplicate-logic: the YAML error unwrap written twice | listed |
