@@ -31,15 +31,17 @@ tables:
   - suffix: options
     keys:
       rules:
-        # The staging lock (D-05, D-07): Subscriptions stores the live
-        # site's URL with the marker _[wc_subscriptions_siteurl]_ inserted
-        # at its midpoint, and treats a site whose host or path differs as
-        # a duplicate, whose renewals become manual orders with no gateway
-        # charge and no subscription email. Both options get the fixed URL
-        # https://example.invalid in that form, so every copy is a
-        # duplicate at any host; an empty option stays empty.
-        wc_subscriptions_siteurl: {value: "https://exa_[wc_subscriptions_siteurl]_mple.invalid"}
-        wcs_ignore_duplicate_siteurl_notice: {value: "https://exa_[wc_subscriptions_siteurl]_mple.invalid"}
+        # The staging lock (D-05, D-07, D-11): Subscriptions stores the
+        # live site's URL as its scheme, then the rest of the URL with the
+        # marker _[wc_subscriptions_siteurl]_ inserted at the middle of
+        # that rest (class-wcs-staging.php:174-180 in 9.5.0), and treats a
+        # site whose host or path differs as a duplicate, whose renewals
+        # become manual orders with no gateway charge and no subscription
+        # email. Both options get the fixed URL https://example.invalid in
+        # that form, so every copy is a duplicate at any host; an empty
+        # option stays empty.
+        wc_subscriptions_siteurl: {value: "https://example_[wc_subscriptions_siteurl]_.invalid"}
+        wcs_ignore_duplicate_siteurl_notice: {value: "https://example_[wc_subscriptions_siteurl]_.invalid"}
         # The token that the job-queue endpoint compares with hash_equals:
         # emptied.
         woocommerce_subscriptions_external_trigger_token: empty
