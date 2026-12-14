@@ -7,7 +7,6 @@ import (
 	"maps"
 	"slices"
 	"strings"
-	"unicode/utf8"
 
 	"go.yaml.in/yaml/v4"
 )
@@ -298,8 +297,9 @@ func ruleOf(n *yaml.Node, key bool) (KeyRule, error) {
 
 // literalOf decodes the literal rule of a mapping node, {value: "<text>"}
 // (M-007 D-07), and ok when the node names value. The text is a YAML
-// string of UTF-8, not empty, and value is the map's one key. An error
-// quotes no part of the text.
+// string, not empty, and value is the map's one key; it is UTF-8, as
+// the YAML decoder refuses a byte that is no UTF-8 and an escape of a
+// surrogate. An error quotes no part of the text.
 func literalOf(n *yaml.Node) (text string, ok bool, err error) {
 	if n.Kind != yaml.MappingNode {
 		return "", false, nil
@@ -319,8 +319,6 @@ func literalOf(n *yaml.Node) (text string, ok bool, err error) {
 		return "", true, withLine(v.Line, fmt.Errorf("%s: not a text; quote it", Literal))
 	case v.Value == "":
 		return "", true, withLine(v.Line, fmt.Errorf("%s: an empty text; the rule %s writes ''", Literal, Empty))
-	case !utf8.ValidString(v.Value):
-		return "", true, withLine(v.Line, fmt.Errorf("%s: not UTF-8 text", Literal))
 	}
 	return v.Value, true, nil
 }
