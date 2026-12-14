@@ -194,17 +194,28 @@ tables:
   # sit: a full name, such as billing_details.name or the metadata's
   # customer_name, gets the new display name of the user whom the value's
   # email names where it is that user's account name, else a name of its
-  # own. Street lines get the fixed street value. The city and postcode
-  # of a billing or shipping address get the address rules with the
-  # country beside them, which is kept; those of a customer's address
-  # are emptied. Payment method IDs and card fragments (the last 4
-  # digits, the fingerprint) are emptied. The rest (event, charge,
-  # intent, customer IDs, the order ID and key, the signature) is kept and
-  # swept.
+  # own. Street lines get the fixed street value. Payment method IDs and
+  # card fragments (the last 4 digits, the fingerprint) are emptied. The
+  # rest (event, charge, intent, customer IDs, the order ID and key, the
+  # signature) is kept and swept.
   - suffix: actionscheduler_actions
     when:
       # wc_stripe_deferred_webhook: {type, data, notification}, the whole
-      # Stripe event in notification.
+      # Stripe event in notification, its object in notification.data.
+      # The city and postcode of a billing or shipping address (a charge's
+      # or payment method's billing_details.address; a charge's,
+      # payment intent's, or customer's shipping.address; and the same in
+      # the charges list of an older payment intent) get the address rules
+      # with the country beside them, which is kept. Those of every other
+      # address object of an event's object are emptied (record D-09): a
+      # customer's address, a checkout session's customer_details,
+      # shipping_details, and collected_information.shipping_details, and
+      # a source's owner address and verified address; a legacy card's
+      # address_city and address_zip, which sit in a charge's source
+      # object or in the card itself, are emptied wherever they sit, as a
+      # fixed path through a charge's source would meet the string ID that
+      # a payment intent holds there. A city or postcode at any other path
+      # is kept and swept.
       - column: hook
         value: wc_stripe_deferred_webhook
         columns:
@@ -218,6 +229,10 @@ tables:
               '**.phone': phone
               '**.line1': street
               '**.line2': street
+              '**.address_line1': street
+              '**.address_line2': street
+              '**.address_city': empty
+              '**.address_zip': empty
               '**.payment_method': empty
               '**.source': empty
               '**.last4': empty
@@ -230,8 +245,26 @@ tables:
               notification.data.object.shipping.address.state: keep
               notification.data.object.shipping.address.city: city
               notification.data.object.shipping.address.postal_code: postcode
+              notification.data.object.charges.data.*.billing_details.address.country: keep
+              notification.data.object.charges.data.*.billing_details.address.state: keep
+              notification.data.object.charges.data.*.billing_details.address.city: city
+              notification.data.object.charges.data.*.billing_details.address.postal_code: postcode
+              notification.data.object.charges.data.*.shipping.address.country: keep
+              notification.data.object.charges.data.*.shipping.address.state: keep
+              notification.data.object.charges.data.*.shipping.address.city: city
+              notification.data.object.charges.data.*.shipping.address.postal_code: postcode
               notification.data.object.address.city: empty
               notification.data.object.address.postal_code: empty
+              notification.data.object.customer_details.address.city: empty
+              notification.data.object.customer_details.address.postal_code: empty
+              notification.data.object.shipping_details.address.city: empty
+              notification.data.object.shipping_details.address.postal_code: empty
+              notification.data.object.collected_information.shipping_details.address.city: empty
+              notification.data.object.collected_information.shipping_details.address.postal_code: empty
+              notification.data.object.owner.address.city: empty
+              notification.data.object.owner.address.postal_code: empty
+              notification.data.object.owner.verified_address.city: empty
+              notification.data.object.owner.verified_address.postal_code: empty
             address:
               - country: notification.data.object.billing_details.address.country
                 state: notification.data.object.billing_details.address.state
@@ -241,6 +274,14 @@ tables:
                 state: notification.data.object.shipping.address.state
                 city: notification.data.object.shipping.address.city
                 postcode: notification.data.object.shipping.address.postal_code
+              - country: notification.data.object.charges.data.*.billing_details.address.country
+                state: notification.data.object.charges.data.*.billing_details.address.state
+                city: notification.data.object.charges.data.*.billing_details.address.city
+                postcode: notification.data.object.charges.data.*.billing_details.address.postal_code
+              - country: notification.data.object.charges.data.*.shipping.address.country
+                state: notification.data.object.charges.data.*.shipping.address.state
+                city: notification.data.object.charges.data.*.shipping.address.city
+                postcode: notification.data.object.charges.data.*.shipping.address.postal_code
             else: hash
           extended_args:
             json:
@@ -252,6 +293,10 @@ tables:
               '**.phone': phone
               '**.line1': street
               '**.line2': street
+              '**.address_line1': street
+              '**.address_line2': street
+              '**.address_city': empty
+              '**.address_zip': empty
               '**.payment_method': empty
               '**.source': empty
               '**.last4': empty
@@ -264,8 +309,26 @@ tables:
               notification.data.object.shipping.address.state: keep
               notification.data.object.shipping.address.city: city
               notification.data.object.shipping.address.postal_code: postcode
+              notification.data.object.charges.data.*.billing_details.address.country: keep
+              notification.data.object.charges.data.*.billing_details.address.state: keep
+              notification.data.object.charges.data.*.billing_details.address.city: city
+              notification.data.object.charges.data.*.billing_details.address.postal_code: postcode
+              notification.data.object.charges.data.*.shipping.address.country: keep
+              notification.data.object.charges.data.*.shipping.address.state: keep
+              notification.data.object.charges.data.*.shipping.address.city: city
+              notification.data.object.charges.data.*.shipping.address.postal_code: postcode
               notification.data.object.address.city: empty
               notification.data.object.address.postal_code: empty
+              notification.data.object.customer_details.address.city: empty
+              notification.data.object.customer_details.address.postal_code: empty
+              notification.data.object.shipping_details.address.city: empty
+              notification.data.object.shipping_details.address.postal_code: empty
+              notification.data.object.collected_information.shipping_details.address.city: empty
+              notification.data.object.collected_information.shipping_details.address.postal_code: empty
+              notification.data.object.owner.address.city: empty
+              notification.data.object.owner.address.postal_code: empty
+              notification.data.object.owner.verified_address.city: empty
+              notification.data.object.owner.verified_address.postal_code: empty
             address:
               - country: notification.data.object.billing_details.address.country
                 state: notification.data.object.billing_details.address.state
@@ -275,6 +338,14 @@ tables:
                 state: notification.data.object.shipping.address.state
                 city: notification.data.object.shipping.address.city
                 postcode: notification.data.object.shipping.address.postal_code
+              - country: notification.data.object.charges.data.*.billing_details.address.country
+                state: notification.data.object.charges.data.*.billing_details.address.state
+                city: notification.data.object.charges.data.*.billing_details.address.city
+                postcode: notification.data.object.charges.data.*.billing_details.address.postal_code
+              - country: notification.data.object.charges.data.*.shipping.address.country
+                state: notification.data.object.charges.data.*.shipping.address.state
+                city: notification.data.object.charges.data.*.shipping.address.city
+                postcode: notification.data.object.charges.data.*.shipping.address.postal_code
       # wc_stripe_process_payment_intent_metadata: {payment_intent_id,
       # request: {description, metadata: {customer_name, customer_email,
       # site_url, order_id, order_key, signature, …}}}.
