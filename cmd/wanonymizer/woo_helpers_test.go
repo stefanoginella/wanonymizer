@@ -65,8 +65,51 @@ var wooValues = []string{
 
 // wholeValue matches v not next to a letter or a digit: an IP address,
 // a phone number, a postcode, or a hash, also after a _ of a key.
-func wholeValue(v string) *regexp.Regexp {
-	return regexp.MustCompile(`(^|[^0-9A-Za-z])` + regexp.QuoteMeta(v) + `([^0-9A-Za-z]|$)`)
+func wholeValue(v string) wordMatcher { return wordMatcher{v: []byte(v)} }
+
+// wordMatcher finds v as the regexp
+// (^|[^0-9A-Za-z])QuoteMeta(v)([^0-9A-Za-z]|$) does, with bytes.Index
+// in place of the regexp: a pattern with no literal prefix runs its
+// engine at every byte of a dump, slow under -race. For an ASCII v the
+// rune next to a match is an ASCII letter or digit only when its byte
+// next to v is one, so both find the same matches; a non-ASCII v uses
+// the regexp.
+type wordMatcher struct{ v []byte }
+
+// Match reports whether b holds v not next to a letter or a digit.
+func (m wordMatcher) Match(b []byte) bool { return m.FindIndex(b) != nil }
+
+// FindIndex returns the start and end in b of the first v not next to a
+// letter or a digit, or nil.
+func (m wordMatcher) FindIndex(b []byte) []int {
+	if !isASCII(m.v) {
+		return regexp.MustCompile(`(^|[^0-9A-Za-z])` + regexp.QuoteMeta(string(m.v)) + `([^0-9A-Za-z]|$)`).FindIndex(b)
+	}
+	for from := 0; from <= len(b); {
+		i := bytes.Index(b[from:], m.v)
+		if i < 0 {
+			return nil
+		}
+		start, end := from+i, from+i+len(m.v)
+		if (start == 0 || !isAlnumByte(b[start-1])) && (end == len(b) || !isAlnumByte(b[end])) {
+			return []int{start, end}
+		}
+		from = start + 1
+	}
+	return nil
+}
+
+func isASCII(b []byte) bool {
+	for _, c := range b {
+		if c >= 0x80 {
+			return false
+		}
+	}
+	return true
+}
+
+func isAlnumByte(c byte) bool {
+	return '0' <= c && c <= '9' || 'A' <= c && c <= 'Z' || 'a' <= c && c <= 'z'
 }
 
 // assertNoWords fails when b holds one of the values, not next to a letter
