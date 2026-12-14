@@ -18,9 +18,11 @@
 package always
 
 import (
+	"bytes"
 	"fmt"
 	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/stefanoginella/wanonymizer/internal/cp1252"
@@ -39,10 +41,13 @@ const maxDraws = 256
 
 // Replacer replaces the entries of an always-anonymize list in values.
 type Replacer struct {
-	// m finds the entries in a value in UTF-8, and m1 in a value in
-	// latin1, which MySQL reads as cp1252 (M-006 D-20): the entries that
-	// cp1252 holds, in its bytes, or nil for none. Each pattern of both
-	// holds its replacement, the filler in its form and its charset.
+	// m finds the entries in a value in UTF-8, in their UTF-8 bytes. m1
+	// finds them in a value in latin1, which MySQL reads as cp1252 (M-006
+	// D-25): each entry in its UTF-8 bytes, as old sites store UTF-8 text
+	// in latin1 tables, and each entry that cp1252 holds in other bytes,
+	// in those too; it is nil when no entry has such cp1252 bytes, and m
+	// then serves latin1 too. Each pattern of both holds its replacement,
+	// the filler in its form and its charset.
 	m, m1   *matcher
 	fillers [][]byte // by entry, in UTF-8
 	// names finds the entries in a name that the report prints (Name):
@@ -57,7 +62,11 @@ type Replacer struct {
 // entry's filler (pseudo.Generator.Always); New takes for each entry the
 // first draw that holds no entry as a whole word, so that no entry is
 // left in a value, and that is not the entry in another case: in UTF-8
-// and, where cp1252 holds the entry, in cp1252 bytes.
+// and, where cp1252 holds the entry, in cp1252 bytes. When no draw of
+// maxDraws does, it takes the entry's mask (mask), which holds no entry
+// at all (M-006 D-24). An entry with neither a letter nor a digit, which
+// the config rejects, has no filler but itself: its occurrences stay,
+// and are not counted.
 func New(entries []string, draw func(entry string, n int) string) *Replacer {
 	var kept []string
 	seen := map[string]bool{}
@@ -72,19 +81,26 @@ func New(entries []string, draw func(entry string, n int) string) *Replacer {
 	if len(kept) == 0 {
 		return nil
 	}
-	r := &Replacer{m: formMatcher(kept, false), m1: formMatcher(kept, true), fillers: make([][]byte, len(kept))}
+	r := &Replacer{m: formMatcher(kept, false), fillers: make([][]byte, len(kept))}
+	if slices.ContainsFunc(kept, ownCP1252) {
+		r.m1 = formMatcher(kept, true)
+	}
 	for i, e := range kept {
-		var f string
+		f, ok := "", false
 		for n := range maxDraws {
 			if f = draw(e, n); r.takes(e, f) {
+				ok = true
 				break
 			}
 		}
+		if !ok {
+			f = mask(e)
+		}
 		r.fillers[i] = []byte(f)
 	}
-	r.m.fill(r.fillers, false)
+	r.m.fill(r.fillers)
 	if r.m1 != nil {
-		r.m1.fill(r.fillers, true)
+		r.m1.fill(r.fillers)
 	}
 	// The cp1252 forms come last, so that one equal to an entry as it is
 	// leaves the entry its occurrences (newMatcher keeps the first).
@@ -108,56 +124,99 @@ func New(entries []string, draw func(entry string, n int) string) *Replacer {
 }
 
 // takes reports whether f can be the filler of entry: it holds no entry
-// as a whole word in UTF-8 and, where cp1252 holds entry, f is cp1252
-// text whose cp1252 bytes hold none either.
+// as a whole word, in its UTF-8 bytes read as UTF-8 and as latin1, and,
+// where cp1252 holds entry in other bytes, f is cp1252 text whose cp1252
+// bytes hold none either.
 func (r *Replacer) takes(entry, f string) bool {
 	if r.m.find([]byte(f), false, false) != nil {
 		return false
 	}
-	if _, ok := cp1252.Encode(pseudo.LowerASCII(entry)); !ok || r.m1 == nil {
+	if r.m1 == nil {
+		return true
+	}
+	if r.m1.find([]byte(f), false, true) != nil {
+		return false
+	}
+	if !ownCP1252(entry) {
 		return true
 	}
 	c, ok := cp1252.Encode(f)
 	return ok && r.m1.find([]byte(c), false, true) == nil
 }
 
+// ownCP1252 reports whether cp1252 holds entry in bytes other than its
+// UTF-8 bytes: it holds the entry, which has a character past ASCII.
+func ownCP1252(entry string) bool {
+	low := pseudo.LowerASCII(entry)
+	c, ok := cp1252.Encode(low)
+	return ok && c != low
+}
+
+// mask returns the mask of entry, its filler when no draw holds no entry
+// (M-006 D-24): each letter and ASCII digit of the entry becomes a
+// character that is neither, of its length in UTF-8 (* for one byte, ·
+// for two, which cp1252 holds, • for three, and U+10100 for four), and
+// every other character stays. So it has the entry's length in bytes,
+// in UTF-8 and in cp1252, and in characters, and as every entry has a
+// letter or a digit, it holds no entry.
+func mask(entry string) string {
+	b := make([]byte, 0, len(entry))
+	for _, c := range entry {
+		if '0' <= c && c <= '9' || unicode.IsLetter(c) {
+			c = maskRunes[utf8.RuneLen(c)]
+		}
+		b = utf8.AppendRune(b, c)
+	}
+	return string(b)
+}
+
+// maskRunes are the characters of a mask, by their length in UTF-8:
+// none is a letter or a digit.
+var maskRunes = [5]rune{1: '*', 2: '·', 3: '•', 4: '\U00010100'}
+
 // formMatcher returns the matcher of the forms of entries, entries equal
 // in ASCII lower case already left out: each entry as it is and as a JSON
-// string writes it, then the hints of those. They are in UTF-8 or, with
-// latin1, in cp1252 bytes, which leaves out each entry that cp1252 does
-// not hold (M-006 D-20). It returns nil for no form.
+// string writes it, in UTF-8 and, with latin1, in cp1252 bytes too where
+// cp1252 holds the entry in other bytes (M-006 D-25), then the hints of
+// those.
 func formMatcher(entries []string, latin1 bool) *matcher {
 	var (
 		forms, hints []string
 		pats         []pattern
 	)
-	for i, e := range entries {
-		low := pseudo.LowerASCII(e)
+	add := func(i int, low string, cp bool) {
 		plain := low
-		if latin1 {
-			var ok bool
-			if plain, ok = cp1252.Encode(low); !ok {
-				continue
-			}
+		if cp {
+			plain, _ = cp1252.Encode(low)
 		}
 		forms = append(forms, plain)
-		pats = append(pats, pattern{n: len(plain), entry: i, plain: true})
+		pats = append(pats, pattern{n: len(plain), entry: i, plain: true, latin1: cp})
 		for _, jf := range jsonForms(low) {
 			if jf.text == low {
 				continue
 			}
 			f := jf.text
-			if latin1 {
+			if cp {
 				// A JSON form only adds ASCII escapes to the entry.
 				f, _ = cp1252.Encode(f)
 			}
 			forms = append(forms, f)
-			pats = append(pats, pattern{n: len(f), entry: i, slash: jf.slash, uni: jf.uni})
+			pats = append(pats, pattern{n: len(f), entry: i, slash: jf.slash, uni: jf.uni, latin1: cp})
 			hints = append(hints, hintOf(f))
 		}
 	}
-	if len(forms) == 0 {
-		return nil
+	for i, e := range entries {
+		add(i, pseudo.LowerASCII(e), false)
+	}
+	if latin1 {
+		// The cp1252 forms come after the UTF-8 forms: a cp1252 form equal
+		// to a UTF-8 form of another entry leaves that form its
+		// occurrences (newMatcher keeps the first).
+		for i, e := range entries {
+			if ownCP1252(e) {
+				add(i, pseudo.LowerASCII(e), true)
+			}
+		}
 	}
 	// The hints come last, so that a hint equal to a form of an entry
 	// leaves the form its occurrences (newMatcher keeps the first).
@@ -172,10 +231,12 @@ func formMatcher(entries []string, latin1 bool) *matcher {
 
 // fill sets the replacement of each pattern of m but the hints: the
 // filler of its entry, of fillers, in UTF-8, written in the pattern's
-// form, in UTF-8 or, with latin1, in cp1252 bytes. Each has the length
-// in bytes of its pattern, as a filler has the entry's shape
-// (pseudo.Generator.Always).
-func (m *matcher) fill(fillers [][]byte, latin1 bool) {
+// form and charset, UTF-8 or cp1252. Each has the length in bytes of its
+// pattern, as a filler has the entry's shape (pseudo.Generator.Always,
+// mask): cp1252 holds the filler of each entry that it holds, as the
+// filler draws a Latin-1 letter for each letter of two bytes, and
+// cp1252 holds no letter of more.
+func (m *matcher) fill(fillers [][]byte) {
 	for i := range m.pats {
 		p := &m.pats[i]
 		if p.hint {
@@ -185,27 +246,13 @@ func (m *matcher) fill(fillers [][]byte, latin1 bool) {
 		if !p.plain {
 			f = jsonString(f, p.slash, p.uni)
 		}
-		if latin1 {
-			f = toCP1252(f)
+		if p.latin1 {
+			if c, ok := cp1252.Encode(f); ok {
+				f = c
+			}
 		}
 		p.repl = []byte(f)
 	}
-}
-
-// toCP1252 returns s, UTF-8 text, in cp1252 bytes, with ? for each
-// character that cp1252 does not hold: a filler that New takes for an
-// entry that cp1252 holds holds none (takes), but for the last draw
-// that it takes after maxDraws.
-func toCP1252(s string) string {
-	b := make([]byte, 0, len(s))
-	for _, c := range s {
-		x, ok := cp1252.Byte(c)
-		if !ok {
-			x = '?'
-		}
-		b = append(b, x)
-	}
-	return string(b)
 }
 
 // maskBytes are the bytes that Name prefers for its mask, in order.
@@ -295,25 +342,33 @@ func (r *Replacer) Replace(v []byte) ([]byte, int) {
 
 // ReplaceIn returns what Replace returns, but with latin1 it reads v as
 // the server reads a value in latin1, which MySQL reads as cp1252 (M-006
-// D-16, D-20): it finds each entry that cp1252 holds in its cp1252
-// bytes, and writes the filler in cp1252 bytes, of the occurrence's
-// length; an entry that cp1252 does not hold is in no such value. A
-// byte of v that is no UTF-8 character is its cp1252 character, whose
-// letters join a word, as a UTF-8 letter does. The strings of a JSON
-// value in it are read in UTF-8, as PHP's json_decode() reads them and
-// as a JSON value holds only UTF-8 (rewrite.WalkJSON); those of a
-// serialized value, in latin1, so their s: lengths count its bytes.
+// D-16, D-25): it finds each entry in its UTF-8 bytes, as old sites
+// store UTF-8 text in latin1 tables, and each entry that cp1252 holds in
+// its cp1252 bytes too, and writes the filler in the form of each
+// occurrence, of its length: in UTF-8 bytes for one in UTF-8, in cp1252
+// bytes for one in cp1252. A byte of v that is no UTF-8 character is
+// its cp1252 character, whose letters join a word, as a UTF-8 letter
+// does. The strings of a JSON value in it are read in UTF-8, as PHP's
+// json_decode() reads them and as a JSON value holds only UTF-8
+// (rewrite.WalkJSON); those of a serialized value, in latin1, so their
+// s: lengths count its bytes.
 func (r *Replacer) ReplaceIn(v []byte, latin1 bool) ([]byte, int) {
 	return r.replace(v, 0, latin1)
 }
 
-func (r *Replacer) replace(v []byte, depth int, latin1 bool) ([]byte, int) {
-	m := r.m
-	if latin1 {
-		m = r.m1
+// matcher returns the matcher of a value in UTF-8, or with latin1 of one
+// in latin1.
+func (r *Replacer) matcher(latin1 bool) *matcher {
+	if latin1 && r.m1 != nil {
+		return r.m1
 	}
-	// A latin1 value may hold a JSON value, whose strings are UTF-8.
-	if (m == nil || !m.any(v)) && (!latin1 || !r.m.any(v)) {
+	return r.m
+}
+
+func (r *Replacer) replace(v []byte, depth int, latin1 bool) ([]byte, int) {
+	// The latin1 matcher holds the UTF-8 forms too, so it finds what the
+	// strings of a JSON value in a latin1 value may hold: one scan tells.
+	if !r.matcher(latin1).any(v) {
 		return v, 0
 	}
 	if depth < maxNest {
@@ -353,17 +408,19 @@ func (r *Replacer) replace(v []byte, depth int, latin1 bool) ([]byte, int) {
 
 // splice replaces the occurrences in v, read as text: the entries as
 // they are and, but with plainOnly, as a JSON string writes them, each
-// by the filler in its form; latin1 as ReplaceIn's.
+// by the filler in its form; latin1 as ReplaceIn's. It counts only the
+// occurrences that changed (M-006 D-24): an entry that is its own
+// filler stays, and is not counted.
 func (r *Replacer) splice(v []byte, plainOnly, latin1 bool) ([]byte, int) {
-	m := r.m
-	if latin1 {
-		m = r.m1
-	}
-	if m == nil {
-		return v, 0
-	}
+	m := r.matcher(latin1)
 	found := m.find(v, plainOnly, latin1)
-	if len(found) == 0 {
+	n := 0
+	for _, f := range found {
+		if !bytes.Equal(v[f.start:f.end], m.pats[f.pat].repl) {
+			n++
+		}
+	}
+	if n == 0 {
 		return v, 0
 	}
 	out := make([]byte, 0, len(v))
@@ -373,7 +430,7 @@ func (r *Replacer) splice(v []byte, plainOnly, latin1 bool) ([]byte, int) {
 		out = append(out, m.pats[f.pat].repl...)
 		at = f.end
 	}
-	return append(out, v[at:]...), len(found)
+	return append(out, v[at:]...), n
 }
 
 // looksJSON reports whether v starts, after JSON white space, as a JSON

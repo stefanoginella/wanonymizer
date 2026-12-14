@@ -42,12 +42,15 @@ func alwaysLetters(lo, hi rune, is func(rune) bool) []rune {
 }
 
 // Always returns the filler of entry, an entry of the always-anonymize
-// list (M-006 D-06, D-20), of the entry's shape: an ASCII letter for each
-// ASCII letter of the entry, a non-ASCII letter of the same length in
-// UTF-8 for each non-ASCII letter (a Latin-1 one, which cp1252 holds, for
-// a letter of 2 bytes, as each letter that cp1252 holds is), and every
-// other character of the entry as it is; each letter that starts the
-// entry or follows white space in upper case, every other in lower case.
+// list (M-006 D-06, D-20, D-24), of the entry's shape: an ASCII letter
+// for each ASCII letter of the entry, an ASCII digit for each ASCII
+// digit, a non-ASCII letter of the same length in UTF-8 for each
+// non-ASCII letter (a Latin-1 one, which cp1252 holds, for a letter of 2
+// bytes, as each letter that cp1252 holds is), and every other character
+// of the entry as it is; each letter that starts the entry or follows
+// white space in upper case, every other in lower case, also one after
+// a hyphen, an apostrophe, or a digit. An entry with neither a letter nor a digit is
+// its own filler: the config rejects one (internal/config).
 // So the filler has the entry's length in characters and in UTF-8 bytes,
 // and, where cp1252 holds the entry, in cp1252 bytes too. It comes from
 // the HMAC of the run key, the kind, and the entry in ASCII lower case,
@@ -89,6 +92,8 @@ func (g *Generator) Always(entry string, n int) string {
 			} else {
 				b = utf8.AppendRune(b, pick(asciiLower))
 			}
+		case '0' <= c && c <= '9':
+			b = utf8.AppendRune(b, pick(asciiDigits))
 		case c >= utf8.RuneSelf && size > 1 && unicode.IsLetter(c):
 			if start {
 				b = utf8.AppendRune(b, pick(alwaysUpper[size]))
@@ -104,8 +109,9 @@ func (g *Generator) Always(entry string, n int) string {
 	return string(b)
 }
 
-// The ASCII letters of a filler, by case.
+// The ASCII letters of a filler, by case, and its digits.
 var (
-	asciiUpper = alwaysLetters('A', 'Z', unicode.IsUpper)
-	asciiLower = alwaysLetters('a', 'z', unicode.IsLower)
+	asciiUpper  = alwaysLetters('A', 'Z', unicode.IsUpper)
+	asciiLower  = alwaysLetters('a', 'z', unicode.IsLower)
+	asciiDigits = []rune("0123456789")
 )

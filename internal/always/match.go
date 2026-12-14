@@ -25,8 +25,9 @@ type pattern struct {
 	// hint: no occurrence, only a reason to read the value's strings,
 	// where the entry may sit with more escapes than its JSON forms.
 	hint bool
-	// latin1: the entry in cp1252 bytes, which only a name that is not
-	// UTF-8 can hold (Replacer.Name).
+	// latin1: the entry in cp1252 bytes, whose replacement is in cp1252
+	// bytes too, and which only a name that is not UTF-8 can hold
+	// (Replacer.Name).
 	latin1 bool
 }
 

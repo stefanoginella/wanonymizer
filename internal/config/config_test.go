@@ -31,10 +31,11 @@ func TestTheLocalFileIsTheConfigPathWithLocalBeforeItsExtension(t *testing.T) {
 }
 
 // M-006.AC-07 (risk: an original in a log or error), the local file's
-// cases that the CLI tests do not hold: an empty entry, a list or an
-// entry of the wrong type, a key named twice, a key or a format that is a
-// word, no format, an empty file, and the line of an entry in both
-// lists, the later of its two. Each is an *Error that names the local
+// cases that the CLI tests do not hold: an empty entry, an always entry
+// with no letter or digit (D-24), a list or an entry of the wrong type,
+// a key named twice, a key or a format that is a word, no format, an
+// empty file, and the line of an entry in both lists, the later of its
+// two. Each is an *Error that names the local
 // file and the line, and no word of the file: every word in these files
 // holds "planted".
 func TestALocalFileThatFailsToLoadNamesItsLineAndNoWordOfIt(t *testing.T) {
@@ -44,6 +45,7 @@ func TestALocalFileThatFailsToLoadNamesItsLineAndNoWordOfIt(t *testing.T) {
 	}{
 		{"a null entry", "format: 1\nalways:\n  - Plantedalways\n  -\n", 4},
 		{"a blank entry", "format: 1\nnever:\n  - planted never\n  - \"  \"\n", 4},
+		{"an always entry with no letter or digit", "format: 1\nalways:\n  - Plantedalways\n  - \"+-+ / ..\"\n", 4},
 		{"a string in place of a list", "format: 1\nalways: Plantedalways\n", 2},
 		{"a mapping in place of a list", "format: 1\nnever:\n  Plantedkey: planted value\n", 3},
 		{"a list in place of an entry", "format: 1\nalways:\n  - [Plantedone, Plantedtwo]\n", 3},

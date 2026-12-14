@@ -9,7 +9,8 @@
 // no extension takes .local at its end. It is read only when it exists.
 // It is YAML of the keys format (1), always, and never, each list a
 // sequence of strings; an unknown key, a key named twice, another
-// format, a list or an entry of the wrong type, an empty entry, and one
+// format, a list or an entry of the wrong type, an empty entry, an
+// always entry with neither a letter nor a digit (M-006 D-24), and one
 // entry in both lists (in ASCII without case) fail the load.
 //
 // The local file can hold personal data, so each of its load errors is
@@ -28,6 +29,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"go.yaml.in/yaml/v4"
 
@@ -214,6 +216,9 @@ func parseLocal(data []byte) (always, never []string, line int, _ error) {
 				return nil, nil, n.Line, errors.New("an entry of " + name + " is not a string")
 			case n.Tag == "!!null" || strings.Trim(n.Value, " \t") == "":
 				return nil, nil, n.Line, errors.New("an empty entry in " + name)
+			case name == "always" && !strings.ContainsFunc(n.Value, letterOrDigit):
+				// Its filler would be the entry itself (D-24).
+				return nil, nil, n.Line, errors.New("an entry of always has no letter or digit, so no filler can replace it")
 			}
 			*list = append(*list, entry{n.Value, n.Line})
 		}
@@ -250,6 +255,12 @@ func parseLocal(data []byte) (always, never []string, line int, _ error) {
 		return out
 	}
 	return values(lists[0]), values(lists[1]), 0, nil
+}
+
+// letterOrDigit reports whether r is a letter or an ASCII digit: the
+// characters that an always entry's filler changes (M-006 D-24).
+func letterOrDigit(r rune) bool {
+	return '0' <= r && r <= '9' || unicode.IsLetter(r)
 }
 
 // checkFormat returns the error of a format value other than
