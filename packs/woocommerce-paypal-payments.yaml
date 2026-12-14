@@ -237,7 +237,10 @@ tables:
   # are the account's name (D-05 of M-005), its email and phone get their
   # kinds, its street lines the fixed street value, and its city and
   # postcode the address rules with its country (kept) beside them; its
-  # birth date and tax ID are emptied. The checkout form's fields get the
+  # tax ID is emptied. Its birth date, a PHP DateTime in the private
+  # birthdate property, gets the fixed date 1970-01-01 in the same form,
+  # its time zone kept, so that PHP still reads the session back (D-14).
+  # The checkout form's fields get the
   # rules of an order's address. The rest (the PayPal order, payer, and
   # status IDs, the intent, the payment method, the terms) is kept and
   # swept. These fields join those that woocommerce.yaml gives the
@@ -249,7 +252,8 @@ tables:
           ppcp.order.payer.name.given_name: first-name
           ppcp.order.payer.name.surname: last-name
           ppcp.order.payer.email_address: email
-          ppcp.order.payer.birth_date: empty
+          ppcp.order.payer.birthdate.date: {value: "1970-01-01 00:00:00.000000"}
+          ppcp.order.payer.birthdate.timezone: keep
           ppcp.order.payer.address.country_code: keep
           ppcp.order.payer.address.admin_area_1: keep
           ppcp.order.payer.address.address_line_1: street
