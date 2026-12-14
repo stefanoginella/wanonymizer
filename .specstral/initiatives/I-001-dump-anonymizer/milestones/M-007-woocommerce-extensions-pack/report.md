@@ -18,6 +18,63 @@ id: M-007
 
 - 4386e0a: go test -run 'TestExtensions|TestTheReportsNameEveryPack|TestAnonymizeWritesTheBytesOfTheBaseTree|TestAnonymizeReportsEachCoreTable' ./cmd/wanonymizer/ → 14 failing: no extension packs, no literal rule, no new report lines (canaries stay, caches and secrets kept, the staging lock keeps its URL, the packs line names only core and WooCommerce); AC-07 is the uat checklist `cmd/wanonymizer/testdata/uat/M-007.AC-07-import-check.md`
 
+## Blockers
+
+- Gate 3: F-01 (Memberships profile fields keep personal data under a hint-word slug): which reading of D-04? Fix changes the AC-03 test and template.
+- Gate 3: F-04 (staging lock not in Subscriptions' stored form): fix the literal, the AC-04 helper, and the fixture generator?
+- Gate 3: F-13 and F-02 rest (Stripe receipt and hosted URLs, cashtag, Boleto tax ID, IBAN last 4 kept and swept by Scope): amend the Stripe Scope to empty them?
+- Gate 3: F-15 and F-16 (uat checklist steps that cannot fail): fix the AC-07 checklist?
+- Gate 3: F-53 (PayPal payer birth date is a DateTime; the sweep empties its strings and PHP cannot read the session back): replace it by a fixed date, amending Scope's "emptied", and model the real shape in the fixture?
+
+## Findings
+
+| ID | Severity | Confidence | Pre-existing | Lens | Location | Text | Result |
+|---|---|---|---|---|---|---|---|
+| F-01 | High | high | no | security | packs/woocommerce-memberships.yaml:105 | sensitive-data-exposure: a profile-field key ruled `keep` loses its name hints, so a date of birth, address, or full name slug keeps its value, also under `--strict` | blocker (panel: 2 confirmed, 1 plausible; red repro; the fix changes the AC-03 test) |
+| F-02 | High | high | no | security | packs/woocommerce-stripe.yaml:224 | sensitive-data-exposure: Stripe args keep `verified_name`, `payer_name`, `owner.verified_name` (Scope names), and `cashtag`, `tax_id`, `iban_last4` | open: fix round 1 for the names (panel: 3 confirmed, red repro); the three fragments are kept and swept by Scope: Gate 3 with F-13 |
+| F-03 | High | medium | no | spec/intent | packs/woocommerce-subscriptions.yaml:200 | ac-not-met: the deleted recipient's data may sit under `wcsg_recipient` | rejected: 3 refuted; Subscriptions 9.5.0 class-wcsg-recipient-management.php:525 writes the key `wcsg_deleted_recipient_data`; green repro |
+| F-04 | High | low | no | correctness | packs/woocommerce-subscriptions.yaml:41 | wrong-result: the marker sits at the midpoint of the whole URL; Subscriptions 9.5.0 stores `https://example_[wc_subscriptions_siteurl]_.invalid` (class-wcs-staging.php:174-180); no runtime effect | blocker (panel: 3 confirmed, red repro; the fix changes the AC-04 helper and fixture) |
+| F-05 | Medium | high | no | correctness | packs/woocommerce-memberships.yaml:68 | wrong-result: generic postmeta keys (`_order_id`, `_start_date`, …) and commentmeta `notified` ruled keep for every post: another plugin's rows lose the no-rule report, survive `--strict`, and print the kept-IDs line (with README.md:687, was F-06) | open: fix round 1 (confirmed, red CLI run) |
+| F-07 | Medium | medium | no | security | packs/woocommerce-memberships.yaml:76 | sensitive-data-exposure: `_wc_memberships_*` and `_wc_booking_*` globs keep a later version's keys unreported and without hints (with README.md:695, :846 and docs, was F-08) | open: fix round 1 (confirmed, red CLI run) |
+| F-09 | Medium | high | no | spec/intent | packs/woocommerce-bookings.yaml:100 | scope-creep: `_booking_attendance_status: keep` though Out of scope leaves attendance without a rule | open: fix round 1 (confirmed) |
+| F-10 | Medium | low | no | spec/intent | packs/woocommerce-paypal-payments.yaml:252 | ac-not-met: the payer birth date property may be `birthdate` | rejected: refuted, the sweep's `birthdate` hint empties it and `tax_info.tax_id` matches (green repro); lead F-53 |
+| F-11 | Medium | high | no | correctness | internal/anonymize/sweep.go:309 | edge-path: a literal text too long for its column inside a serialized or JSON field is emptied with exit 0 (with docs/packs.md:290, was F-50) | open: fix round 1 (confirmed by trace) |
+| F-12 | Medium | high | no | security | packs/woocommerce-stripe.yaml:236 | sensitive-data-exposure: payment method IDs inside objects (`payment_method.id`, `source.id`) and `generated_sepa_debit` kept (D-01) | open: fix round 1 (confirmed, red repro) |
+| F-13 | Medium | medium | no | security | packs/woocommerce-stripe.yaml:220 | sensitive-data-exposure: Stripe `receipt_url` (and likely hosted voucher URLs) kept; Scope keeps "the rest" | blocker (confirmed, red repro; the fix changes Scope) |
+| F-14 | Medium | high | no | test quality | cmd/wanonymizer/m007_report_test.go:28 | missing-ac-test: the kept-IDs line's key and `when` triggers are not tested alone | open: fix round 1, a new test file (confirmed, mutant survives) |
+| F-15 | Medium | high | no | documentation quality | cmd/wanonymizer/testdata/uat/M-007.AC-07-import-check.md:208 | doc-wrong: `grep -ci 'gateway'` and `grep -c 'Subscriptions'` (:207) pass without the lines they check | blocker (confirmed; the checklist is in the AC-test commit) |
+| F-16 | Medium | medium | no | documentation quality | cmd/wanonymizer/testdata/uat/M-007.AC-07-import-check.md:287 | doc-wrong: the debug.log grep cannot show that no gateway request was tried | blocker (confirmed by trace; the checklist is in the AC-test commit) |
+| F-17 | Low | medium | no | simplicity | packs/woocommerce-memberships.yaml:143 | unneeded-code: `member_profile_fields: keep` changes no output | open: fix round 1 |
+| F-18 | Low | medium | no | simplicity | packs/woocommerce-memberships.yaml:93 | unneeded-code: a `when` block that repeats the table's `keep` | open: fix round 1 |
+| F-19 | Low | medium | no | simplicity | packs/woocommerce-bookings.yaml:121 | unneeded-code: a `when` block that repeats the table's `keep` | open: fix round 1 |
+| F-20 | Low | high | no | simplicity | internal/report/report.go:555 | unneeded-code: the one- and two-pack branches of packsLine are unreachable | open: fix round 1 |
+| F-21 | Low | medium | no | simplicity | packs/keys.go:322 | unneeded-code: the literal's UTF-8 check is unreachable after the YAML decoder | open: fix round 1 |
+| F-22 | Low | medium | no | simplicity | internal/report/report.go:67 | naming: `lineOtherTablesConfig` is now a phrase, not a line | open: fix round 1 |
+| F-23 | Low | high | no | test quality | internal/anonymize/anonymize.go:2481 | missing-ac-test: no test of a literal under latin1 | open: fix round 1 |
+| F-24 | Low | high | no | test quality | internal/anonymize/anonymize.go:2628 | missing-ac-test: no test of a literal too long for its column | open: fix round 1 (with F-11) |
+| F-25 | Low | high | yes | documentation quality | README.md:1827 | doc-missing: "What it does not cover yet" says no plugin but WooCommerce has JSON rules | open: fix round 1 |
+| F-26 | Low | medium | no | documentation quality | README.md:731 | doc-unclear: the PayPal Standard row reads as if all four keys are emptied in user meta | open: fix round 1 |
+| F-27 | Low | medium | no | documentation quality | cmd/wanonymizer/testdata/uat/M-007.AC-07-import-check.md:199 | doc-wrong: "The output is anonymized" is a result label | listed: in the AC-test commit; with the F-15 question |
+| F-28 | Low | high | no | data/API contract | internal/anonymize/anonymize.go:2623 | contract-undocumented: a literal takes cp1252 or ASCII forms outside UTF-8; the docs say "the same text" | open: fix round 1 |
+| F-29 | Low | medium | no | correctness | packs/packs.go:1209 | edge-path: rows that only joined extension fields cover (a PayPal session) never print the kept-IDs line | listed |
+| F-30 | Low | high | no | security | cmd/wanonymizer/testdata/gen-woocommerce-extensions.py:402 | secret-in-file: `sk_test_`-shaped canaries a scanner can flag (synthetic, no rotate) | listed: in the AC-test commit |
+| F-31 | Low | high | no | simplicity | cmd/wanonymizer/core_report_test.go:277 | duplicate-logic: the packs-line finder is written three times | listed: AC test file |
+| F-32 | Low | high | no | simplicity | cmd/wanonymizer/testdata/gen-woocommerce-extensions.py:772 | duplicate-logic: `section` and `write` copy gen-woocommerce.py | listed: AC test file (+4 more Low: F-33 gen py:233, F-34 gen py:89, F-36 m007_extensions_test.go:787, F-38 to F-40 docstrings, F-51 m007_helpers_test.go:158, F-52 lead gen py:588) |
+| F-35 | Low | high | no | simplicity | internal/anonymize/literal_rule_test.go:27 | duplicate-logic: the pack repeats `literalText` four times | open: fix round 1 |
+| F-37 | Medium | high | no | documentation quality | cmd/wanonymizer/testdata/gen-woocommerce-extensions.py:6 | doc-wrong: "a canary in every ruled value" is false; same defect as F-42 and F-44 | open: fixed with F-42 and F-44 (testing.md:41); the AC-file docstrings listed |
+| F-41 | Medium | high | no | test quality | packs/woocommerce-paypal-payments.yaml:67 | missing-ac-test: the three PayPal token-cache transients have no canary | open: fix round 1, a new test file (confirmed, mutant survives) |
+| F-42 | Medium | high | no | test quality | packs/woocommerce-stripe.yaml:234 | missing-ac-test: legacy card, source, fingerprint, `charges.data.*`, and else-emptied Stripe address rules have no canary | open: fix round 1 (confirmed, mutant survives) |
+| F-43 | Medium | high | no | test quality | packs/woocommerce-stripe.yaml:357 | missing-ac-test: the `args` copies of both Stripe hooks' rules have no canary | open: fix round 1 (confirmed, mutant survives) |
+| F-44 | Medium | high | no | test quality | packs/woocommerce-paypal-payments.yaml:274 | missing-ac-test: session checkout form `shipping_company`, `shipping_address_2`, `shipping_phone` have no canary | open: fix round 1 (confirmed, mutant survives) |
+| F-45 | Low | medium | no | test quality | packs/woocommerce-subscriptions.yaml:243 | missing-ac-test: no `wcs_health_check_runs` row | open: fix round 1 |
+| F-46 | Low | medium | no | spec/intent | .specstral/testing.md:39 | plan-drift: cites "D-08" of the spec; it is report D-08 | open: fix round 1 |
+| F-47 | Medium | high | no | data/API contract | packs/woocommerce-bookings.yaml:137 | breaking-change: an old config with its own `match` on a new built-in suffix fails to load | rejected: refuted, M-006 spec "A config table with the same suffix and no action still merges rule by rule (D-02)"; no release (D-07) |
+| F-48 | Medium | high | no | security | cmd/wanonymizer/m007_extensions_test.go:52 | sensitive-data-exposure: the reports are not scanned for the kept canary | open: fix round 1, a new test file (confirmed, red on a mutant) |
+| F-49 | Medium | medium | no | correctness | packs/woocommerce-subscriptions.yaml:42 | wrong-result: equal lock and notice values may hide the duplicate-site notice | rejected: refuted, class-wcs-staging.php:173 builds the key from the copy's current URL; the notice shows on every copy host |
+| F-53 | Medium | low | no | verifier | packs/woocommerce-paypal-payments.yaml:252 | lead: PayPal 4.2.3 stores `birthdate` as a DateTime (Payer.php:46); the sweep empties its strings and PHP cannot unserialize the session | blocker (needs a Scope and fixture change) |
+| F-54 | Medium | low | yes | verifier | internal/report/report.go:709 | lead: the key-name filter hides only runs of 6+ digits, so a base62 gateway ID in a key without a rule reaches the report | listed: pre-existing (M-003 D-12) |
+
+
 ## Decisions
 
 | ID | Decision | Why | Rejected alternative |
