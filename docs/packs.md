@@ -743,19 +743,29 @@ after it are not an ASCII letter, digit, or `_`, or a letter outside
 ASCII. So
 `Zentrino-Shop` and `zentrino.example` hold the entry, while
 `Zentrinos`, `zentrino_id`, and `MyZentrino` do not. In a statement that
-the server reads in latin1, a byte that is a letter of latin1 (cp1252),
-such as `\xe9` for `é`, is a letter too. In text that holds JSON escapes,
+the server reads in latin1, an entry is matched in its latin1 (cp1252)
+bytes, such as `Caf\xe9 Lunora`, and an entry with a character that
+latin1 does not hold, such as `ł`, matches nothing there; a byte that
+is a letter of latin1, such as `\xe9` for `é`, is a letter too. In text that holds JSON escapes,
 such as the block attributes of a post's content, an escape next to an
 occurrence counts as the character that it writes: `\n`, `\"`, and
 `\u003e` part words, and `\u00e9` joins them.
 
-Each occurrence becomes the entry's filler: ASCII letters of the
-entry's length in bytes, with a space where the entry has one and each
-word starting in upper case, such as `Qhwlrtak` for `Zentrino`. One
-entry gets one filler throughout a run, in any case of its occurrence,
-so the links between rows stay; another run draws another filler. As
-the filler has the entry's length in bytes, it fits every column the
-original fits, and a serialized value keeps its `s:` lengths.
+Each occurrence becomes the entry's filler, which keeps the entry's
+shape: an ASCII letter for each ASCII letter, a letter outside ASCII of
+the same length in UTF-8 for each letter outside ASCII (one of latin1
+where latin1 holds the entry's letter), and every other character, such
+as a space, a digit, or a `-`, as it is; each word starts in upper case.
+So `Zentrino` becomes a filler such as `Qhwlrtak`, and `Café Lunora` one
+such as `Vozü Dakhmr`. One entry gets one filler text throughout a run,
+in any case of its occurrence, so the links between rows stay; another
+run draws another filler. In a statement that the server reads in
+latin1, the filler is written in its latin1 bytes. As the filler has
+the entry's length in bytes, in UTF-8 and in latin1, and in characters,
+it fits every column the original fits, and a serialized value keeps
+its `s:` lengths. A filler never holds an entry as a whole word: one
+that would is drawn again. As the filler changes only letters, an
+entry without a letter, such as `2026`, stays as it is.
 
 The list applies last, after the rules and the sweep, to every string
 literal that the output holds: the string values of the rows, the

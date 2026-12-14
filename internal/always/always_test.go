@@ -2,6 +2,8 @@ package always_test
 
 import (
 	"fmt"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/stefanoginella/wanonymizer/internal/always"
@@ -15,9 +17,9 @@ import (
 // strings: a JSON escape next to an entry is the character that it
 // writes (a curly quote or a line end parts words, an é joins them), and
 // an entry written with \u escapes inside JSON inside a serialized value
-// becomes its filler with the s: length written again for the shorter
-// string. Where two entries start at one byte, the longer one is
-// replaced.
+// becomes its filler, written with \u escapes as the string was (M-006
+// D-20: its non-ASCII letter is one too), with the s: length kept. Where
+// two entries start at one byte, the longer one is replaced.
 func TestAlwaysEntriesInJSONSerializedAndOverlappingForms(t *testing.T) {
 	g, err := pseudo.New(testutil.SeededReader("always edges"), pseudo.Realistic, pseudo.LocaleEN)
 	if err != nil {
@@ -25,8 +27,10 @@ func TestAlwaysEntriesInJSONSerializedAndOverlappingForms(t *testing.T) {
 	}
 	r := always.New([]string{"Zorblex", "Maison Éclat", "zorblex shop"}, g.Always)
 	zorblex, maison, shop := g.Always("zorblex", 0), g.Always("Maison Éclat", 0), g.Always("Zorblex Shop", 0)
+	// maisonU is maison as a JSON string with \u escapes writes it.
+	maisonU := strings.Trim(strconv.QuoteToASCII(maison), `"`)
 	inner := `{"by":"Maison \u00c9clat"}`
-	newInner := `{"by":"` + maison + `"}`
+	newInner := `{"by":"` + maisonU + `"}`
 	cases := []struct {
 		name, in, want string
 		n              int
@@ -46,7 +50,7 @@ func TestAlwaysEntriesInJSONSerializedAndOverlappingForms(t *testing.T) {
 		{
 			name: "JSON inside a JSON string",
 			in:   `{"inner":"{\"by\":\"maison \\u00c9clat\"}"}`,
-			want: `{"inner":"{\"by\":\"` + maison + `\"}"}`,
+			want: `{"inner":"{\"by\":\"` + strings.ReplaceAll(maisonU, `\`, `\\`) + `\"}"}`,
 			n:    1,
 		},
 		{

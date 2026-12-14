@@ -16,7 +16,12 @@ import (
 type pattern struct {
 	n     int  // its length in bytes
 	entry int  // the entry's index
-	plain bool // it is the entry as it is, so its filler has its length
+	plain bool // it is the entry as it is
+	// slash and uni: the flags of a JSON form (jsonForm).
+	slash, uni bool
+	// repl: the replacement of an occurrence, the entry's filler in the
+	// form and charset of the pattern, of its length (Replacer.fill).
+	repl []byte
 	// hint: no occurrence, only a reason to read the value's strings,
 	// where the entry may sit with more escapes than its JSON forms.
 	hint bool
