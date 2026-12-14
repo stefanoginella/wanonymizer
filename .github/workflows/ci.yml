@@ -1,16 +1,19 @@
-# CI (M-001 D-07): the checks of each push and pull request. It holds no
-# secret and reads the repository only.
+# CI (M-001 D-07, M-007 report D-17): the checks of each pull request and
+# of each push to main. A branch with a pull request is checked once per
+# commit, by its pull_request run: a push run too doubled the macOS jobs,
+# and GitHub cancelled many of them for lack of a hosted macOS runner.
+# It holds no secret and reads the repository only.
 name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
   contents: read
 
-# A new run cancels the older run of the same event and ref; the push run
-# and the pull request run of one commit do not cancel each other.
+# A new run cancels the older run of the same event and ref.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
