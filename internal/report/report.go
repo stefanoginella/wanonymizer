@@ -64,7 +64,7 @@ const (
 	lineOtherTablesStart = "Only the tables of the "
 	lineOtherTablesEnd   = " have rules: every other table, " +
 		"the tables of other plugins and themes included, is a table without a rule."
-	lineOtherTablesConfig = " and of the project config"
+	phraseConfig = " and of the project config"
 	// M-004 D-02: with --strict, what no rule names leaves unread.
 	lineStrict = "With --strict, the rows of the tables and keys without a rule were removed, " +
 		"and the strings, hex, and bit values of the columns that no rule names were emptied, without a sweep; " +
@@ -546,21 +546,18 @@ func (r *Report) Packs(names ...string) {
 
 // packsLine returns the line on the tables without a rule: the packs
 // whose tables have rules, and the project config when the run has one.
+// A run names every built-in pack, seven of them, or, with a pack of
+// its own that packs.Load reads, none.
 func (r *Report) packsLine() string {
 	var b strings.Builder
 	b.WriteString(lineOtherTablesStart)
-	switch n := len(r.packs); n {
-	case 0:
+	if n := len(r.packs); n == 0 {
 		b.WriteString("packs")
-	case 1:
-		b.WriteString(r.packs[0] + " pack")
-	case 2:
-		b.WriteString(r.packs[0] + " and " + r.packs[1] + " packs")
-	default:
+	} else {
 		b.WriteString(strings.Join(r.packs[:n-1], ", ") + ", and " + r.packs[n-1] + " packs")
 	}
 	if r.config {
-		b.WriteString(lineOtherTablesConfig)
+		b.WriteString(phraseConfig)
 	}
 	b.WriteString(lineOtherTablesEnd)
 	return b.String()
