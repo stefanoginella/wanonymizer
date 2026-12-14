@@ -1605,13 +1605,16 @@ Each `values_changed` holds the values changed per detector: `email`,
 
 Neither report holds a value from the dump: only table names, column
 names, the key names above, the paths of the config files and the
-names of the rules that the config replaced, and counts. Neither holds
-a word of the always or never list: in a table, key, or column name,
-and in the name of a replaced rule, each occurrence of an entry of the
-always list, whole word or not, such as `zentrino` in
-`zentrino_banner`, shows the entry's filler in its place, or a mask of
-its length where a filler cannot take it, as where two entries
-overlap.
+names of the rules that the config replaced, and counts. Neither takes
+a word of the always or never list from the local file, but a name of
+the dump can hold one. In a table, key, or column name, and in the
+name of a replaced rule, each occurrence of an entry of the always
+list, whole word or not, such as `zentrino` in `zentrino_banner`,
+shows the entry's filler in its place, or a mask of its length where a
+filler cannot take it, as where two entries overlap. An entry of the
+never list in such a name is not masked: the name is printed as it is.
+An error that stops a run can name a table or a column of the dump as
+it is, and so can hold a word of either list.
 
 ### What it does not cover yet
 

@@ -862,8 +862,10 @@ its public phone number.
 
 ### What the lists never do
 
-No entry of either list is ever written to the report, the JSON report,
-stderr, or an error message: the report gives only counts. A load error
+No entry is ever taken from the local file into the report, the JSON
+report, stderr, or an error message: the report gives only counts of
+the lists. A dump can still hold a word of a list in its own names, and
+those names are printed as follows. A load error
 of the local file names the file and the line, and never an entry: a
 key that the format does not know is not named either, as a mistyped
 line can hold a word of a list, while one of its own keys, `format`,
@@ -876,7 +878,10 @@ entry's filler in its place, or a mask of its length where a filler
 cannot take it, as where two entries overlap. The report masks more
 than the output: the output keeps `zentrino_banner` as it is, as the
 list replaces whole words only, and it does not read table and column
-names.
+names. An entry of the never list in such a name is not masked: the
+report prints the name as it is. An error that stops a run can name a
+table or a column of the dump as it is, and so can hold a word of
+either list.
 The output itself holds the values that the never list kept, by design.
 
 ## What the report shows
