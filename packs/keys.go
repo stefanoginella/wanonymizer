@@ -118,8 +118,8 @@ func (r KeyRule) equal(o KeyRule) bool {
 
 // Field is the rule of the strings at a path inside a serialized or
 // JSON value: keys joined by ".", and * for each element; or, in a JSON
-// value only, **.name for the value of each property name at any depth
-// (M-005 D-32).
+// value, or with the rule empty-all in either form, **.name for the
+// value of each property name at any depth (M-005 D-32, record D-16).
 type Field struct {
 	Path string
 	Rule Rule
@@ -376,18 +376,18 @@ func decodeRule(n *yaml.Node, key bool) (KeyRule, error) {
 		case value.Kind != yaml.ScalarNode && !literal:
 			return KeyRule{}, fmt.Errorf("%s: %s: not a rule", form, path.Value)
 		}
-		if err := checkPath(path.Value, form == "json"); err != nil {
+		rule := Rule(value.Value)
+		if literal {
+			rule = Literal
+		}
+		// A recursive path is a json: path's, or, in either form, one
+		// whose rule is empty-all (record D-16).
+		if err := checkPath(path.Value, form == "json" || rule == EmptyAll); err != nil {
 			return KeyRule{}, fmt.Errorf("%s: %w", form, err)
 		}
 		if literal {
 			out = append(out, Field{Path: path.Value, Rule: Literal, Value: text})
 			continue
-		}
-		rule := Rule(value.Value)
-		if rule == EmptyAll && recursive(path.Value) {
-			// A recursive path takes strings only: a value of another
-			// shape does not match it (M-005 D-32).
-			return KeyRule{}, fmt.Errorf("%s: %s: %s only on a path that is not recursive", form, path.Value, EmptyAll)
 		}
 		if rule != EmptyAll {
 			if err := checkRule(rule); err != nil {
@@ -427,14 +427,15 @@ func decodeRule(n *yaml.Node, key bool) (KeyRule, error) {
 }
 
 // checkPath reports whether a field path is keys joined by ".", each
-// non-empty, with * only as a whole part; or, in a JSON value (json
-// true), a recursive path **.name, whose name is a property's: not *,
-// and not an index, digits only (M-005 D-32).
-func checkPath(path string, json bool) error {
+// non-empty, with * only as a whole part; or, where rec is true (a JSON
+// value, or an empty-all field of either form), a recursive path
+// **.name, whose name is a property's: not *, and not an index, digits
+// only (M-005 D-32, record D-16).
+func checkPath(path string, rec bool) error {
 	if name, ok := strings.CutPrefix(path, "**."); ok || strings.Contains(path, "**") {
 		switch {
-		case !json:
-			return fmt.Errorf("path %q: ** only in a json: path", path)
+		case !rec:
+			return fmt.Errorf("path %q: ** only in a json: path, or with %s", path, EmptyAll)
 		case !ok || name == "" || strings.ContainsAny(name, ".*"):
 			return fmt.Errorf("path %q: ** only as **.<property>", path)
 		case strings.Trim(name, "0123456789") == "":
@@ -462,8 +463,11 @@ func recursive(path string) bool {
 // string, or one string and a field inside it. A recursive path **.name
 // meets another of the same name, and a path that is not recursive when
 // one of its parts is name, or when its rule is empty-all, under whose
-// path name can sit (M-005 D-32). Two other paths meet as pathsMeet
-// tells.
+// path name can sit (M-005 D-32). Two recursive paths of different names
+// do not meet, an empty-all one included: inside the value of a
+// recursive empty-all, a string that another recursive path names takes
+// that path's rule, and every other string is emptied (record D-16).
+// Two other paths meet as pathsMeet tells.
 func fieldsMeet(a, b Field) bool {
 	if !recursive(a.Path) {
 		a, b = b, a

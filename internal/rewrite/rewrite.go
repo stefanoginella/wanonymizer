@@ -28,7 +28,15 @@
 // a string that holds a serialized value included, which is replaced
 // whole. Keys, class names, N, b, integers, floats, and enums under the
 // path stay as they are; on its way to the end of its path, it reads
-// the value as any rule does.
+// the value as any rule does. A string under an All rule's path that
+// another rule's path ends at takes that rule (record D-16).
+//
+// A recursive path, **.name, names the value of each object property
+// or string array key name at any depth, through r: and R:, and inside
+// each string that looks serialized and can be read whole: a string
+// there is the rule's, an array or object is the rule's whole with All,
+// and any other value does not match, so it never makes the value
+// unreadable (record D-16).
 //
 // Walk and WalkJSON hand every string leaf of a serialized value, or of
 // a JSON object or array, to the sweep (M-004) with its field name, and
@@ -57,9 +65,9 @@ type Rule struct {
 	// Path names the strings: keys joined by ".", and * for each
 	// element of a list, whose keys are integers. An integer key
 	// matches its decimal form; an object property matches its name
-	// without its class. In a JSON value only (RewriteJSON), **.name
-	// names the property name of each object at any depth (M-005 D-32);
-	// Rewrite reads ** as a key's name.
+	// without its class. **.name names the property name of each object
+	// at any depth (M-005 D-32), in a serialized value each string key
+	// name of an array too (record D-16).
 	Path string
 	// Replace returns the new bytes of a string from its decoded old
 	// bytes. It must not change old.
@@ -72,8 +80,9 @@ type Rule struct {
 	// connection writes it (M-010 D-22). It must not change b.
 	Count func(b []byte) int
 	// All gives Replace every string under the path, whatever the
-	// shape there, and keeps every other value; without it, the path
-	// must end at a string.
+	// shape there, but a string that another rule's path ends at, and
+	// keeps every other value; without it, the path must end at a
+	// string, or, for a recursive path, it matches a string only.
 	All bool
 	// ASCII, in a JSON value (RewriteJSON), writes a string that Replace
 	// changed with \u for each character from U+0080, as PHP's
@@ -94,7 +103,8 @@ type Rule struct {
 // Rewrite reads value whole and returns it with the strings that the
 // rules name, or that are under the path of an All rule, replaced. With no rule, or when no rule names a string, it
 // returns a copy of value. A string that two rules name takes the first
-// rule. An error is ErrUnreadable.
+// rule whose path ends at it, else the first All rule above it. An
+// error is ErrUnreadable.
 func Rewrite(value []byte, rules []Rule) ([]byte, error) {
 	return RewriteWith(value, rules, Visitor{})
 }
@@ -158,8 +168,38 @@ func applyRules(d *doc, rules []Rule) error {
 
 // state is a rule part way along its path: parts[rule][part] is the
 // next key to match; at the end of the path, the string is the rule's.
+// A recursive rule (**.name) at its first part searches every level for
+// a property name (searching). under: the state is past the end of an
+// All rule's path, inside the array or object there, where a string
+// takes the rule only when no rule's path ends at it (record D-16).
 type state struct {
 	rule, part int
+	under      bool
+}
+
+// firstRule returns the rule of a string that states reach: the first
+// rule whose path ends at it, else the first All rule whose path ends
+// above it (record D-16), else -1. through tells that a state goes on
+// through the string; a state that skip tells is no part of either.
+func firstRule(states []state, parts [][]string, skip func(state) bool) (first int, through bool) {
+	first, under := -1, -1
+	for _, st := range states {
+		switch {
+		case skip != nil && skip(st):
+		case st.part < len(parts[st.rule]):
+			through = true
+		case st.under:
+			if under < 0 || st.rule < under {
+				under = st.rule
+			}
+		case first < 0 || st.rule < first:
+			first = st.rule
+		}
+	}
+	if first < 0 {
+		first = under
+	}
+	return first, through
 }
 
 // seen is a node that a state has reached, so that a value that r: or
@@ -205,17 +245,18 @@ func (w *walker) visit(n *node, states []state) error {
 		// A path that ends at, or goes on through, an integer, a float,
 		// or an enum finds its data in another shape than a string: the
 		// value is unreadable (D-05 fails closed). N and b hold no data.
-		// Under the path of an All rule, every value but a string stays.
+		// Under the path of an All rule, every value but a string stays,
+		// and a recursive rule meets no data here.
 		if n.tok != 'N' && n.tok != 'b' {
 			for _, st := range states {
-				if !w.under(st) {
+				if !w.loose(st) {
 					return unreadable("a ruled field that is not a string", n.start)
 				}
 			}
 		}
 	case kindArray, kindObject:
 		for _, st := range states {
-			if st.part == len(w.parts[st.rule]) && !w.under(st) {
+			if st.part == len(w.parts[st.rule]) && !w.loose(st) {
 				return unreadable("a ruled field that is not a string", n.start)
 			}
 		}
@@ -224,21 +265,31 @@ func (w *walker) visit(n *node, states []state) error {
 			next = next[:0]
 			for _, st := range states {
 				parts := w.parts[st.rule]
-				if st.part >= len(parts) {
-					// An All rule: every element is under its path.
+				switch {
+				case w.searching(st):
+					// A recursive rule searches each level; a property of
+					// its name, not a list's integer key, is at the end of
+					// its path (record D-16).
 					next = append(next, st)
-					continue
-				}
-				if parts[st.part] == "*" {
+					if !it.intKey && parts[1] == string(it.name) {
+						next = append(next, state{rule: st.rule, part: len(parts)})
+					}
+				case st.part >= len(parts):
+					// An All rule: every element is under its path. A
+					// recursive rule without All takes a string only.
+					if w.rules[st.rule].All {
+						next = append(next, state{rule: st.rule, part: st.part, under: true})
+					}
+				case parts[st.part] == "*":
 					if !it.intKey {
 						// * names the elements of a list, which WordPress
 						// writes with integer keys: a string key holds
 						// data that no rule reads (D-05 fails closed).
 						return unreadable("a ruled list element with a string key", it.keyStart)
 					}
-					next = append(next, state{st.rule, st.part + 1})
-				} else if parts[st.part] == string(it.name) {
-					next = append(next, state{st.rule, st.part + 1})
+					next = append(next, state{rule: st.rule, part: st.part + 1})
+				case parts[st.part] == string(it.name):
+					next = append(next, state{rule: st.rule, part: st.part + 1})
 				}
 			}
 			if len(next) > 0 {
@@ -258,27 +309,33 @@ func (w *walker) visit(n *node, states []state) error {
 	return nil
 }
 
-// under reports whether st is an All rule at or under the end of its
-// path, where every value but a string stays.
-func (w *walker) under(st state) bool {
-	return st.part == len(w.parts[st.rule]) && w.rules[st.rule].All
+// searching reports whether st is a recursive rule's search for its
+// property name, which reads every level of the value but strings.
+func (w *walker) searching(st state) bool {
+	return st.part == 0 && isRecursive(w.parts[st.rule])
 }
 
-// visitString replaces a string at the end of a path, or reads it as a
-// serialized value when a path goes on through it. A string that does
-// not look serialized where a path goes on is unreadable: the field's
-// data is there in another shape (D-05 fails closed); an empty one
-// holds none.
+// loose reports whether st is a state whose value may hold another
+// shape than a string, which then changes nothing: an All rule at or
+// under the end of its path, where every value but a string stays, a
+// recursive rule at the end of its path, or a recursive rule's search.
+func (w *walker) loose(st state) bool {
+	parts := w.parts[st.rule]
+	return w.searching(st) || st.part == len(parts) && (w.rules[st.rule].All || isRecursive(parts))
+}
+
+// visitString replaces a string at the end of a path (firstRule), or
+// reads it as a serialized value when a path goes on through it. A
+// string that does not look serialized where a path goes on is
+// unreadable: the field's data is there in another shape (D-05 fails
+// closed); an empty one holds none. A recursive rule's search reads a
+// string that looks serialized and can be read whole, and leaves any
+// other string as it is.
 func (w *walker) visitString(n *node, states []state) error {
 	if n.replaced {
 		return nil
 	}
-	first := -1
-	for _, st := range states {
-		if st.part == len(w.parts[st.rule]) && (first < 0 || st.rule < first) {
-			first = st.rule
-		}
-	}
+	first, through := firstRule(states, w.parts, w.searching)
 	if first >= 0 {
 		r := w.rules[first]
 		if r.Keys != nil {
@@ -296,9 +353,15 @@ func (w *walker) visitString(n *node, states []state) error {
 			return nil
 		}
 		if !looksSerialized(n.str) {
+			if !through {
+				return nil
+			}
 			return unreadable("a ruled field inside a string that is not serialized", n.start)
 		}
 		d, err := parse(n.str, n.depth+1)
+		if err != nil && !through {
+			return nil
+		}
 		if err != nil {
 			return err
 		}

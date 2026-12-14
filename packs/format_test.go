@@ -870,8 +870,9 @@ tables:
 
 // M-005 report D-32, risks "a pack misses a column or a key" and "a
 // rewritten value breaks the dump": a recursive path **.<property> loads
-// in a json: block only, in that one form, with a string rule, never as
-// an address field, and never beside a path that can name its strings.
+// in a json: block only (with empty-all, in a serialized: one too:
+// TestLoadTakesEmptyAllOnARecursivePath), in that one form, never as an
+// address field, and never beside a path that can name its strings.
 func TestLoadReadsARecursiveJSONPathAndRejectsItElsewhere(t *testing.T) {
 	p, err := packs.Load([]byte(recursivePack))
 	if err != nil {
@@ -893,7 +894,6 @@ func TestLoadReadsARecursiveJSONPathAndRejectsItElsewhere(t *testing.T) {
 		{"alone", field, "'**': filler", "**.<property>"},
 		{"a * property", field, "'**.*': filler", "**.<property>"},
 		{"an index", field, "'**.12': filler", "index"},
-		{"empty-all", field, "'**.customer_note': empty-all", "empty-all"},
 		{"a fixed path through its property", "0.order_id", "0.customer_note.x", "can name one field"},
 		{"a fixed path ending at its property", "0.order_id", "0.customer_note", "can name one field"},
 		{"an empty-all path", "0.order_id: keep", "0.order_id: empty-all", "can name one field"},
@@ -905,6 +905,72 @@ func TestLoadReadsARecursiveJSONPathAndRejectsItElsewhere(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			data := strings.Replace(recursivePack, c.old, c.new, 1)
 			if data == recursivePack {
+				t.Fatalf("the case does not change the pack")
+			}
+			_, err := packs.Load([]byte(data))
+			if err == nil {
+				t.Fatalf("Load accepted the pack:\n%s", data)
+			}
+			if !strings.Contains(err.Error(), c.word) {
+				t.Errorf("Load error %q does not name %q", err, c.word)
+			}
+		})
+	}
+}
+
+// recursiveAllPack empties each value of a property wherever it sits,
+// in a JSON and in a serialized value, beside a recursive path of
+// another property that can sit inside it (M-007 record D-16).
+const recursiveAllPack = `format: 1
+tables:
+  - suffix: actionscheduler_actions
+    match: [action_id, args, extended_args]
+    columns:
+      action_id: keep
+      args:
+        json:
+          '**.source': empty-all
+          '**.name': name
+          0.order_id: keep
+      extended_args:
+        serialized:
+          '**.source': empty-all
+          0.order_id: keep
+`
+
+// M-007 record D-16 (F-12), risk "a pack misses a column or a key":
+// empty-all stands on a recursive path, in a json: and a serialized:
+// value, beside a recursive path of another property; a fixed path that
+// holds its property, a second recursive path of its property, or a
+// recursive path of another rule in a serialized: value fails the load.
+func TestLoadTakesEmptyAllOnARecursivePath(t *testing.T) {
+	p, err := packs.Load([]byte(recursiveAllPack))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	actions, _ := p.Match("wp_actionscheduler_actions", "", []string{"action_id", "args", "extended_args"})
+	for col, want := range map[string][]packs.Field{
+		"args":          {{Path: "**.name", Rule: packs.Name}, {Path: "**.source", Rule: packs.EmptyAll}, {Path: "0.order_id", Rule: packs.Keep}},
+		"extended_args": {{Path: "**.source", Rule: packs.EmptyAll}, {Path: "0.order_id", Rule: packs.Keep}},
+	} {
+		if got, ok := actions.Column(col); !ok || !slices.Equal(got.Fields, want) {
+			t.Errorf("Column(%s) = %+v, %v; want the fields %+v", col, got, ok, want)
+		}
+	}
+	for _, c := range []struct {
+		name, old, new, word string // word: what the error names
+	}{
+		{"a fixed path ending at its property", "          0.order_id: keep\n      extended_args",
+			"          0.source: keep\n      extended_args", "can name one field"},
+		{"a fixed path through its property", "          0.order_id: keep\n      extended_args",
+			"          0.source.id: keep\n      extended_args", "can name one field"},
+		{"its property twice", "'**.name': name", "'**.source': empty", "can name one field"},
+		{"another rule in a serialized value", "          '**.source': empty-all\n          0.order_id: keep\n",
+			"          '**.source': empty\n          0.order_id: keep\n", "only in a json: path"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			data := strings.Replace(recursiveAllPack, c.old, c.new, 1)
+			if data == recursiveAllPack {
 				t.Fatalf("the case does not change the pack")
 			}
 			_, err := packs.Load([]byte(data))

@@ -56,7 +56,8 @@ func WalkJSONWith(value []byte, v Visitor) ([]byte, error) {
 // \u for each character from U+0080 with the rule's ASCII too), and
 // every other byte as read. With no rule, or when no rule changes a
 // string, it returns a copy of value. A string that two rules name takes
-// the first rule.
+// the first rule whose path ends at it, else the first All rule above it
+// (record D-16).
 //
 // A rule's path names the strings of a JSON value as it names those of
 // a serialized one (Rule): an object's property by its name, compared
@@ -75,8 +76,9 @@ func WalkJSONWith(value []byte, v Visitor) ([]byte, error) {
 // property name of each object, at any depth, in objects inside arrays
 // too, and under another rule's path: a string there is the rule's, and
 // any other value does not match, so it changes nothing and is read on
-// as any value is. It never makes the value unreadable, and All does
-// not apply to it.
+// as any value is. With All, an object or array there is the rule's
+// whole, as under a fixed path (record D-16). It never makes the value
+// unreadable.
 //
 // An error comes before any call of a rule's Replace: the error of
 // WalkJSON for text that is not JSON, or ErrUnreadable for a path that
@@ -193,7 +195,7 @@ func (s *jsonScan) endsHere(states []state) bool {
 func (s *jsonScan) recursive(next []state, name []byte) []state {
 	for _, r := range s.recs {
 		if string(name) == s.parts[r][1] {
-			next = append(next, state{r, len(s.parts[r])})
+			next = append(next, state{rule: r, part: len(s.parts[r])})
 		}
 	}
 	return next
@@ -212,19 +214,20 @@ func (s *jsonScan) enterItem(states []state, array bool, name string, index int)
 		parts := s.parts[st.rule]
 		switch {
 		case st.part >= len(parts):
-			// An All rule: every element is under its path. A recursive
-			// rule's value that is no string does not match: each
-			// property of its name inside starts its own state.
-			if !isRecursive(parts) {
-				next = append(next, st)
+			// An All rule, a recursive one too (record D-16): every
+			// element is under its path. A recursive rule's value that
+			// is no string does not match without All: each property of
+			// its name inside starts its own state.
+			if s.rules[st.rule].All {
+				next = append(next, state{rule: st.rule, part: st.part, under: true})
 			}
 		case parts[st.part] == "*":
 			if !array {
 				return nil, unreadable("a ruled list element in an object", s.pos)
 			}
-			next = append(next, state{st.rule, st.part + 1})
+			next = append(next, state{rule: st.rule, part: st.part + 1})
 		case array && parts[st.part] == strconv.Itoa(index), !array && parts[st.part] == name:
-			next = append(next, state{st.rule, st.part + 1})
+			next = append(next, state{rule: st.rule, part: st.part + 1})
 		}
 	}
 	return next, nil
@@ -318,21 +321,12 @@ func (s *jsonScan) value(path []string, states []state) error {
 	return notJSON("an unknown token", s.pos)
 }
 
-// stringValue handles string t at path, which states reach: the first
-// rule whose path ends at it replaces it; a path that goes on through it
-// makes the value unreadable unless it is empty, as it holds no field;
-// any other string is a leaf.
+// stringValue handles string t at path, which states reach: the rule of
+// firstRule replaces it; a path that goes on through it makes the value
+// unreadable unless it is empty, as it holds no field; any other string
+// is a leaf.
 func (s *jsonScan) stringValue(path []string, states []state, t jsonString) error {
-	first, through := -1, false
-	for _, st := range states {
-		if st.part == len(s.parts[st.rule]) {
-			if first < 0 || st.rule < first {
-				first = st.rule
-			}
-		} else {
-			through = true
-		}
-	}
+	first, through := firstRule(states, s.parts, nil)
 	switch {
 	case first >= 0:
 		if s.walk {

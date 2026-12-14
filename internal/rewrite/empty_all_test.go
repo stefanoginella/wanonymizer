@@ -57,3 +57,41 @@ func TestRewriteAllEmptiesEveryStringUnderItsPath(t *testing.T) {
 		}
 	}
 }
+
+// M-007 record D-16 (F-12), risk "a rewritten value breaks the dump": an
+// All rule on a recursive path takes each value of its property at any
+// depth, in a serialized and in a JSON value: a string, or each string
+// of a whole object or array there, a private property's and one inside
+// a serialized string too, with each changed s: length written again.
+// Keys, class names, and numbers stay, a number at the property makes
+// nothing unreadable, and a string inside that another rule's path ends
+// at takes that rule, though the All rule comes first.
+func TestRewriteAllOnARecursivePathTakesEachValueOfItsProperty(t *testing.T) {
+	rules := []rewrite.Rule{
+		{Path: "**.pm", All: true, Replace: func([]byte) []byte { return nil }},
+		{Path: "**.name", Replace: func([]byte) []byte { return []byte("Zoë Q") }},
+	}
+	inner := `a:1:{s:2:"pm";s:5:"pm_04";}`
+	in := `a:4:{s:2:"pm";s:5:"pm_01";s:4:"data";a:3:{` +
+		`s:2:"pm";O:8:"stdClass":3:{s:2:"id";s:5:"pm_02";s:4:"name";s:3:"Ann";s:3:"exp";i:12;}` +
+		`s:4:"keep";s:3:"Bob";` +
+		"s:4:\"more\";O:3:\"Foo\":1:{s:7:\"\x00Foo\x00pm\";a:2:{s:2:\"id\";s:5:\"pm_03\";i:0;i:5;}}}" +
+		`s:1:"n";a:1:{s:2:"pm";i:5;}s:3:"ser";` + str(inner) + `}`
+	want := `a:4:{s:2:"pm";s:0:"";s:4:"data";a:3:{` +
+		`s:2:"pm";O:8:"stdClass":3:{s:2:"id";s:0:"";s:4:"name";s:6:"Zoë Q";s:3:"exp";i:12;}` +
+		`s:4:"keep";s:3:"Bob";` +
+		"s:4:\"more\";O:3:\"Foo\":1:{s:7:\"\x00Foo\x00pm\";a:2:{s:2:\"id\";s:0:\"\";i:0;i:5;}}}" +
+		`s:1:"n";a:1:{s:2:"pm";i:5;}s:3:"ser";` + str(`a:1:{s:2:"pm";s:0:"";}`) + `}`
+	got, err := rewrite.Rewrite([]byte(in), rules)
+	if err != nil || string(got) != want {
+		t.Errorf("serialized: %q, %v; want %q", got, err, want)
+	}
+	jin := `{"pm":"pm_01","data":{"pm":{"id":"pm_02","name":"Ann","exp":12,"cards":["c1",{"x":"y"}]},"keep":"Bob"},` +
+		`"list":[{"pm":["pm_03",7,null]}],"n":{"pm":5}}`
+	jwant := `{"pm":"","data":{"pm":{"id":"","name":"Zoë Q","exp":12,"cards":["",{"x":""}]},"keep":"Bob"},` +
+		`"list":[{"pm":["",7,null]}],"n":{"pm":5}}`
+	got, err = rewrite.RewriteJSON([]byte(jin), rules)
+	if err != nil || string(got) != jwant {
+		t.Errorf("JSON: %s, %v; want %s", got, err, jwant)
+	}
+}

@@ -65,10 +65,14 @@
 //     property of that name in the value, at any depth, in objects
 //     inside arrays too, and a value of another shape there does not
 //     match, so nothing is unreadable for it (M-005 D-32). It is never
-//     empty-all or an address field, and it meets a path of the same
-//     value that holds its property as a part, or whose rule is
-//     empty-all. A field's rule can also be empty-all, which empties
-//     every string under the path, whatever its shape. Beside
+//     an address field, and it meets a path of the same value that holds
+//     its property as a part, or whose rule is empty-all. A field's rule
+//     can also be empty-all, which empties every string under the path,
+//     whatever its shape; on a recursive path, in a json: or a
+//     serialized: value, every string of each property of that name,
+//     a string or a whole array or object, where a string inside that
+//     another recursive path names takes that path's rule (record
+//     D-16). Beside
 //     serialized: or json:, address: lists the addresses of the value
 //     by field path, as for a table; the paths of one address differ
 //     only in their last part, and an address under * is read in each
@@ -201,7 +205,7 @@ const (
 	// EmptyAll empties every string under a field's path, whatever the
 	// shape there, and keeps its keys, numbers, booleans, nulls, and
 	// structure: a rule of a serialized or JSON field only (report
-	// D-44).
+	// D-44), on a fixed or a recursive path (M-007 record D-16).
 	EmptyAll Rule = "empty-all"
 
 	// Literal writes a given text (M-007 D-07): written as the map
