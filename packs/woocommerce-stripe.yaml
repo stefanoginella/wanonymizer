@@ -197,12 +197,18 @@ tables:
   # payer_name of a PayPal payment through Stripe, gets the new display
   # name of the user whom the value's email names where it is that
   # user's account name, else a name of its own. Street lines get the
-  # fixed street value. Payment method IDs (a payment_method or source
-  # string, and the generated_sepa_debit or generated_card that a
-  # payment made) and card fragments (the last 4 digits, the
-  # fingerprint) are emptied; the id of a payment method or source
-  # object, which a recursive path does not reach, is kept and swept.
-  # A receipt URL and the hosted voucher and instructions URLs of a
+  # fixed street value. Payment method IDs (a payment_method or source,
+  # and the generated_sepa_debit or generated_card that a payment made)
+  # and card fragments (the last 4 digits, the fingerprint) are emptied.
+  # A payment_method or source that Stripe expanded into an object, as
+  # in a payment intent's last_payment_error or a charge's source, is
+  # emptied whole with empty-all (record D-16): its id (pm_, src_,
+  # card_) and every other string in it, its customer ID too, but a
+  # string that another rule here names, such as its billing name or
+  # street line, which gets that rule's value. An event whose own
+  # object is a payment method or a source keeps its id, kept and
+  # swept: no rule tells its id from a charge's or an intent's. A
+  # receipt URL and the hosted voucher and instructions URLs of a
   # next_action, which open the payer's document without the shop's
   # account, a Cash App cashtag, a Boleto tax ID, and the last 4 digits
   # of an IBAN are emptied wherever they sit (D-12). The rest (event,
@@ -245,8 +251,8 @@ tables:
               '**.address_line2': street
               '**.address_city': empty
               '**.address_zip': empty
-              '**.payment_method': empty
-              '**.source': empty
+              '**.payment_method': empty-all
+              '**.source': empty-all
               '**.generated_sepa_debit': empty
               '**.generated_card': empty
               '**.last4': empty
@@ -319,8 +325,8 @@ tables:
               '**.address_line2': street
               '**.address_city': empty
               '**.address_zip': empty
-              '**.payment_method': empty
-              '**.source': empty
+              '**.payment_method': empty-all
+              '**.source': empty-all
               '**.generated_sepa_debit': empty
               '**.generated_card': empty
               '**.last4': empty
@@ -394,8 +400,8 @@ tables:
               '**.phone': phone
               '**.line1': street
               '**.line2': street
-              '**.payment_method': empty
-              '**.source': empty
+              '**.payment_method': empty-all
+              '**.source': empty-all
               '**.generated_sepa_debit': empty
               '**.generated_card': empty
               '**.last4': empty
@@ -419,8 +425,8 @@ tables:
               '**.phone': phone
               '**.line1': street
               '**.line2': street
-              '**.payment_method': empty
-              '**.source': empty
+              '**.payment_method': empty-all
+              '**.source': empty-all
               '**.generated_sepa_debit': empty
               '**.generated_card': empty
               '**.last4': empty
