@@ -9,7 +9,135 @@
 # membership, and booking dates were kept. The format, the rules, and
 # what happens to a table, a column, or a key without a rule are those
 # of core.yaml.
+#
+# Memberships has no table of its own. A membership is a post of the
+# type wc_user_membership (its author the member, its parent the plan),
+# its dates and links in post meta; its notes are comments; a member's
+# profile fields sit in user meta, in order item meta, and in the
+# session. Written from the 1.26.11 code and the 1.30 data docs: a key
+# of a later version that R-010 does not name has no rule here, is kept
+# and swept, and the report lists it as a key without a rule. The login
+# token is emptied; the dates, statuses, the post lock, and the links
+# are kept; a note by WooCommerce itself is kept and swept, a note by
+# staff gets the core comment rules (D-03); the profile field values are
+# kept and swept (D-04).
 format: 1
 
 tables:
+  # wp_options: the plans' content rules and the profile field
+  # definitions: no personal data, kept and swept. Memberships keeps no
+  # secret in options.
   - suffix: options
+    keys:
+      rules:
+        wc_memberships_rules: keep
+        wc_memberships_profile_fields: keep
+
+  # wp_posts: a membership (wc_user_membership) holds no name or email.
+  # Its post_password is the membership's lock (um_ and a random ID), not
+  # a password: kept, so the lock stays as the plugin wrote it. Its
+  # author (the member), parent (the plan), status (wcm-*), and dates
+  # stay as core keeps them; so do a plan's (wc_membership_plan).
+  - suffix: posts
+    when:
+      - column: post_type
+        value: wc_user_membership
+        columns:
+          post_password: keep
+
+  # wp_postmeta: a membership's dates and links, and the order and
+  # product meta of Memberships.
+  - suffix: postmeta
+    keys:
+      rules:
+        # The renewal login token ({expires, token}) logs the member in
+        # through the renew URL: emptied.
+        _renewal_login_token: empty
+        # The membership's dates, paused intervals, and lock: kept.
+        _start_date: keep
+        _end_date: keep
+        _cancelled_date: keep
+        _paused_date: keep
+        _paused_intervals: keep
+        _locked: keep
+        _free_trial_end_date: keep
+        # The links: the product and order that granted the membership,
+        # its subscription and installment plan, its group, and the
+        # previous owners ({time => user ID}) of a transferred one: kept.
+        _product_id: keep
+        _order_id: keep
+        _subscription_id: keep
+        _has_installment_plan: keep
+        _group_id: keep
+        _previous_owners: keep
+        # The memberships an order granted ({membership ID =>
+        # {already_granted, granting_order_status}}), and the
+        # Memberships settings of products and posts: kept.
+        _wc_memberships_*: keep
+
+  # HPOS: wp_wc_orders_meta, the memberships an order granted, as in
+  # its legacy copy.
+  - suffix: wc_orders_meta
+    keys:
+      rules:
+        _wc_memberships_access_granted: keep
+
+  # wp_woocommerce_order_itemmeta: the profile fields that the member
+  # typed at checkout ({slug => value}): kept and swept (D-04), as the
+  # table keeps every value.
+  - suffix: woocommerce_order_itemmeta
+    when:
+      - column: meta_key
+        value: _wc_memberships_member_profile_fields
+        columns:
+          meta_value: keep
+
+  # wp_usermeta: the profile field values and the member's notices.
+  - suffix: usermeta
+    keys:
+      rules:
+        # Each profile field's value, _wc_memberships_profile_field_ and
+        # the field's slug (D-04): the slugs are the site's own, so no
+        # fixed rule fits; a text field as typed, a checkbox yes or no, a
+        # multi-select serialized, a file an attachment ID. Kept and
+        # swept, so a select still matches its options; the project
+        # config can rule a site's own field.
+        _wc_memberships_profile_field_*: keep
+        # Notice flags, the hidden admin columns, and the temporary-user
+        # flag: kept.
+        _wc_memberships_show_user_incomplete_profile_notice: keep
+        _wc_memberships_show_admin_restricted_content_notice: keep
+        _wc_memberships_hidden_profile_field_columns: keep
+        _wc_memberships_temp_user: keep
+
+  # wp_comments: the membership notes (user_membership_note) of D-03, as
+  # the order notes of M-005 D-03. A note that WooCommerce wrote itself,
+  # with author WooCommerce, is the membership's history: its author,
+  # agent, and body are kept and swept, so an email in it is replaced; a
+  # transfer note keeps the two usernames it quotes. Its email,
+  # woocommerce@ and the shop's host, gets the core comment rule. A note
+  # that staff wrote keeps the core comment rules: the author and email
+  # are replaced, the body becomes filler, and the agent is emptied.
+  - suffix: comments
+    when:
+      - match:
+          comment_type: user_membership_note
+          comment_author: WooCommerce
+        columns:
+          comment_author: keep
+          comment_content: keep
+          comment_agent: keep
+
+  # wp_commentmeta: whether a membership note went to the member.
+  - suffix: commentmeta
+    keys:
+      rules:
+        notified: keep
+
+  # wp_woocommerce_sessions: the profile fields and uploaded file IDs
+  # of a cart before checkout: kept and swept (D-04).
+  - suffix: woocommerce_sessions
+    columns:
+      session_value:
+        serialized:
+          member_profile_fields: keep

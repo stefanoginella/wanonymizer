@@ -9,7 +9,156 @@
 # membership, and booking dates were kept. The format, the rules, and
 # what happens to a table, a column, or a key without a rule are those
 # of core.yaml.
+#
+# A booking is a post of the type wc_booking (its author the customer,
+# its parent the order), its dates and links in post meta; person types
+# (bookable_person) and resources (bookable_resource) are posts too. A
+# booking holds no name, email, or phone: Bookings reads them from the
+# order or the user, which have their own rules. Written from the 2.2.0
+# code, the changelog, and the 3.x meta list: a 3.x key without public
+# code (the analytics customer ID, the attendance values, the
+# team-member contact fields) has no rule here, is kept and swept, and
+# the report lists it as a key without a rule. The bookings, persons,
+# and resources are kept with their dates, the shopper's time zone, and
+# their links, as an order's dates are (M-005 D-01); the title of an
+# availability rule imported from Google Calendar becomes filler; the
+# Google Calendar client ID, secret, and calendar ID are emptied, and
+# the refresh token, the stored encryption key and salt, and the token
+# transients are removed (D-02).
 format: 1
 
 tables:
+  # wp_options: the Google Calendar connection and the booking emails.
   - suffix: options
+    keys:
+      rules:
+        # The Google Calendar settings, current and legacy: the client
+        # ID and secret (encrypted since 3.11.0) and the calendar ID are
+        # emptied, so the copy shows no connected calendar; the sync
+        # preference and the debug flag are kept and swept.
+        wc_bookings_google_calendar_wooconnect_settings:
+          serialized:
+            client_id: empty
+            client_secret: empty
+            calendar_id: empty
+        wc_bookings_google_calendar_settings:
+          serialized:
+            client_id: empty
+            client_secret: empty
+            calendar_id: empty
+        # The refresh token, the plain copies of the encryption key and
+        # salt (removed in 3.11.0, left in older dumps), and the access
+        # and sync token transients, each with its timeout row: removed,
+        # and Bookings asks for a new connection (D-02).
+        wc_bookings_gcalendar_refresh_token: remove
+        BOOKINGS_ENCRYPTION_KEY: remove
+        BOOKINGS_ENCRYPTION_SALT: remove
+        _transient_wc_bookings_gcalendar_access_token: remove
+        _transient_timeout_wc_bookings_gcalendar_access_token: remove
+        _transient_wc_bookings_gcalendar_sync_token: remove
+        _transient_timeout_wc_bookings_gcalendar_sync_token: remove
+        # The Google Calendar event IDs of deleted global availability
+        # rules: kept.
+        woocommerce_bookings_deleted_global_availability: keep
+        # The recipients of the two admin emails of Bookings, each a list
+        # of addresses separated by commas, as WooCommerce's own: each
+        # address gets the run's email replacement, the commas and spaces
+        # kept (M-005 D-45). The other settings are kept and swept.
+        woocommerce_new_booking_settings:
+          serialized:
+            recipient: email-list
+        woocommerce_admin_booking_cancelled_settings:
+          serialized:
+            recipient: email-list
+
+  # wp_postmeta: a booking's dates and links, and the products'
+  # booking settings.
+  - suffix: postmeta
+    keys:
+      rules:
+        # The links to the customer, the order and its line item, the
+        # product, the resource, a parent booking, the booking it copies,
+        # and its Google Calendar event: kept.
+        _booking_customer_id: keep
+        _booking_order_id: keep
+        _booking_order_item_id: keep
+        _booking_product_id: keep
+        _booking_resource_id: keep
+        _booking_parent_id: keep
+        _booking_duplicate_of: keep
+        _wc_bookings_gcalendar_event_id: keep
+        # The dates (YmdHis, UTC), the shopper's browser time zone, the
+        # all-day flag, the cost, the persons per type, the cancel date,
+        # and the attendance: kept, as an order's dates are (M-005 D-01).
+        _booking_start: keep
+        _booking_end: keep
+        _local_timezone: keep
+        _booking_all_day: keep
+        _booking_cost: keep
+        _booking_persons: keep
+        _booking_date_cancelled: keep
+        _booking_attendance_status: keep
+        # A bookable product's settings: kept.
+        _wc_booking_*: keep
+        # An order's booking sync flag: kept.
+        _booking_status_sync: keep
+
+  # HPOS: wp_wc_orders_meta, an order's booking sync flag, as in its
+  # legacy copy.
+  - suffix: wc_orders_meta
+    keys:
+      rules:
+        _booking_status_sync: keep
+
+  # wp_woocommerce_order_itemmeta: the bookings of a line item (a
+  # serialized list of booking IDs): kept, as the table keeps every
+  # value.
+  - suffix: woocommerce_order_itemmeta
+    when:
+      - column: meta_key
+        value: _booking_id
+        columns:
+          meta_value: keep
+
+  # The tables of Bookings. A bookable product's resources: links only,
+  # kept.
+  - suffix: wc_booking_relationships
+    match: [ID, product_id, resource_id, sort_order]
+    columns:
+      ID: keep
+      product_id: keep
+      resource_id: keep
+      sort_order: keep
+  # The availability rules, global and per product or resource, with
+  # those imported from Google Calendar: the title is the summary of the
+  # calendar event (a patient's name, a meeting), filler of its byte
+  # length; the event ID, the repeat rule (rrule), the dates, and the
+  # times are kept.
+  - suffix: wc_bookings_availability
+    match: [ID, kind, kind_id, gcal_event_id, title, range_type, from_date, to_date]
+    columns:
+      ID: keep
+      kind: keep
+      kind_id: keep
+      gcal_event_id: keep
+      title: filler
+      range_type: keep
+      from_date: keep
+      to_date: keep
+      from_range: keep
+      to_range: keep
+      bookable: keep
+      priority: keep
+      ordering: keep
+      date_created: keep
+      date_modified: keep
+      rrule: keep
+  # The availability rules' meta, such as the calendar an imported rule
+  # came from: kept and swept.
+  - suffix: wc_bookings_availabilitymeta
+    match: [meta_id, bookings_availability_id, meta_key, meta_value]
+    columns:
+      meta_id: keep
+      bookings_availability_id: keep
+      meta_key: keep
+      meta_value: keep
