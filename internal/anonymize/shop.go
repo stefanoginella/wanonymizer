@@ -234,12 +234,15 @@ type customer struct {
 // value whose rules are kr, names by its ruled login, else by its ruled
 // email (M-005 D-35): a first or last name of v equal to that user's
 // original account name takes the user's new name, as in the queued
-// email of a created customer. It returns nil when kr rules no first or
-// last name, or no login or email, when there was no first pass, or when
-// no user of the table's users table has that login or email.
+// email of a created customer, and a full name equal to the account's
+// first and last name joined by a space takes the user's new display
+// name, as in a Stripe event's billing name (M-007). It returns nil when
+// kr rules no first, last, or full name, or no login or email, when
+// there was no first pass, or when no user of the table's users table
+// has that login or email.
 func (r *run) readValueUser(v []byte, kr packs.KeyRule) *customer {
 	if r.users == nil || !slices.ContainsFunc(kr.Fields, func(f packs.Field) bool {
-		return f.Rule == packs.FirstName || f.Rule == packs.LastName
+		return f.Rule == packs.FirstName || f.Rule == packs.LastName || f.Rule == packs.Name
 	}) {
 		return nil
 	}

@@ -2565,7 +2565,7 @@ func (r *run) replace(rule packs.Rule, orig []byte, limit int, cs dump.Charset) 
 	case packs.DisplayName:
 		v, err = r.gen.Name(s, nil, limit)
 	case packs.Name:
-		v, err = r.gen.Name(s, r.row.userPerson(), limit)
+		v, err = r.gen.Name(s, r.fullNamePerson(s), limit)
 	case packs.Password:
 		v, err = fixed(pseudo.Password, limit, true)
 	case packs.FirstName:
@@ -2742,6 +2742,22 @@ func (r *run) namePerson(orig string, last bool) *pseudo.Person {
 	}
 	if c := row.customer; c != nil && c.hasPerson && is(c.name) {
 		return &c.person
+	}
+	return nil
+}
+
+// fullNamePerson returns the person whose new display name the name rule
+// gives orig: the row's user; else, inside a serialized or JSON value,
+// the user whom the value's login or email names when orig is that
+// user's original first and last name joined by a space (M-005 D-35,
+// M-007); nil for a name of its own.
+func (r *run) fullNamePerson(orig string) *pseudo.Person {
+	if p := r.row.userPerson(); p != nil {
+		return p
+	}
+	if v := r.valueUser; v != nil && v.hasPerson && v.name.first != "" && v.name.last != "" &&
+		orig == v.name.first+" "+v.name.last {
+		return &v.person
 	}
 	return nil
 }

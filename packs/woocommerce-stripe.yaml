@@ -9,7 +9,304 @@
 # membership, and booking dates were kept. The format, the rules, and
 # what happens to a table, a column, or a key without a rule are those
 # of core.yaml.
+#
+# Stripe has no table of its own. It keeps its IDs in order meta (on
+# orders, subscriptions, renewals, and refunds, in HPOS and in posts),
+# the customer ID in user meta, its keys and caches in options, a saved
+# payment method's details in payment token meta, and whole Stripe
+# events in the args of two Action Scheduler hooks. Payment method IDs
+# (pm_, src_, card_) are emptied, so no card of the live shop can be
+# charged from the copy; customer, intent, setup intent, checkout
+# session, mandate, charge, and refund IDs are kept, as they open a
+# record only with the shop's Stripe account (D-01). The API keys and
+# secrets are emptied, and the caches are removed (D-02).
 format: 1
 
 tables:
+  # wp_options: the gateway's settings, the agentic commerce secret, and
+  # the caches.
   - suffix: options
+    keys:
+      rules:
+        # The gateway's settings: the API keys, the webhook secrets, the
+        # OAuth refresh tokens, and the webhook data ({id, url,
+        # signing_secret, secret}), live and test, are emptied, so the
+        # copy shows no connected account; each string of the webhook data
+        # is emptied and its keys stay. The other settings (enabled,
+        # title, the connection type, the display fields) are kept and
+        # swept.
+        woocommerce_stripe_settings:
+          serialized:
+            publishable_key: empty
+            secret_key: empty
+            webhook_secret: empty
+            refresh_token: empty
+            webhook_data: empty-all
+            test_publishable_key: empty
+            test_secret_key: empty
+            test_webhook_secret: empty
+            test_refresh_token: empty
+            test_webhook_data: empty-all
+        # The webhook secret of agentic commerce: emptied.
+        wc_stripe_agentic_commerce_webhook_secret: empty
+        # The caches (D-02): the database cache wcstripe_cache_{live|test}_*
+        # (the Stripe account with the merchant's email, a payment method
+        # with its billing name, email, phone, and card digits, checkout
+        # sessions, the OAuth state) and its prefetch marks, and the
+        # customer, source, and payment method transients, each with its
+        # timeout row: removed, and Stripe fetches them again.
+        wcstripe_cache_*: remove
+        wcstripe_prefetch_*: remove
+        _transient_stripe_customer_*: remove
+        _transient_timeout_stripe_customer_*: remove
+        _transient_stripe_sources_*: remove
+        _transient_timeout_stripe_sources_*: remove
+        _transient_stripe_payment_methods_*: remove
+        _transient_timeout_stripe_payment_methods_*: remove
+
+  # wp_postmeta: the legacy copy of each order and subscription, and the
+  # stored events. The address, name, email, phone, and IP keys are
+  # woocommerce.yaml's.
+  - suffix: postmeta
+    keys:
+      rules:
+        # Payment method IDs (pm_, src_, card_; on a subscription, the
+        # express checkout's pm_): emptied (D-01).
+        _stripe_source_id: empty
+        _stripe_card_id: empty
+        _wc_stripe_express_checkout_payment_method_id: empty
+        # The customer (cus_), intent (pi_), setup intent (seti_),
+        # checkout session (cs_), mandate, and refund (re_) IDs: kept
+        # (D-01). The flag of an unexpected charge names its intent in
+        # the key and holds a date.
+        _stripe_customer_id: keep
+        _stripe_intent_id: keep
+        _stripe_setup_intent: keep
+        _stripe_checkout_session_id: keep
+        _stripe_mandate_id: keep
+        _stripe_refund_id: keep
+        _stripe_unexpected_charge_flagged_*: keep
+        # The fee, net, currency, card brand, statuses, flags, locks, and
+        # reconciliation state of a payment: no person (R-010), kept.
+        _stripe_fee: keep
+        _stripe_net: keep
+        _stripe_currency: keep
+        _stripe_presentment_*: keep
+        _stripe_adaptive_pricing_note_amounts: keep
+        _stripe_card_brand: keep
+        _stripe_upe_payment_type: keep
+        _stripe_charge_captured: keep
+        _stripe_status_*: keep
+        _stripe_refund_status: keep
+        _stripe_refund_failure_reason: keep
+        _stripe_refunded_after_cancellation: keep
+        _stripe_paid_order_cancellation_prevented: keep
+        _stripe_should_save_payment_method_to_store: keep
+        _stripe_payment_awaiting_action: keep
+        _stripe_upe_*: keep
+        _stripe_lock_*: keep
+        _stripe_reconciliation_*: keep
+        _stripe_ipp_channel: keep
+        _wc_stripe_express_checkout_type: keep
+        Stripe Fee: keep
+        Net Revenue From Stripe: keep
+        # A customer's password in plain text, which older versions of
+        # express checkout stored on the order and a migration deletes:
+        # the row is removed.
+        account_password: remove
+        # A stored event (post type wc_stripe_event): live or test mode.
+        _wc_stripe_livemode: keep
+
+  # HPOS: wp_wc_orders_meta, the same keys as their legacy copy in
+  # wp_postmeta.
+  - suffix: wc_orders_meta
+    keys:
+      rules:
+        # Payment method IDs: emptied (D-01).
+        _stripe_source_id: empty
+        _stripe_card_id: empty
+        _wc_stripe_express_checkout_payment_method_id: empty
+        # Customer, intent, setup intent, checkout session, mandate, and
+        # refund IDs: kept (D-01).
+        _stripe_customer_id: keep
+        _stripe_intent_id: keep
+        _stripe_setup_intent: keep
+        _stripe_checkout_session_id: keep
+        _stripe_mandate_id: keep
+        _stripe_refund_id: keep
+        _stripe_unexpected_charge_flagged_*: keep
+        # The fee, net, currency, card brand, statuses, flags, locks, and
+        # reconciliation state: kept.
+        _stripe_fee: keep
+        _stripe_net: keep
+        _stripe_currency: keep
+        _stripe_presentment_*: keep
+        _stripe_adaptive_pricing_note_amounts: keep
+        _stripe_card_brand: keep
+        _stripe_upe_payment_type: keep
+        _stripe_charge_captured: keep
+        _stripe_status_*: keep
+        _stripe_refund_status: keep
+        _stripe_refund_failure_reason: keep
+        _stripe_refunded_after_cancellation: keep
+        _stripe_paid_order_cancellation_prevented: keep
+        _stripe_should_save_payment_method_to_store: keep
+        _stripe_payment_awaiting_action: keep
+        _stripe_upe_*: keep
+        _stripe_lock_*: keep
+        _stripe_reconciliation_*: keep
+        _stripe_ipp_channel: keep
+        _wc_stripe_express_checkout_type: keep
+        Stripe Fee: keep
+        Net Revenue From Stripe: keep
+        # The plain-text password of older versions: removed.
+        account_password: remove
+
+  # wp_usermeta: Stripe writes its user meta with update_user_option, so
+  # the key starts with the blog's table prefix (wp_, or wp_2_ on a
+  # network). The customer ID (cus_) is kept (D-01); the legacy saved
+  # payment method (a src_ or pm_) is emptied; the flag of the password
+  # cleanup is kept.
+  - suffix: usermeta
+    keys:
+      rules:
+        "{prefix}*stripe_customer_id": keep
+        "{prefix}*_stripe_source_id": empty
+        "{prefix}*wc_stripe_express_checkout_password_cleanup_required": keep
+
+  # wp_woocommerce_payment_tokenmeta: the details of a saved Stripe
+  # payment method. The fingerprint (a stable hash of the card or
+  # account), a Cash App cashtag, and a Klarna birth date are emptied; the
+  # email of a Link or Amazon Pay method gets the run's email
+  # replacement. The card's last digits and expiry are woocommerce.yaml's.
+  - suffix: woocommerce_payment_tokenmeta
+    keys:
+      rules:
+        fingerprint: empty
+        cashtag: empty
+        dob: empty
+        email: email
+
+  # wp_actionscheduler_actions: two hooks of Stripe hold a Stripe event
+  # or a request as JSON in their args (in extended_args over 191
+  # characters, with the MD5 in args, which gets a hash of the run key).
+  # The payer's names, emails, and phones get their kinds wherever they
+  # sit: a full name, such as billing_details.name or the metadata's
+  # customer_name, gets the new display name of the user whom the value's
+  # email names where it is that user's account name, else a name of its
+  # own. Street lines get the fixed street value. The city and postcode
+  # of a billing or shipping address get the address rules with the
+  # country beside them, which is kept; those of a customer's address
+  # are emptied. Payment method IDs and card fragments (the last 4
+  # digits, the fingerprint) are emptied. The rest (event, charge,
+  # intent, customer IDs, the order ID and key, the signature) is kept and
+  # swept.
+  - suffix: actionscheduler_actions
+    when:
+      # wc_stripe_deferred_webhook: {type, data, notification}, the whole
+      # Stripe event in notification.
+      - column: hook
+        value: wc_stripe_deferred_webhook
+        columns:
+          args:
+            json:
+              '**.name': name
+              '**.customer_name': name
+              '**.email': email
+              '**.receipt_email': email
+              '**.customer_email': email
+              '**.phone': phone
+              '**.line1': street
+              '**.line2': street
+              '**.payment_method': empty
+              '**.source': empty
+              '**.last4': empty
+              '**.fingerprint': empty
+              notification.data.object.billing_details.address.country: keep
+              notification.data.object.billing_details.address.state: keep
+              notification.data.object.billing_details.address.city: city
+              notification.data.object.billing_details.address.postal_code: postcode
+              notification.data.object.shipping.address.country: keep
+              notification.data.object.shipping.address.state: keep
+              notification.data.object.shipping.address.city: city
+              notification.data.object.shipping.address.postal_code: postcode
+              notification.data.object.address.city: empty
+              notification.data.object.address.postal_code: empty
+            address:
+              - country: notification.data.object.billing_details.address.country
+                state: notification.data.object.billing_details.address.state
+                city: notification.data.object.billing_details.address.city
+                postcode: notification.data.object.billing_details.address.postal_code
+              - country: notification.data.object.shipping.address.country
+                state: notification.data.object.shipping.address.state
+                city: notification.data.object.shipping.address.city
+                postcode: notification.data.object.shipping.address.postal_code
+            else: hash
+          extended_args:
+            json:
+              '**.name': name
+              '**.customer_name': name
+              '**.email': email
+              '**.receipt_email': email
+              '**.customer_email': email
+              '**.phone': phone
+              '**.line1': street
+              '**.line2': street
+              '**.payment_method': empty
+              '**.source': empty
+              '**.last4': empty
+              '**.fingerprint': empty
+              notification.data.object.billing_details.address.country: keep
+              notification.data.object.billing_details.address.state: keep
+              notification.data.object.billing_details.address.city: city
+              notification.data.object.billing_details.address.postal_code: postcode
+              notification.data.object.shipping.address.country: keep
+              notification.data.object.shipping.address.state: keep
+              notification.data.object.shipping.address.city: city
+              notification.data.object.shipping.address.postal_code: postcode
+              notification.data.object.address.city: empty
+              notification.data.object.address.postal_code: empty
+            address:
+              - country: notification.data.object.billing_details.address.country
+                state: notification.data.object.billing_details.address.state
+                city: notification.data.object.billing_details.address.city
+                postcode: notification.data.object.billing_details.address.postal_code
+              - country: notification.data.object.shipping.address.country
+                state: notification.data.object.shipping.address.state
+                city: notification.data.object.shipping.address.city
+                postcode: notification.data.object.shipping.address.postal_code
+      # wc_stripe_process_payment_intent_metadata: {payment_intent_id,
+      # request: {description, metadata: {customer_name, customer_email,
+      # site_url, order_id, order_key, signature, …}}}.
+      - column: hook
+        value: wc_stripe_process_payment_intent_metadata
+        columns:
+          args:
+            json:
+              '**.name': name
+              '**.customer_name': name
+              '**.email': email
+              '**.receipt_email': email
+              '**.customer_email': email
+              '**.phone': phone
+              '**.line1': street
+              '**.line2': street
+              '**.payment_method': empty
+              '**.source': empty
+              '**.last4': empty
+              '**.fingerprint': empty
+            else: hash
+          extended_args:
+            json:
+              '**.name': name
+              '**.customer_name': name
+              '**.email': email
+              '**.receipt_email': email
+              '**.customer_email': email
+              '**.phone': phone
+              '**.line1': street
+              '**.line2': street
+              '**.payment_method': empty
+              '**.source': empty
+              '**.last4': empty
+              '**.fingerprint': empty
