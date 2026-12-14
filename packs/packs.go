@@ -1428,14 +1428,20 @@ func mergeRules[V any](base, add map[string]V, fold func(string) string, merge f
 
 // mergeRule returns the rule of a column or key that base and add both
 // rule, named name in add and had in base: base's when they give the
-// same rule, else an error that starts with at and names name (as
-// sameRule's) between two packs. With ov, add is the config's: its rule
-// replaces base's, field by field where both are the fields of a value
-// of one form, and each replaced rule is listed in ov as prefix, kind
-// (column or key), and had, or as prefix, field, and had.path.
+// same rule, the fields of both when both are the fields of a value of
+// one form (joinFields), else an error that starts with at and names
+// name (as sameRule's) between two packs. With ov, add is the config's:
+// its rule replaces base's, field by field where both are the fields of
+// a value of one form, and each replaced rule is listed in ov as prefix,
+// kind (column or key), and had, or as prefix, field, and had.path.
 func mergeRule(base, add yaml.Node, key bool, prefix, kind, name, had, at string, ov *replaced) (yaml.Node, error) {
 	what := fmt.Sprintf("%s: %s %s", at, kind, name)
 	if ov == nil {
+		ra, errA := ruleOf(&base, key)
+		rb, errB := ruleOf(&add, key)
+		if errA == nil && errB == nil && !ra.equal(rb) && ra.Fields != nil && rb.Fields != nil && ra.JSON == rb.JSON {
+			return joinFields(&base, &add, key, what)
+		}
 		return base, sameRule(base, add, key, what)
 	}
 	rb, err := ruleOf(&add, key)
@@ -1536,6 +1542,60 @@ func mergeFields(base, add *yaml.Node) (yaml.Node, []string) {
 		out.Content = append(out.Content, scalarNode("else"), e)
 	}
 	return out, gone
+}
+
+// joinFields returns the rule node of a serialized or JSON value that a
+// pack and an earlier one both rule field by field, as an extension pack
+// rules the PayPal order in the session value that woocommerce.yaml
+// rules (M-007 plan): base's fields, then each of add's that base does
+// not name, and base's addresses with add's. A field that both name with
+// other rules, or an else that the two do not give the same, is an error
+// that starts with what and names the field or else; paths of the two
+// that can name one field, or a field in two addresses, fail as ruleOf
+// fails the joined rule.
+func joinFields(base, add *yaml.Node, key bool, what string) (yaml.Node, error) {
+	form, bFields, bAddress, bElse := ruleParts(base)
+	_, aFields, aAddress, aElse := ruleParts(add)
+	if (bElse == nil) != (aElse == nil) || bElse != nil && bElse.Value != aElse.Value {
+		return yaml.Node{}, fmt.Errorf("%s: else: an earlier pack rules it differently", what)
+	}
+	fields := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: slices.Clone(bFields.Content)}
+	for j := 0; j+1 < len(aFields.Content); j += 2 {
+		ap, ar := aFields.Content[j], aFields.Content[j+1]
+		named := false
+		for i := 0; i+1 < len(bFields.Content); i += 2 {
+			if bFields.Content[i].Value != ap.Value {
+				continue
+			}
+			if fieldRule(bFields.Content[i+1]) != fieldRule(ar) {
+				return yaml.Node{}, fmt.Errorf("%s: field %s: an earlier pack rules it differently", what, ap.Value)
+			}
+			named = true
+		}
+		if !named {
+			fields.Content = append(fields.Content, ap, ar)
+		}
+	}
+	out := yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: []*yaml.Node{form, fields}}
+	bAddrs, bErr := addressesOf(bAddress)
+	aAddrs, aErr := addressesOf(aAddress)
+	if err := cmp.Or(bErr, aErr); err != nil {
+		return yaml.Node{}, fmt.Errorf("%s: address: %w", what, yamlError(err))
+	}
+	if addrs := mergeAddresses(bAddrs, aAddrs, func(s string) string { return s }); len(addrs) > 0 {
+		seq := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
+		for _, a := range addrs {
+			seq.Content = append(seq.Content, a.node())
+		}
+		out.Content = append(out.Content, scalarNode("address"), seq)
+	}
+	if bElse != nil {
+		out.Content = append(out.Content, scalarNode("else"), bElse)
+	}
+	if _, err := ruleOf(&out, key); err != nil {
+		return yaml.Node{}, fmt.Errorf("%s: %w", what, err)
+	}
+	return out, nil
 }
 
 // fieldRule returns the rule of a field's node as mergeFields compares
