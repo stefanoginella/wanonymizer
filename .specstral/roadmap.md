@@ -38,6 +38,12 @@
 - B-026: The JSON report's `table_actions` entry of an `empty` table could carry the count of rows it removed, which only the text report gives (needs an AC change of M-006.AC-03) (added 2026-12-13)
 - B-027: An always entry stored as UTF-8 bytes in a latin1 table and dumped over a utf8mb4 connection comes out double-encoded (`Müller` as `MÃ¼ller`); no form of the list matches it, so the entry stays readable as mojibake; decide whether the lists also match the double-encoded form (M-006 F-86, outside D-20 and D-25) (added 2026-12-14)
 - B-028: A pack for Teams for WooCommerce Memberships, a separate paid add-on: a team invitation's `post_title` is the invitee's email and its `post_password` the invitation token, and the team posts name their members per seat ([R-010](research/R-010-woocommerce-extensions-data.md)); out of M-007's scope (added 2026-12-14)
+- B-029: The report's key-name filter hides only runs of 6 or more digits or hex digits, so a base62 gateway ID (`pi_…`, `cus_…`) in a key without a rule reaches the text and JSON reports as it is (M-007 review F-54, pre-existing since M-003 D-12) (added 2026-12-14)
+- B-030: More Subscriptions keys: the `cc` and `bcc` recipients of the `new_renewal_order` and `new_switch_order` emails (as `new_order` has them), and `keep` for `woocommerce_subscriptions_failed_scheduled_actions` and `woocommerce_subscriptions_early_renewal_lock_*`, today keys without a rule (M-007 T-03) (added 2026-12-14)
+- B-031: More Stripe keys that R-010 names outside M-007's Scope: `_stripe_multibanco`, the session key `wc_stripe_checkout_session`, and the options `wc_stripe_wh_*`, `wc_stripe_*oauth_*`, `woocommerce_stripe_<method>_settings`, today kept and swept (M-007 T-04) (added 2026-12-14)
+- B-032: More PayPal Payments session fields: the shipping name of `ppcp.order.purchase_units.*.shipping` (its address the sweep empties), and the checkout form's `account_username` and `order_comments`; and check the pre-3.0 `_production` and `_sandbox` fields of `woocommerce-ppcp-settings` against the plugin code (M-007 T-05) (added 2026-12-14)
+- B-033: A rewrite fuzz target with a recursive rule, so the fuzz runs exercise the recursive `empty-all` search of M-007 D-16 (added 2026-12-14)
+- B-034: The extensions fixture puts a deleted gift recipient's data on a subscription's line item; Subscriptions 9.5.0 writes it only on a parent order's item (`! wcs_is_subscription`) (M-007 review, test writer) (added 2026-12-14)
 
 ## Deferred
 

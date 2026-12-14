@@ -1,12 +1,19 @@
 ---
 id: M-007
+changelog:
+  - "Added: built-in packs for WooCommerce Subscriptions 9.5.0, Stripe 11.3.0, PayPal Payments 4.2.3 (with the retired PayPal Express Checkout keys), Memberships 1.30.4, and Bookings 3.19.0: their customer data, keys, and caches are replaced, emptied, or removed by rules, not left to the sweep."
+  - "Added: a copy's Subscriptions staging lock points at `example.invalid`, so renewals on the copy become manual orders with no gateway charge."
+  - "Added: the pack format's literal rule `{value: \"<text>\"}` writes a fixed text, and `empty-all` can stand on a recursive JSON or serialized path."
+  - "Changed: the report names every pack with rules, and after an extension row says that gateway IDs and subscription, membership, and booking dates were kept."
 ---
 
 ## Summary
 
-Five built-in extension packs (Subscriptions, Stripe, PayPal Payments, Memberships, Bookings) on top of the WooCommerce pack, the literal rule `{value: "<text>"}` (D-07), an explicit pack load order, and two report lines (the packs with rules, D-08; kept gateway IDs and dates after an extension row). T-01 to T-07 built and documented; AC tests 4386e0a.
+Five built-in extension packs (Subscriptions, Stripe, PayPal Payments, Memberships, Bookings) on top of the WooCommerce pack, the literal rule `{value: "<text>"}` (D-07), an explicit pack load order, two report lines (the packs with rules, D-08; kept gateway IDs and dates after an extension row), and recursive `empty-all` (D-16). AC tests 4386e0a and a33d963 (the amendments).
 
-The review (8 lenses, a second pass on unread files, 32 verifiers) gave 54 findings: fix round 1 fixed 26 (record `## Findings`); F-03, F-10, F-47, F-49 rejected. The user decided six gate-3 questions on 2026-12-14: spec amendments D-10 (profile field keys without a rule), D-11 (the staging lock in Subscriptions' own form), D-12 (Stripe receipt and voucher URLs, cashtag, tax ID, IBAN last 4 emptied), D-13 (the AC-07 checklist), D-14 (the PayPal birth date as a fixed DateTime), D-15 (membership dates under shared keys without a rule), and record D-16 (`empty-all` on a recursive path, a pack format change). Next: new AC tests for D-10 to D-14, fix round 2 for them and D-16, the re-review, then verify.
+The review (8 lenses, a second pass on unread files, 33 verifiers, 2 fix rounds, a re-review) gave 56 findings; F-03, F-10, F-47, F-49 rejected. The user decided seven gate-3 questions on 2026-12-14: spec amendments D-10 to D-15 and record D-16. Verify passed at 75de625 (make check, red runs of both AC-test commits).
+
+Open blockers for `/specstral:uat M-007`: F-12 (an event whose own object is a payment method keeps its `id`), F-16 (the AC-07 DDEV run proves the wc-logs check), F-42 (the legacy-card address rules lack their own canary), F-55 (`empty-all` empties a customer ID inside a payment method), F-56 (Boleto PDF, microdeposit, and redirect URLs kept). AC-07 runs in uat.
 
 ## Checklist
 
@@ -18,7 +25,7 @@ The review (8 lenses, a second pass on unread files, 32 verifiers) gave 54 findi
 - [x] T-06: the Memberships and Bookings packs
 - [x] T-07: the README, `docs/packs.md`, and `testing.md`
 - [x] review (skipped: UI/a11y: no UI; agent instructions: no prompts, skills, or agent files changed); open findings are blockers F-12, F-16, F-42, F-55, F-56
-- [ ] verify
+- [x] verify: checker pass at 75de625: make check (gofmt, vet and golangci-lint on 6 targets and the host, go mod tidy -diff, go test -race ./..., the memory tests, the build, the dependency check); the DoD items; specstral check; 4386e0a and a33d963 red for the right reason; AC-07 skipped: a manual uat check on DDEV (/specstral:uat); visual check skipped: no UI
 
 ## AC tests
 
@@ -80,7 +87,7 @@ The review (8 lenses, a second pass on unread files, 32 verifiers) gave 54 findi
 | F-48 | Medium | high | no | security | cmd/wanonymizer/m007_extensions_test.go:52 | sensitive-data-exposure: the reports are not scanned for the kept canary | fixed in 3b6bcd9 |
 | F-49 | Medium | medium | no | correctness | packs/woocommerce-subscriptions.yaml:42 | wrong-result: equal lock and notice values may hide the duplicate-site notice | rejected: refuted, class-wcs-staging.php:173 builds the key from the copy's current URL; the notice shows on every copy host |
 | F-53 | Medium | low | no | verifier | packs/woocommerce-paypal-payments.yaml:252 | lead: PayPal 4.2.3 stores `birthdate` as a DateTime (Payer.php:46); the sweep empties its strings and PHP cannot unserialize the session | fixed in f68f7e0 (D-14; red: a33d963, the DateTime's date and timezone emptied) |
-| F-54 | Medium | low | yes | verifier | internal/report/report.go:709 | lead: the key-name filter hides only runs of 6+ digits, so a base62 gateway ID in a key without a rule reaches the report | listed: pre-existing (M-003 D-12) |
+| F-54 | Medium | low | yes | verifier | internal/report/report.go:709 | lead: the key-name filter hides only runs of 6+ digits, so a base62 gateway ID in a key without a rule reaches the report | listed, B-029 |
 | F-55 | Medium | medium | no | spec/intent | packs/woocommerce-stripe.yaml:206 | ac-not-met: the recursive `empty-all` of D-16 also empties a gateway customer ID (`cus_`) inside an expanded payment method or source object, against D-01 and the kept-IDs report line | blocker (confirmed, red repro; no fix round left; a fix: `'**.customer': keep` in the four JSON blocks) |
 | F-56 | Medium | medium | yes | security | packs/woocommerce-stripe.yaml:261 | sensitive-data-exposure: a Boleto's `next_action.boleto_display_details.pdf` (the voucher as a PDF), `verify_with_microdeposits.hosted_verification_url`, and `redirect_to_url.url` (with the intent's client secret) are kept beside the emptied voucher URL (D-12) | blocker (confirmed, red repro; no fix round left) |
 
