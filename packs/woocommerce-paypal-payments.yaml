@@ -10,7 +10,285 @@
 # membership, and booking dates were kept. The format, the rules, and
 # what happens to a table, a column, or a key without a rule are those
 # of core.yaml.
+#
+# PayPal Payments has no table of its own. It keeps the payer's email
+# and phone, card digits, nonces, and IDs in order meta (on orders and
+# subscriptions, in HPOS and in posts), the PayPal customer IDs in user
+# meta, its credentials in options, a saved payment method's email and
+# card digits in payment token meta, and the PayPal order object and the
+# posted checkout form in the session. The PayPal subscription ID and
+# the Express Checkout billing agreement and vault IDs are recurring
+# agreements, emptied (D-01); the PayPal order, refund, tracking, and
+# customer IDs are kept, as they open a record only with the shop's
+# PayPal account. The client IDs and secrets, the OAuth details, and the
+# reCAPTCHA secrets are emptied, and the token, bearer, return-URL, and
+# cart transients are removed (D-02).
 format: 1
 
 tables:
+  # wp_options: the connection settings of PayPal Payments and of the
+  # retired Express Checkout, the agentic registration token, the
+  # reCAPTCHA secrets, and the transients.
   - suffix: options
+    keys:
+      rules:
+        # The connection: the client ID and secret are emptied, so the
+        # copy shows no connected account; the merchant's email gets the
+        # run's email replacement; the merchant ID, the country, and the
+        # other settings are kept and swept. The legacy option of the
+        # settings before 3.0 holds the same fields.
+        woocommerce-ppcp-data-common:
+          serialized:
+            client_id: empty
+            client_secret: empty
+            merchant_email: email
+        woocommerce-ppcp-settings:
+          serialized:
+            client_id: empty
+            client_secret: empty
+            merchant_email: email
+        # The OAuth connection details (with the auth token) and the
+        # token of agentic commerce: emptied whole.
+        ppcp_oauth_connection_details: empty
+        ppcp_agentic_registration_token: empty
+        # reCAPTCHA: the secret keys are emptied; the site keys are public
+        # and kept.
+        woocommerce_ppcp-recaptcha_settings:
+          serialized:
+            secret_key_v2: empty
+            secret_key_v3: empty
+        # The transients (D-02): the bearer token, the client credentials,
+        # ID token, and vault client token caches, the return URL of a
+        # PayPal order, and the cart of a PayPal order (with the user and
+        # session customer IDs), each with its timeout row: removed, and
+        # PayPal Payments fetches them again.
+        _transient_ppcp-paypal-bearerppcp-bearer: remove
+        _transient_timeout_ppcp-paypal-bearerppcp-bearer: remove
+        _transient_ppcp-client-credentials-cache*: remove
+        _transient_timeout_ppcp-client-credentials-cache*: remove
+        _transient_ppcp-id-token-cache*: remove
+        _transient_timeout_ppcp-id-token-cache*: remove
+        _transient_ppcp-vault-client-token-cache*: remove
+        _transient_timeout_ppcp-vault-client-token-cache*: remove
+        _transient_ppcp_ru_*: remove
+        _transient_timeout_ppcp_ru_*: remove
+        _transient_ppcp_cart_by_order_*: remove
+        _transient_timeout_ppcp_cart_by_order_*: remove
+        # The retired PayPal Express Checkout: the API username, password,
+        # signature, certificate, and subject, live and sandbox, are
+        # emptied; the other settings are kept and swept.
+        woocommerce_ppec_paypal_settings:
+          serialized:
+            api_username: empty
+            api_password: empty
+            api_signature: empty
+            api_certificate: empty
+            api_subject: empty
+            sandbox_api_username: empty
+            sandbox_api_password: empty
+            sandbox_api_signature: empty
+            sandbox_api_certificate: empty
+            sandbox_api_subject: empty
+
+  # wp_postmeta: the legacy copy of each order and subscription. The
+  # address, name, email, phone, and IP keys, and those of the legacy
+  # PayPal Standard IPN, are woocommerce.yaml's.
+  - suffix: postmeta
+    keys:
+      rules:
+        # The payer's, contact, and billing emails get the run's email
+        # replacement, the contact and billing phones the phone rule, the
+        # same as in the customer's user meta and orders.
+        _ppcp_paypal_payer_email: email
+        _ppcp_paypal_contact_email: email
+        _ppcp_paypal_billing_email: email
+        _ppcp_paypal_contact_phone: phone
+        _ppcp_paypal_billing_phone: phone
+        # The card's last digits are emptied, also inside the fraud result
+        # (AVS and CVV codes, the response code, and the card brand are
+        # kept and swept).
+        _ppcp_paypal_card_last_digits: empty
+        _ppcp_paypal_fraud_result:
+          serialized:
+            card_last_digits: empty
+        # The 3-D Secure and free-trial nonces, the free trial's setup
+        # token, and the OXXO payer-action URL: emptied.
+        _ppcp_card_3ds_resume: empty
+        _ppcp_free_trial_vault_nonce: empty
+        _ppcp_free_trial_setup_token: empty
+        ppcp_oxxo_payer_action: empty
+        # The PayPal subscription ID of a subscription, a recurring
+        # agreement: emptied (D-01).
+        ppcp_subscription: empty
+        # The PayPal order, refund, and tracking IDs, the order of a 3-D
+        # Secure resume, and the payment token's row ID: kept (D-01).
+        _ppcp_paypal_order_id: keep
+        _ppcp_refunds: keep
+        _ppcp_paypal_tracking_info_meta_name: keep
+        _ppcp_card_3ds_resume_order: keep
+        payment_token_id: keep
+        # The intent, payment mode and source, card brand, fees, 3-D
+        # Secure result, flags, and payment reference of a payment: no
+        # person (R-010), kept.
+        _ppcp_paypal_intent: keep
+        _ppcp_paypal_payment_mode: keep
+        _ppcp_paypal_payment_source: keep
+        _ppcp_paypal_card_brand: keep
+        _ppcp_paypal_fees: keep
+        _ppcp_paypal_refund_fees: keep
+        _ppcp_paypal_3DS_auth_result: keep
+        _ppcp_paypal_captured: keep
+        _ppcp_captured_vault_webhook: keep
+        _ppcp_processing: keep
+        _ppcp_cross_browser_appswitch: keep
+        _ppcp_wallet_quoted_total: keep
+        _ppcp_is_subscription_renewal: keep
+        ppcp_recaptcha_captcha_result: keep
+        ppcp_ratepay_payment_instructions_payment_reference: keep
+        # The retired PayPal Express Checkout: the billing agreement ID
+        # and the vault token that PayPal Payments converted it to, on a
+        # subscription, are recurring agreements, emptied (D-01); the
+        # transaction data (ID, amount, status) and the fee are kept.
+        _ppec_billing_agreement_id: empty
+        _ppec_ba_converted_to_vault_v3: empty
+        _woo_pp_txnData: keep
+        _paypal_transaction_fee: keep
+
+  # HPOS: wp_wc_orders_meta, the same keys as their legacy copy in
+  # wp_postmeta.
+  - suffix: wc_orders_meta
+    keys:
+      rules:
+        # The payer's, contact, and billing emails and phones.
+        _ppcp_paypal_payer_email: email
+        _ppcp_paypal_contact_email: email
+        _ppcp_paypal_billing_email: email
+        _ppcp_paypal_contact_phone: phone
+        _ppcp_paypal_billing_phone: phone
+        # The card's last digits, also inside the fraud result: emptied.
+        _ppcp_paypal_card_last_digits: empty
+        _ppcp_paypal_fraud_result:
+          serialized:
+            card_last_digits: empty
+        # Nonces, the setup token, and the OXXO payer-action URL: emptied.
+        _ppcp_card_3ds_resume: empty
+        _ppcp_free_trial_vault_nonce: empty
+        _ppcp_free_trial_setup_token: empty
+        ppcp_oxxo_payer_action: empty
+        # The PayPal subscription ID: emptied (D-01).
+        ppcp_subscription: empty
+        # The PayPal order, refund, and tracking IDs and the links: kept.
+        _ppcp_paypal_order_id: keep
+        _ppcp_refunds: keep
+        _ppcp_paypal_tracking_info_meta_name: keep
+        _ppcp_card_3ds_resume_order: keep
+        payment_token_id: keep
+        # The state of a payment: kept.
+        _ppcp_paypal_intent: keep
+        _ppcp_paypal_payment_mode: keep
+        _ppcp_paypal_payment_source: keep
+        _ppcp_paypal_card_brand: keep
+        _ppcp_paypal_fees: keep
+        _ppcp_paypal_refund_fees: keep
+        _ppcp_paypal_3DS_auth_result: keep
+        _ppcp_paypal_captured: keep
+        _ppcp_captured_vault_webhook: keep
+        _ppcp_processing: keep
+        _ppcp_cross_browser_appswitch: keep
+        _ppcp_wallet_quoted_total: keep
+        _ppcp_is_subscription_renewal: keep
+        ppcp_recaptcha_captcha_result: keep
+        ppcp_ratepay_payment_instructions_payment_reference: keep
+        # The retired PayPal Express Checkout: as in wp_postmeta.
+        _ppec_billing_agreement_id: empty
+        _ppec_ba_converted_to_vault_v3: empty
+        _woo_pp_txnData: keep
+        _paypal_transaction_fee: keep
+
+  # wp_usermeta: the PayPal vault customer ID, the customer ID that PayPal
+  # Payments gives a user (the invoice prefix and the user ID, or an
+  # older PayPal ID), and a guest's: kept (D-01). The dismissed notices
+  # (_ppcp_notice_*) are kept and swept, as a key without a rule.
+  - suffix: usermeta
+    keys:
+      rules:
+        _ppcp_target_customer_id: keep
+        ppcp_customer_id: keep
+        ppcp_guest_customer_id: keep
+
+  # wp_woocommerce_payment_tokenmeta: the details of a saved PayPal or
+  # card payment method. The email of a PayPal account gets the run's
+  # email replacement; the card's last digits are emptied and its brand
+  # kept. The core card keys (last4, expiry, card type) are
+  # woocommerce.yaml's.
+  - suffix: woocommerce_payment_tokenmeta
+    keys:
+      rules:
+        email: email
+        _ppcp_card_last4: empty
+        _ppcp_card_brand: keep
+
+  # wp_woocommerce_sessions: the session value ppcp, a serialized array
+  # in the session, holds the PayPal order (order, an object of the class
+  # ApiClient\Entity\Order with its payer) and the posted checkout form
+  # (checkout_form). A path names an object's property by its name, with
+  # no \0Class\0 or \0*\0 prefix, and the class names and prefixes stay
+  # byte for byte. The payer's names are the user's new names where they
+  # are the account's name (D-05 of M-005), its email and phone get their
+  # kinds, its street lines the fixed street value, and its city and
+  # postcode the address rules with its country (kept) beside them; its
+  # birth date and tax ID are emptied. The checkout form's fields get the
+  # rules of an order's address. The rest (the PayPal order, payer, and
+  # status IDs, the intent, the payment method, the terms) is kept and
+  # swept. These fields join those that woocommerce.yaml gives the
+  # session value; a field that the two rule differently fails the load.
+  - suffix: woocommerce_sessions
+    columns:
+      session_value:
+        serialized:
+          ppcp.order.payer.name.given_name: first-name
+          ppcp.order.payer.name.surname: last-name
+          ppcp.order.payer.email_address: email
+          ppcp.order.payer.birth_date: empty
+          ppcp.order.payer.address.country_code: keep
+          ppcp.order.payer.address.admin_area_1: keep
+          ppcp.order.payer.address.address_line_1: street
+          ppcp.order.payer.address.address_line_2: street
+          ppcp.order.payer.address.admin_area_2: city
+          ppcp.order.payer.address.postal_code: postcode
+          ppcp.order.payer.phone.phone.national_number: phone
+          ppcp.order.payer.tax_info.tax_id: empty
+          ppcp.checkout_form.billing_first_name: first-name
+          ppcp.checkout_form.billing_last_name: last-name
+          ppcp.checkout_form.billing_company: company
+          ppcp.checkout_form.billing_address_1: street
+          ppcp.checkout_form.billing_address_2: street
+          ppcp.checkout_form.billing_city: city
+          ppcp.checkout_form.billing_postcode: postcode
+          ppcp.checkout_form.billing_country: keep
+          ppcp.checkout_form.billing_state: keep
+          ppcp.checkout_form.billing_email: email
+          ppcp.checkout_form.billing_phone: phone
+          ppcp.checkout_form.shipping_first_name: first-name
+          ppcp.checkout_form.shipping_last_name: last-name
+          ppcp.checkout_form.shipping_company: company
+          ppcp.checkout_form.shipping_address_1: street
+          ppcp.checkout_form.shipping_address_2: street
+          ppcp.checkout_form.shipping_city: city
+          ppcp.checkout_form.shipping_postcode: postcode
+          ppcp.checkout_form.shipping_country: keep
+          ppcp.checkout_form.shipping_state: keep
+          ppcp.checkout_form.shipping_phone: phone
+        address:
+          - country: ppcp.order.payer.address.country_code
+            state: ppcp.order.payer.address.admin_area_1
+            city: ppcp.order.payer.address.admin_area_2
+            postcode: ppcp.order.payer.address.postal_code
+          - country: ppcp.checkout_form.billing_country
+            state: ppcp.checkout_form.billing_state
+            city: ppcp.checkout_form.billing_city
+            postcode: ppcp.checkout_form.billing_postcode
+          - country: ppcp.checkout_form.shipping_country
+            state: ppcp.checkout_form.shipping_state
+            city: ppcp.checkout_form.shipping_city
+            postcode: ppcp.checkout_form.shipping_postcode
