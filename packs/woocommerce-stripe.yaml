@@ -197,11 +197,14 @@ tables:
   # payer_name of a PayPal payment through Stripe, gets the new display
   # name of the user whom the value's email names where it is that
   # user's account name, else a name of its own. Street lines get the
-  # fixed street value. Payment method IDs and card fragments (the last 4
-  # digits, the fingerprint) are emptied. The rest (event, charge,
-  # intent, customer IDs, the order ID and key, the signature, and a Cash
-  # App cashtag, a Boleto tax ID, or the last 4 digits of an IBAN) is
-  # kept and swept.
+  # fixed street value. Payment method IDs (a payment_method or source
+  # string, and the generated_sepa_debit or generated_card that a
+  # payment made) and card fragments (the last 4 digits, the
+  # fingerprint) are emptied; the id of a payment method or source
+  # object, which a recursive path does not reach, is kept and swept.
+  # The rest (event, charge, intent, customer IDs, the order ID and key,
+  # the signature, and a Cash App cashtag, a Boleto tax ID, or the last
+  # 4 digits of an IBAN) is kept and swept.
   - suffix: actionscheduler_actions
     when:
       # wc_stripe_deferred_webhook: {type, data, notification}, the whole
@@ -241,6 +244,8 @@ tables:
               '**.address_zip': empty
               '**.payment_method': empty
               '**.source': empty
+              '**.generated_sepa_debit': empty
+              '**.generated_card': empty
               '**.last4': empty
               '**.fingerprint': empty
               notification.data.object.billing_details.address.country: keep
@@ -307,6 +312,8 @@ tables:
               '**.address_zip': empty
               '**.payment_method': empty
               '**.source': empty
+              '**.generated_sepa_debit': empty
+              '**.generated_card': empty
               '**.last4': empty
               '**.fingerprint': empty
               notification.data.object.billing_details.address.country: keep
@@ -374,6 +381,8 @@ tables:
               '**.line2': street
               '**.payment_method': empty
               '**.source': empty
+              '**.generated_sepa_debit': empty
+              '**.generated_card': empty
               '**.last4': empty
               '**.fingerprint': empty
             else: hash
@@ -391,5 +400,7 @@ tables:
               '**.line2': street
               '**.payment_method': empty
               '**.source': empty
+              '**.generated_sepa_debit': empty
+              '**.generated_card': empty
               '**.last4': empty
               '**.fingerprint': empty
