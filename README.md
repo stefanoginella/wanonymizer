@@ -725,7 +725,7 @@ switch order is an order, with the same rules.
 
 | Data | In the output |
 |---|---|
-| the staging lock, `wc_subscriptions_siteurl` and `wcs_ignore_duplicate_siteurl_notice` | the fixed URL `https://example.invalid` in the form that Subscriptions stores, `https://exa_[wc_subscriptions_siteurl]_mple.invalid`, whatever the live URL; an empty option stays empty |
+| the staging lock, `wc_subscriptions_siteurl` and `wcs_ignore_duplicate_siteurl_notice` | the fixed URL `https://example.invalid` in the form that Subscriptions stores, `https://example_[wc_subscriptions_siteurl]_.invalid`, whatever the live URL; an empty option stays empty |
 | a gift's recipient email (`_recipient_user_email_address`) | the new address that the same address gets everywhere in the run, as in the recipient's users row; a recipient is a user, with the core and WooCommerce rules |
 | a deleted gift recipient's data on a line item (`wcsg_deleted_recipient_data`) | emptied |
 | the PayPal Standard subscription profile IDs (`_paypal_subscription_id`, `_old_paypal_subscriber_id`, `_old_paypal_subscription_id`, `_switched_paypal_subscription_id`) in order meta, and `_paypal_subscription_id` in user meta | emptied |
@@ -754,7 +754,7 @@ the constant `WCS_FORCE_EMAIL` sends the subscription emails again.
 | the caches: `wcstripe_cache_*` (the Stripe account, payment methods with their billing details, checkout sessions), `wcstripe_prefetch_*`, and the transients `stripe_customer_*`, `stripe_sources_*`, and `stripe_payment_methods_*` with their timeout rows | removed; Stripe fetches them again |
 | payment token meta: `fingerprint`, `dob` (Klarna), and `cashtag` (Cash App) | emptied |
 | payment token meta: `email` (Link, Amazon Pay) | the new address that the same address gets everywhere in the run |
-| the args of the actions `wc_stripe_deferred_webhook` (a whole Stripe event) and `wc_stripe_process_payment_intent_metadata`, in `args` and `extended_args` | at any depth: each `name`, `customer_name`, `verified_name` (a bank payment's or a source owner's verified name), and `payer_name` (a PayPal payment through Stripe) a name (the new display name of the user whom the value's email names, where it is that user's first and last name joined by a space, else a name of its own), each `email`, `receipt_email`, and `customer_email` the run's email, each `phone` the phone rule, each `line1` and `line2` (and, in an event, `address_line1` and `address_line2`) `1 Example Street`, and each `payment_method`, `source`, `generated_sepa_debit`, `generated_card`, `last4`, and `fingerprint` string emptied, as a legacy card's `address_city` and `address_zip` in an event; in an event, the city and postcode of a billing or shipping address that holds its country beside it (`billing_details.address` and `shipping.address` of the event's object and of each charge of an older payment intent) by the address rules, and those of the event's other address places (a customer's address, a checkout session's customer and shipping details, a source's owner) emptied; the rest kept, and swept. The MD5 in `args` of args that sit in `extended_args` becomes a hash drawn from the run key |
+| the args of the actions `wc_stripe_deferred_webhook` (a whole Stripe event) and `wc_stripe_process_payment_intent_metadata`, in `args` and `extended_args` | at any depth: each `name`, `customer_name`, `verified_name` (a bank payment's or a source owner's verified name), and `payer_name` (a PayPal payment through Stripe) a name (the new display name of the user whom the value's email names, where it is that user's first and last name joined by a space, else a name of its own), each `email`, `receipt_email`, and `customer_email` the run's email, each `phone` the phone rule, each `line1` and `line2` (and, in an event, `address_line1` and `address_line2`) `1 Example Street`, each `payment_method` and `source` emptied, a string, or an object that Stripe expanded, such as a payment intent's `last_payment_error.payment_method` or a charge's `source`, with every string in it, its `id` included, but one that another rule here names, which gets that rule's value; each `generated_sepa_debit`, `generated_card`, `last4`, and `fingerprint` string emptied, as a legacy card's `address_city` and `address_zip` in an event; each `receipt_url`, `hosted_voucher_url`, and `hosted_instructions_url` (a receipt, voucher, or bank transfer page that opens without the shop's account), Cash App `cashtag`, Boleto `tax_id`, and `iban_last4` (the last 4 digits of an IBAN) emptied; in an event, the city and postcode of a billing or shipping address that holds its country beside it (`billing_details.address` and `shipping.address` of the event's object and of each charge of an older payment intent) by the address rules, and those of the event's other address places (a customer's address, a checkout session's customer and shipping details, a source's owner) emptied; the rest kept, and swept. The MD5 in `args` of args that sit in `extended_args` becomes a hash drawn from the run key |
 
 #### PayPal Payments
 
@@ -770,7 +770,7 @@ the constant `WCS_FORCE_EMAIL` sends the subscription emails again.
 | `ppcp_oauth_connection_details` and `ppcp_agentic_registration_token`, and `secret_key_v2` and `secret_key_v3` of `woocommerce_ppcp-recaptcha_settings` | emptied; the reCAPTCHA site keys, which are public, kept |
 | `woocommerce_ppec_paypal_settings` of PayPal Express Checkout: `api_username`, `api_password`, `api_signature`, `api_certificate`, and `api_subject`, and their `sandbox_api_` forms | emptied; the other settings kept, and swept |
 | the transients of the bearer token, the client credentials, ID token, and vault client token caches, the return URL of a PayPal order (`ppcp_ru_*`), and the cart of a PayPal order (`ppcp_cart_by_order_*`), with their timeout rows | removed; PayPal Payments fetches them again |
-| the session value `ppcp` (`woocommerce_sessions`): the PayPal order, a serialized PHP object, and the posted checkout form | the payer's given name and surname as the names of an address, email, and phone by their rules, street lines `1 Example Street`, city and postcode by the address rules with the country beside them, and birth date and tax ID emptied; the checkout form's billing and shipping fields by the rules of an order's address; the class names and the rest kept, and swept |
+| the session value `ppcp` (`woocommerce_sessions`): the PayPal order, a serialized PHP object, and the posted checkout form | the payer's given name and surname as the names of an address, email, and phone by their rules, street lines `1 Example Street`, city and postcode by the address rules with the country beside them, the birth date, a PHP `DateTime`, the date `1970-01-01 00:00:00.000000` with its time zone kept, so PHP still reads the session, and the tax ID emptied; the checkout form's billing and shipping fields by the rules of an order's address; the class names and the rest kept, and swept |
 
 #### Memberships
 
@@ -781,7 +781,8 @@ the constant `WCS_FORCE_EMAIL` sends the subscription emails again.
 | a membership's dates (`_start_date`, `_end_date`, `_cancelled_date`, `_paused_date`, `_free_trial_end_date`), paused intervals, `_locked`, and links to its order, product, subscription, group, and previous owners (`_order_id`, `_product_id`, `_subscription_id`, `_has_installment_plan`, `_group_id`, `_previous_owners`), and a note's `notified` | no rule, as other plugins write the same keys on their own posts: kept, and swept, which leaves a date or an ID as it is, and listed as keys without a rule; with `--strict`, removed |
 | a membership note (comment type `user_membership_note`) that WooCommerce writes itself, author `WooCommerce` | its author, agent, and body kept, and swept; its email by the core comment rule. A transfer note keeps the two usernames it quotes |
 | a membership note that staff write | the core comment rules (see [comments and commentmeta](#comments-and-commentmeta)): the body becomes filler and the agent is emptied |
-| the profile field values: user meta `_wc_memberships_profile_field_<slug>`, order item meta `_wc_memberships_member_profile_fields`, and the session's `member_profile_fields` | kept, and swept, so a select or checkbox value still matches its options; a project config can rule a site's own field |
+| the profile field values in user meta, `_wc_memberships_profile_field_<slug>` | no rule, as the slugs are the site's own: kept, and swept with the name hints of the slug, so a `date_of_birth` or `home_address` field is emptied and a `full_name` field gets a name, and listed as keys without a rule; with `--strict`, removed; a project config can rule a site's own field |
+| the profile field values in order item meta, `_wc_memberships_member_profile_fields`, and in the session's `member_profile_fields` | kept, and swept, so a select or checkbox value still matches its options |
 | the content rules and the profile field definitions (`wc_memberships_rules`, `wc_memberships_profile_fields`), and the memberships an order granted (`_wc_memberships_access_granted`) | kept |
 | the Memberships settings of products and posts (`_wc_memberships_*` in postmeta) | no rule: kept, and swept, and listed as keys without a rule; with `--strict`, removed |
 
@@ -812,16 +813,15 @@ and can still point to a person together with other records:
   booking dates and the booking's time zone: they can match a bank
   statement or a calendar. The report says so.
 - Stripe: a city or postcode at a place of a Stripe event that no rule
-  names, such as `last_payment_error.payment_method.billing_details.address`,
-  is not redrawn: the sweep reads it, and empties it by its name hint
-  (`city`, `postal_code`, or the `address` above it; see
-  [Name hints](#name-hints)), so a field there under a name without a
-  hint stays. A legacy card's `address_country` and `address_state`
-  are swept the same way. The `id` of a payment method or source
-  object, such as `last_payment_error.payment_method` or a charge's
-  `source` card, has no rule: kept, and swept. In an event, a Cash App
-  `cashtag`, a Boleto `tax_id`, and an `iban_last4` (the last 4 digits
-  of a SEPA debit's IBAN) have no rule: kept, and swept.
+  names, such as an invoice's `customer_address`, is not redrawn: the
+  sweep reads it, and empties it by its name hint (`city`,
+  `postal_code`, or the `address` above it; see
+  [Name hints](#name-hints)), so a field there under a
+  name without a hint stays. A legacy card's `address_country` and
+  `address_state` are swept the same way. The `id` of an event whose
+  own object is a payment method or a source (such as
+  `payment_method.attached`) has no rule, as no rule tells it from the
+  ID of a charge or an intent: kept, and swept.
   `_stripe_multibanco` (a Multibanco payment reference), the session's
   `wc_stripe_checkout_session`, and the site's own checkout fields that
   express checkout copies into order meta have no rule: kept, and
@@ -845,7 +845,8 @@ and can still point to a person together with other records:
   `woocommerce_ppec_payer_id_*` are kept and swept. Order notes that
   quote a card's brand and last 4 digits follow the rules of order
   notes: a note that WooCommerce writes keeps them.
-- Memberships: the profile field values beyond what the sweep finds,
+- Memberships: the profile field values beyond what the sweep finds
+  (in user meta, with the name hints of their slugs),
   and the usernames that a transfer note by WooCommerce quotes.
 - Memberships and Bookings were written from older public code
   (1.26.11 and 2.2.0): a key that a later version added and the sources

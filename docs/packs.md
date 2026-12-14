@@ -275,7 +275,7 @@ Every rule but `remove` leaves an empty or NULL value as it is.
 | `email-list` | each address of a list separated by commas as `email`, the commas and spaces kept |
 | `hash` | a trailing run of 32 or more hex digits drawn again in hex of its length and case, unique in the run; any other value kept, as `keep` |
 | `remove` | for a key only: the row leaves the output, whatever its value |
-| `empty-all` | for a field of a serialized or JSON value only: every string under the field emptied, whatever its shape; its keys, numbers, and structure kept |
+| `empty-all` | for a field of a serialized or JSON value only, on a fixed or a recursive path: every string under the field emptied, whatever its shape; its keys, numbers, and structure kept |
 | `{value: "<text>"}` | the text, written as a map: the literal rule, for a column, a key, or a field of a serialized or JSON value |
 
 The literal rule writes the same text for every value that it takes,
@@ -325,9 +325,19 @@ named by its index, or by `*`. A `json` path can also be recursive:
 `**.<property>` names the string of every property of that name at any
 depth, in arrays too, the property not digits only; a value of
 another shape there is read on, not emptied. A recursive path is never
-ruled `empty-all` and is never an address field. Two paths of one value
-that can name the same field fail the load, also `**.email` beside a
-path that holds `email` as a part, or beside an `empty-all` path.
+an address field. Two paths of one value that can name the same field
+fail the load, also `**.email` beside a path that holds `email` as a
+part, or beside an `empty-all` path.
+
+A recursive path ruled `empty-all`, in a `json` or a `serialized`
+value, takes each value of its property wherever it sits: a string is
+emptied, and an array or object there has every string in it emptied,
+its keys, numbers, and structure kept. A string inside it that another
+recursive path names takes that path's rule instead, so `**.name: name`
+beside `**.source: empty-all` still replaces a name inside a source
+object, and every other string of that object, an ID included, is
+emptied. In a `serialized` value, a recursive path takes `empty-all`
+only, and it also reads a string that holds a serialized value.
 
 Beside `serialized` or `json`:
 
@@ -366,6 +376,7 @@ tables:
       payload:
         json:
           "**.email": email
+          "**.card": empty-all
           customer.phone: phone
           shop.url: {value: "https://example.invalid"}
         else: hash
@@ -1097,7 +1108,7 @@ for the five extension packs (each value and the risk that stays in
   emails; empties the external trigger token, the PayPal API usernames
   and profile IDs it keeps in options, PayPal Standard subscription
   profile IDs, and a deleted gift recipient's data; writes the fixed
-  `https://exa_[wc_subscriptions_siteurl]_mple.invalid` into its
+  `https://example_[wc_subscriptions_siteurl]_.invalid` into its
   staging lock (the literal rule), so that every copy is a duplicate
   site whose renewals are manual; and keeps the schedule dates, the
   statuses, the links between subscriptions and orders, and its
@@ -1108,12 +1119,17 @@ for the five extension packs (each value and the risk that stays in
   method's email, and the payer's names, emails, phones, and street
   lines in the Stripe events and requests of Action Scheduler args,
   with an event's city and postcode by the address rules where its
-  country sits beside them, else emptied; removes its caches and
+  country sits beside them, else emptied; in those args, empties a
+  payment method or source that Stripe expanded into an object with
+  `empty-all` on a recursive path, its ID included, and the receipt
+  URLs, the hosted voucher and instructions URLs, a cashtag, a tax
+  ID, and the last 4 digits of an IBAN; removes its caches and
   transients and the plain-text
   `account_password` of older versions; and keeps the customer,
   intent, charge, checkout session, mandate, and refund IDs. A city or
   postcode at a place of an event that no rule names is left to the
-  sweep.
+  sweep, and so is the ID of an event whose own object is a payment
+  method or a source.
 - PayPal Payments: it replaces the payer's, contact, and billing
   emails and phones, the merchant email, a saved account's email, and
   the payer and checkout form fields of the session's `ppcp` value;
@@ -1121,13 +1137,19 @@ for the five extension packs (each value and the risk that stays in
   subscription ID, Express Checkout's billing agreement IDs, the client
   IDs and secrets, the OAuth details, the reCAPTCHA secrets, and
   Express Checkout's API credentials; removes the token, bearer,
-  return-URL, and cart transients; and keeps the PayPal order, refund,
-  tracking, and customer IDs. The shipping name and payee of the
+  return-URL, and cart transients; writes the fixed date 1970-01-01
+  into the payer's birth date in the session, a PHP `DateTime` whose
+  time zone stays; and keeps the PayPal order, refund, tracking, and
+  customer IDs. The shipping name and payee of the
   session's PayPal order, and the session's other PayPal keys, are
   left to the sweep.
 - Memberships: it empties the renewal login token; keeps a membership
   note by WooCommerce and its usernames, swept, and gives a staff note
-  the core comment rules; and keeps the profile field values, swept. A
+  the core comment rules; and keeps the profile field values, swept.
+  The profile field keys in user meta have no rule: their values are
+  swept with the name hints of their slugs, so a `date_of_birth`, a
+  `home_address`, or a `full_name` field is emptied or replaced, they
+  are listed as keys without a rule, and `--strict` removes them. A
   membership's dates and links sit in meta keys that other plugins
   write too (`_start_date`, `_order_id`, …): they have no rule, so they
   are kept and swept and listed as keys without a rule, and `--strict`
