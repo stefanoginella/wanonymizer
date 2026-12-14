@@ -20,6 +20,8 @@
 - T-05: the always list: the filler kind in `internal/pseudo`, the whole-word matcher, its use on every string value that leaves the run, and the `always_replaced` count.
 - T-06: the never list in `internal/sweep` and the `never_kept` count.
 - T-07: `docs/packs.md`, the README section, and `testing.md` (the config fixture, the risk rows) and `architecture.md` (`internal/config`, the boundary that it reads the config files, the report keys).
+- T-08: `packs` and the report: a config table takes a built-in table whole (spec D-19): an `action` on a built-in suffix, or a suffix that ends in a built-in suffix; each built-in table taken is listed in `config_overrides` and the text report; replaces build decision D-10.
+- T-09: `internal/pseudo` and `internal/always`: the filler keeps the entry's shape, and the lists match in the statement's charset (spec D-20), closing review findings F-01 and F-18.
 
 ## Test design
 

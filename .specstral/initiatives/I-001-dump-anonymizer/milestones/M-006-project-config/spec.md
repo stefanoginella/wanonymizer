@@ -5,7 +5,7 @@ type: feature
 rigor: strict
 uat: no
 status: building
-spec_hash: 136676b3dc2c5a84c2ea9e007a205dabcbf708c0f0da88edc145fd5d70443f45
+spec_hash: 0cc37868284d0b3b3c82f47786db84d05ac69481365959f3a0664942de386351
 ac_test_commits:
   - 7945060eccf6006bd8b9f3bbe6ccedab755207bf 136676b3dc2c
 ---
@@ -57,3 +57,8 @@ A WordPress developer, agency, or support team whose site runs custom plugins an
 | D-07 | An always-anonymize entry matches as a whole word or phrase, in ASCII without case, in every string value of the output (inside serialized and JSON values, in `keep` tables, and in the site domain too); the docs warn that an entry in the domain changes the domain | The user's choice (2026-12-12): a brand in a URL is the same leak. Presidio's deny list matches a whole word, case-insensitive (pattern_recognizer.py, 2.2.366, read 2026-12-12) | The site domain left out: the brand stays in every link. A substring anywhere: hits inside unrelated words |
 | D-08 | The never-anonymize list stops only the sweep: a value that the sweep would replace (an email, a phone number, an IP address, a known user's value, or a hinted value) and that equals an entry, in ASCII without case, stays; rules still replace it | The user's choice (2026-12-12). Presidio's allow list only filters detections (analyzer_engine.py, 2.2.366, read 2026-12-12), and a config rule `keep` keeps a ruled value (D-02) | Also the rules: one line weakens a built-in rule |
 | D-09 | The gitignore advice is in the docs only: `docs/packs.md` and the README give the line `*.local.yaml` and its reason, and the docs' example config starts with that comment | The user's choice (2026-12-12): the tool reads no git state, and a check without git would guess. No dump tool read has a local file; gdpr-dump and Greenmask advise environment variables for secrets (read 2026-12-12) | A run-time warning when the local file sits in a git work tree and no `.gitignore` names it: a partial reading of gitignore rules that can warn wrongly or miss |
+
+## Amendments
+
+- D-19: A config table takes a built-in table whole, in place of build decision D-10, when it gives an `action` on a built-in suffix (for example `- suffix: users` with `action: keep`) or when its suffix ends in a built-in suffix (`wp_users`, `acme_postmeta`, by the longest suffix of D-03): the built-in rules of that table do not apply to the dump tables it takes, and the report (text and JSON `config_overrides`) lists each built-in table taken, by its suffix and `table`, with the config suffix that takes it. A config table with the same suffix and no action still merges rule by rule (D-02). The user's choice (2026-12-14), after review findings F-02, F-12, and F-14: a whole-table choice fits the big log and session tables of built-in packs, and a takeover that the report does not name is silent.
+- D-20: The always filler keeps the entry's shape: an ASCII letter becomes an ASCII letter, a non-ASCII letter becomes a non-ASCII letter of the same UTF-8 byte length (one that cp1252 holds when the entry's letter does), and every other character stays; the lists match in the statement's charset (UTF-8, or cp1252 for latin1), so one entry has one filler text in the run, of the entry's length in bytes in each charset (AC-05) and of its length in characters (D-06's column fit). The user's choice (2026-12-14), after review findings F-01 and F-18; it was build decision D-16, and the AC-05 tests that required an ASCII-only filler change with it.
