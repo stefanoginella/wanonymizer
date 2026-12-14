@@ -196,7 +196,8 @@ swept, or removed with `--strict`. A dump table whose name ends in a
 suffix but whose columns the dump does not give (an `INSERT` without a
 column list, and no `CREATE TABLE` before it) stops the run, since the
 tool cannot tell whether the rules apply. A table with an `action` and
-no `match` or column rules needs no columns: without `--prefix`, its
+no `match` or column rules (a config `action` on a built-in suffix
+keeps the built-in `match`) needs no columns: without `--prefix`, its
 name alone makes a dump table its table, so it does not stop the run.
 With `--prefix`, a dump table whose name ends in its suffix but is not
 PREFIX plus the suffix, and whose columns the dump does not give, still
@@ -673,9 +674,16 @@ rules, when:
   and a dump table that it does not fit, such as `wp_2_users`, keeps
   the built-in rules.
 
-None of the built-in table's rules, nor its match columns, applies to
-the dump tables that the config table takes: only the config table's
-own `action`, `match`, and rules do. A `keep` or `empty` table still
+None of the built-in table's rules applies to the dump tables that the
+config table takes: only the config table's own `action`, `match`, and
+rules do. A config table with an `action` on a built-in suffix and no
+`match` of its own keeps the built-in table's match columns, so it
+takes only the dump tables that the built-in table took: `keep` on
+`users` takes `wp_users`, not a plugin's `wp_acme_users` without core's
+users columns, and, like the built-in table, needs the dump to give the
+columns of its tables. A `match` of the config table replaces them. A
+config table whose suffix ends in a built-in suffix has only its own
+`match`. A `keep` or `empty` table still
 holds no rules of its own (see
 [Whole-table choices](#whole-table-choices-action)). With a config
 table `wp_users` that rules only a plugin's phone column, the dump

@@ -124,9 +124,11 @@
 // replaces the pack's, and each replaced rule is listed (M-006 D-02).
 // A config table with an action on a suffix of the packs, or with a
 // suffix that ends in one, takes the pack table whole instead (D-19):
-// none of its rules or match columns applies where the config table
-// does, and the table taken is listed. An address of the config replaces each address of the packs
-// that shares one of its fields; a field whose rule the config changes
+// none of its rules applies where the config table does, and the table
+// taken is listed. A config action on a suffix of the packs, with no
+// match of its own, keeps the pack table's match columns (D-21). An
+// address of the config replaces each address of the packs that shares
+// one of its fields; a field whose rule the config changes
 // leaves its address, and a city or postcode left outside every address
 // takes empty (D-14). The config's key rules come before the packs':
 // a key that a config rule matches, exactly or by a pattern, takes it.
@@ -953,6 +955,12 @@ func load(docs []packDoc) (*Pack, []Override, error) {
 			if len(at) == 1 && d.config && tf.Action != "" {
 				// A config action on a suffix of the packs takes their
 				// table whole (M-006 D-19): none of its rules applies.
+				// Without a match of its own, it keeps the pack table's
+				// match columns (D-21), so it takes no dump table that the
+				// pack table did not.
+				if len(tf.Match) == 0 {
+					tf.Match = slices.Clone(files[at[0]].Match)
+				}
 				t, err := newTable(tf)
 				if err != nil {
 					return nil, nil, fail(err)
