@@ -25,7 +25,7 @@ Open blockers for `/specstral:uat M-007`: F-12 (an event whose own object is a p
 - [x] T-06: the Memberships and Bookings packs
 - [x] T-07: the README, `docs/packs.md`, and `testing.md`
 - [x] review (skipped: UI/a11y: no UI; agent instructions: no prompts, skills, or agent files changed); open findings are blockers F-12, F-16, F-42, F-55, F-56
-- [x] verify: checker pass at 75de625: make check (gofmt, vet and golangci-lint on 6 targets and the host, go mod tidy -diff, go test -race ./..., the memory tests, the build, the dependency check); the DoD items; specstral check; 4386e0a and a33d963 red for the right reason; AC-07 skipped: a manual uat check on DDEV (/specstral:uat); visual check skipped: no UI
+- [x] verify: checker pass at 75de625: make check (gofmt, vet and golangci-lint on 6 targets and the host, go mod tidy -diff, go test -race ./..., the memory tests, the build, the dependency check); the DoD items; specstral check; 4386e0a and a33d963 red for the right reason; AC-07 skipped: a manual uat check on DDEV (/specstral:uat); visual check skipped: no UI; CI green at 0e247e5 (runs 49382741698, 49382727611) after one fix loop: 8b3cb7b (a faster whole-value helper), e3caa92 (`make test` -timeout 25m), 0e247e5 (the signal test waits for the stream; macOS runner capacity cancelled two jobs, a rerun passed)
 
 ## AC tests
 
