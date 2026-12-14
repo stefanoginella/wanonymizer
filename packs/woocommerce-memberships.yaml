@@ -21,7 +21,7 @@
 # and links sit in keys that other plugins write too, so they have no
 # rule and are kept and swept, as a date or an ID is; a note by WooCommerce itself is kept and swept, a note by
 # staff gets the core comment rules (D-03); the profile field values are
-# kept and swept (D-04).
+# kept and swept (D-04), and those in user meta have no rule (D-10).
 format: 1
 
 tables:
@@ -84,17 +84,18 @@ tables:
   # cart before checkout, the session's member_profile_fields, as
   # woocommerce.yaml sweeps every session field that it does not name.
 
-  # wp_usermeta: the profile field values and the member's notices.
+  # wp_usermeta: the member's notices. Each profile field's value,
+  # _wc_memberships_profile_field_ and the field's slug, has no rule
+  # (D-10): the slugs are the site's own, so no fixed rule fits, and a
+  # keep rule would turn the sweep's name hints off, so a date_of_birth,
+  # home_address, or full_name slug would keep its value. As keys without
+  # a rule, they are kept and swept with their name hints (a text field
+  # as typed, a checkbox yes or no, a multi-select serialized, a file an
+  # attachment ID), listed in the report, and removed with --strict; the
+  # project config can rule a site's own field.
   - suffix: usermeta
     keys:
       rules:
-        # Each profile field's value, _wc_memberships_profile_field_ and
-        # the field's slug (D-04): the slugs are the site's own, so no
-        # fixed rule fits; a text field as typed, a checkbox yes or no, a
-        # multi-select serialized, a file an attachment ID. Kept and
-        # swept, so a select still matches its options; the project
-        # config can rule a site's own field.
-        _wc_memberships_profile_field_*: keep
         # Notice flags, the hidden admin columns, and the temporary-user
         # flag: kept.
         _wc_memberships_show_user_incomplete_profile_notice: keep
