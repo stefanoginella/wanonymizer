@@ -2,7 +2,9 @@
 
 > **Work in progress: not ready for real data.** There is no release
 > yet. The current binary changes the tables of WordPress core, on a
-> single site and on a multisite network, and those of WooCommerce,
+> single site and on a multisite network, those of WooCommerce, and
+> the data of five WooCommerce extensions (Subscriptions, Stripe,
+> PayPal Payments, Memberships, and Bookings),
 > and sweeps every other value, the tables of other plugins and themes
 > included, for the emails, phone numbers, IP addresses, and keys that
 > it can recognise: the rest of that data stays as it is. Do not use it
@@ -40,9 +42,12 @@ post gets the password `wanonymizer-post`. A second pack has rules for
 WooCommerce 11.3.1: its orders, customers, addresses, sessions, keys,
 and settings (see
 [What a run changes in a WooCommerce shop](#what-a-run-changes-in-a-woocommerce-shop)).
-Rules for other plugins, WooCommerce extensions included, are planned,
-not shipped; a project config adds the rules of your own plugins and
-tables (see [The project config](#the-project-config)). See
+Five more packs have rules for WooCommerce Subscriptions, Stripe,
+PayPal Payments, Memberships, and Bookings (see
+[What a run changes with the WooCommerce extensions](#what-a-run-changes-with-the-woocommerce-extensions)).
+Rules for other plugins and extensions are planned, not shipped; a
+project config adds the rules of your own plugins and tables (see
+[The project config](#the-project-config)). See
 [What it does not cover yet](#what-it-does-not-cover-yet).
 
 ## Usage
@@ -114,7 +119,8 @@ Flags:
 - `--prefix PREFIX`: apply the rules only to the core tables of
   PREFIX, such as `wp_` or `wp_2_`: the tables named PREFIX plus a core
   table's name, such as `wp_2_posts`, and the same for the tables of
-  WooCommerce, such as `wp_2_wc_orders`. Without it, the rules apply to
+  WooCommerce and its extensions, such as `wp_2_wc_orders`. Without it,
+  the rules apply to
   each table whose name ends in a core table's name, such as `users`,
   `posts`, or `options`, or in the name of a WooCommerce table, such as
   `wc_orders`, and that has the columns of that table, for any prefix. So the per-site tables of a network
@@ -607,7 +613,7 @@ shop had no rule (see [FILE, stdin, and the names](#file-stdin-and-the-names)).
 | the `args` of an action whose JSON sits in `extended_args` | `args` holds the MD5 of that JSON, and someone who guesses the args could confirm the guess with it: it becomes a hash drawn from the run key |
 | the other actions' args, the action logs, and the database log (`woocommerce_log`) | kept, and swept |
 | the tax and shipping tables, order items and their meta, and the lookup and stats tables | kept |
-| WooCommerce's own settings, by name (pages, flags, units, formats, endpoints, stock and tax settings, the HPOS and feature switches, versions), and its user meta of no person (`_woocommerce_tracks_anon_id`, `dismissed_*_notice`, `wc_admin_*`, and the `woocommerce_admin_*` screen settings) | kept, and swept, also with `--strict`; the store's sender and reply-to names, email footer, store notice, and privacy policy texts have no rule, and an extension's option has none either |
+| WooCommerce's own settings, by name (pages, flags, units, formats, endpoints, stock and tax settings, the HPOS and feature switches, versions), and its user meta of no person (`_woocommerce_tracks_anon_id`, `dismissed_*_notice`, `wc_admin_*`, and the `woocommerce_admin_*` screen settings) | kept, and swept, also with `--strict`; the store's sender and reply-to names, email footer, store notice, and privacy policy texts have no rule, and an extension's option has one only in the extension's pack (see [What a run changes with the WooCommerce extensions](#what-a-run-changes-with-the-woocommerce-extensions)) |
 
 #### Keys and secrets
 
@@ -659,14 +665,188 @@ together with other records:
   order notes, of order attribution, of order item meta, and of the
   logs, beyond what the sweep finds.
 
-Not covered by this pack: WooCommerce extensions, such as
-Subscriptions, Stripe, PayPal Payments, Memberships, and Bookings, and
-their options, whose tables and keys get the sweep only, or are
-removed with `--strict`, until a pack for them or your project config
-rules them; a plugin's data inside
+Not covered by this pack: the WooCommerce extensions, which have packs
+of their own for Subscriptions, Stripe, PayPal Payments, Memberships,
+and Bookings (see the next section); any other extension, such as
+WooPayments, Square, or Braintree, and its options, whose tables and
+keys get the sweep only, or are removed with `--strict`, until a pack
+for it or your project config rules them; a plugin's data inside
 order item meta and cart items, such as a product add-on's text, kept
 and swept; and the older Action Scheduler stores
 (`scheduled-action` posts and `action_log` comments), kept and swept.
+
+### What a run changes with the WooCommerce extensions
+
+Five more packs rule the data of paid WooCommerce extensions, each in
+its own file with a comment that says why for each rule. They load
+after the WooCommerce pack and add their rules to the core and
+WooCommerce tables (usermeta, postmeta, options, posts, comments,
+commentmeta, `wc_orders_meta`, order item meta, payment token meta,
+sessions, and the Action Scheduler args), and rule the few tables of
+their own. A pack reads no plugin list: it changes the rows of its
+extension wherever the dump holds them, and nothing in a dump without
+them. As in the WooCommerce pack, an empty or NULL value stays as it
+is, a value that a rule keeps is still swept (a field inside a
+serialized or JSON value too), and a table, key, or field that no rule
+names is swept, or removed or emptied with `--strict`.
+
+Each pack was written from one version of its extension and the
+sources below. A later version may store data under keys that the pack
+does not know: those are kept and swept, and the report lists them as
+keys without a rule (see [The report](#the-report)).
+
+| Pack | File | Written for | Read from |
+|---|---|---|---|
+| Subscriptions | [`packs/woocommerce-subscriptions.yaml`](packs/woocommerce-subscriptions.yaml) | WooCommerce Subscriptions 9.5.0 | its code in the GPL mirror `pronamic/woocommerce-subscriptions`, tag v9.5.0 |
+| Stripe | [`packs/woocommerce-stripe.yaml`](packs/woocommerce-stripe.yaml) | WooCommerce Stripe Payment Gateway 11.3.0 | its public code, tag 11.3.0 |
+| PayPal Payments | [`packs/woocommerce-paypal-payments.yaml`](packs/woocommerce-paypal-payments.yaml) | WooCommerce PayPal Payments 4.2.3, and the data that the retired PayPal Express Checkout left | the public code of PayPal Payments, tag 4.2.3, and the last public code of PayPal Express Checkout (2023) |
+| Memberships | [`packs/woocommerce-memberships.yaml`](packs/woocommerce-memberships.yaml) | WooCommerce Memberships 1.30.4 | closed source: the 1.26.11 code of a GPL mirror (2025) and WooCommerce's data-structure document of Memberships |
+| Bookings | [`packs/woocommerce-bookings.yaml`](packs/woocommerce-bookings.yaml) | WooCommerce Bookings 3.19.0 | closed source: the 2.2.0 code of a GPL mirror (2024), the official changelog up to 3.19.0, and Automattic's public list of the 3.x booking meta keys |
+
+The payment method IDs and recurring agreements of the gateways are
+emptied, so that no card or PayPal account of the live shop can be
+charged from the copy; their customer, intent, charge, order, and
+refund IDs are kept, as they open a record only with the shop's own
+gateway account. A run that meets a row of one of these packs says in
+its report that these IDs and the subscription, membership, and
+booking dates were kept.
+
+#### Subscriptions
+
+A subscription is an order of the type `shop_subscription`, in HPOS,
+as a legacy post with its postmeta, or both. It gets the order rules
+of the WooCommerce pack (see [Addresses](#addresses) and
+[Orders, notes, sessions, and emails](#orders-notes-sessions-and-emails)),
+with the subscription's customer: the names, `Example Company`,
+`1 Example Street`, the city and postcode against the same tax and
+shipping rules, the email, phone, and IP replaced, the browser string
+emptied, and the checkout note filler. A renewal, resubscribe, or
+switch order is an order, with the same rules.
+
+| Data | In the output |
+|---|---|
+| the staging lock, `wc_subscriptions_siteurl` and `wcs_ignore_duplicate_siteurl_notice` | the fixed URL `https://example.invalid` in the form that Subscriptions stores, `https://exa_[wc_subscriptions_siteurl]_mple.invalid`, whatever the live URL; an empty option stays empty |
+| a gift's recipient email (`_recipient_user_email_address`) | the new address that the same address gets everywhere in the run, as in the recipient's users row; a recipient is a user, with the core and WooCommerce rules |
+| a deleted gift recipient's data on a line item (`wcsg_deleted_recipient_data`) | emptied |
+| the PayPal Standard subscription profile IDs (`_paypal_subscription_id`, `_old_paypal_subscriber_id`, `_old_paypal_subscription_id`, `_switched_paypal_subscription_id`), in order and user meta | emptied |
+| the external trigger token (`woocommerce_subscriptions_external_trigger_token`), the PayPal API usernames of `wcs_paypal_rt_enabled_accounts`, and the PayPal profile IDs of `wcs_paypal_credentials_error_affected_profiles` | emptied, each string of a list; the list kept |
+| the recipients of the six admin emails of Subscriptions (new renewal and switch orders, cancelled, expired, suspended, and reactivated subscriptions) | as the recipients of WooCommerce's own emails |
+| the order key, the transaction ID, the schedule dates (`_schedule_*`), the billing period and interval, the statuses, the PayPal IPN tracking IDs, and the links between subscriptions, orders, users, and products | kept |
+| the tables `wcs_payment_retries`, `wcs_health_check_candidates`, `wcs_health_check_runs`, and `woocommerce_subscription_downloads` | kept, and swept |
+
+Subscriptions compares the host and path of the staging lock with the
+site's URL, and treats a site where they differ as a duplicate. So
+every copy, also one at the live site's host, is a duplicate:
+Subscriptions shows its duplicate-site notice, a renewal becomes a
+manual order with no gateway charge, and no subscription email is
+sent. Code on the copy can undo this: the filter
+`woocommerce_subscriptions_is_duplicate_site` changes the check, and
+the constant `WCS_FORCE_EMAIL` sends the subscription emails again.
+
+#### Stripe
+
+| Data | In the output |
+|---|---|
+| the payment method IDs of an order or a subscription (`_stripe_source_id`, `_stripe_card_id`, `_wc_stripe_express_checkout_payment_method_id`), and a user's legacy saved one (`<prefix>_stripe_source_id`) | emptied |
+| the customer (`_stripe_customer_id`, and a user's `<prefix>_stripe_customer_id`), intent, setup intent, checkout session, mandate, and refund IDs, and the fees, statuses, and flags of a payment | kept |
+| `account_password` in order meta, a customer's password in plain text that older versions stored | the row is removed |
+| in `woocommerce_stripe_settings`: `publishable_key`, `secret_key`, `webhook_secret`, and `refresh_token`, and their `test_` forms; `webhook_data` and `test_webhook_data`; and the option `wc_stripe_agentic_commerce_webhook_secret` | emptied (each string of the webhook data, its keys kept), so the copy shows no connected account; the other settings kept, and swept |
+| the caches: `wcstripe_cache_*` (the Stripe account, payment methods with their billing details, checkout sessions), `wcstripe_prefetch_*`, and the transients `stripe_customer_*`, `stripe_sources_*`, and `stripe_payment_methods_*` with their timeout rows | removed; Stripe fetches them again |
+| payment token meta: `fingerprint`, `dob` (Klarna), and `cashtag` (Cash App) | emptied |
+| payment token meta: `email` (Link, Amazon Pay) | the new address that the same address gets everywhere in the run |
+| the args of the actions `wc_stripe_deferred_webhook` (a whole Stripe event) and `wc_stripe_process_payment_intent_metadata`, in `args` and `extended_args` | at any depth: each `name` and `customer_name` a name (the new display name of the user whom the value's email names, where it is that user's first and last name joined by a space, else a name of its own), each `email`, `receipt_email`, and `customer_email` the run's email, each `phone` the phone rule, each `line1` and `line2` (and, in an event, `address_line1` and `address_line2`) `1 Example Street`, and each `payment_method`, `source`, `last4`, and `fingerprint` string emptied, as a legacy card's `address_city` and `address_zip` in an event; in an event, the city and postcode of a billing or shipping address that holds its country beside it (`billing_details.address` and `shipping.address` of the event's object and of each charge of an older payment intent) by the address rules, and those of the event's other address places (a customer's address, a checkout session's customer and shipping details, a source's owner) emptied; the rest kept, and swept. The MD5 in `args` of args that sit in `extended_args` becomes a hash drawn from the run key |
+
+#### PayPal Payments
+
+| Data | In the output |
+|---|---|
+| the payer's, contact, and billing emails of an order or a subscription (`_ppcp_paypal_payer_email`, `_ppcp_paypal_contact_email`, `_ppcp_paypal_billing_email`), and the email of a saved PayPal account in payment token meta | the new address that the same address gets everywhere in the run |
+| the contact and billing phones (`_ppcp_paypal_contact_phone`, `_ppcp_paypal_billing_phone`) | the phone rule, as in an address |
+| the card's last digits (`_ppcp_paypal_card_last_digits`, `card_last_digits` inside `_ppcp_paypal_fraud_result`, and `_ppcp_card_last4` in payment token meta) | emptied; the fraud result's AVS, CVV, and response codes and card brand kept, and swept |
+| the 3-D Secure and free-trial nonces (`_ppcp_card_3ds_resume`, `_ppcp_free_trial_vault_nonce`), the free trial's setup token, and the OXXO payer-action URL | emptied |
+| the PayPal subscription ID (`ppcp_subscription`), and PayPal Express Checkout's billing agreement ID (`_ppec_billing_agreement_id`) and the vault token converted from it (`_ppec_ba_converted_to_vault_v3`) | emptied |
+| the PayPal order, refund, and tracking IDs, Express Checkout's transaction data, and a user's PayPal customer IDs (`_ppcp_target_customer_id`, `ppcp_customer_id`, `ppcp_guest_customer_id`) | kept |
+| `woocommerce-ppcp-data-common`, and the older `woocommerce-ppcp-settings`: `client_id` and `client_secret` | emptied, so the copy shows no connected account; `merchant_email` the run's email; the merchant ID and the other settings kept, and swept |
+| `ppcp_oauth_connection_details` and `ppcp_agentic_registration_token`, and `secret_key_v2` and `secret_key_v3` of `woocommerce_ppcp-recaptcha_settings` | emptied; the reCAPTCHA site keys, which are public, kept |
+| `woocommerce_ppec_paypal_settings` of PayPal Express Checkout: `api_username`, `api_password`, `api_signature`, `api_certificate`, and `api_subject`, and their `sandbox_api_` forms | emptied; the other settings kept, and swept |
+| the transients of the bearer token, the client credentials, ID token, and vault client token caches, the return URL of a PayPal order (`ppcp_ru_*`), and the cart of a PayPal order (`ppcp_cart_by_order_*`), with their timeout rows | removed; PayPal Payments fetches them again |
+| the session value `ppcp` (`woocommerce_sessions`): the PayPal order, a serialized PHP object, and the posted checkout form | the payer's given name and surname as the names of an address, email, and phone by their rules, street lines `1 Example Street`, city and postcode by the address rules with the country beside them, and birth date and tax ID emptied; the checkout form's billing and shipping fields by the rules of an order's address; the class names and the rest kept, and swept |
+
+#### Memberships
+
+| Data | In the output |
+|---|---|
+| the renewal login token (`_renewal_login_token`), which logs the member in through the renew link | emptied |
+| a membership's dates, paused intervals, and status, its lock (`post_password`, `um_` and a random ID), and its links to the member, plan, order, product, subscription, group, and previous owners | kept |
+| a membership note (comment type `user_membership_note`) that WooCommerce writes itself, author `WooCommerce` | its author, agent, and body kept, and swept; its email by the core comment rule. A transfer note keeps the two usernames it quotes |
+| a membership note that staff write | the core comment rules (see [comments and commentmeta](#comments-and-commentmeta)): the body becomes filler and the agent is emptied |
+| the profile field values: user meta `_wc_memberships_profile_field_<slug>`, order item meta `_wc_memberships_member_profile_fields`, and the session's `member_profile_fields` | kept, and swept, so a select or checkbox value still matches its options; a project config can rule a site's own field |
+| the content rules and the profile field definitions (`wc_memberships_rules`, `wc_memberships_profile_fields`) | kept |
+
+#### Bookings
+
+| Data | In the output |
+|---|---|
+| bookings (`wc_booking` posts), person types, and resources: the dates (`_booking_start`, `_booking_end`), the shopper's time zone (`_local_timezone`), the cost, persons, cancel date, and attendance, and the links to the order, line item, customer, product, resource, and Google Calendar event | kept, as an order's dates are |
+| `wc_booking_relationships`, and the availability rules of `wc_bookings_availability` but their title | kept |
+| an availability rule's title, the summary of an event imported from Google Calendar | ASCII filler words of the original's length in bytes |
+| `wc_bookings_availabilitymeta` | kept, and swept |
+| `client_id`, `client_secret`, and `calendar_id` of the Google Calendar settings (`wc_bookings_google_calendar_wooconnect_settings`, and the older `wc_bookings_google_calendar_settings`) | emptied, so the copy shows no connected calendar |
+| the refresh token (`wc_bookings_gcalendar_refresh_token`), the stored encryption key and salt (`BOOKINGS_ENCRYPTION_KEY`, `BOOKINGS_ENCRYPTION_SALT`), and the access and sync token transients with their timeout rows | removed; Bookings asks for a new connection |
+| the recipients of the new booking and cancelled booking admin emails | as the recipients of WooCommerce's own emails |
+
+A booking holds no name, email, or phone of its own: Bookings reads
+them from the order or the user, which have their rules.
+
+#### The risk that stays with the extensions
+
+These stay as they are, on purpose or because no rule can find them,
+and can still point to a person together with other records:
+
+- The gateway customer, intent, charge, order, and refund IDs, and the
+  PayPal customer IDs: someone with the shop's Stripe or PayPal account
+  opens the payer's record with one. The subscription, membership, and
+  booking dates and the booking's time zone: they can match a bank
+  statement or a calendar. The report says so.
+- Stripe: a city or postcode at a place of a Stripe event that no rule
+  names, such as `last_payment_error.payment_method.billing_details.address`,
+  is not redrawn: the sweep reads it, and empties it by its name hint
+  (`city`, `postal_code`, or the `address` above it; see
+  [Name hints](#name-hints)), so a field there under a name without a
+  hint stays. A legacy card's `address_country` and `address_state`
+  are swept the same way. `_stripe_multibanco` (a Multibanco payment
+  reference), the session's `wc_stripe_checkout_session`, and the
+  site's own checkout fields that express checkout copies into order
+  meta have no rule: kept, and swept.
+- PayPal Payments: in the session's `ppcp` value, only the payer has
+  rules. The PayPal order's `purchase_units` shipping and payee are
+  swept: the shipping address is emptied by its `address` name hint
+  and the payee's email replaced, but the shipping `name`, the
+  recipient's full name, stays, as `name` is no hint. In the checkout
+  form, `order_comments` and `account_username` are kept and swept,
+  and `account_password`, a password in plain text when a customer
+  creates an account at checkout, is emptied by its name hint only. The
+  other session keys of PayPal Payments (`ppcp_guest_customer_id`,
+  `ppcp_fraudnet_session_id`, `ppcp_guest_payment_for_free_trial`) are
+  kept and swept, and those whose names hold `token`
+  (`ppcp_card_payment_token_for_free_trial`,
+  `ppcp_setup_token_bindings`) are emptied by the sweep. The older
+  `woocommerce-ppcp-settings` has rules only for its client ID and
+  secret and the merchant email. The options `ppcp-webhook`,
+  `ppcp-last-webhook`, `ppcp-webhook-simulation`, and
+  `woocommerce_ppec_payer_id_*` are kept and swept. Order notes that
+  quote a card's brand and last 4 digits follow the rules of order
+  notes: a note that WooCommerce writes keeps them.
+- Memberships: the profile field values beyond what the sweep finds,
+  and the usernames that a transfer note by WooCommerce quotes.
+- Memberships and Bookings were written from older public code
+  (1.26.11 and 2.2.0): a key that a later version added and the sources
+  do not name, such as the 3.x Bookings keys of the analytics customer
+  ID, the attendance values, and the team members' contact details, is
+  kept and swept, and the report lists it as a key without a rule.
+- Files outside the dump: the Memberships profile field uploads and
+  CSV exports under `uploads/` are not in a SQL dump, and the tool does
+  not read them.
 
 ### The site domain
 
@@ -1472,13 +1652,23 @@ failed run prints only its error. The report lists:
   rows come later in the dump), with the advice to give
   the dump as a FILE (see
   [What a run changes in a WooCommerce shop](#what-a-run-changes-in-a-woocommerce-shop));
-- the lines on what the run did not check: among them, what the sweep
+- the lines on what the run did not check: first, the packs whose
+  tables have rules, by name, core first and WooCommerce last ("Only
+  the tables of the core, Subscriptions, Stripe, PayPal Payments,
+  Memberships, Bookings, and WooCommerce packs have rules: every other
+  table, the tables of other plugins and themes included, is a table
+  without a rule."), with "and of the project config" after them in a
+  run with `--config`; among the others, what the sweep
   does not find; with `--strict`, what it removed and emptied without a
   sweep; that the domain was kept, with the `wp search-replace`
   command, or, when the always list of the project config changed
   `siteurl` or `home`, that the domain changed; in a run that met a
   shop's orders, that order dates, totals,
-  and transaction IDs were kept and can match a payment record;
+  and transaction IDs were kept and can match a payment record; in a
+  run that met a row that a pack of a WooCommerce extension rules, that
+  gateway customer, intent, charge, order, and refund IDs and
+  subscription, membership, and booking dates were kept (see
+  [What a run changes with the WooCommerce extensions](#what-a-run-changes-with-the-woocommerce-extensions));
   on stdin, that the profile and comment names do not match
   the users, and that the sweep knew only the users whose rows came
   before a value; and, last, how to set a password with
@@ -1624,12 +1814,16 @@ it is, and so can hold a word of either list.
   of scheduled events (cron), in the theme settings, and in the tables,
   keys, and columns of plugins and themes, names, street addresses, and
   other text without a pattern stay as they are.
-- Rules for the data of plugins and themes other than WooCommerce,
-  WooCommerce extensions such as Subscriptions, Stripe, PayPal
-  Payments, Memberships, and Bookings included: their tables, and their
+- Rules for the data of plugins and themes other than WooCommerce and
+  the five extensions that have packs (Subscriptions, Stripe, PayPal
+  Payments, Memberships, and Bookings), other gateways such as
+  WooPayments, Square, and Braintree, and Teams for Memberships
+  included: their tables, and their
   keys that no rule names, get the sweep only, or are removed with
   `--strict`, unless your project config rules them (see
   [The project config](#the-project-config)).
+- Files outside the dump, such as the Memberships profile field uploads
+  and CSV exports under `uploads/`: the tool reads a SQL dump only.
 - Rules for the JSON fields of plugins other than WooCommerce. Name
   hints apply to the JSON and serialized fields inside every swept
   value, a value that a rule keeps included (post content, kept
@@ -1644,7 +1838,10 @@ it is, and so can hold a word of either list.
 - The dates, such as `user_registered`, `post_date`, `comment_date`,
   and the dates of orders, and the order totals: they are kept as they
   are, on purpose (see
-  [The risk that stays in a shop](#the-risk-that-stays-in-a-shop)).
+  [The risk that stays in a shop](#the-risk-that-stays-in-a-shop)); so
+  are the gateway IDs and the subscription, membership, and booking
+  dates (see
+  [The risk that stays with the extensions](#the-risk-that-stays-with-the-extensions)).
 - Replacing the site domain: the run keeps it on purpose (see
   [The site domain](#the-site-domain)).
 

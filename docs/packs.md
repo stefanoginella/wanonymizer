@@ -3,8 +3,10 @@
 wanonymizer knows which columns and keys hold personal data from its
 rule packs: YAML files with one rule per column, key, or field. The
 built-in packs are [`packs/core.yaml`](../packs/core.yaml), for
-WordPress core, and [`packs/woocommerce.yaml`](../packs/woocommerce.yaml),
-for WooCommerce. A site that runs plugins of its own, or has custom
+WordPress core, [`packs/woocommerce.yaml`](../packs/woocommerce.yaml),
+for WooCommerce, and five packs for WooCommerce extensions:
+Subscriptions, Stripe, PayPal Payments, Memberships, and Bookings (see
+[The built-in packs](#the-built-in-packs)). A site that runs plugins of its own, or has custom
 tables and columns, adds its rules in a project config, without waiting
 for a new release of the tool. The project config uses the same format
 as the packs, so this page is for both: for a team that writes the
@@ -40,6 +42,7 @@ Contents:
 - [What the report shows](#what-the-report-shows)
 - [Load errors](#load-errors)
 - [Writing a pack](#writing-a-pack)
+- [The built-in packs](#the-built-in-packs)
 
 ## Quick start
 
@@ -257,7 +260,7 @@ Every rule but `remove` leaves an empty or NULL value as it is.
 | `first-name` | the first word of the new display name of the row's user, or of the order's customer, where the value is that person's original account name; else a name of its own |
 | `last-name` | what follows the first word of that display name, on the same terms |
 | `nickname` | the new login of the row's user; the table needs `user` |
-| `name` | a name in the run's style and language, the row's user's when the table names `user` |
+| `name` | a name in the run's style and language: the row's user's when the table names `user`; inside a serialized or JSON value, the new display name of the user whom the value's `login` or `email` field names, where the value is that user's original first and last name joined by a space |
 | `ip` | an IPv4 address of `240.0.0.0/4` or an IPv6 one of `2001:db8::/32`, the same for the same original |
 | `filler` | ASCII filler words of the original's length in bytes |
 | `post-password` | `wanonymizer-post` |
@@ -463,6 +466,15 @@ tables:
   `first-name` and `last-name` take the new names of the order's
   customer where the value is the customer's original account name.
   With neither `user` nor `order`, they give a name of their own.
+- Inside a serialized or JSON value, a field ruled `login`, else one
+  ruled `email`, that holds a user's original login or email, a user of
+  the users table of the value's site, gives that user's new names to
+  the value's name fields, on a FILE only, as the first pass reads the
+  users (see
+  [FILE, stdin, and the names](../README.md#file-stdin-and-the-names)): `first-name` and
+  `last-name` where the value is the user's original account name, and
+  `name` where it is that name's first and last name joined by a space,
+  such as the payer's name beside the payer's email in a Stripe event.
 - `customer`: beside `order`, the match column that holds the user ID of
   the order's customer, ruled `keep`.
 - `address`: a list of the addresses of a row. Each names its fields:
@@ -652,7 +664,10 @@ name. The order of the config file does not change it.
 
 A config rule equal to the built-in one replaces nothing and is not
 listed. Two built-in packs that rule one thing
-differently still fail the load: only the config wins.
+differently still fail the load: only the config wins. Two built-in
+packs that both give a column or key field rules of the same form
+(`serialized:` or `json:`) join them instead (see
+[Writing a pack](#writing-a-pack)).
 
 For example, to keep the browser of each commenter, which core empties,
 and to remove the site's tagline, which core keeps:
@@ -963,6 +978,25 @@ tables do, with their columns, rows, and sweep counts:
 - a table with `empty` only in its whole-table choice line, which counts
   the rows removed.
 
+The first line under `not checked by this run:`, and the first of the
+JSON report's `not_checked`, names the packs whose tables have rules:
+the built-in packs, core first, then the extension packs, WooCommerce
+last, and, in a run with `--config`, the project config after them:
+
+```text
+Only the tables of the core, Subscriptions, Stripe, PayPal Payments, Memberships, Bookings, and WooCommerce packs and of the project config have rules: every other table, the tables of other plugins and themes included, is a table without a rule.
+```
+
+A run that met a row that a pack of a WooCommerce extension rules (a
+row of a table that such a pack declares, of a key that it names and
+the core and WooCommerce packs do not, or that meets a `when` block
+whose tests no earlier pack writes) adds a line on what those
+packs keep, in both reports:
+
+```text
+Payment gateway customer, intent, charge, order, and refund IDs and subscription, membership, and booking dates were kept: with the shop's gateway account, an ID opens the payer's record, and the dates can match a bank statement or a calendar.
+```
+
 Neither report holds a value of the dump or an entry of the lists.
 
 ## Load errors
@@ -992,19 +1026,106 @@ the file.
 
 A pack is the same YAML as a config file: `format: 1`, and at least one
 table. The built-in packs live in [`packs/`](../packs/), embedded in the
-binary: `core.yaml` loads first, then every other `*.yaml` in the order
-of its file name. A table of a later pack with the suffix of an earlier
+binary, and load in a fixed order that the code lists: `core.yaml`
+first, then `woocommerce.yaml`, then the packs of the WooCommerce
+extensions (see [The built-in packs](#the-built-in-packs)). A pack
+file in `packs/` that the list does not name fails every load. A table
+of a later pack with the suffix of an earlier
 pack's table names no `match` and adds its rules to that table, as the
-WooCommerce pack does with the core tables. Unlike the config, a pack
+WooCommerce pack does with the core tables, and the extension packs
+with the core and WooCommerce tables. Unlike the config, a pack
 never replaces another pack's rule: a column, key, field, `when`
 column, `user`, `order`, or `customer` column, customer key, key or
 value column, address field, `locations`, or `action` that two packs
 rule differently fails the load, so no rule wins by the order of the
-packs. Give each rule a comment that says why, as the built-in packs
-do.
+packs.
+
+Two packs can rule fields of one value: where both give a column or a
+key field rules of the same form, both `serialized:` or both `json:`,
+the later pack's fields join the earlier pack's, as the PayPal Payments
+pack adds the PayPal order's fields to the session value whose
+customer fields the WooCommerce pack rules. A field that both name
+keeps its rule when the two give it the same rule; the load fails
+where they give it different rules, where a path of one and a path of
+the other can name the same field (as two paths of one pack fail, see
+[Values inside serialized and JSON data](#values-inside-serialized-and-json-data)),
+where a field is in two different addresses of the two, and where
+their `else` differs. The addresses of both stay, an address that both
+give the same once. A rule of one form against the other form, or
+against a single rule, still fails.
+
+Give each rule a comment that says why, as the built-in packs do.
 
 Try a pack as a project config first: it takes the same keys, and
 `--config` loads it after the built-in packs.
 
 The format is `format: 1` until the first release. After it, a key that
 is added, removed, or changes meaning raises the format.
+
+## The built-in packs
+
+The built-in packs load in this order; the report names them by the
+name in the first column (see [What the report shows](#what-the-report-shows)):
+
+| Pack | File | Written for | Read from |
+|---|---|---|---|
+| core | [`core.yaml`](../packs/core.yaml) | WordPress 7.1, single site and multisite | its public code |
+| WooCommerce | [`woocommerce.yaml`](../packs/woocommerce.yaml) | WooCommerce 11.3.1 and its Action Scheduler 4.1.0 | its public code |
+| Subscriptions | [`woocommerce-subscriptions.yaml`](../packs/woocommerce-subscriptions.yaml) | WooCommerce Subscriptions 9.5.0 | the GPL mirror `pronamic/woocommerce-subscriptions`, tag v9.5.0 |
+| Stripe | [`woocommerce-stripe.yaml`](../packs/woocommerce-stripe.yaml) | WooCommerce Stripe Payment Gateway 11.3.0 | its public code, tag 11.3.0 |
+| PayPal Payments | [`woocommerce-paypal-payments.yaml`](../packs/woocommerce-paypal-payments.yaml) | WooCommerce PayPal Payments 4.2.3, with the data of the retired PayPal Express Checkout | its public code, tag 4.2.3, and the last public code of PayPal Express Checkout (2023) |
+| Memberships | [`woocommerce-memberships.yaml`](../packs/woocommerce-memberships.yaml) | WooCommerce Memberships 1.30.4 | closed source: the 1.26.11 code of a GPL mirror (2025) and WooCommerce's data-structure document of Memberships |
+| Bookings | [`woocommerce-bookings.yaml`](../packs/woocommerce-bookings.yaml) | WooCommerce Bookings 3.19.0 | closed source: the 2.2.0 code of a GPL mirror (2024), the changelog up to 3.19.0, and Automattic's public list of the 3.x booking meta keys |
+
+The README tells what the core and WooCommerce packs change. In short,
+for the five extension packs (each value and the risk that stays in
+[What a run changes with the WooCommerce extensions](../README.md#what-a-run-changes-with-the-woocommerce-extensions)):
+
+- Subscriptions: a subscription (`shop_subscription`, in HPOS and as a
+  legacy post) gets the order rules of the WooCommerce pack. It
+  replaces a gift recipient's email and the recipients of its admin
+  emails; empties the external trigger token, the PayPal API usernames
+  and profile IDs it keeps in options, PayPal Standard subscription
+  profile IDs, and a deleted gift recipient's data; writes the fixed
+  `https://exa_[wc_subscriptions_siteurl]_mple.invalid` into its
+  staging lock (the literal rule), so that every copy is a duplicate
+  site whose renewals are manual; and keeps the schedule dates, the
+  statuses, the links between subscriptions and orders, and its
+  tables, swept.
+- Stripe: it empties the payment method IDs (`pm_`, `src_`, `card_`),
+  the API keys, webhook secrets, and OAuth refresh tokens, and a saved
+  method's fingerprint, birth date, and cashtag; replaces a saved
+  method's email, and the payer's names, emails, phones, and street
+  lines in the Stripe events and requests of Action Scheduler args,
+  with an event's city and postcode by the address rules where its
+  country sits beside them, else emptied; removes its caches and
+  transients and the plain-text
+  `account_password` of older versions; and keeps the customer,
+  intent, charge, checkout session, mandate, and refund IDs. A city or
+  postcode at a place of an event that no rule names is left to the
+  sweep.
+- PayPal Payments: it replaces the payer's, contact, and billing
+  emails and phones, the merchant email, a saved account's email, and
+  the payer and checkout form fields of the session's `ppcp` value;
+  empties the card digits, nonces, setup tokens, the PayPal
+  subscription ID, Express Checkout's billing agreement IDs, the client
+  IDs and secrets, the OAuth details, the reCAPTCHA secrets, and
+  Express Checkout's API credentials; removes the token, bearer,
+  return-URL, and cart transients; and keeps the PayPal order, refund,
+  tracking, and customer IDs. The shipping name and payee of the
+  session's PayPal order, and the session's other PayPal keys, are
+  left to the sweep.
+- Memberships: it empties the renewal login token; keeps a membership
+  note by WooCommerce and its usernames, swept, and gives a staff note
+  the core comment rules; and keeps the dates, the links, and the
+  profile field values, swept.
+- Bookings: it turns an availability rule's title into filler; empties
+  the Google Calendar client ID, secret, and calendar ID; removes the
+  refresh token, the stored encryption key and salt, and the token
+  transients; replaces the booking emails' recipients; and keeps the
+  bookings with their dates, time zone, and links.
+
+Memberships and Bookings were written from older public code: a key
+of a later version that the sources do not name is kept and swept, and
+the report lists it as a key without a rule. Files outside the dump,
+such as the Memberships uploads and CSV exports, are not covered.
