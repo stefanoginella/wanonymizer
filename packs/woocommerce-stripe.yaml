@@ -191,13 +191,17 @@ tables:
   # or a request as JSON in their args (in extended_args over 191
   # characters, with the MD5 in args, which gets a hash of the run key).
   # The payer's names, emails, and phones get their kinds wherever they
-  # sit: a full name, such as billing_details.name or the metadata's
-  # customer_name, gets the new display name of the user whom the value's
-  # email names where it is that user's account name, else a name of its
-  # own. Street lines get the fixed street value. Payment method IDs and
-  # card fragments (the last 4 digits, the fingerprint) are emptied. The
-  # rest (event, charge, intent, customer IDs, the order ID and key, the
-  # signature) is kept and swept.
+  # sit: a full name, such as billing_details.name, the metadata's
+  # customer_name, the verified_name of a bank payment (iDEAL,
+  # Bancontact, EPS, SOFORT, giropay, P24) or of a source's owner, or the
+  # payer_name of a PayPal payment through Stripe, gets the new display
+  # name of the user whom the value's email names where it is that
+  # user's account name, else a name of its own. Street lines get the
+  # fixed street value. Payment method IDs and card fragments (the last 4
+  # digits, the fingerprint) are emptied. The rest (event, charge,
+  # intent, customer IDs, the order ID and key, the signature, and a Cash
+  # App cashtag, a Boleto tax ID, or the last 4 digits of an IBAN) is
+  # kept and swept.
   - suffix: actionscheduler_actions
     when:
       # wc_stripe_deferred_webhook: {type, data, notification}, the whole
@@ -223,6 +227,8 @@ tables:
             json:
               '**.name': name
               '**.customer_name': name
+              '**.verified_name': name
+              '**.payer_name': name
               '**.email': email
               '**.receipt_email': email
               '**.customer_email': email
@@ -287,6 +293,8 @@ tables:
             json:
               '**.name': name
               '**.customer_name': name
+              '**.verified_name': name
+              '**.payer_name': name
               '**.email': email
               '**.receipt_email': email
               '**.customer_email': email
@@ -356,6 +364,8 @@ tables:
             json:
               '**.name': name
               '**.customer_name': name
+              '**.verified_name': name
+              '**.payer_name': name
               '**.email': email
               '**.receipt_email': email
               '**.customer_email': email
@@ -371,6 +381,8 @@ tables:
             json:
               '**.name': name
               '**.customer_name': name
+              '**.verified_name': name
+              '**.payer_name': name
               '**.email': email
               '**.receipt_email': email
               '**.customer_email': email
