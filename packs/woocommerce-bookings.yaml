@@ -88,8 +88,11 @@ tables:
         _booking_duplicate_of: keep
         _wc_bookings_gcalendar_event_id: keep
         # The dates (YmdHis, UTC), the shopper's browser time zone, the
-        # all-day flag, the cost, the persons per type, the cancel date,
-        # and the attendance: kept, as an order's dates are (M-005 D-01).
+        # all-day flag, the cost, the persons per type, and the cancel
+        # date: kept, as an order's dates are (M-005 D-01). The
+        # attendance (_booking_attendance_status), a 3.x key without
+        # public code, has no rule: kept and swept, and listed as a key
+        # without a rule.
         _booking_start: keep
         _booking_end: keep
         _local_timezone: keep
@@ -97,9 +100,9 @@ tables:
         _booking_cost: keep
         _booking_persons: keep
         _booking_date_cancelled: keep
-        _booking_attendance_status: keep
-        # A bookable product's settings: kept.
-        _wc_booking_*: keep
+        # A bookable product's settings (_wc_booking_ and a name that
+        # R-010 does not list) have no rule: kept and swept, and listed
+        # as keys without a rule, as is a key that a later version adds.
         # An order's booking sync flag: kept.
         _booking_status_sync: keep
 

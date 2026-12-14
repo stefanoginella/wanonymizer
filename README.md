@@ -782,13 +782,15 @@ the constant `WCS_FORCE_EMAIL` sends the subscription emails again.
 | a membership note (comment type `user_membership_note`) that WooCommerce writes itself, author `WooCommerce` | its author, agent, and body kept, and swept; its email by the core comment rule. A transfer note keeps the two usernames it quotes |
 | a membership note that staff write | the core comment rules (see [comments and commentmeta](#comments-and-commentmeta)): the body becomes filler and the agent is emptied |
 | the profile field values: user meta `_wc_memberships_profile_field_<slug>`, order item meta `_wc_memberships_member_profile_fields`, and the session's `member_profile_fields` | kept, and swept, so a select or checkbox value still matches its options; a project config can rule a site's own field |
-| the content rules and the profile field definitions (`wc_memberships_rules`, `wc_memberships_profile_fields`) | kept |
+| the content rules and the profile field definitions (`wc_memberships_rules`, `wc_memberships_profile_fields`), and the memberships an order granted (`_wc_memberships_access_granted`) | kept |
+| the Memberships settings of products and posts (`_wc_memberships_*` in postmeta) | no rule: kept, and swept, and listed as keys without a rule; with `--strict`, removed |
 
 #### Bookings
 
 | Data | In the output |
 |---|---|
-| bookings (`wc_booking` posts), person types, and resources: the dates (`_booking_start`, `_booking_end`), the shopper's time zone (`_local_timezone`), the cost, persons, cancel date, and attendance, and the links to the order, line item, customer, product, resource, and Google Calendar event | kept, as an order's dates are |
+| bookings (`wc_booking` posts), person types, and resources: the dates (`_booking_start`, `_booking_end`), the shopper's time zone (`_local_timezone`), the cost, persons, and cancel date, and the links to the order, line item, customer, product, resource, and Google Calendar event | kept, as an order's dates are |
+| a booking's attendance (`_booking_attendance_status`, 3.x), and a bookable product's settings (`_wc_booking_*`) | no rule: kept, and swept, and listed as keys without a rule; with `--strict`, removed |
 | `wc_booking_relationships`, and the availability rules of `wc_bookings_availability` but their title | kept |
 | an availability rule's title, the summary of an event imported from Google Calendar | ASCII filler words of the original's length in bytes |
 | `wc_bookings_availabilitymeta` | kept, and swept |

@@ -21,7 +21,18 @@ func TestSharedMetaKeysOfOtherPluginsStayKeysWithoutARule(t *testing.T) {
 		"INSERT INTO `wp_postmeta` VALUES (1,5,'_order_id','42'),(2,5,'_start_date','2026-01-01 00:00:00');\n" +
 		createTableOf(t, woo, "wp_commentmeta") +
 		"INSERT INTO `wp_commentmeta` VALUES (1,7,'notified','1');\n")
-	keys := map[string][]string{"wp_postmeta": {"_order_id", "_start_date"}, "wp_commentmeta": {"notified"}}
+	assertKeysWithoutRule(t, in, map[string][]string{
+		"wp_postmeta": {"_order_id", "_start_date"}, "wp_commentmeta": {"notified"},
+	}, nil)
+}
+
+// assertKeysWithoutRule runs dump by default and with --strict and fails
+// unless each key of keys (by table) is a key without a rule: no row of
+// it kept by a rule, the report's keys without a rule name it, --strict
+// removes its rows, and no original of values is in the output or the
+// reports; nor may the run print the line on kept gateway IDs and dates.
+func assertKeysWithoutRule(t *testing.T, dump []byte, keys map[string][]string, values []string) {
+	t.Helper()
 	for _, c := range []struct {
 		name   string
 		strict bool
@@ -31,8 +42,15 @@ func TestSharedMetaKeysOfOtherPluginsStayKeysWithoutARule(t *testing.T) {
 			if c.strict {
 				extra = []string{"--strict"}
 			}
-			r, raw := wooRun(t, in, testutil.Realistic, testutil.FileInput, "generic keys", extra...)
+			r, raw := wooRun(t, dump, testutil.Realistic, testutil.FileInput, "keys without a rule", extra...)
 			mustExit(t, r, 0)
+			for _, b := range [][]byte{r.stdout, r.stderr, raw} {
+				for _, v := range values {
+					if strings.Contains(string(b), v) {
+						t.Errorf("the output or a report holds the original %q", v)
+					}
+				}
+			}
 			rep := decodeReport(t, raw)
 			for _, table := range sortedKeys(keys) {
 				i := slices.IndexFunc(rep.KeyTables, func(k jsonKeyTable) bool { return k.Name == table })

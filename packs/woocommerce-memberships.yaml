@@ -62,9 +62,12 @@ tables:
         # through the renew URL: emptied.
         _renewal_login_token: empty
         # The memberships an order granted ({membership ID =>
-        # {already_granted, granting_order_status}}), and the
-        # Memberships settings of products and posts: kept.
-        _wc_memberships_*: keep
+        # {already_granted, granting_order_status}}): kept. The
+        # Memberships settings of products and posts (_wc_memberships_
+        # and a name that R-010 does not list) have no rule: kept and
+        # swept, and listed as keys without a rule, as is a key that a
+        # later version adds.
+        _wc_memberships_access_granted: keep
 
   # HPOS: wp_wc_orders_meta, the memberships an order granted, as in
   # its legacy copy.
