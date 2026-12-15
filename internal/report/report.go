@@ -120,6 +120,14 @@ const (
 	// before the rules.
 	lineBeforeRules = "their postcodes and cities were drawn as if the shop had no tax or shipping rule. " +
 		"Give the dump as a FILE so that they keep the tax rates and shipping zones that they match."
+	// M-008 D-06: the advice after the count of the entry values filled
+	// before their form definition.
+	lineFormBefore = "they were read on stdin before their form definition. " +
+		"Give the dump as a FILE so that they take the rules of their fields."
+	// M-008 D-12: the advice after the count of the entry values with no
+	// known field type.
+	lineFormUntyped = "their field was deleted from its form, its form has no definition in the dump, " +
+		"or the form pack does not map its type."
 	// M-003 D-04: the last line.
 	lineLogin = "No password of the dump works: after the import, set one with " +
 		"wp user update <ID> --user_pass=<new> to log in."
@@ -212,6 +220,13 @@ type Report struct {
 	never  int
 	// domainChanged: the always list changed siteurl or home (D-07).
 	domainChanged bool
+
+	// The entry values of the form packs (M-008): forms, whether the run
+	// met one; formBefore, those filled because their form definition
+	// came later in the dump (D-06); formUntyped, those filled with no
+	// known field type (D-12).
+	forms                   bool
+	formBefore, formUntyped int
 	// name, when not nil, gives each name of the dump or the config that
 	// the report prints (a table, a key, a column, a replaced rule) with
 	// each occurrence of an entry of the always list masked (M-006 AC-07).
@@ -572,6 +587,27 @@ func (r *Report) Address(kept bool) {
 	if kept {
 		r.addrKept++
 	}
+}
+
+// FormValues records that the run met an entry value of a form pack
+// (M-008), so that both reports count the filled ones, 0 included.
+func (r *Report) FormValues() {
+	r.forms = true
+}
+
+// FormValuesBeforeDefinition counts n entry values, strings, that the
+// run filled because their form definition came later in the dump, on
+// stdin (M-008 D-06).
+func (r *Report) FormValuesBeforeDefinition(n int) {
+	r.forms = true
+	r.formBefore += n
+}
+
+// FormValuesWithoutType counts n entry values, strings, that the run
+// filled as they have no known field type (M-008 D-12).
+func (r *Report) FormValuesWithoutType(n int) {
+	r.forms = true
+	r.formUntyped += n
 }
 
 // AddressesBeforeRules counts n addresses, each counted by Address, that
@@ -999,6 +1035,11 @@ type jsonReport struct {
 	// an address, so that a report of a dump without one keeps its keys.
 	AddressesKeptByRule          *int `json:"addresses_kept_by_rule,omitempty"`
 	AddressesReplacedBeforeRules *int `json:"addresses_replaced_before_rules,omitempty"`
+	// The counters of the form packs (M-008), only when the run met an
+	// entry value of one, so that a report of a dump without one keeps
+	// its keys.
+	FormValuesFilledBeforeDefinition *int `json:"form_values_filled_before_definition,omitempty"`
+	FormValuesWithoutType            *int `json:"form_values_without_type,omitempty"`
 	// The keys of the project config (M-006), only in a run with one, so
 	// that a report of a run without keeps its keys: a nil list is left
 	// out, an empty one is [].
@@ -1108,6 +1149,10 @@ func (r *Report) WriteJSON(w io.Writer) error {
 	if r.addresses > 0 {
 		kept, before := r.addrKept, r.addrBefore
 		j.AddressesKeptByRule, j.AddressesReplacedBeforeRules = &kept, &before
+	}
+	if r.forms {
+		before, untyped := r.formBefore, r.formUntyped
+		j.FormValuesFilledBeforeDefinition, j.FormValuesWithoutType = &before, &untyped
 	}
 	if r.config {
 		j.ConfigFiles = append([]string{}, r.files...)
@@ -1234,6 +1279,17 @@ func (r *Report) WriteText(w io.Writer) error {
 	if r.addrBefore > 0 {
 		b.WriteString("addresses replaced before the tax and shipping rules were read: " + strconv.Itoa(r.addrBefore) +
 			"; " + lineBeforeRules + "\n")
+	}
+	if r.forms {
+		b.WriteString("form entry values filled before their form definition: " + strconv.Itoa(r.formBefore))
+		if r.formBefore > 0 {
+			b.WriteString("; " + lineFormBefore)
+		}
+		b.WriteString("\nform entry values filled with no known field type: " + strconv.Itoa(r.formUntyped))
+		if r.formUntyped > 0 {
+			b.WriteString("; " + lineFormUntyped)
+		}
+		b.WriteString("\n")
 	}
 	b.WriteString("not checked by this run:\n")
 	for _, l := range r.notChecked() {
