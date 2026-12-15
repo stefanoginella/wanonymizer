@@ -10,7 +10,9 @@ import "testing"
 // sources list. Its address_city and address_zip are emptied there by
 // their own rules, in extended_args (the whole event, over 191
 // characters) and in args (each card alone, under 191 characters), and
-// the sweep changes nothing in the args, so each is a rule's work.
+// the sweep changes nothing in the args, so each is a rule's work. A
+// customer's sources list is emptied whole (F-58), so only the charge's
+// card proves the two rules alone.
 func TestStripeWebhookArgsEmptyALegacyCardCityAndZip(t *testing.T) {
 	const (
 		hook = "wc_stripe_deferred_webhook"
@@ -22,7 +24,7 @@ func TestStripeWebhookArgsEmptyALegacyCardCityAndZip(t *testing.T) {
 			{o + "charges/data/0/card/address_city", "Rcnry-Chargetown" + n, probeEmptied},
 			{o + "charges/data/0/card/address_zip", "RCNRY-CZ" + n, probeEmptied},
 		}, []stripeProbe{
-			{o + "customer/sources/data/0/object", "card", probeKept},
+			{o + "customer/sources/data/0/object", "card", probeEmptied},
 			{o + "customer/sources/data/0/address_city", "Rcnry-Sourcetown" + n, probeEmptied},
 			{o + "customer/sources/data/0/address_zip", "RCNRY-SZ" + n, probeEmptied},
 		}

@@ -242,7 +242,14 @@ tables:
       # object or in the card itself, are emptied wherever they sit, as a
       # fixed path through a charge's source would meet the string ID that
       # a payment intent holds there. A city or postcode at any other path
-      # is kept and swept.
+      # is kept and swept. A legacy card's card_ ID outside a source or
+      # payment_method is emptied too (D-01): the card of a charge in the
+      # charges list, on a fixed path, as the card is always an object
+      # there; a customer's default_source, a string or an expanded
+      # object, and its sources list, a list of payment methods, emptied
+      # whole with empty-all as an expanded source is (record D-16), as a
+      # fixed path through customer would meet the string ID that a
+      # payment intent holds there.
       - column: hook
         value: wc_stripe_deferred_webhook
         columns:
@@ -264,6 +271,8 @@ tables:
               '**.address_zip': empty
               '**.payment_method': empty-all
               '**.source': empty-all
+              '**.default_source': empty-all
+              '**.sources': empty-all
               '**.generated_sepa_debit': empty
               '**.generated_card': empty
               '**.last4': empty
@@ -277,6 +286,7 @@ tables:
               notification.data.object.next_action.boleto_display_details.pdf: empty
               notification.data.object.next_action.verify_with_microdeposits.hosted_verification_url: empty
               notification.data.object.next_action.redirect_to_url.url: empty
+              notification.data.object.charges.data.*.card.id: empty
               notification.data.object.billing_details.address.country: keep
               notification.data.object.billing_details.address.state: keep
               notification.data.object.billing_details.address.city: city
@@ -341,6 +351,8 @@ tables:
               '**.address_zip': empty
               '**.payment_method': empty-all
               '**.source': empty-all
+              '**.default_source': empty-all
+              '**.sources': empty-all
               '**.generated_sepa_debit': empty
               '**.generated_card': empty
               '**.last4': empty
@@ -354,6 +366,7 @@ tables:
               notification.data.object.next_action.boleto_display_details.pdf: empty
               notification.data.object.next_action.verify_with_microdeposits.hosted_verification_url: empty
               notification.data.object.next_action.redirect_to_url.url: empty
+              notification.data.object.charges.data.*.card.id: empty
               notification.data.object.billing_details.address.country: keep
               notification.data.object.billing_details.address.state: keep
               notification.data.object.billing_details.address.city: city
