@@ -2813,18 +2813,20 @@ func (r *run) idEmail(orig string, limit int) (string, error) {
 // addresses separated by commas, as a WooCommerce email's recipients
 // (M-005 D-45): each address, without the spaces around it, gets the
 // email rule's replacement, the one that it gets everywhere in the run,
-// and the commas and spaces stay; a part with no address stays as it
-// is. When the full replacements take more than limit characters (zero
-// for none), each address gets an even share of the room that the
-// commas and spaces leave.
+// and the commas and spaces stay; a part with no address (notAddress)
+// stays as it is. When the full replacements take more than limit
+// characters (zero for none), each address gets an even share of the
+// room that the commas and spaces and the kept parts leave.
 func (r *run) emailList(orig string, limit int) (string, error) {
 	parts := strings.Split(orig, ",")
 	n, around := 0, len(parts)-1 // the addresses, and the characters around them
 	for _, p := range parts {
 		addr := strings.TrimSpace(p)
-		if addr != "" {
-			n++
+		if notAddress(addr) {
+			around += utf8.RuneCountInString(p)
+			continue
 		}
+		n++
 		around += utf8.RuneCountInString(p) - utf8.RuneCountInString(addr)
 	}
 	if n == 0 {
@@ -2837,7 +2839,7 @@ func (r *run) emailList(orig string, limit int) (string, error) {
 				b.WriteByte(',')
 			}
 			addr := strings.TrimSpace(p)
-			if addr == "" {
+			if notAddress(addr) {
 				b.WriteString(p)
 				continue
 			}
@@ -2859,6 +2861,20 @@ func (r *run) emailList(orig string, limit int) (string, error) {
 		return "", fmt.Errorf("the column declares %d characters, too few for a replacement", limit)
 	}
 	return build(room)
+}
+
+// notAddress reports whether a part of an email list, without the spaces
+// around it, holds no address that the email-list rule replaces: it is
+// empty, a merge tag that a form plugin fills when it sends the mail
+// ({admin_email}, {field:email}, {field_id="3"}, [your-email]; M-008
+// Scope), or a field ID of only digits, as a Gravity Forms notification
+// whose recipient is a field of the form (R-011).
+func notAddress(part string) bool {
+	if part == "" || wcloc.Digits(part) {
+		return true
+	}
+	first, last := part[0], part[len(part)-1]
+	return len(part) >= 2 && (first == '{' && last == '}' || first == '[' && last == ']')
 }
 
 // namePerson returns the person whose new names a first name, or a last

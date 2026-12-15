@@ -220,7 +220,7 @@ const (
 	// D-29), for the values that hold a user ID, an email, or a hash.
 	EmailOrID Rule = "email-or-id" // a value of only digits kept, else the email rule's replacement
 	IDEmail   Rule = "id-email"    // a <digits>: prefix kept, the rest the email rule's replacement
-	EmailList Rule = "email-list"  // each address of a list separated by commas the email rule's replacement, the commas and spaces kept (D-45)
+	EmailList Rule = "email-list"  // each address of a list separated by commas the email rule's replacement, the commas and spaces kept (D-45), a merge tag or a field ID of digits kept (M-008)
 	Hash      Rule = "hash"        // a trailing hash of 32 or more hex digits redrawn in hex of its length, unique in the run; any other value as keep keeps it
 
 	// FileURL is the rule of a file upload's URL, path, or file name
@@ -674,26 +674,28 @@ var builtin embed.FS
 const coreFile = "core.yaml"
 
 // builtinPack is a built-in pack: its embedded file, its name in the
-// report (M-007 D-08), and whether it is the pack of a WooCommerce
+// report (M-007 D-08), whether it is the pack of a WooCommerce
 // extension, whose rows make the report say what such packs keep
-// (Table.Extension).
+// (Table.Extension), and whether the report names it last (Pack.Names).
 type builtinPack struct {
-	file, name string
-	extension  bool
+	file, name      string
+	extension, last bool
 }
 
 // builtinPacks are the built-in packs in their load order: core.yaml
 // first, woocommerce.yaml next, then the packs of the WooCommerce
 // extensions, which merge into the tables that woocommerce.yaml declares
-// with their match columns (M-007).
+// with their match columns (M-007), then the packs of the form plugins
+// (M-008).
 var builtinPacks = []builtinPack{
 	{file: coreFile, name: "core"},
-	{file: "woocommerce.yaml", name: "WooCommerce"},
+	{file: "woocommerce.yaml", name: "WooCommerce", last: true},
 	{file: "woocommerce-subscriptions.yaml", name: "Subscriptions", extension: true},
 	{file: "woocommerce-stripe.yaml", name: "Stripe", extension: true},
 	{file: "woocommerce-paypal-payments.yaml", name: "PayPal Payments", extension: true},
 	{file: "woocommerce-memberships.yaml", name: "Memberships", extension: true},
 	{file: "woocommerce-bookings.yaml", name: "Bookings", extension: true},
+	{file: "gravity-forms.yaml", name: "Gravity Forms"},
 }
 
 // Core returns the core pack, decoded from the embedded core.yaml.
@@ -748,7 +750,7 @@ func builtinDocs() ([]packDoc, error) {
 	}
 	docs := make([]packDoc, len(builtinPacks))
 	for i, b := range builtinPacks {
-		docs[i] = packDoc{name: b.file, title: b.name, ext: b.extension}
+		docs[i] = packDoc{name: b.file, title: b.name, ext: b.extension, last: b.last}
 		if docs[i].data, err = builtin.ReadFile(b.file); err != nil {
 			return nil, fmt.Errorf("pack %s: %w", b.file, err)
 		}
@@ -872,14 +874,16 @@ func (w whenFile) sameTests(o whenFile) bool {
 
 // packDoc is one pack to load: its YAML, the name that its errors start
 // with, "" for none, and whether it is the config document of
-// LoadWithConfig; for a built-in pack, its name in the report (title)
-// and whether it is the pack of a WooCommerce extension (ext).
+// LoadWithConfig; for a built-in pack, its name in the report (title),
+// whether it is the pack of a WooCommerce extension (ext), and whether
+// the report names it last (last).
 type packDoc struct {
 	name   string
 	data   []byte
 	config bool
 	title  string
 	ext    bool
+	last   bool
 }
 
 // wrap returns err as the LoadError of the document, at err's own line
@@ -1193,17 +1197,18 @@ func load(docs []packDoc) (*Pack, []Override, error) {
 }
 
 // docNames returns the names of the built-in packs of docs in the order
-// of Pack.Names: the first, then those of the WooCommerce extensions,
-// then the others.
+// of Pack.Names: their load order, but the one named last (WooCommerce)
+// after the others: the core, the WooCommerce extensions, the form
+// plugins, then WooCommerce.
 func docNames(docs []packDoc) []string {
 	var names, last []string
 	for _, d := range docs {
 		switch {
 		case d.title == "":
-		case len(names) == 0 || d.ext:
-			names = append(names, d.title)
-		default:
+		case d.last:
 			last = append(last, d.title)
+		default:
+			names = append(names, d.title)
 		}
 	}
 	return append(names, last...)

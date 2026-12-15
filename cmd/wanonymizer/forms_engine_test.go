@@ -13,21 +13,20 @@ import (
 // state is proven apart from the form packs.
 
 // gfEngineConfig is a config pack whose forms blocks read Gravity Forms'
-// definitions, submitters, and entry meta.
+// definitions, submitters, and entry meta. Its tables merge into those
+// of the Gravity Forms pack, whose match columns they keep, and its
+// blocks take the place of the pack's, so the types are the config's.
 const gfEngineConfig = `format: 1
 tables:
   - suffix: gf_form_meta
-    match: [form_id, display_meta]
     columns: {form_id: keep}
     forms:
       - {role: definitions, reader: gravity-forms, form: form_id, value: display_meta}
   - suffix: gf_entry
-    match: [id, form_id, created_by]
     columns: {id: keep, form_id: keep}
     forms:
       - {role: entries, reader: gravity-forms, entry: id, user: created_by}
   - suffix: gf_entry_meta
-    match: [id, form_id, entry_id, meta_key, meta_value]
     columns: {id: keep, meta_key: keep}
     keys: {key: meta_key, value: meta_value, rules: {userregistration_password: empty}}
     forms:

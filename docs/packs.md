@@ -273,7 +273,7 @@ Every rule but `remove` leaves an empty or NULL value as it is.
 | `postcode` | kept when a tax or shipping rule names it, else drawn again in its shape, so that it still matches the same rules; needs its address |
 | `email-or-id` | a value of only digits (a user ID) kept, else as `email` |
 | `id-email` | a `<digits>:` start kept, the rest as `email` |
-| `email-list` | each address of a list separated by commas as `email`, the commas and spaces kept |
+| `email-list` | each address of a list separated by commas as `email`, the commas and spaces kept; a part that is a form plugin's merge tag (`{admin_email}`, `[your-email]`) or a field ID of only digits is no address and stays as it is |
 | `hash` | a trailing run of 32 or more hex digits drawn again in hex of its length and case, unique in the run; any other value kept, as `keep` |
 | `file-url` | a file's URL, path, or name with a new file name of the run, the same for the same original name: its scheme, host, folders, and extension kept |
 | `remove` | for a key only: the row leaves the output, whatever its value |
