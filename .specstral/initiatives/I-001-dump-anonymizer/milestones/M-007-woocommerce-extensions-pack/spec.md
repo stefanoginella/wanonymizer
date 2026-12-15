@@ -5,7 +5,7 @@ type: feature
 rigor: strict
 uat: yes
 status: building
-spec_hash: e74e8bae0837bec715bcd8fb9b5317550e01b06a15d6b63b4cae47a0ad547ae7
+spec_hash: c798f40f4ad93358e8a5ca9da3eb6759c90a8712f5ad66a3756181391252f593
 ac_test_commits:
   - 4386e0a5e4bbe934750bf14b300bc556fdd77ca0 86e381ecfdae
   - a33d963365edf4a212c5a2056475ecbba688b990 e74e8bae0837
@@ -89,3 +89,5 @@ Five built-in packs on top of the WooCommerce pack of M-005, for the versions th
 - D-13: The AC-07 checklist checks the exact report lines (the packs line and the kept-IDs line) and the WooCommerce log folder `wp-content/uploads/wc-logs/` for a gateway request, and uses no result label (review F-15, F-16, F-27, the user's choice, 2026-12-14).
 - D-14: The PayPal payer birth date, which PayPal Payments 4.2.3 stores as a `DateTime` in the private `birthdate` property of the session's `Payer` object, gets a fixed date in the same `DateTime` form, not emptied, so PHP still reads the session back; it replaces "birth date … emptied" of Scope (PayPal Payments) for the birth date. The fixture models the real 4.2.3 shape (review F-53, the user's choice, 2026-12-14).
 - D-15: Membership dates, statuses, and links stored under postmeta keys that other plugins also use (`_start_date`, `_end_date`, `_order_id`, `_product_id`, `_subscription_id`, and the like) and commentmeta `notified` get no rule: kept and swept in the default run, named in the report as keys without a rule, and removed under `--strict`; it narrows Scope (Memberships) "membership dates … kept" to the default run. Why: a postmeta key rule cannot see the post type, and a `keep` rule on these names also kept another plugin's rows unreported, past `--strict`, and printed the kept-IDs line on a dump with no extension (review F-05, the user's choice, 2026-12-14).
+- D-19: In the Stripe Action Scheduler args, a Boleto's `next_action.boleto_display_details.pdf`, `next_action.verify_with_microdeposits.hosted_verification_url`, and `next_action.redirect_to_url.url` are emptied too; it extends D-12. Why: the voucher PDF holds the payer's name, tax ID, and address, and the verification page and the redirect URL (which carries the intent's client secret) open the payment without the shop's account, as the hosted voucher URL that D-12 empties does (review F-56, the user's choice, 2026-12-15).
+- D-20: The AC-07 checklist's step 3 adds `wcs_ignore_duplicate_siteurl_notice` to the original site with the original's own lock value, the form that Subscriptions 9.5.0 stores when an admin dismisses the duplicate-site notice on a copy (`class-wcs-staging.php:118`), so that step 7 reads both options on the copy. Why: no setup step made the option, and the uat run of 2026-12-15 found it missing on a correct output (the user's choice, 2026-12-15).
