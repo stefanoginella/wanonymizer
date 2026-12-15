@@ -32,6 +32,7 @@ Open blockers for `/specstral:uat M-007`: F-12 (an event whose own object is a p
 - 4386e0a: go test -run 'TestExtensions|TestTheReportsNameEveryPack|TestAnonymizeWritesTheBytesOfTheBaseTree|TestAnonymizeReportsEachCoreTable' ./cmd/wanonymizer/ → 14 failing: no extension packs, no literal rule, no new report lines (canaries stay, caches and secrets kept, the staging lock keeps its URL, the packs line names only core and WooCommerce); AC-07 is the uat checklist `cmd/wanonymizer/testdata/uat/M-007.AC-07-import-check.md`
 - a33d963: go test -count=1 -run 'TestExtensions|TestSharedMetaKeys|TestPayPal|TestTheKeptIDsLine|TestTheReportsNameEveryPack|TestStripe|TestSubscriptionsHealth|TestUnknownMemberships' ./cmd/wanonymizer/ → 8 failing (amendments D-10 to D-15): profile field keys still kept by a rule (D-10); the lock in the whole-URL form (D-11); receipt and voucher URLs, cashtag, tax ID, IBAN last 4 kept (D-12); the DateTime birth date emptied, not fixed (D-14); D-13 is the AC-07 checklist; green: D-15, fixed in 54cd28c
 - ff05bb0: go test -count=1 -run 'TestStripeWebhookArgsEmptyTheNextActionURLs' ./cmd/wanonymizer/ → 1 failing (D-19): the Boleto voucher PDF, microdeposit verification, and redirect URLs kept in 6 actions (`args` and `extended_args`); D-20 is the AC-07 checklist's step 3
+- 240870e: go test -count=1 -run 'TestStripeWebhookArgsEmptyTheNextActionWalletValues$' ./cmd/wanonymizer/ → 1 failing (D-22): the 3-D Secure `stripe_js`, Alipay, Cash App, and WeChat Pay `next_action` values kept, 18 places (`args` and `extended_args`)
 
 
 ## Findings
