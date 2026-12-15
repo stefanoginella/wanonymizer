@@ -273,8 +273,9 @@ func Run(opts Options, stdin io.Reader, stdout, stderr io.Writer, random io.Read
 	var users userTables
 	var firstErr error
 	sh := newShop()
+	fs := newFormsState()
 	if regularFile(opts.Input) {
-		users, firstErr = firstPass(opts, gen, sw, pack, sh)
+		users, firstErr = firstPass(opts, gen, sw, pack, sh, fs)
 	}
 	rep := report.New(opts.Version, styleName(opts.Style))
 	rep.Packs(pack.Names()...)
@@ -291,7 +292,7 @@ func Run(opts Options, stdin io.Reader, stdout, stderr io.Writer, random io.Read
 		rep.OnePass()
 	}
 	r := newRun(opts, in, out, gen, sw, pack, rep)
-	r.users, r.shop = users, sh
+	r.users, r.shop, r.forms = users, sh, fs
 	if opts.Config != nil {
 		r.always = always.New(opts.Config.Always, gen.Always)
 	}
@@ -338,6 +339,7 @@ func newRun(opts Options, in *dump.Input, out *dump.Output, gen *pseudo.Generato
 		tables:  map[string][]column{},
 		present: map[string]bool{},
 		absent:  map[string]bool{},
+		forms:   newFormsState(),
 	}
 }
 
@@ -383,11 +385,13 @@ func descriptorPath(path string) bool {
 // keeps per users table the new display name and login of each user ID,
 // and gives sw the values of each user (D-03). It also reads into sh the
 // rows of the locations tables, each order's customer, and each user's
-// account name (M-005), and marks sh complete. It writes nothing and its
-// report is dropped. On an error it returns
-// the users so far with it: the run, which reads the same statements,
-// stops at that error or before it. The file is only read.
-func firstPass(opts Options, gen *pseudo.Generator, sw *sweep.Sweeper, pack *packs.Pack, sh *shop) (userTables, error) {
+// account name (M-005), and marks sh complete; and into fs the form
+// definitions and the entries' submitters (M-008), and marks fs
+// complete. It writes nothing and its report is dropped. On an error it
+// returns the users so far with it: the run, which reads the same
+// statements, stops at that error or before it. The file is only read.
+func firstPass(opts Options, gen *pseudo.Generator, sw *sweep.Sweeper, pack *packs.Pack, sh *shop,
+	fs *formsState) (userTables, error) {
 	in, err := dump.OpenInput(opts.Input, nil)
 	if err != nil {
 		return userTables{}, err
@@ -395,9 +399,9 @@ func firstPass(opts Options, gen *pseudo.Generator, sw *sweep.Sweeper, pack *pac
 	defer func() { _ = in.Close() }()
 	r := newRun(opts, in, nil, gen, sw, pack, report.New(opts.Version, styleName(opts.Style)))
 	r.first = true
-	r.users, r.shop = userTables{}, sh
+	r.users, r.shop, r.forms = userTables{}, sh, fs
 	err = r.stream()
-	sh.complete = true
+	sh.complete, fs.complete = true, true
 	return r.users, err
 }
 
@@ -570,6 +574,21 @@ type run struct {
 	// current INSERT, of a users table that a config table takes whole
 	// (M-006 D-23); nil for none.
 	learn *learner
+	// forms is what the run knows of the form plugins (M-008, forms.go):
+	// the first pass fills it from a FILE, the run reads it on stdin
+	// through flearn, the reading of the definitions and submitters of
+	// the current INSERT (nil for none). fcols are the forms blocks of
+	// the current INSERT of a pack table, frow the values of the current
+	// row that they read, and fset the entry whose rows or keys the run
+	// reads, for its addresses.
+	forms  *formsState
+	flearn *formReading
+	fcols  formCols
+	frow   []formVals
+	fset   formSet
+	// formNames: the value being written is a form entry's, whose name
+	// rule takes the entry's names (formName, M-008 D-02).
+	formNames bool
 
 	// What the run knows of the tables of the current database (D-37),
 	// by name in lower case: the columns of each CREATE TABLE so far,
@@ -749,8 +768,21 @@ type rowState struct {
 	addrOut   []string
 	addrKey   keyAddress
 	isAddrKey bool
-	key       packs.KeyRule
-	keyName   []byte // the decoded key, for the report's unreadable count
+	// fkey: the forms block that reads the value of the row's key as an
+	// entry value, -1 for none; fdefs: a forms block reads it as a form
+	// definition, written as it is (M-008).
+	fkey  int
+	fdefs bool
+	// fperson: the submitter of the form entry whose key set the row is
+	// in, whose new names a name of another key of the entry takes where
+	// it is the user's account name (D-02); nil for none.
+	fperson *customer
+	// fentry: the row is of a table of form entries (M-008), whose name
+	// rules give a full name of its own as the entries' parts do
+	// (formName).
+	fentry  bool
+	key     packs.KeyRule
+	keyName []byte // the decoded key, for the report's unreadable count
 	// noRule: the row's key has no rule, so its value is swept with the
 	// key's name (M-004 D-01, D-15). swept is what the sweep changed in
 	// the value of a row of a key without a rule or whose rule keeps it,
@@ -785,9 +817,17 @@ func (r *run) stream() error {
 	for {
 		tok, err := r.next()
 		if errors.Is(err, io.EOF) {
-			// The end of the input ends the last key set.
+			// The end of the input ends the last key set and entry set; a
+			// form value that still waits for its definition has none
+			// (M-008 D-12).
 			if err := r.endSet(); err != nil {
 				return err
+			}
+			if err := r.endFormSet(); err != nil {
+				return err
+			}
+			if !r.first {
+				r.finishForms()
 			}
 			for _, name := range r.unlisted {
 				if !r.rep.Listed(name) {
@@ -846,7 +886,14 @@ func (r *run) start(st *dump.Statement) error {
 			return err
 		}
 	}
-	r.stmt, r.mode, r.rows, r.reading, r.learn = st, modeCopy, 0, nil, nil
+	if r.fset.open && st != nil && !r.fset.continues(st, r.segment) {
+		// An entry's rows go on the same way (M-008).
+		if err := r.endFormSet(); err != nil {
+			return err
+		}
+	}
+	r.stmt, r.mode, r.rows, r.reading, r.learn, r.flearn = st, modeCopy, 0, nil, nil, nil
+	r.fcols.active = false
 	if st == nil || st.Class != dump.ClassInsert {
 		return nil
 	}
@@ -949,11 +996,19 @@ func (r *run) start(st *dump.Statement) error {
 	if r.first && r.kind != kindUsers {
 		// The first pass reads the rows of the users tables, and those that
 		// give the shop's location rules, its orders' customers, and its
-		// users' account names (M-005).
+		// users' account names (M-005), and the form definitions and the
+		// entries' submitters (M-008).
 		r.mode = modeDrop
 		if r.reading = newReading(table, st.Table, values, true); r.reading != nil {
 			r.mode = modeRead
 		}
+		if r.flearn = r.newFormReading(st.Table, table, values); r.flearn != nil {
+			r.mode = modeRead
+		}
+	}
+	if !r.first && !r.forms.complete {
+		// On stdin the run reads them as they come (M-008 D-06).
+		r.flearn = r.newFormReading(st.Table, table, values)
 	}
 	return nil
 }
@@ -1029,9 +1084,9 @@ func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column, k ki
 		r.cols = append(r.cols, c)
 		switch r.kind {
 		case kindUsers:
-			r.rep.Column(st.Table, name, columnClass(table, name, r.tableStrict))
+			r.rep.Column(st.Table, name, classFor(table, name, r.tableStrict))
 		case kindRuled:
-			r.rep.RuledColumn(st.Table, name, columnClass(table, name, r.tableStrict))
+			r.rep.RuledColumn(st.Table, name, classFor(table, name, r.tableStrict))
 		case kindKeys:
 			keyColumn(r.rep, st.Table, table, name, r.tableStrict)
 		}
@@ -1080,6 +1135,7 @@ func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column, k ki
 	}
 	r.sweptCols = r.sweptCols[:len(r.cols)]
 	clear(r.sweptCols)
+	r.formsInsert(st.Table, table, names)
 	r.setSwept()
 	r.linkUsers(st.Table, table, names)
 	r.linkOrders(st.Table, table, names)
@@ -1103,6 +1159,11 @@ func (r *run) setSwept() {
 	r.swept, r.anySwept = make([]bool, len(r.cols)), false
 	for i, c := range r.cols {
 		sw := i == r.valueCol || c.fields.Fields != nil || sweepsRule(c.rule, r.tableStrict)
+		if r.fcols.active {
+			// A form entry value may be swept where the reader gives it no
+			// field; a definition is written as it is (M-008).
+			sw = sw && !r.fcols.asIs[i] || r.fcols.byValue[i] >= 0
+		}
 		if !sw && r.hasWhen {
 			sw = slices.ContainsFunc(r.table.WhenRules(c.name), func(w packs.KeyRule) bool {
 				return w.Fields != nil || sweepsRule(w.Rule, r.tableStrict)
@@ -1439,12 +1500,12 @@ func (r *run) createTable(st *dump.Statement) {
 		case kindUsers:
 			r.rep.UsersTable(st.Table)
 			for _, d := range defs {
-				r.rep.Column(st.Table, d.name, columnClass(table, d.name, strict))
+				r.rep.Column(st.Table, d.name, classFor(table, d.name, strict))
 			}
 		case kindRuled:
 			r.rep.RuledTable(st.Table)
 			for _, d := range defs {
-				r.rep.RuledColumn(st.Table, d.name, columnClass(table, d.name, strict))
+				r.rep.RuledColumn(st.Table, d.name, classFor(table, d.name, strict))
 			}
 		case kindKeys:
 			r.rep.KeyTable(st.Table)
@@ -1501,10 +1562,10 @@ func domainKey(table string, key []byte) bool {
 }
 
 // ruled reports whether a rule of the pack table applies to a dump table
-// of the column names: its keys, its when blocks, or a rule of one of
-// the columns.
+// of the column names: its keys, its when blocks, its forms blocks, or a
+// rule of one of the columns.
 func ruled(table *packs.Table, names []string) bool {
-	return table.Keys() != nil || len(table.WhenColumns()) > 0 ||
+	return table.Keys() != nil || len(table.WhenColumns()) > 0 || len(table.Forms()) > 0 ||
 		slices.ContainsFunc(names, func(n string) bool {
 			_, ok := table.Column(n)
 			return ok
@@ -1513,9 +1574,13 @@ func ruled(table *packs.Table, names []string) bool {
 
 // keyColumn lists a column of a table of keys that no rule names: as
 // swept (M-004 D-01), or with --strict as emptied (D-02). The value
-// column takes the rules of the keys.
+// column takes the rules of the keys, and a column of a forms block is
+// kept (M-008).
 func keyColumn(rep *report.Report, name string, table *packs.Table, column string, strict bool) {
 	if _, ok := table.Rule(column); ok || strings.ToLower(column) == table.Keys().Value() {
+		return
+	}
+	if _, ok := formsClass(table, column); ok {
 		return
 	}
 	if strict {
@@ -1619,9 +1684,19 @@ func (r *run) token(tok dump.Token) error {
 		case r.mode == modeRules && tok.Row >= 0:
 			return r.rowToken(tok)
 		case r.mode == modeRead && tok.Row >= 0:
-			r.reading.token(tok, r.shop, r.segment)
+			if r.reading != nil {
+				r.reading.token(tok, r.shop, r.segment)
+			}
+			if r.flearn != nil {
+				r.flearn.token(tok, r)
+			}
 		}
 		return nil
+	}
+	if r.flearn != nil && tok.Row >= 0 {
+		// On stdin, the form definitions and submitters as they come
+		// (M-008).
+		r.flearn.token(tok, r)
 	}
 	if r.learn != nil && tok.Row >= 0 {
 		return r.learnToken(tok)
@@ -1729,6 +1804,7 @@ func (r *run) rowToken(tok dump.Token) error {
 	case tok.Type == dump.TokRowOpen:
 		row.decided, row.drop, row.values = false, false, 0
 		row.key, row.keyName, row.noRule, row.swept, row.sweptInside = packs.KeyRule{}, nil, false, report.Counts{}, false
+		row.fkey, row.fdefs = -1, false
 		for i := range row.at {
 			row.at[i] = -1
 		}
@@ -1829,6 +1905,13 @@ func (r *run) ready() bool {
 			return false
 		}
 	}
+	if r.fcols.active {
+		for _, c := range r.fcols.need {
+			if at[c] < 0 {
+				return false
+			}
+		}
+	}
 	for _, c := range r.whenCols {
 		if c >= 0 && at[c] < 0 {
 			return false
@@ -1891,10 +1974,26 @@ func (r *run) decide() error {
 			row.rules[i] = c.rule
 		}
 	}
+	withForms := r.fcols.active && !r.first
+	if withForms {
+		r.formRowVals()
+	}
 	if r.keyCol >= 0 {
 		key := r.heldValue(r.keyCol)
 		kr, ok := r.table.Keys().Rule(r.stmt.Table, string(key))
+		fkey, fdefs := -1, false
+		if withForms {
+			fkey, fdefs = r.formKey(key)
+		}
 		switch {
+		case fdefs:
+			// A form definition, kept byte for byte (M-008 D-05).
+			r.rep.KeyRow(r.stmt.Table, report.KeyKept)
+			row.fdefs = true
+		case fkey >= 0:
+			// A form entry value, by its field's type (M-008 D-05).
+			r.rep.KeyRow(r.stmt.Table, report.KeyRewritten)
+			row.fkey = fkey
 		case !ok && r.tableStrict:
 			// --strict removes the rows of a key without a rule (M-004
 			// D-02), but in a table with sweep (M-006 D-01).
@@ -1993,6 +2092,15 @@ func (r *run) decide() error {
 			r.startSet(id)
 		}
 		row.addrKey, row.isAddrKey = r.keyAddr[packs.LowerASCII(string(row.keyName))]
+	}
+	row.fperson, row.fentry = nil, withForms && r.fcols.entries
+	if withForms && r.fcols.setBlock >= 0 {
+		// A row of another form entry ends the entry set before it, as a
+		// key set (M-008 D-13).
+		if err := r.formRowSet(); err != nil {
+			return err
+		}
+		row.fperson = r.frow[r.fcols.setBlock].person
 	}
 	if r.removable {
 		before := &row.sep
@@ -2215,10 +2323,20 @@ func (row *rowState) userPerson() *pseudo.Person {
 // (D-10): each value of a column that no rule names, swept with the
 // column's name, or with --strict emptied when it is a string, and of a
 // kept column, swept with none (M-004 D-01, D-02, D-15); an empty or
-// NULL value as it is; every other value as its replacement.
+// NULL value as it is; every other value as its replacement. A form
+// definition is written as it is, and a form entry value by its field's
+// type (M-008).
 func (r *run) value(tok dump.Token, c int) error {
 	if c == r.valueCol {
 		return r.keyValue(tok)
+	}
+	if r.fcols.active {
+		if r.fcols.asIs[c] {
+			return r.writeToken(tok)
+		}
+		if b := r.fcols.byValue[c]; b >= 0 {
+			return r.formColumnValue(tok, c, b)
+		}
 	}
 	rule := r.row.rules[c]
 	fields := &r.cols[c].fields
@@ -2317,6 +2435,13 @@ func (r *run) sweepColumn(tok dump.Token, c int, rule packs.Rule) error {
 // value (D-10); with the fields of its serialized or JSON value replaced
 // (fieldsValue); else replaced whole.
 func (r *run) keyValue(tok dump.Token) error {
+	switch {
+	case r.row.fdefs:
+		// A form definition, kept byte for byte, not swept (M-008).
+		return r.writeToken(tok)
+	case r.row.fkey >= 0:
+		return r.formKeyValue(tok)
+	}
 	if r.row.isAddrKey {
 		return r.keyAddressValue(tok, r.row.addrKey)
 	}
@@ -2335,7 +2460,11 @@ func (r *run) keyValue(tok dump.Token) error {
 	}
 	if kr.Fields == nil {
 		col := r.cols[r.valueCol]
+		// A name of a form entry's key follows the entry's submitter where
+		// it is the user's account name (M-008 D-02).
+		r.valueUser, r.formNames = r.row.fperson, r.row.fentry
 		v, err := r.replaceText(kr.Rule, kr.Value, tok.Decode(), col.length, r.stmt.Charset())
+		r.valueUser, r.formNames = nil, false
 		if err != nil {
 			return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", col.name, err))
 		}
@@ -2421,7 +2550,12 @@ func (r *run) fieldsValue(tok dump.Token, column string, kr packs.KeyRule, p pla
 		addrs = r.readValueAddresses(orig, kr)
 	}
 	r.valueUser = r.readValueUser(orig, kr)
-	defer func() { r.valueUser = nil }()
+	if r.valueUser == nil && r.valueCol >= 0 {
+		// Else, in a form entry's key, the entry's submitter (M-008 D-02).
+		r.valueUser = r.row.fperson
+	}
+	r.formNames = r.row.fentry
+	defer func() { r.valueUser, r.formNames = nil, false }()
 	var kept keptFields
 	v, did, err := ruledValue(r.sw, orig, r.fieldRules(kr, p.cs, addrs, &kept, &ferr), kr.JSON, p)
 	did.counts = either(did.counts, kept.total())
@@ -2567,7 +2701,12 @@ func (r *run) replace(rule packs.Rule, orig []byte, limit int, cs dump.Charset) 
 	case packs.DisplayName:
 		v, err = r.gen.Name(s, nil, limit)
 	case packs.Name:
-		v, err = r.gen.Name(s, r.fullNamePerson(s), limit)
+		if r.formNames {
+			// In a form entry, as the entry's own names (M-008 D-02).
+			v, err = r.formName(packs.Name, s, limit, r.valueUser)
+			break
+		}
+		v, err = r.fullName(s, r.fullNamePerson(s), limit)
 	case packs.Password:
 		v, err = fixed(pseudo.Password, limit, true)
 	case packs.FirstName:
@@ -2590,6 +2729,8 @@ func (r *run) replace(rule packs.Rule, orig []byte, limit int, cs dump.Charset) 
 		v = pseudo.Company(s, limit)
 	case packs.City, packs.Postcode:
 		v = r.addressValue(rule, s, limit)
+	case packs.FileURL:
+		v, err = r.gen.FileURL(s, limit)
 	default:
 		// A rule that the run does not know: stop rather than copy the
 		// value.

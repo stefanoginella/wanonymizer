@@ -199,6 +199,10 @@ func (r *run) endSet() error {
 		r.count(&s.addrs[i])
 	}
 	s.open = false
+	if r.pend.waiting() {
+		// A postcode of a form entry's address still waits (M-008).
+		return nil
+	}
 	return r.pend.flush(r.out)
 }
 
@@ -270,6 +274,8 @@ func (r *run) bound() error {
 		r.resolve(i)
 	}
 	r.set.forced = true
+	r.resolveForms(-1)
+	r.fset.forced = true
 	return r.pend.flush(r.out)
 }
 
@@ -292,6 +298,7 @@ const (
 	opValue            // a value, as WriteValue writes it
 	opValueLike        // a value in the form of a token, as WriteValueLike writes it
 	opAddress          // a city or postcode drawn later, as WriteValue writes it
+	opForm             // a form entry's postcode drawn later (M-008), its original in tok, as WriteValue writes it
 )
 
 // pendOp is a held write.
@@ -328,7 +335,7 @@ func (p *pending) active() bool { return p.n > 0 }
 func (p *pending) waiting() bool {
 	for _, c := range p.ops {
 		for _, op := range c {
-			if op.kind == opAddress && !op.done {
+			if (op.kind == opAddress || op.kind == opForm) && !op.done {
 				return true
 			}
 		}
@@ -376,7 +383,7 @@ func (p *pending) flush(out *dump.Output) error {
 			switch op.kind {
 			case opToken:
 				err = out.WriteToken(tok)
-			case opValue, opAddress:
+			case opValue, opAddress, opForm:
 				err = out.WriteValue(p.bytes(op.val))
 			case opValueLike:
 				err = out.WriteValueLike(tok, p.bytes(op.val))
