@@ -199,7 +199,8 @@ var extPackNames = []string{"core", "WooCommerce", "Subscriptions", "Stripe", "P
 
 // packsLineError returns why line is not the not-checked line that names
 // every built-in pack (and, with config, the project config after them),
-// "" when it is.
+// "" when it is: the packs of extPackNames, and since M-008.AC-06 the
+// five form packs of formPackNames.
 func packsLineError(line string, config bool) string {
 	mid, ok := strings.CutPrefix(line, packsLinePrefix)
 	if ok {
@@ -216,7 +217,7 @@ func packsLineError(line string, config bool) string {
 	if !ok {
 		return "its list does not end in " + strings.TrimSpace(tail)
 	}
-	for _, n := range extPackNames {
+	for _, n := range append(slices.Clone(extPackNames), formPackNames...) {
 		if !regexp.MustCompile(`\b` + regexp.QuoteMeta(n) + `\b`).MatchString(names) {
 			return "it does not name the " + n + " pack"
 		}

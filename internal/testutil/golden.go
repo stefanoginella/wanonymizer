@@ -53,6 +53,11 @@ const (
 	// KindPostcode is a postcode of the WooCommerce pack (M-005 D-09,
 	// D-10) drawn again from its original: see checkWooValues.
 	KindPostcode = "postcode"
+
+	// KindFile is a file upload URL, path, or file name of the forms
+	// packs (M-008 D-04): a new file name of the run in the original's
+	// folder with its extension; see checkFormValues.
+	KindFile = "file"
 )
 
 // spanPrefix marks a placeholder that stands for a part of a string
@@ -182,6 +187,19 @@ func MatchGolden(t testing.TB, want, got []byte, style string) Replacements {
 //	{{~login G}}                the login of the original login group G
 //	{{~filler N}}               filler of an original of N bytes
 //
+// and these of the forms packs (M-008), where ORIG is the original,
+// spaces included:
+//
+//	{{file G max ORIG}}         a file upload URL, path, or file name
+//	{{~file G ORIG}}            drawn again from ORIG (D-04), inside a
+//	                            literal; G is the group of its original
+//	                            file name, wherever it sits
+//	{{postcode G max - ORIG}}   a postcode of an entry with no country
+//	{{~postcode G - ORIG}}      (D-13): each digit drawn again
+//	{{~any}}                    any bytes, empty included, up to the
+//	                            first place where the literal after it
+//	                            starts: a part whose result no AC pins
+//
 // The checks, beyond each value being non-empty, of its charset as
 // MatchGolden says, and fitting max characters:
 //
@@ -221,7 +239,14 @@ func MatchGolden(t testing.TB, want, got []byte, style string) Replacements {
 //     a digit where ORIG has one, and every other byte of ORIG in place;
 //     it is not ORIG in any case, and it passes the pattern of CC of the npm package
 //     postcode-validator (PostcodePatterns) when CC has one; one group
-//     and country give one value (M-005 D-09, D-10).
+//     and country give one value (M-005 D-09, D-10). With the country
+//     -, every letter is the original's, in its case, and only the
+//     digits are drawn again (M-008 D-13).
+//   - file, with every \/ read as /, keeps the original's folders (all
+//     up to its last /, scheme and host included) and the extension of
+//     its file name (from the name's last .), and its file name before
+//     the extension is not empty and not the original's in any case;
+//     one group gives one file name, and two groups two (M-008 D-04).
 func MatchGoldenInput(t testing.TB, want, got []byte, style, input string) Replacements {
 	t.Helper()
 	return MatchGoldenLocale(t, want, got, style, input, LocaleEN)
@@ -256,13 +281,30 @@ func MatchGoldenLocale(t testing.TB, want, got []byte, style, input, locale stri
 	var vals []Value
 	var maxes []int
 	pos := 0
-	for _, s := range segs {
+	for i, s := range segs {
 		if s.lit != nil {
 			if !bytes.HasPrefix(got[pos:], s.lit) {
 				reportMismatch(t, want, got, s, pos)
 				return nil
 			}
 			pos += len(s.lit)
+			continue
+		}
+		if s.span && s.kind == KindAny {
+			// {{~any}}: the bytes up to the first place where the literal
+			// after it starts.
+			if i+1 >= len(segs) || segs[i+1].lit == nil {
+				t.Fatalf("template line %d, {{%s}}: no literal after it", s.line, s.raw)
+			}
+			n := bytes.Index(got[pos:], segs[i+1].lit)
+			if n < 0 {
+				t.Fatalf("output byte %d (line %d), template line %d, {{%s}}: the literal after it is not in the output; output there: %q",
+					pos, lineAt(got, pos), s.line, s.raw, snippet(got, pos))
+				return nil
+			}
+			vals = append(vals, Value{Kind: s.kind, Value: unescapeSQL(string(got[pos : pos+n])), Line: s.line})
+			maxes = append(maxes, s.max)
+			pos += n
 			continue
 		}
 		if s.span {
@@ -298,6 +340,7 @@ func MatchGoldenLocale(t testing.TB, want, got []byte, style, input, locale stri
 	checkCoreValues(t, segs, vals, maxes, style, input, names)
 	checkSweepValues(t, segs, vals, style)
 	checkWooValues(t, segs, vals)
+	checkFormValues(t, segs, vals)
 	return vals
 }
 
@@ -417,10 +460,15 @@ func parseTemplate(t testing.TB, want []byte) []segment {
 					bad()
 				}
 				s.group, s.orig = f[1], afterFields(raw, 2)
-			case KindN:
+			case KindN, KindAny:
 				if len(f) != 1 {
 					bad()
 				}
+			case KindFile:
+				if len(f) < 3 {
+					bad()
+				}
+				s.group, s.orig = f[1], afterFields(raw, 2)
 			default:
 				bad()
 			}
@@ -494,6 +542,11 @@ func parseTemplate(t testing.TB, want []byte) []segment {
 				bad()
 			}
 			s.group, maxField, s.country, s.orig = f[1], f[2], f[3], afterFields(raw, 4)
+		case KindFile:
+			if len(f) < 4 {
+				bad()
+			}
+			s.group, maxField, s.orig = f[1], f[2], afterFields(raw, 3)
 		case KindFiller:
 			if len(f) != 3 {
 				bad()
@@ -663,8 +716,8 @@ func checkValues(t testing.TB, segs []segment, vals []Value, maxes []int, style 
 			continue // checkCoreValues
 		case KindPhone, KindCut:
 			continue // checkSweepValues
-		case KindPostcode:
-			continue // checkWooValues: two originals may draw one postcode
+		case KindPostcode, KindFile:
+			continue // checkWooValues, checkFormValues: two originals may share a value
 		case KindURL:
 			if !reURL.MatchString(v.Value) {
 				t.Errorf("%s: %q is not an address under example.com", where, v.Value)

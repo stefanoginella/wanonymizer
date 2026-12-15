@@ -30,8 +30,10 @@ import (
 // that names the packs with rules (wooBaseReport), which M-007.AC-06
 // (superseding M-005.AC-09) changes: the line of the run, the one line
 // that names every built-in pack, the five extension packs among them
-// (packsLineError), takes the place of the base's. The base dumps hold
-// no row of an extension, so no line on the kept gateway IDs and dates.
+// (packsLineError), takes the place of the base's; since M-008.AC-06 the
+// five form packs are among them too. The base dumps hold no row of an
+// extension, so no line on the kept gateway IDs and dates, and no form
+// entry, so no count of form values.
 
 // baseLineOtherTables is the base's not-checked line on the tables with
 // rules.
@@ -41,7 +43,7 @@ const baseLineOtherTables = "Only the tables of the core pack have rules: every 
 // gotPacksLine returns the not-checked line on the packs with rules of
 // got, a text report (text true) or a --report JSON of a run, and fails
 // the test unless got holds one such line and it names every built-in
-// pack (M-007.AC-06); a line that names fewer still takes the base's
+// pack (M-007.AC-06, M-008.AC-06); a line that names fewer still takes the base's
 // place, so that the compare goes on to the rest of the report.
 func gotPacksLine(t *testing.T, what string, got []byte, text bool) string {
 	t.Helper()

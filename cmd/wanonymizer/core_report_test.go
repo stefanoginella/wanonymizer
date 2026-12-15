@@ -231,8 +231,8 @@ func coreReportRun(t *testing.T, fx coreFixture, input string, extra ...string) 
 	return r, data, decodeReport(t, data)
 }
 
-// M-007.AC-06 (supersedes M-005.AC-09, which superseded M-004.AC-07;
-// M-005 D-28): on each core
+// M-008.AC-06, M-007.AC-06 (supersedes M-005.AC-09, which superseded
+// M-004.AC-07; M-005 D-28): on each core
 // fixture, with the built-in packs, with and without --strict, from a
 // FILE and from stdin, the --report JSON lists each users table and
 // ruled table with its rows and its replaced, emptied, kept, and swept
@@ -246,8 +246,10 @@ func coreReportRun(t *testing.T, fx coreFixture, input string, extra ...string) 
 // rule with its rows swept and what the sweep changed (default) or its
 // rows removed (--strict); the not-checked lines on what the sweep does
 // not find, and the one line that names the packs with rules: the core
-// and WooCommerce packs and the five extension packs of M-007, between
-// the words of M-005's line (packsLineError). The text report on stderr
+// and WooCommerce packs, the five extension packs of M-007, and the five
+// form packs of M-008, between the words of M-005's line
+// (packsLineError); the core fixtures hold no form entry, so neither
+// report counts form values. The text report on stderr
 // names the same tables, counts, keys, columns, and not-checked lines.
 // Neither holds a value of the dump.
 func TestAnonymizeReportsEachCoreTableItsKeysAndItsUnreadableValues(t *testing.T) {

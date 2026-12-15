@@ -340,6 +340,14 @@ type jsonReport struct {
 	ConfigOverrides []jsonConfigOverride `json:"config_overrides"`
 	AlwaysReplaced  *int                 `json:"always_replaced"`
 	NeverKept       *int                 `json:"never_kept"`
+	// The counters of the forms packs (M-008.AC-04): the entry values
+	// filled because their form definition comes later in the dump, on
+	// stdin (D-06), and those filled with no known field type (D-12).
+	// Both keys are there, 0 included, when the run met an entry value of
+	// a form pack, and neither is there when it met none; a new key does
+	// not raise "format".
+	FormValuesFilledBeforeDefinition *int `json:"form_values_filled_before_definition"`
+	FormValuesWithoutType            *int `json:"form_values_without_type"`
 }
 
 // jsonTableAction is a dump table whose config table sets a whole-table

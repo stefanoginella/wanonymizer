@@ -19,6 +19,11 @@ var (
 	spanLogin   = regexp.MustCompile(`^[a-z][a-z0-9.-]*`)
 	spanSynTag  = regexp.MustCompile(`^[a-z2-7]{4,}`)
 	spanSynName = regexp.MustCompile(`^User [a-z2-7]{4,}`)
+	// spanFile is a URL, path, or file name inside a SQL string literal
+	// (M-008): its / also as the \/ of a JSON string, which the literal
+	// holds as \\/; it ends at any other backslash, so at the quote of a
+	// JSON or serialized string.
+	spanFile = regexp.MustCompile(`^(?:[A-Za-z0-9 ._~%+()=:,-]|/|\\\\/)+`)
 )
 
 // matchSpan returns the bytes at the start of rest that a span
@@ -38,6 +43,8 @@ func matchSpan(s segment, rest []byte, style string, names *localeNames) (string
 		re = spanN
 	case KindLogin:
 		re = spanLogin
+	case KindFile:
+		re = spanFile
 	case KindPhone, KindPostcode:
 		if len(rest) < len(s.orig) {
 			return "", false

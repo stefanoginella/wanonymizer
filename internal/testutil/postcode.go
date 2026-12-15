@@ -29,7 +29,18 @@ var PostcodePatterns = map[string]*regexp.Regexp{
 // every other byte of orig in place; it is not orig in any case of its
 // letters; and it passes cc's
 // pattern of PostcodePatterns, when cc has one.
+//
+// With cc "-", the postcode of a form entry with no country (M-008
+// D-13), got keeps every letter of orig in its case, and only the
+// digits are drawn again.
 func PostcodeRedrawError(cc, orig, got string) string {
+	if cc == "-" {
+		for i := 0; i < len(orig) && i < len(got); i++ {
+			if isASCIILetter(orig[i]) && got[i] != orig[i] {
+				return fmt.Sprintf("byte %d is not the original's letter %q: with no country, letters stay", i, orig[i])
+			}
+		}
+	}
 	if len(got) != len(orig) {
 		return fmt.Sprintf("%d bytes, want the %d of the original", len(got), len(orig))
 	}

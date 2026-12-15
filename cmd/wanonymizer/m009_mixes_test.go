@@ -132,8 +132,8 @@ func readMixOutputs(t *testing.T) map[string][]byte {
 	}
 }
 
-// M-007.AC-06 (supersedes M-005.AC-09, which superseded M-010.AC-06;
-// M-005 D-28, D-44, M-010 D-04,
+// M-008.AC-06, M-007.AC-06 (supersedes M-005.AC-09, which superseded
+// M-010.AC-06; M-005 D-28, D-44, M-010 D-04,
 // M-009 D-04; risk: the patched phone library, the cache, or the
 // parallel sweep finds other numbers, P×I 6; risk: the sweep misses
 // personal data, 9): for each mix of the generator (M-009.AC-07), a 1 MiB
@@ -156,8 +156,8 @@ func readMixOutputs(t *testing.T) map[string][]byte {
 // counts, the address counts (none kept by a rule, and none replaced
 // before the rules, on stdin too: the mixes hold no tax or shipping
 // table, so no advice of a FILE, D-44), and the not-checked line that
-// names the packs with rules: the core and WooCommerce packs and the
-// five extension packs of M-007.
+// names the packs with rules: the core and WooCommerce packs, the five
+// extension packs of M-007, and the five form packs of M-008.
 func TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGeneratorMix(t *testing.T) {
 	want := readMixOutputs(t)
 	inputs := map[string][]byte{}
