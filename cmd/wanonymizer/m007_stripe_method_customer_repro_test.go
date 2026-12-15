@@ -20,8 +20,8 @@ type stripeProbeRow struct {
 // runStripeProbeRows runs the actions of rows, the only rows of the
 // extensions fixture's wp_actionscheduler_actions table, and fails for
 // each probe whose string is not of its kind, and for a ruled or swept
-// canary left in the output.
-func runStripeProbeRows(t *testing.T, seed string, rows []stripeProbeRow) {
+// canary left in the output. It returns the run's --report JSON.
+func runStripeProbeRows(t *testing.T, seed string, rows []stripeProbeRow) []byte {
 	t.Helper()
 	ext := readTestdata(t, extFixture+".sql")
 	var sql strings.Builder
@@ -38,7 +38,7 @@ func runStripeProbeRows(t *testing.T, seed string, rows []stripeProbeRow) {
 		sql.WriteString(a.row())
 	}
 	sql.WriteString(";\n")
-	r, _ := wooRun(t, []byte(sql.String()), testutil.Realistic, testutil.FileInput, seed)
+	r, raw := wooRun(t, []byte(sql.String()), testutil.Realistic, testutil.FileInput, seed)
 	mustExit(t, r, 0)
 	assertNoCanary(t, "stdout", r.stdout, ruledCanary, sweptCanary)
 	for i, row := range rows {
@@ -53,6 +53,7 @@ func runStripeProbeRows(t *testing.T, seed string, rows []stripeProbeRow) {
 			}
 		}
 	}
+	return raw
 }
 
 // M-007 F-55 (D-01, M-007.AC-03, record D-16; risk: a pack misses a key,
