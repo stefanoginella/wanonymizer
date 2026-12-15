@@ -220,9 +220,11 @@ tables:
   # verifies a bank account by microdeposits
   # (verify_with_microdeposits.hosted_verification_url), and the
   # redirect URL, which carries the intent's client secret
-  # (redirect_to_url.url) (D-19): on fixed paths at the event's object,
-  # where Stripe puts next_action, as a recursive pdf or url would empty
-  # other values. The request of the metadata hook holds no next_action.
+  # (redirect_to_url.url) (D-19), and the 3-D Secure 2 source's ID
+  # (use_stripe_sdk.three_d_secure_2_source, a src_, D-01): on fixed
+  # paths at the event's object, where Stripe puts next_action, as a
+  # recursive pdf or url would empty other values. The request of the
+  # metadata hook holds no next_action.
   # The rest (event, charge, intent, customer IDs, the order ID and
   # key, the signature) is kept and swept.
   - suffix: actionscheduler_actions
@@ -286,6 +288,7 @@ tables:
               notification.data.object.next_action.boleto_display_details.pdf: empty
               notification.data.object.next_action.verify_with_microdeposits.hosted_verification_url: empty
               notification.data.object.next_action.redirect_to_url.url: empty
+              notification.data.object.next_action.use_stripe_sdk.three_d_secure_2_source: empty
               notification.data.object.charges.data.*.card.id: empty
               notification.data.object.billing_details.address.country: keep
               notification.data.object.billing_details.address.state: keep
@@ -366,6 +369,7 @@ tables:
               notification.data.object.next_action.boleto_display_details.pdf: empty
               notification.data.object.next_action.verify_with_microdeposits.hosted_verification_url: empty
               notification.data.object.next_action.redirect_to_url.url: empty
+              notification.data.object.next_action.use_stripe_sdk.three_d_secure_2_source: empty
               notification.data.object.charges.data.*.card.id: empty
               notification.data.object.billing_details.address.country: keep
               notification.data.object.billing_details.address.state: keep

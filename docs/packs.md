@@ -1130,11 +1130,13 @@ for the five extension packs (each value and the risk that stays in
   IBAN; in an event, empties the `next_action` of the event's object:
   a Boleto's voucher PDF (`boleto_display_details.pdf`), the
   microdeposit verification page
-  (`verify_with_microdeposits.hosted_verification_url`), and the
+  (`verify_with_microdeposits.hosted_verification_url`), the
   redirect URL with the intent's client secret
-  (`redirect_to_url.url`); removes its caches and transients and the
-  plain-text `account_password` of older versions; and keeps the customer,
-  intent, charge, checkout session, mandate, and refund IDs. A city or
+  (`redirect_to_url.url`), and the 3-D Secure 2 source ID
+  (`use_stripe_sdk.three_d_secure_2_source`); removes its caches and
+  transients and the plain-text `account_password` of older versions;
+  and keeps the customer, intent, charge, checkout session, mandate,
+  and refund IDs. A city or
   postcode at a place of an event that no rule names is left to the
   sweep, and so is the ID of an event whose own object is a payment
   method or a source.
