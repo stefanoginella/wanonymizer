@@ -387,12 +387,9 @@ func (r *run) formLookup(b *formBlock, fv *formVals, w forms.Where, table *forms
 	case forms.NotEntry:
 		return formDecision{kind: fdNotEntry}
 	case forms.NoForm:
-		switch {
-		case perSite(b.f.Reader) && r.forms.complete:
-			// No definition of the plugin on the site: a key of another
-			// plugin that shares its prefix.
-			return formDecision{kind: fdNotEntry}
-		case r.forms.complete:
+		if r.forms.complete {
+			// No definition of its form in the dump, or none that its
+			// reader could read: filler, counted (D-12).
 			return formDecision{kind: fdUntyped}
 		}
 		return formDecision{kind: fdWait}
@@ -460,8 +457,12 @@ func (r *run) formColumnValue(tok dump.Token, c, bi int) error {
 		return err
 	}
 	if !done {
-		if col.fields.Fields != nil {
+		switch {
+		case col.fields.Fields != nil:
 			return r.fieldsColumn(tok, c, col.fields)
+		case r.tableStrict:
+			// No rule names the value: --strict empties it (M-004 D-02).
+			return r.emptyColumn(tok, c)
 		}
 		return r.sweepColumn(tok, c, packs.Keep)
 	}
@@ -490,6 +491,12 @@ func (r *run) formKeyValue(tok dump.Token) error {
 	if !done {
 		row.fkey = -1
 		if _, ok := r.table.Keys().Rule(r.stmt.Table, string(row.keyName)); !ok {
+			if r.tableStrict {
+				// No rule names the value: --strict, which removes the row
+				// of a key without a rule, empties it, as the row is
+				// already written (M-004 D-02).
+				return r.writeValue(nil)
+			}
 			// Kept and swept, counted with the key's table.
 			row.sweptInside = true
 			return r.sweepKeyValue(tok)

@@ -70,17 +70,22 @@ var countryCodes = sync.OnceValue(func() map[string]string {
 	return m
 })
 
-// formCountry returns the ISO code of a form address's country value: a
-// code of two ASCII letters as it is, in upper case, or the code of a
-// country's name (countryNames), compared without case; "" for a value
+// formCountry returns the ISO code of a form address's country value:
+// the code of a country's name (countryNames), compared without case,
+// else a code of two ASCII letters as it is, in upper case; "" for a value
 // that names no country that the run knows, which draws its postcode as
 // one with no country (M-008 D-13).
 func formCountry(v string) string {
 	v = strings.TrimSpace(v)
+	if code, ok := countryCodes()[strings.ToLower(v)]; ok {
+		return code // a name, also one of two letters: UK is GB
+	}
 	if len(v) == 2 && isLetterASCII(v[0]) && isLetterASCII(v[1]) {
+		// A code: one with no postcode pattern draws its postcode again
+		// in its shape.
 		return strings.ToUpper(v)
 	}
-	return countryCodes()[strings.ToLower(v)]
+	return ""
 }
 
 // isLetterASCII reports whether c is an ASCII letter.

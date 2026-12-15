@@ -50,7 +50,8 @@ tables:
 // address whose postcode row comes before its country's name, her
 // email, a paragraph, a list field, and a deleted field 99; entry 2 of a
 // guest with a US address; entry 3 of form 9, which has no definition;
-// and entry 4, whose address has no country.
+// entry 4, whose address has no country; and entry 5, whose country is
+// the two letters UK, a name of GB that is no ISO code.
 func gfEngineDump(t *testing.T) []byte {
 	t.Helper()
 	golden := readTestdata(t, formsFixture+".sql")
@@ -65,7 +66,8 @@ func gfEngineDump(t *testing.T) []byte {
 		return "(" + id + "," + form + ",NULL," + d + ",NULL,0,0,'','https://kcnry-forms.test/','',NULL,NULL,NULL,NULL,NULL,NULL,NULL," +
 			user + ",NULL,'active',NULL)"
 	}
-	add("wp_gf_entry", entry("1", "1", "23"), entry("2", "1", "NULL"), entry("3", "9", "NULL"), entry("4", "1", "NULL"))
+	add("wp_gf_entry", entry("1", "1", "23"), entry("2", "1", "NULL"), entry("3", "9", "NULL"), entry("4", "1", "NULL"),
+		entry("5", "1", "NULL"))
 	add("wp_gf_entry_meta",
 		"(1,1,1,'1.3','Rcnry-Ann','')", "(2,1,1,'1.6','Rcnry-Lee','')", "(3,1,1,'10','Rcnry-Ann Rcnry-Lee','')",
 		"(4,1,1,'2.5','CB1 2AB','')", "(5,1,1,'2.6','United Kingdom','')", "(6,1,1,'3','rcnry.ann@mail.test','')",
@@ -73,7 +75,8 @@ func gfEngineDump(t *testing.T) []byte {
 		`(8,1,1,'7','a:1:{i:0;a:2:{s:5:\"Child\";s:9:\"Rcnry Kid\";s:4:\"Note\";s:11:\"Rcnry notes\";}}','')`,
 		"(9,1,1,'99','Rcnry deleted answer','')",
 		"(10,1,2,'1.3','Rcnry-Guest','')", "(11,1,2,'2.5','10001','')", "(12,1,2,'2.6','United States','')",
-		"(13,9,3,'1','Rcnry orphan','')", "(14,1,4,'2.5','CB1 2AB','')")
+		"(13,9,3,'1','Rcnry orphan','')", "(14,1,4,'2.5','CB1 2AB','')",
+		"(15,1,5,'2.5','SW1A 2AA','')", "(16,1,5,'2.6','UK','')")
 	add("wp_gf_form_meta", `(1,'{\"title\":\"Kcnry\",\"id\":1,\"fields\":[{\"type\":\"name\",\"id\":1},{\"type\":\"address\",\"id\":2},`+
 		`{\"type\":\"email\",\"id\":3},{\"type\":\"textarea\",\"id\":5},{\"type\":\"list\",\"id\":7},{\"type\":\"name\",\"id\":10}]}',`+
 		"NULL,'{}','{}')")
@@ -91,9 +94,10 @@ func gfEngineDump(t *testing.T) []byte {
 // paragraph and a list field's cells filler of their byte length (the
 // list still a serialized value), an address's postcode, whose row comes
 // before its country's name, one drawn again valid for that country
-// (GB, US), a postcode with no country its digits drawn again, and the
-// country kept; a deleted field and a form with no definition are filler,
-// and both reports count those 2 with no known type. On stdin the same
+// (GB, US, and GB written UK), a postcode with no country its digits
+// drawn again, and the country kept; a deleted field and a form with no
+// definition are filler, and both reports count those 2 with no known
+// type. On stdin the same
 // values before the definition are filler, counted as filled before it
 // once it comes, and the form with no definition as having no type.
 func TestAFormsBlockTypesEntryValuesBeforeTheirDefinitionFromAFile(t *testing.T) {
@@ -135,6 +139,7 @@ func TestAFormsBlockTypesEntryValuesBeforeTheirDefinitionFromAFile(t *testing.T)
 		{"entry 1 (postcode before its country)", "GB", "CB1 2AB", gf["1"]["2.5"]},
 		{"entry 2", "US", "10001", gf["2"]["2.5"]},
 		{"entry 4 (no country)", "-", "CB1 2AB", gf["4"]["2.5"]},
+		{"entry 5 (country UK)", "GB", "SW1A 2AA", gf["5"]["2.5"]},
 	} {
 		if why := testutil.PostcodeRedrawError(c.cc, c.orig, c.got); why != "" {
 			t.Errorf("%s, 2.5: %q: %s", c.at, c.got, why)
@@ -144,8 +149,8 @@ func TestAFormsBlockTypesEntryValuesBeforeTheirDefinitionFromAFile(t *testing.T)
 	r, raw = wooRun(t, dump, testutil.Realistic, testutil.StdinInput, "forms engine stdin", "--config", cfg)
 	mustExit(t, r, 0)
 	// Before the definition: entry 1's 9 values (the list's 2 cells) and
-	// 10 strings, entry 2's 3, entry 4's 1.
-	checkFormCounts(t, "stdin", r.stderr, raw, 14, 1)
+	// 10 strings, entry 2's 3, entry 4's 1, entry 5's 2.
+	checkFormCounts(t, "stdin", r.stderr, raw, 16, 1)
 	gf = gfMeta(t, r.stdout, "wp_gf_entry_meta")
 	for _, c := range []struct{ entry, key, orig string }{
 		{"1", "1.3", "Rcnry-Ann"}, {"1", "2.5", "CB1 2AB"}, {"1", "2.6", "United Kingdom"},
@@ -254,5 +259,84 @@ func TestAFormsBlockRewritesAJSONEntryByItsFieldsAndKeepsItsStructure(t *testing
 	}
 	if why := testutil.PostcodeRedrawError("GB", "CB1 2AB", out["address_1/zip"]); why != "" {
 		t.Errorf("response address_1/zip: %q: %s", out["address_1/zip"], why)
+	}
+}
+
+// formsDumpOf returns a dump in mysqldump order of the tables of the
+// forms fixture with the rows given, by table.
+func formsDumpOf(t *testing.T, tables [][2]string) []byte {
+	t.Helper()
+	golden := readTestdata(t, formsFixture+".sql")
+	var b bytes.Buffer
+	b.Write(golden[:bytes.Index(golden, []byte("\n--\n-- Table structure"))])
+	for _, tr := range tables {
+		b.WriteString("\n" + createTableOf(t, golden, tr[0]) + "INSERT INTO `" + tr[0] + "` VALUES " + tr[1] + ";\n")
+	}
+	b.WriteString("\n-- Dump completed\n")
+	return b.Bytes()
+}
+
+// M-008.AC-01 (D-05; M-004 D-02; risk: personal data stays in the
+// output, P×I 9): with --strict, a value of a forms block that its reader
+// takes as no entry value and that no rule names is emptied, as --strict
+// empties what no rule names: a Fluent Forms entry detail of the plugin's
+// own field (_wp_http_referer), a column with no rule, and a WPForms
+// payment's fields key whose value is no fields JSON, a key with no rule,
+// whose row stays. Without --strict, both are kept and swept.
+func TestStrictEmptiesTheFormsValuesThatNoRuleNames(t *testing.T) {
+	const config = `format: 1
+tables:
+  - suffix: fluentform_entry_details
+    match: [id, form_id, submission_id, field_name, sub_field_name, field_value]
+    columns: {id: keep}
+    forms:
+      - {role: entries, reader: fluent-forms, form: form_id, entry: submission_id, field: field_name, input: sub_field_name,
+         value: field_value, types: {input_email: email}}
+  - suffix: wpforms_payment_meta
+    match: [id, payment_id, meta_key, meta_value]
+    columns: {id: keep, payment_id: keep, meta_key: keep}
+    keys: {key: meta_key, value: meta_value, rules: {customer_email: email}}
+    forms:
+      - {role: entries, reader: wpforms, keys: [fields], types: {email: email}}
+`
+	cfg := writeFile(t, t.TempDir(), "wanonymizer.yaml", []byte(config))
+	dump := formsDumpOf(t, [][2]string{
+		{"wp_fluentform_entry_details", "(1,2,1,'_wp_http_referer','','/kcnry-contact/ rcnry plain')"},
+		{"wp_wpforms_payment_meta", "(1,1,'fields','rcnry plain fields')"},
+	})
+	for _, strict := range []bool{false, true} {
+		var extra []string
+		if strict {
+			extra = []string{"--strict"}
+		}
+		r, _ := wooRun(t, dump, testutil.Realistic, testutil.FileInput, "forms engine strict", append(extra, "--config", cfg)...)
+		mustExit(t, r, 0)
+		detail := wooRowByID(t, r.stdout, "wp_fluentform_entry_details", "1")[5]
+		meta := wooMeta(t, r.stdout, "wp_wpforms_payment_meta")["1"]["fields"]
+		want := map[bool][2]string{false: {"/kcnry-contact/ rcnry plain", "rcnry plain fields"}, true: {"", ""}}[strict]
+		if detail != want[0] || meta != want[1] {
+			t.Errorf("strict %v: the detail %q and the fields key %q, want %q and %q", strict, detail, meta, want[0], want[1])
+		}
+	}
+}
+
+// M-008.AC-04 (D-12): from a FILE, an entry value of a form plugin whose
+// definitions the dump does not hold at all on its site (a Ninja Forms
+// submission's _field_7 with no nf3_fields) is filler, counted as having
+// no known type, not a value kept and swept.
+func TestAnEntryValueOfASiteWithNoDefinitionIsFiller(t *testing.T) {
+	const config = `format: 1
+tables:
+  - suffix: postmeta
+    forms:
+      - {role: entries, reader: ninja-forms, entry: post_id, keys: ["_field_*"], types: {textbox: filler}}
+`
+	cfg := writeFile(t, t.TempDir(), "wanonymizer.yaml", []byte(config))
+	dump := formsDumpOf(t, [][2]string{{"wp_postmeta", "(1,40,'_field_7','Rcnry Ninja answer')"}})
+	r, raw := wooRun(t, dump, testutil.Realistic, testutil.FileInput, "forms engine no definition", "--config", cfg)
+	mustExit(t, r, 0)
+	checkFormCounts(t, "FILE", r.stderr, raw, 0, 1)
+	if v := wooMeta(t, r.stdout, "wp_postmeta")["40"]["_field_7"]; !isFillerOf(v, "Rcnry Ninja answer") {
+		t.Errorf("_field_7: %q, want filler of 18 bytes", v)
 	}
 }
