@@ -56,24 +56,24 @@ func runStripeProbeRows(t *testing.T, seed string, rows []stripeProbeRow) []byte
 	return raw
 }
 
-// M-007 F-55 (D-01, M-007.AC-03, record D-16; risk: a pack misses a key,
-// P×I 9): a payment method or a source that Stripe expanded into an
-// object, as a payment intent's last_payment_error.payment_method or a
-// charge's source, holds the customer's ID (cus_) as its customer. The
-// recursive empty-all of D-16 empties the object's id and its other
-// strings, but the customer ID is kept, as D-01 keeps it everywhere and
-// the report's kept-IDs line says, in both Stripe hooks, in args and in
-// extended_args. A customer that is an object of its own keeps its
-// rules: its name and email are replaced, and a string that no rule
-// names is swept.
-func TestStripeArgsKeepTheCustomerIDOfAPaymentMethodOrSourceObject(t *testing.T) {
+// M-007 F-55 under record D-21 (D-01, M-007.AC-03, record D-16; risk: a
+// pack misses a key, P×I 9): a payment method or a source that Stripe
+// expanded into an object, as a payment intent's
+// last_payment_error.payment_method or a charge's source, holds the
+// customer's ID (cus_) as its customer. The recursive empty-all of D-16
+// empties the object whole, its id and that customer ID included, in
+// both Stripe hooks, in args and in extended_args (D-21). The customer
+// at its own place, the payment intent's customer, keeps its ID: a
+// customer object keeps it, its name and email are replaced by their
+// rules, and a string that no rule names is swept.
+func TestStripeArgsEmptyTheCustomerIDOfAPaymentMethodOrSourceObject(t *testing.T) {
 	const (
 		webhook  = "wc_stripe_deferred_webhook"
 		metadata = "wc_stripe_process_payment_intent_metadata"
 		o        = "notification/data/object/"
 	)
 	// methods returns the expanded payment method and source of a hook's
-	// args, each with its customer ID, n set apart for each row.
+	// args, each with a customer ID inside, n set apart for each row.
 	methods := func(hook, n string) (pm, src []stripeProbe) {
 		pmAt, srcAt := o+"last_payment_error/payment_method/", o+"charges/data/0/source/"
 		if hook == metadata {
@@ -81,10 +81,10 @@ func TestStripeArgsKeepTheCustomerIDOfAPaymentMethodOrSourceObject(t *testing.T)
 		}
 		return []stripeProbe{
 			{pmAt + "id", "pm_rcnryCusPm" + n, probeEmptied},
-			{pmAt + "customer", "cus_kcnryCusPm" + n, probeKept},
+			{pmAt + "customer", "cus_rcnryCusPm" + n, probeEmptied},
 		}, []stripeProbe{
 			{srcAt + "id", "src_rcnryCusSrc" + n, probeEmptied},
-			{srcAt + "customer", "cus_kcnryCusSrc" + n, probeKept},
+			{srcAt + "customer", "cus_rcnryCusSrc" + n, probeEmptied},
 		}
 	}
 	base := map[string][]stripeProbe{

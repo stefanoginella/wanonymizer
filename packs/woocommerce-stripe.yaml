@@ -203,13 +203,12 @@ tables:
   # A payment_method or source that Stripe expanded into an object, as
   # in a payment intent's last_payment_error or a charge's source, is
   # emptied whole with empty-all (record D-16): its id (pm_, src_,
-  # card_) and every other string in it, but a string that another rule
-  # here names, such as its billing name or street line, which gets that
-  # rule's value. So its customer ID (cus_), a string that the keep rule
-  # of customer names, is kept, as everywhere (D-01); that rule takes a
-  # string only, so a customer that is an object is read on, each of its
-  # strings by its own rule, emptied inside a payment method or source,
-  # else swept. An event whose own
+  # card_) and every other string in it, its customer (cus_) and charge
+  # IDs and its metadata included, but a string that another rule here
+  # names, such as its billing name or street line, which gets that
+  # rule's value (record D-21: no keep rule under it). The same customer
+  # and charge IDs stay at their own places, such as the intent's
+  # customer and last_payment_error.charge (D-01). An event whose own
   # object is a payment method or a source keeps its id, kept and
   # swept: no rule tells its id from a charge's or an intent's. A
   # receipt URL and the hosted voucher and instructions URLs of a
@@ -265,7 +264,6 @@ tables:
               '**.address_zip': empty
               '**.payment_method': empty-all
               '**.source': empty-all
-              '**.customer': keep
               '**.generated_sepa_debit': empty
               '**.generated_card': empty
               '**.last4': empty
@@ -343,7 +341,6 @@ tables:
               '**.address_zip': empty
               '**.payment_method': empty-all
               '**.source': empty-all
-              '**.customer': keep
               '**.generated_sepa_debit': empty
               '**.generated_card': empty
               '**.last4': empty
@@ -422,7 +419,6 @@ tables:
               '**.line2': street
               '**.payment_method': empty-all
               '**.source': empty-all
-              '**.customer': keep
               '**.generated_sepa_debit': empty
               '**.generated_card': empty
               '**.last4': empty
@@ -448,7 +444,6 @@ tables:
               '**.line2': street
               '**.payment_method': empty-all
               '**.source': empty-all
-              '**.customer': keep
               '**.generated_sepa_debit': empty
               '**.generated_card': empty
               '**.last4': empty

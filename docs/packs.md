@@ -1121,8 +1121,9 @@ for the five extension packs (each value and the risk that stays in
   with an event's city and postcode by the address rules where its
   country sits beside them, else emptied; in those args, empties a
   payment method or source that Stripe expanded into an object with
-  `empty-all` on a recursive path, its ID included but its customer
-  ID, which is kept, and the receipt URLs, the hosted voucher and
+  `empty-all` on a recursive path, its ID and the customer and charge
+  IDs inside it included, as these IDs stay at their own places, and
+  the receipt URLs, the hosted voucher and
   instructions URLs, a cashtag, a tax ID, and the last 4 digits of an
   IBAN; in an event, empties the `next_action` of the event's object:
   a Boleto's voucher PDF (`boleto_display_details.pdf`), the
