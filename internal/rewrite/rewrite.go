@@ -67,7 +67,9 @@ type Rule struct {
 	// matches its decimal form; an object property matches its name
 	// without its class. **.name names the property name of each object
 	// at any depth (M-005 D-32), in a serialized value each string key
-	// name of an array too (record D-16).
+	// name of an array too (record D-16). The empty path names the
+	// value itself: with All, every string of it, each with its keys
+	// (M-008, the strings of a form entry value).
 	Path string
 	// Replace returns the new bytes of a string from its decoded old
 	// bytes. It must not change old.
@@ -154,7 +156,7 @@ func applyRules(d *doc, rules []Rule) error {
 		}
 		states = append(states, state{rule: len(w.rules)})
 		w.rules = append(w.rules, r)
-		w.parts = append(w.parts, strings.Split(r.Path, "."))
+		w.parts = append(w.parts, splitPath(r.Path))
 		w.wantKeys = w.wantKeys || r.Keys != nil
 	}
 	if len(states) == 0 {
@@ -164,6 +166,15 @@ func applyRules(d *doc, rules []Rule) error {
 		w.seen = map[seen]struct{}{}
 	}
 	return w.visit(d.root, states)
+}
+
+// splitPath returns the parts of a rule's path, none for the empty
+// path, which names the value itself.
+func splitPath(path string) []string {
+	if path == "" {
+		return nil
+	}
+	return strings.Split(path, ".")
 }
 
 // state is a rule part way along its path: parts[rule][part] is the

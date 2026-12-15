@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
-	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
 )
@@ -156,7 +155,7 @@ func (s *jsonScan) setRules(rules []Rule) {
 		if r.Replace == nil {
 			continue
 		}
-		parts := strings.Split(r.Path, ".")
+		parts := splitPath(r.Path)
 		if isRecursive(parts) {
 			s.recs = append(s.recs, len(s.rules))
 		} else {
