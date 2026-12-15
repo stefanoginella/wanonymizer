@@ -20,6 +20,10 @@ id: M-008
 
 - 684ae25: go test -count=1 -timeout 25m -run '^(TestForms.*|TestTheReportsNameTheFormPacksAmongThePacksWithRules|TestTheReportsNameEveryPackAndTheKeptGatewayIDsOnlyAfterAnExtensionRow|TestAnonymizeReportsEachCoreTableItsKeysAndItsUnreadableValues|TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGoldenFixture|TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGeneratorMix|TestAnonymizeFirstPassReadsTheFormDefinitionsInBoundedMemory)$' ./cmd/wanonymizer/ → 19 failing: no form packs (canaries, IPs, and phones stay; entry values not ruled by kind; file names kept; logs and notes keep their text; no report counts); the 4 AC-06 compares fail only on the packs line; AC-07 is the uat checklist `cmd/wanonymizer/testdata/uat/M-008.AC-07-import-check.md`
 
+## Blockers
+
+- Gate 3: an email address inside free text (the Gravity Forms confirmation `message`, Contact Form 7 `_mail` `sender` "Name <address>" and `additional_headers` "Reply-To: …\nCc: …\nBcc: …") has no rule of the fixed list that replaces it and keeps the other bytes (the sweep skips RFC 2606 domains such as `mail.test`; `email-list` would replace the whole text). Options: A, a new rule `emails-in-text` (each address in a text gets the run's email replacement, every other byte kept); B, widen `email-list` to replace each address found anywhere in a part; C, the sweep replaces reserved-domain addresses in ruled columns.
+
 ## Decisions
 
 | ID | Decision | Why | Rejected alternative |
