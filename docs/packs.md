@@ -226,7 +226,7 @@ Each table holds:
 | Key | What it is |
 |---|---|
 | `suffix` | the end of the table's name, such as `acme_leads`; required |
-| `match` | the columns that a dump table must hold to be this table; each needs a column rule, but the `value` column of `keys`, the columns that `locations` names, and those of a table with an `action`; required but with an `action` |
+| `match` | the columns that a dump table must hold to be this table; each needs a column rule, but the `value` column of `keys`, the columns that `locations` or `forms` names, and those of a table with an `action`; required but with an `action` |
 | `columns` | a map from a column to its rule (see [The rules](#the-rules)), or to the rules of the fields of its value (`serialized:` or `json:`) |
 | `keys` | the rules of a table of keys and values, such as postmeta (see [Tables of keys](#tables-of-keys)) |
 | `when` | rules for the rows where a column holds a value (see [Rows that a column picks](#rows-that-a-column-picks-when)) |
@@ -235,13 +235,14 @@ Each table holds:
 | `customer` | beside `order`, the column of the user ID of the order's customer |
 | `address` | the addresses of a row: `country` or `country-state`, `state`, `city`, and `postcode` |
 | `locations` | the role of a table of a shop's tax and shipping rules: `role`, `id`, `country`, `state`, `code`, and `type` (see [A shop's location rules](#a-shops-location-rules-locations)) |
+| `forms` | where a form plugin keeps its form definitions and entry values, and the rule of each field type (see [Form plugins](#form-plugins-forms)) |
 | `action` | a whole-table choice: `keep`, `sweep`, or `empty` (see [Whole-table choices](#whole-table-choices-action)) |
 
 Table, column, and key names compare without ASCII case, as MySQL
 compares column names. A key that the format does not know, a key named
 twice, and a column named twice in any case fail the load, so a typo
 never leaves a column without its rule. A table that names no column
-rules fails too, unless it has `locations` or an `action`.
+rules fails too, unless it has `locations`, `forms`, or an `action`.
 
 ## The rules
 
@@ -274,6 +275,7 @@ Every rule but `remove` leaves an empty or NULL value as it is.
 | `id-email` | a `<digits>:` start kept, the rest as `email` |
 | `email-list` | each address of a list separated by commas as `email`, the commas and spaces kept |
 | `hash` | a trailing run of 32 or more hex digits drawn again in hex of its length and case, unique in the run; any other value kept, as `keep` |
+| `file-url` | a file's URL, path, or name with a new file name of the run, the same for the same original name: its scheme, host, folders, and extension kept |
 | `remove` | for a key only: the row leaves the output, whatever its value |
 | `empty-all` | for a field of a serialized or JSON value only, on a fixed or a recursive path: every string under the field emptied, whatever its shape; its keys, numbers, and structure kept |
 | `{value: "<text>"}` | the text, written as a map: the literal rule, for a column, a key, or a field of a serialized or JSON value |
@@ -559,8 +561,8 @@ byte, not swept, also with `--strict`. The block holds:
 
 Each column that the block names is a match column, and needs no rule.
 Any other column rule is `keep`, and the table has no `keys`, `when`,
-`address`, `user`, `order`, or `customer`. An `INSERT` that leaves out a
-column that the block names stops the run.
+`address`, `user`, `order`, `customer`, or `forms`. An `INSERT` that
+leaves out a column that the block names stops the run.
 
 ```yaml wanonymizer.yaml
 format: 1
@@ -574,6 +576,160 @@ tables:
       type: location_type
     columns:
       label: keep
+```
+
+## Form plugins: forms
+
+`forms` is a list of blocks that tell the run where a form plugin keeps
+its form definitions and its entry values. An entry value sits under a
+field ID or a field name that the site's admin chose (`1.3`,
+`_field_7`, `names.first_name`), so no rule of a column or a key name
+reaches it: the plugin's form definition gives each field its type, a
+block maps each type to a rule, and each entry value takes the rule of
+its field's type. Each block holds:
+
+- `role`: `definitions`, the rows or keys that hold the plugin's form
+  definitions, or `entries`, those that hold its entry values.
+- `reader`: the reader of the plugin's storage, written in the tool:
+  `gravity-forms`, `ninja-forms`, `fluent-forms`, `contact-form-7`
+  (Contact Form 7's form tags and Flamingo's messages), or `wpforms`.
+  `wpforms` reads no definitions: each field of a WPForms entry carries
+  its type.
+- the columns that the reader reads, each a match column:
+  - `form`: the form ID;
+  - `entry`: the entry ID; the rows of one entry, those with one value
+    there, are read together, for one address and one submitter;
+  - `user`: the user ID of the entry's submitter: `first-name`,
+    `last-name`, and `name` take that user's new names where the value
+    is the user's original account name, on a FILE;
+  - `field`: the field ID, in a table with a row per field;
+  - `input`: beside `field`, the input of the field (a part of a
+    multi-input field, such as a first name);
+  - `value`: the definition or the entry value.
+- `keys`: in a table of keys, in place of `value`: the names of the keys
+  whose values the block reads, as the names of key rules (exact, `*`,
+  or a leading `{prefix}`, in ASCII without case); the block reads the
+  value column of the table's `keys`. A definitions block names its
+  keys exactly.
+- `types`: in an entries block, a map from each field type to a rule,
+  or, for a multi-input type, to a map from each input to a rule.
+
+What each reader reads, and what it calls a field's type and input:
+
+| Reader | Definitions | Entries | Type and input |
+|---|---|---|---|
+| `gravity-forms` | `display_meta` of `gf_form_meta`, by `form` | the keys of `gf_entry_meta`, by `form` and `entry`: a key `N` or `N.k` is field N, input k, and a key of 128 hex digits is a file's `{path, url, file_name}` row, of the type `fileupload`; the `submission` JSON of `gf_draft_submissions`; and the submitter of each `gf_entry` | the field's `type`; the input is the part of the input ID after the dot (`3` of `1.3`) |
+| `ninja-forms` | a row of `nf3_fields` (`field` its ID, `value` its type), and a repeater's `fields` setting in `nf3_field_meta` (`field` the repeater's ID) | the postmeta keys `_field_<digits>` | the type of `nf3_fields`, of a repeater's child in its repeater's setting; no input |
+| `fluent-forms` | `form_fields` of `fluentform_forms`, by `form` | the `response` JSON of `fluentform_submissions` and of the drafts, and the rows of `fluentform_entry_details` (`field`, `input`), by `form` | the field's `element`; the input is the sub-field name (`first_name`, `address_line_1`) |
+| `contact-form-7` | the form tags of the `_form` key of each contact form in postmeta, one table of tag names per site | Flamingo's postmeta keys `_field_<name>` | the tag's type without its `*` (`text`, `email`, `tel`); the input is the value of its `autocomplete:` option (`name` in `[text* your-name autocomplete:name]`) |
+| `wpforms` | none | the `fields` JSON of `wpforms_entries` and of the payment meta, whose field objects carry their `type`; and the rows of `wpforms_entry_fields` (`field`), by `form`, typed by the entries of their form | the field object's `type`; the input is the property that holds the value (`value`, `first`, `last`, `address1`, `file`), a nested one by its path joined by `.`, `*` for each element (`value_raw.*.file`) |
+
+A type's rule is a rule of [The rules](#the-rules), but `remove`,
+`empty-all`, and the literal rule, or a part of an address: `country`
+or `state`, kept, or `city` or `postcode`. The parts of one field's
+inputs (Gravity Forms, Fluent Forms, WPForms), or of one entry's fields
+(Ninja Forms), make one address: its country and state are kept, its
+city becomes a fixed city, and its postcode is drawn again valid for
+its country, or, with no country, each digit drawn again and the
+letters kept. Give its street lines `street`. In an input map, `*`
+rules each input that the map does not name, and a value with no input.
+Type and input names compare in ASCII without case.
+
+A value of a type that the block does not map, of an input that its
+type's map does not name and has no `*` for, of a field that its form's
+definition lacks (a deleted field), or of a form that has no definition
+in the dump becomes filler, and the report counts it. Run the tool on a
+FILE: it reads the definitions first, also those that a dump writes
+after their entries. On stdin, a value that comes before its form's
+definition becomes filler, and the report counts it too. Inside a
+serialized or JSON entry value, each string takes the rule of its
+field's type, and the value keeps its structure. A string that the
+reader gives no field (a key of the plugin's own) takes the rule that
+the column gives the fields of its value (`serialized:` or `json:`),
+if any, else it is swept; a key of `keys` that the reader takes as no
+entry value (a `_field_` key of another plugin) has its key rule, if
+any, else no rule.
+
+The rows or keys of a definitions block are kept byte for byte, not
+swept, also with `--strict`. An entries block that reads no value (no
+`value` or `keys`) names `entry` and `user`: it gives the submitter of
+each entry to the blocks of its reader whose `entry` holds the entry's
+ID, as `gf_entry` does for `gf_entry_meta`.
+
+Each column that a block names needs no column rule; a rule of one is
+`keep`, but an entries block's `value`, whose rule, if any, is
+`serialized:` or `json:`, for the strings that the reader gives no
+field. No `when` block or address names such a column, and a key of a
+definitions block has no key rule but `keep`. The load fails on a block
+without `role` or `reader`, or with an unknown one, or with a reader
+without its role (`wpforms` with `definitions`); on `value` beside
+`keys`, `keys` outside a table of keys, or a `value` that is a column of
+the table's `keys`; on an entries block with neither `value` nor `keys`
+nor both `entry` and `user`; on a column named in two places, `input`
+without `field`, a `gravity-forms` or `fluent-forms` block that reads
+values without `form`, a `ninja-forms` definition without `field`, a
+`wpforms` block with `field` but no `form`, and `entry` or `user` on a
+definitions block; on `types` on a block that maps none, or none on an
+entries block that reads values; on a type or input mapped to a rule
+outside the list, or a type `*`; on two blocks that read one value (one
+column, keys that can match one key, or two submitter blocks of one
+reader), but two entries blocks of different readers on keys, whose
+readers tell their keys apart (Ninja Forms' `_field_<digits>` and
+Flamingo's `_field_<name>` in one postmeta); and on a `forms` block
+beside `action: keep` or `empty`, or `locations`.
+
+A pack's blocks, as written for Gravity Forms:
+
+```yaml
+  - suffix: gf_form_meta
+    match: [form_id, display_meta]
+    forms:
+      - role: definitions
+        reader: gravity-forms
+        form: form_id
+        value: display_meta
+  - suffix: gf_entry
+    match: [id, form_id, created_by]
+    columns:
+      id: keep
+      form_id: keep
+    forms:
+      - {role: entries, reader: gravity-forms, entry: id, user: created_by}
+  - suffix: gf_entry_meta
+    match: [id, form_id, entry_id, meta_key, meta_value]
+    columns:
+      id: keep
+      form_id: keep
+      entry_id: keep
+      meta_key: keep
+    keys:
+      key: meta_key
+      value: meta_value
+      rules:
+        userregistration_password: empty
+    forms:
+      - role: entries
+        reader: gravity-forms
+        form: form_id
+        entry: entry_id
+        keys: ["*"]
+        types:
+          name:
+            "3": first-name
+            "6": last-name
+            "*": name
+          address:
+            "1": street
+            "2": street
+            "3": city
+            "4": state
+            "5": postcode
+            "6": country
+          email: email
+          phone: phone
+          textarea: filler
+          fileupload: file-url
+          checkbox: keep
 ```
 
 ## Whole-table choices: action
@@ -594,8 +750,8 @@ tables:
 A table with an `action` may name no `match` columns, so a suffix and an
 action are enough to cover a plugin's table; its match columns, if any,
 need no rule. A `keep` or `empty` table has no column, `keys`, `when`,
-`address`, or `locations` rules, and no `user`, `order`, or `customer`,
-as no rule applies to its rows. A `sweep` table has no `locations`. The
+`address`, `locations`, or `forms` rules, and no `user`, `order`, or
+`customer`, as no rule applies to its rows. A `sweep` table has no `locations`. The
 built-in packs set no action. A config `action` on a built-in suffix,
 such as `posts`, takes the built-in table whole: see
 [Taking a built-in table whole](#taking-a-built-in-table-whole).
@@ -637,6 +793,8 @@ replaces the built-in one:
 - a `when` block's column, and, in the rows that a config `when` block
   meets, the table's rule of each column that the block rules;
 - the `user`, `order`, or `customer` column, and the `customer` key;
+- a `forms` block: the config's block replaces each built-in block that
+  reads one value with it, but one of another reader on keys;
 - an address: the config's address replaces each built-in address that
   shares one of its fields, and a field whose rule the config changes
   leaves its address. An address left without its country, or without
@@ -674,11 +832,12 @@ table's suffix and what it ruled:
 - `address <fields>` for a table's address, `keys address <fields>` for
   one of a keys block, and `field <column or key> address <fields>` for
   one inside a value, the fields joined by `, `;
+- `forms <reader> <role>`, such as `forms gravity-forms entries`;
 - `locations`.
 
 The lines come sorted by the table's suffix, then by what each rule
 ruled, as text in byte order: so by its kind, such as `address`,
-`column`, `customer column`, `field`, `key`, `keys address`,
+`column`, `customer column`, `field`, `forms`, `key`, `keys address`,
 `locations`, `order column`, `table` (a built-in table taken whole),
 `user column`, and `when`, then by its
 name. The order of the config file does not change it.
@@ -1058,8 +1217,9 @@ with the core and WooCommerce tables. Unlike the config, a pack
 never replaces another pack's rule: a column, key, field, `when`
 column, `user`, `order`, or `customer` column, customer key, key or
 value column, address field, `locations`, or `action` that two packs
-rule differently fails the load, so no rule wins by the order of the
-packs.
+rule differently, or two `forms` blocks of two packs that read one
+value, fails the load, so no rule wins by the order of the packs. A
+`forms` block that two packs both give loads once.
 
 Two packs can rule fields of one value: where both give a column or a
 key field rules of the same form, both `serialized:` or both `json:`,

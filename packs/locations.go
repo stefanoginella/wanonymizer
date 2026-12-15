@@ -117,8 +117,8 @@ func (l *Locations) columns() []string {
 // checkLocations checks a table with a locations key, whose rows the run
 // keeps byte for byte (M-005 D-26): each column of the key is a match
 // column, so that every matched table holds it; every column rule is
-// keep; and the table has no keys, when blocks, addresses, or user,
-// order, or customer column, whose rules would change a row.
+// keep; and the table has no keys, when blocks, addresses, user, order,
+// or customer column, or forms blocks, whose rules would change a row.
 func (t *Table) checkLocations(suffix string) error {
 	l := t.locations
 	for _, c := range l.columns() {
@@ -137,6 +137,7 @@ func (t *Table) checkLocations(suffix string) error {
 	}{
 		{"keys", t.keys != nil}, {"when blocks", len(t.whens) > 0}, {"address", len(t.addresses) > 0},
 		{"user column", t.user != ""}, {"order column", t.order != ""}, {"customer column", t.customer != ""},
+		{"forms blocks", len(t.forms) > 0},
 	} {
 		if other.has {
 			return fmt.Errorf("%s: locations: a table of location rules has no %s, as its rows stay as they are", suffix, other.what)

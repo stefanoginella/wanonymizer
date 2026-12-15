@@ -100,6 +100,23 @@
 //     keeps matching and keeps them byte for byte: its column rules, if
 //     any, are keep, its match columns need none, and it has no keys,
 //     when blocks, addresses, or user, order, or customer column.
+//   - forms: a list of blocks that name where a form plugin keeps its
+//     form definitions or its entry values (M-008 D-05, D-11): each a
+//     role (definitions or entries), a reader (gravity-forms,
+//     ninja-forms, fluent-forms, contact-form-7, or wpforms; wpforms
+//     reads no definitions), the columns that the reader reads (form,
+//     entry, user, field, input, and value, each a match column that
+//     needs no rule; a rule of one is keep, but an entries block's
+//     value column may rule the fields of its value), or, in a table of
+//     keys, keys: the names of the keys whose values it reads. An
+//     entries block maps each field type in types to a rule or to the
+//     address part country or state, or to a map from each input of a
+//     multi-input type to one, * for the others; a value of a type or
+//     input that it does not map has no known type (M-008 D-12). The
+//     run keeps a definition byte for byte, not swept. Two blocks that
+//     read one value fail the load, but two entries blocks of different
+//     readers on keys, whose readers tell their keys apart; a forms
+//     block beside a keep or empty action, or locations, fails too.
 //   - action: a whole-table choice (M-006 D-01): keep (the rows stay
 //     byte for byte, unswept), sweep (the rows stay, the column and key
 //     rules apply, and every other value is swept, also under --strict),
@@ -116,12 +133,14 @@
 // Load reads one pack, or several in order (M-005): a table of a later
 // pack whose suffix is the suffix of a table of an earlier one adds its
 // column rules, its user, order, and customer columns, its key rules,
-// its addresses, its locations key, its action, and its when blocks to
-// that table, and names no match columns, which stay those of the
-// earlier table. A column, a key, a when value's column, a user, order,
-// customer, key, or value column, a customer key, an address field, a
-// locations key, or an action that two packs rule differently fails the
-// load, so that no pack's rule wins by the order of the packs.
+// its addresses, its locations key, its action, its when blocks, and its
+// forms blocks (one equal to an earlier pack's once) to that table, and
+// names no match columns, which stay those of the earlier table. A
+// column, a key, a when value's column, a user, order, customer, key, or
+// value column, a customer key, an address field, a locations key, or an
+// action that two packs rule differently, or two forms blocks of two
+// packs that read one value, fails the load, so that no pack's rule wins
+// by the order of the packs.
 //
 // LoadWithConfig reads a project's config document after the packs, as
 // a later pack, but where the config rules otherwise a column, a key, a
@@ -141,7 +160,9 @@
 // takes empty (D-14). The config's key rules come before the packs':
 // a key that a config rule matches, exactly or by a pattern, takes it.
 // A config when block replaces the table's rules in the rows that it
-// meets. A config document may name no table.
+// meets, and a config forms block each forms block of the packs that
+// reads one value with it, but one of another reader on keys (M-008).
+// A config document may name no table.
 package packs
 
 import (
@@ -202,6 +223,11 @@ const (
 	EmailList Rule = "email-list"  // each address of a list separated by commas the email rule's replacement, the commas and spaces kept (D-45)
 	Hash      Rule = "hash"        // a trailing hash of 32 or more hex digits redrawn in hex of its length, unique in the run; any other value as keep keeps it
 
+	// FileURL is the rule of a file upload's URL, path, or file name
+	// (M-008 D-04): its scheme, host, folders, and extension kept, and
+	// its file name a new name of the run, one per original name.
+	FileURL Rule = "file-url"
+
 	// EmptyAll empties every string under a field's path, whatever the
 	// shape there, and keeps its keys, numbers, booleans, nulls, and
 	// structure: a rule of a serialized or JSON field only (report
@@ -224,6 +250,7 @@ var rules = map[Rule]bool{
 	IP: true, Filler: true, PostPassword: true, EmptyList: true,
 	Phone: true, Street: true, Company: true, City: true, Postcode: true,
 	EmailOrID: true, IDEmail: true, EmailList: true, Hash: true,
+	FileURL: true,
 }
 
 // Action is the whole-table choice of a pack table (M-006 D-01), or ""
@@ -344,6 +371,7 @@ type Table struct {
 	whenCols  []string    // the columns that the when blocks test, in lower case, sorted
 	whens     []whenBlock // sorted by their tests
 	locations *Locations  // nil for a table whose rows hold no location rules
+	forms     []*Forms    // the forms blocks (M-008 D-05), in their load order
 	action    Action
 	cfgWhen   map[string]bool // the columns that a when block of the config rules, in lower case
 	// taken: the pack table that this table of a project's config takes
@@ -749,6 +777,7 @@ type tableFile struct {
 	Keys      *keysFile            `yaml:"keys"`
 	When      []whenFile           `yaml:"when"`
 	Locations *locationsFile       `yaml:"locations"`
+	Forms     []formsFile          `yaml:"forms"`
 	Action    string               `yaml:"action"`
 
 	actionLine int // the line of the action in its pack's YAML, or 0
@@ -1230,6 +1259,7 @@ func mergeTable(base, add tableFile, ov *replaced) (tableFile, error) {
 	if out.Locations, err = mergeLocations(s, base.Locations, add.Locations, ov); err != nil {
 		return tableFile{}, err
 	}
+	out.Forms = mergeForms(base.Forms, add.Forms, ov)
 	out.Columns, err = mergeRules(base.Columns, add.Columns, strings.ToLower, func(name, had string, a, b yaml.Node) (yaml.Node, error) {
 		return mergeRule(a, b, false, "", "column", name, had, s, ov)
 	})
@@ -1842,8 +1872,9 @@ func newTable(tf tableFile) (*Table, error) {
 	}
 	// A table of location rules keeps every row as it is, so it needs no
 	// column rule (M-005 D-26), nor does a table with an action (M-006
-	// D-01).
-	if len(tf.Columns) == 0 && t.locations == nil && t.action == "" {
+	// D-01), nor one whose forms blocks read its rows (M-008 D-05), as a
+	// table of form definitions.
+	if len(tf.Columns) == 0 && t.locations == nil && t.action == "" && len(tf.Forms) == 0 {
 		return nil, fmt.Errorf("%s: no column rules", tf.Suffix)
 	}
 	// In sorted order, so that the error of a column named twice is the
@@ -1875,10 +1906,22 @@ func newTable(tf tableFile) (*Table, error) {
 	if len(tf.Match) == 0 && t.action == "" {
 		return nil, fmt.Errorf("%s: no match columns", tf.Suffix)
 	}
+	// The columns that a forms block names need no rule (M-008 D-05):
+	// addForms checks them against the table.
+	forms, err := decodeForms(tf.Suffix, tf.Forms)
+	if err != nil {
+		return nil, err
+	}
+	formsCols := map[string]bool{}
+	for _, f := range forms {
+		for _, c := range f.columns() {
+			formsCols[c[1]] = true
+		}
+	}
 	for _, m := range tf.Match {
 		key := strings.ToLower(m)
 		_, ok := t.rules[key]
-		if !ok && t.action == "" && (t.keys == nil || key != t.keys.value) && (t.locations == nil || !slices.Contains(t.locations.columns(), key)) {
+		if !ok && t.action == "" && (t.keys == nil || key != t.keys.value) && (t.locations == nil || !slices.Contains(t.locations.columns(), key)) && !formsCols[key] {
 			return nil, fmt.Errorf("%s: match column %s has no rule", tf.Suffix, m)
 		}
 		t.match = append(t.match, key)
@@ -1928,6 +1971,9 @@ func newTable(tf tableFile) (*Table, error) {
 	if err := t.addAddresses(tf.Suffix, tf.Address); err != nil {
 		return nil, err
 	}
+	if err := t.addForms(tf.Suffix, forms); err != nil {
+		return nil, err
+	}
 	// first-name and last-name take the name of the row's user, else of
 	// its order's customer, else a name of their own (D-21); nickname is
 	// the user's new login, so only a user column gives it.
@@ -1972,7 +2018,7 @@ func checkAction(tf tableFile) error {
 		has  bool
 	}{
 		{"column rules", len(tf.Columns) > 0}, {"keys", tf.Keys != nil}, {"when blocks", len(tf.When) > 0},
-		{"address", len(tf.Address) > 0}, {"locations key", tf.Locations != nil},
+		{"address", len(tf.Address) > 0}, {"locations key", tf.Locations != nil}, {"forms blocks", len(tf.Forms) > 0},
 		{"user column", tf.User != ""}, {"order column", tf.Order != ""}, {"customer column", tf.Customer != ""},
 	} {
 		if other.has {
@@ -2013,6 +2059,13 @@ func (t *Table) uses(set map[Rule]bool) bool {
 	for _, b := range t.whens {
 		for _, r := range b.cols {
 			if in(r) {
+				return true
+			}
+		}
+	}
+	for _, f := range t.forms {
+		for _, ft := range f.types {
+			if set[ft.rule] || slices.ContainsFunc(slices.Collect(maps.Values(ft.inputs)), func(r Rule) bool { return set[r] }) {
 				return true
 			}
 		}
