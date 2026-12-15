@@ -13,7 +13,7 @@ Five built-in extension packs (Subscriptions, Stripe, PayPal Payments, Membershi
 
 The review (8 lenses, a second pass on unread files, 33 verifiers, 2 fix rounds, a re-review) gave 56 findings; F-03, F-10, F-47, F-49 rejected. The user decided seven gate-3 questions on 2026-12-14: spec amendments D-10 to D-15 and record D-16. Verify passed at 75de625 (make check, red runs of both AC-test commits).
 
-Open blockers for `/specstral:uat M-007`: F-12 (an event whose own object is a payment method keeps its `id`), F-16 (the AC-07 DDEV run proves the wc-logs check), F-42 (the legacy-card address rules lack their own canary), F-55 (`empty-all` empties a customer ID inside a payment method), F-56 (Boleto PDF, microdeposit, and redirect URLs kept). AC-07 runs in uat.
+In uat (2026-12-15) the AC-07 DDEV import check passed on the copy at ba7fa05, its checklist gap fixed by D-20 (ff05bb0). The user accepted F-12, had F-42, F-55, and F-56 fixed (D-19), and the uat fix review gave F-57 to F-61: F-55 and F-57 accepted under record D-21 (an expanded payment method or source emptied whole), F-58, F-59, and F-61 fixed, F-60 fixed by D-22; two fix rounds, both re-reviews clean, verify passed at 696d8ac, CI green (run 49547585443); the user accepted M-007 on 2026-12-15.
 
 ## Checklist
 
@@ -107,3 +107,4 @@ Open blockers for `/specstral:uat M-007`: F-12 (an event whose own object is a p
 - change: the AC-07 DDEV import check (2026-12-15, at ba7fa05) passed every step but one: step 7 read `wcs_ignore_duplicate_siteurl_notice`, which no setup step made; with it added to the original, both options held the fixed lock and the notice showed → D-20, fixed in ff05bb0
 - change: F-56, the Boleto voucher PDF, microdeposit verification, and redirect URLs kept in the Stripe args → D-19, fixed in ebcdf92
 - change: F-60 (uat fix review), the other `next_action` payment links kept → D-22, fixed in 943ce40
+- accepted: 2026-12-15

@@ -4,7 +4,7 @@ title: woocommerce extensions pack
 type: feature
 rigor: strict
 uat: yes
-status: building
+status: done
 spec_hash: 550c97b7955213605cf45330bc25ca7949ef50e44318e5ea647a50c939109c9b
 ac_test_commits:
   - 4386e0a5e4bbe934750bf14b300bc556fdd77ca0 86e381ecfdae

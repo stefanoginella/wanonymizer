@@ -44,6 +44,8 @@
 - B-032: More PayPal Payments session fields: the shipping name of `ppcp.order.purchase_units.*.shipping` (its address the sweep empties), and the checkout form's `account_username` and `order_comments`; and check the pre-3.0 `_production` and `_sandbox` fields of `woocommerce-ppcp-settings` against the plugin code (M-007 T-05) (added 2026-12-14)
 - B-033: A rewrite fuzz target with a recursive rule, so the fuzz runs exercise the recursive `empty-all` search of M-007 D-16 (added 2026-12-14)
 - B-034: The extensions fixture puts a deleted gift recipient's data on a subscription's line item; Subscriptions 9.5.0 writes it only on a parent order's item (`! wcs_is_subscription`) (M-007 review, test writer) (added 2026-12-14)
+- B-035: More Stripe `next_action` payment links in the Action Scheduler args: Alipay's `alipay_handle_redirect.native_url` and `native_data`, and the QR values of other wallets (Swish, PayNow, PromptPay, Pix), today kept and swept beside the ones D-19 and D-22 empty (M-007 uat) (added 2026-12-15)
+- B-036: A very old Stripe API's legacy card places in the Action Scheduler args, a customer's `cards` list and `default_card`, have no rule (M-007 uat, F-58) (added 2026-12-15)
 
 ## Deferred
 
