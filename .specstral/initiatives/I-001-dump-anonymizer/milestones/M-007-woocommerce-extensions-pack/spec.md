@@ -5,7 +5,7 @@ type: feature
 rigor: strict
 uat: yes
 status: building
-spec_hash: c798f40f4ad93358e8a5ca9da3eb6759c90a8712f5ad66a3756181391252f593
+spec_hash: 550c97b7955213605cf45330bc25ca7949ef50e44318e5ea647a50c939109c9b
 ac_test_commits:
   - 4386e0a5e4bbe934750bf14b300bc556fdd77ca0 86e381ecfdae
   - a33d963365edf4a212c5a2056475ecbba688b990 e74e8bae0837
@@ -92,3 +92,4 @@ Five built-in packs on top of the WooCommerce pack of M-005, for the versions th
 - D-15: Membership dates, statuses, and links stored under postmeta keys that other plugins also use (`_start_date`, `_end_date`, `_order_id`, `_product_id`, `_subscription_id`, and the like) and commentmeta `notified` get no rule: kept and swept in the default run, named in the report as keys without a rule, and removed under `--strict`; it narrows Scope (Memberships) "membership dates … kept" to the default run. Why: a postmeta key rule cannot see the post type, and a `keep` rule on these names also kept another plugin's rows unreported, past `--strict`, and printed the kept-IDs line on a dump with no extension (review F-05, the user's choice, 2026-12-14).
 - D-19: In the Stripe Action Scheduler args, a Boleto's `next_action.boleto_display_details.pdf`, `next_action.verify_with_microdeposits.hosted_verification_url`, and `next_action.redirect_to_url.url` are emptied too; it extends D-12. Why: the voucher PDF holds the payer's name, tax ID, and address, and the verification page and the redirect URL (which carries the intent's client secret) open the payment without the shop's account, as the hosted voucher URL that D-12 empties does (review F-56, the user's choice, 2026-12-15).
 - D-20: The AC-07 checklist's step 3 adds `wcs_ignore_duplicate_siteurl_notice` to the original site with the original's own lock value, the form that Subscriptions 9.5.0 stores when an admin dismisses the duplicate-site notice on a copy (`class-wcs-staging.php:118`), so that step 7 reads both options on the copy. Why: no setup step made the option, and the uat run of 2026-12-15 found it missing on a correct output (the user's choice, 2026-12-15).
+- D-22: In the Stripe Action Scheduler args, the other `next_action` values that open or pay the pending payment without the shop's account are emptied too: a card's 3-D Secure `use_stripe_sdk.stripe_js`, Alipay's `alipay_handle_redirect.url`, Cash App's `cashapp_handle_redirect_or_display_qr_code.mobile_auth_url` and its `qr_code` image URLs, and WeChat Pay's `wechat_pay_display_qr_code` `data`, `image_url_png`, `image_url_svg`, and `image_data_url`; it extends D-19. Why: each holds a client secret or a payment link as `redirect_to_url.url` does (review F-60, the user's choice, 2026-12-15).
