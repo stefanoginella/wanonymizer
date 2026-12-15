@@ -754,7 +754,7 @@ the constant `WCS_FORCE_EMAIL` sends the subscription emails again.
 | the caches: `wcstripe_cache_*` (the Stripe account, payment methods with their billing details, checkout sessions), `wcstripe_prefetch_*`, and the transients `stripe_customer_*`, `stripe_sources_*`, and `stripe_payment_methods_*` with their timeout rows | removed; Stripe fetches them again |
 | payment token meta: `fingerprint`, `dob` (Klarna), and `cashtag` (Cash App) | emptied |
 | payment token meta: `email` (Link, Amazon Pay) | the new address that the same address gets everywhere in the run |
-| the args of the actions `wc_stripe_deferred_webhook` (a whole Stripe event) and `wc_stripe_process_payment_intent_metadata`, in `args` and `extended_args` | at any depth: each `name`, `customer_name`, `verified_name` (a bank payment's or a source owner's verified name), and `payer_name` (a PayPal payment through Stripe) a name (the new display name of the user whom the value's email names, where it is that user's first and last name joined by a space, else a name of its own), each `email`, `receipt_email`, and `customer_email` the run's email, each `phone` the phone rule, each `line1` and `line2` (and, in an event, `address_line1` and `address_line2`) `1 Example Street`, each `payment_method` and `source` emptied, a string, or an object that Stripe expanded, such as a payment intent's `last_payment_error.payment_method` or a charge's `source`, with every string in it, its `id` included, but one that another rule here names, which gets that rule's value, and its `customer`, a customer ID (`cus_`), kept as everywhere; each `generated_sepa_debit`, `generated_card`, `last4`, and `fingerprint` string emptied, as a legacy card's `address_city` and `address_zip` in an event; each `receipt_url`, `hosted_voucher_url`, and `hosted_instructions_url` (a receipt, voucher, or bank transfer page that opens without the shop's account), Cash App `cashtag`, Boleto `tax_id`, and `iban_last4` (the last 4 digits of an IBAN) emptied; in an event, the city and postcode of a billing or shipping address that holds its country beside it (`billing_details.address` and `shipping.address` of the event's object and of each charge of an older payment intent) by the address rules, and those of the event's other address places (a customer's address, a checkout session's customer and shipping details, a source's owner) emptied; the rest kept, and swept. The MD5 in `args` of args that sit in `extended_args` becomes a hash drawn from the run key |
+| the args of the actions `wc_stripe_deferred_webhook` (a whole Stripe event) and `wc_stripe_process_payment_intent_metadata`, in `args` and `extended_args` | at any depth: each `name`, `customer_name`, `verified_name` (a bank payment's or a source owner's verified name), and `payer_name` (a PayPal payment through Stripe) a name (the new display name of the user whom the value's email names, where it is that user's first and last name joined by a space, else a name of its own), each `email`, `receipt_email`, and `customer_email` the run's email, each `phone` the phone rule, each `line1` and `line2` (and, in an event, `address_line1` and `address_line2`) `1 Example Street`, each `payment_method` and `source` emptied, a string, or an object that Stripe expanded, such as a payment intent's `last_payment_error.payment_method` or a charge's `source`, with every string in it, its `id` included, but one that another rule here names, which gets that rule's value, and its `customer`, a customer ID (`cus_`), kept as everywhere; each `generated_sepa_debit`, `generated_card`, `last4`, and `fingerprint` string emptied, as a legacy card's `address_city` and `address_zip` in an event; each `receipt_url`, `hosted_voucher_url`, and `hosted_instructions_url` (a receipt, voucher, or bank transfer page that opens without the shop's account), Cash App `cashtag`, Boleto `tax_id`, and `iban_last4` (the last 4 digits of an IBAN) emptied; in an event, the event's own `next_action.boleto_display_details.pdf` (a Boleto voucher as a PDF), `next_action.verify_with_microdeposits.hosted_verification_url` (the page that verifies a bank account by microdeposits), and `next_action.redirect_to_url.url` (a redirect URL that carries the payment intent's client secret) emptied too; in an event, the city and postcode of a billing or shipping address that holds its country beside it (`billing_details.address` and `shipping.address` of the event's object and of each charge of an older payment intent) by the address rules, and those of the event's other address places (a customer's address, a checkout session's customer and shipping details, a source's owner) emptied; the rest kept, and swept. The MD5 in `args` of args that sit in `extended_args` becomes a hash drawn from the run key |
 
 #### PayPal Payments
 
@@ -809,8 +809,8 @@ and can still point to a person together with other records:
 
 - The gateway customer, intent, charge, order, and refund IDs (a
   Stripe customer ID inside an expanded payment method or source too),
-  and the PayPal customer IDs: someone with the shop's Stripe or PayPal account
-  opens the payer's record with one. The subscription, membership, and
+  and the PayPal customer IDs: someone with the shop's Stripe or
+  PayPal account opens the payer's record with one. The subscription, membership, and
   booking dates and the booking's time zone: they can match a bank
   statement or a calendar. The report says so.
 - Stripe: a city or postcode at a place of a Stripe event that no rule
@@ -822,7 +822,10 @@ and can still point to a person together with other records:
   `address_state` are swept the same way. The `id` of an event whose
   own object is a payment method or a source (such as
   `payment_method.attached`) has no rule, as no rule tells it from the
-  ID of a charge or an intent: kept, and swept.
+  ID of a charge or an intent: kept, and swept. Of a `next_action`,
+  only the URLs named above are emptied: another one, such as the
+  redirect of another wallet or the image of a QR code, has no rule:
+  kept, and swept.
   `_stripe_multibanco` (a Multibanco payment reference), the session's
   `wc_stripe_checkout_session`, and the site's own checkout fields that
   express checkout copies into order meta have no rule: kept, and

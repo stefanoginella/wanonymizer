@@ -215,9 +215,17 @@ tables:
   # receipt URL and the hosted voucher and instructions URLs of a
   # next_action, which open the payer's document without the shop's
   # account, a Cash App cashtag, a Boleto tax ID, and the last 4 digits
-  # of an IBAN are emptied wherever they sit (D-12). The rest (event,
-  # charge, intent, customer IDs, the order ID and key, the signature)
-  # is kept and swept.
+  # of an IBAN are emptied wherever they sit (D-12). In an event, the
+  # next_action of a payment intent that waits for the payer also loses
+  # a Boleto's voucher PDF (boleto_display_details.pdf), the page that
+  # verifies a bank account by microdeposits
+  # (verify_with_microdeposits.hosted_verification_url), and the
+  # redirect URL, which carries the intent's client secret
+  # (redirect_to_url.url) (D-19): on fixed paths at the event's object,
+  # where Stripe puts next_action, as a recursive pdf or url would empty
+  # other values. The request of the metadata hook holds no next_action.
+  # The rest (event, charge, intent, customer IDs, the order ID and
+  # key, the signature) is kept and swept.
   - suffix: actionscheduler_actions
     when:
       # wc_stripe_deferred_webhook: {type, data, notification}, the whole
@@ -268,6 +276,9 @@ tables:
               '**.cashtag': empty
               '**.tax_id': empty
               '**.iban_last4': empty
+              notification.data.object.next_action.boleto_display_details.pdf: empty
+              notification.data.object.next_action.verify_with_microdeposits.hosted_verification_url: empty
+              notification.data.object.next_action.redirect_to_url.url: empty
               notification.data.object.billing_details.address.country: keep
               notification.data.object.billing_details.address.state: keep
               notification.data.object.billing_details.address.city: city
@@ -343,6 +354,9 @@ tables:
               '**.cashtag': empty
               '**.tax_id': empty
               '**.iban_last4': empty
+              notification.data.object.next_action.boleto_display_details.pdf: empty
+              notification.data.object.next_action.verify_with_microdeposits.hosted_verification_url: empty
+              notification.data.object.next_action.redirect_to_url.url: empty
               notification.data.object.billing_details.address.country: keep
               notification.data.object.billing_details.address.state: keep
               notification.data.object.billing_details.address.city: city

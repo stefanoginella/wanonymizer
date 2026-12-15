@@ -1122,11 +1122,15 @@ for the five extension packs (each value and the risk that stays in
   country sits beside them, else emptied; in those args, empties a
   payment method or source that Stripe expanded into an object with
   `empty-all` on a recursive path, its ID included but its customer
-  ID, which is kept, and the receipt
-  URLs, the hosted voucher and instructions URLs, a cashtag, a tax
-  ID, and the last 4 digits of an IBAN; removes its caches and
-  transients and the plain-text
-  `account_password` of older versions; and keeps the customer,
+  ID, which is kept, and the receipt URLs, the hosted voucher and
+  instructions URLs, a cashtag, a tax ID, and the last 4 digits of an
+  IBAN; in an event, empties the `next_action` of the event's object:
+  a Boleto's voucher PDF (`boleto_display_details.pdf`), the
+  microdeposit verification page
+  (`verify_with_microdeposits.hosted_verification_url`), and the
+  redirect URL with the intent's client secret
+  (`redirect_to_url.url`); removes its caches and transients and the
+  plain-text `account_password` of older versions; and keeps the customer,
   intent, charge, checkout session, mandate, and refund IDs. A city or
   postcode at a place of an event that no rule names is left to the
   sweep, and so is the ID of an event whose own object is a payment
