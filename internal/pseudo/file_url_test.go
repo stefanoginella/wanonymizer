@@ -52,3 +52,37 @@ func TestFileURLGivesOneNewNamePerOriginalFileInItsFolder(t *testing.T) {
 		t.Errorf("FileURL(%q, %d) = %q: %d characters", url, len(url)-10, v, len(v))
 	}
 }
+
+// M-008.AC-01 (D-04; risk: personal data stays in the output, P×I 9): a
+// file-url value with no file name, a folder's URL, keeps no query or
+// fragment, which can name the file and its owner.
+func TestFileURLOfAFolderDropsItsQueryAndFragment(t *testing.T) {
+	g := newGenerator(t, "file-url folder", pseudo.Realistic)
+	for orig, want := range map[string]string{
+		"https://x.test/uploads/?file=rcnry-ada-lovelace.pdf": "https://x.test/uploads/",
+		"https://x.test/uploads/#rcnry-ada":                   "https://x.test/uploads/",
+	} {
+		if v, err := g.FileURL(orig, 0); err != nil || v != want {
+			t.Errorf("FileURL(%q) = %q, %v; want %q", orig, v, err, want)
+		}
+	}
+}
+
+// M-008.AC-01 (D-04; risk: personal data stays in the output, P×I 9):
+// file-url keeps a file's type, not the words after a dot in its name:
+// a part after the last dot that is no known file extension (a surname)
+// goes with the name, and a known one stays in any case.
+func TestFileURLKeepsOnlyAKnownExtension(t *testing.T) {
+	g := newGenerator(t, "file-url ext", pseudo.Realistic)
+	for _, orig := range []string{"Ada.Lovelace", "https://x.test/up/cv-ada.smithson", "/up/rcnry.Rcnry"} {
+		v, err := g.FileURL(orig, 0)
+		name := testutil.FileName(v)
+		if err != nil || strings.Contains(name, ".") || strings.Contains(strings.ToLower(v), "lovelace") ||
+			strings.Contains(v, "smithson") || strings.Contains(strings.ToLower(name), "rcnry") {
+			t.Errorf("FileURL(%q) = %q, %v; want a new name with no part of the original's", orig, v, err)
+		}
+	}
+	if v, err := g.FileURL("https://x.test/up/Rcnry-Ada.JPEG", 0); err != nil || !strings.HasSuffix(v, ".JPEG") {
+		t.Errorf("FileURL of a .JPEG = %q, %v; want its extension kept", v, err)
+	}
+}

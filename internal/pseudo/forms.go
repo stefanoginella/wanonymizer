@@ -16,10 +16,28 @@ const (
 	kindFile         = "file-url"        // a file name
 	kindPostcodeBare = "postcode-digits" // a postcode with no country
 	fileStem         = 16                // the characters of a new file name before its extension
-	maxFileExt       = 16                // the longest extension that a new file name keeps
 	fileQuery        = "?#"              // the bytes that end a URL's path
 	fileFolder       = "/\\"             // the bytes that end a folder
 )
+
+// fileExts are the extensions, in lower case without their dot, that a
+// new file name keeps: the file types of uploads (documents, images,
+// audio, video, archives, and a few data formats). Any other part after
+// a file name's last dot, such as a surname in Ada.Lovelace, is dropped
+// with the name, as D-04 keeps the file type, not words.
+var fileExts = func() map[string]bool {
+	m := map[string]bool{}
+	for e := range strings.FieldsSeq("pdf doc docx docm dot dotx xls xlsx xlsm xlt csv tsv ppt pptx pps ppsx " +
+		"odt ods odp odg rtf txt md tex log json xml yaml yml html htm epub mobi pages numbers key vcf ics eml msg " +
+		"jpg jpeg jpe jfif png gif webp bmp tif tiff svg svgz heic heif avif ico psd ai eps raw cr2 nef dng " +
+		"mp3 wav ogg oga m4a aac flac wma aiff mid midi opus " +
+		"mp4 m4v mov avi wmv mkv webm mpg mpeg 3gp 3g2 flv ogv " +
+		"zip rar 7z gz tgz tar bz2 xz zst " +
+		"dwg dxf stl obj step stp gpx kml kmz sql") {
+		m[e] = true
+	}
+	return m
+}()
 
 // FileURL returns the file-url rule's value of orig, a file upload's URL,
 // path, or file name (D-04): its scheme, host, and folders (all up to
@@ -29,12 +47,12 @@ const (
 // its extension, so that one file name gets one new name in the run,
 // wherever it sits (a URL, a path, a name alone). A query or fragment
 // after the file name is dropped, as it can hold the name again. An
-// extension is kept when it is a . and 1 to 16 ASCII letters and digits;
+// extension is kept when it is one of fileExts, compared without case;
 // another is dropped with the name, as it can hold words. The new name
 // is cut so that the value fits limit characters (zero is no limit),
 // never to nothing, and is never the original name in any case. An
-// empty original, and one with no file name (a folder), stay as they
-// are. A value of several lines, the files of a multiple upload joined
+// empty original stays empty, and one with no file name (a folder)
+// stays without its query and fragment. A value of several lines, the files of a multiple upload joined
 // by line ends (WPForms), gets each line's file a new name. The error
 // comes when the folders and the extension leave no room.
 func (g *Generator) FileURL(orig string, limit int) (string, error) {
@@ -70,10 +88,10 @@ func (g *Generator) fileURL(orig string, limit int) (string, error) {
 	cut := strings.LastIndexAny(path, fileFolder) + 1
 	dir, name := path[:cut], path[cut:]
 	if name == "" {
-		return orig, nil
+		return path, nil
 	}
 	stem, ext := name, ""
-	if dot := strings.LastIndexByte(name, '.'); dot > 0 && fileExt(name[dot+1:]) {
+	if dot := strings.LastIndexByte(name, '.'); dot > 0 && fileExts[strings.ToLower(name[dot+1:])] {
 		stem, ext = name[:dot], name[dot:]
 	}
 	room := fileStem
@@ -95,22 +113,6 @@ func (g *Generator) fileURL(orig string, limit int) (string, error) {
 		}
 	}
 	return "", tooShort("a file-url column", limit)
-}
-
-// fileExt reports whether s, an extension without its dot, is 1 to
-// maxFileExt ASCII letters and digits.
-func fileExt(s string) bool {
-	if s == "" || len(s) > maxFileExt {
-		return false
-	}
-	for i := 0; i < len(s); i++ {
-		letter := 'a' <= s[i]|0x20 && s[i]|0x20 <= 'z'
-		digit := '0' <= s[i] && s[i] <= '9'
-		if !letter && !digit {
-			return false
-		}
-	}
-	return true
 }
 
 // PostcodeDigits returns the postcode of a form address with no country
