@@ -2866,15 +2866,22 @@ func (r *run) emailList(orig string, limit int) (string, error) {
 // notAddress reports whether a part of an email list, without the spaces
 // around it, holds no address that the email-list rule replaces: it is
 // empty, a merge tag that a form plugin fills when it sends the mail
-// ({admin_email}, {field:email}, {field_id="3"}, [your-email]; M-008
-// Scope), or a field ID of only digits, as a Gravity Forms notification
-// whose recipient is a field of the form (R-011).
+// ({admin_email}, {Name (First):1.3}, {field_id="3"}, [your-email];
+// M-008 Scope), or a field ID of only digits, as a Gravity Forms
+// notification whose recipient is a field of the form (R-011). A merge
+// tag is one tag: its brackets only at its ends and no @ inside, so an
+// address in brackets ({ada@example.org}) is an address. A tag may hold
+// spaces, as a Gravity Forms field label does.
 func notAddress(part string) bool {
 	if part == "" || wcloc.Digits(part) {
 		return true
 	}
-	first, last := part[0], part[len(part)-1]
-	return len(part) >= 2 && (first == '{' && last == '}' || first == '[' && last == ']')
+	if len(part) < 2 {
+		return false
+	}
+	open, end := part[0], part[len(part)-1]
+	tag := open == '{' && end == '}' || open == '[' && end == ']'
+	return tag && !strings.ContainsAny(part[1:len(part)-1], "@"+string(open)+string(end))
 }
 
 // namePerson returns the person whose new names a first name, or a last

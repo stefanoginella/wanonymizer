@@ -48,11 +48,13 @@ tables:
   # wp_gf_form_meta: the form definitions. display_meta, the fields with
   # their types, is the definition that the entries are typed by, kept
   # byte for byte and not swept. The notifications (JSON keyed by
-  # notification ID): the recipients (to, cc, bcc, from, replyTo, and the
-  # email of each routing rule) are lists of addresses whose merge tags
-  # ({admin_email}, {Email:3}) and field IDs (a to of toType field) are
-  # kept, and each literal address gets the run's email replacement; the
-  # sender's name (fromName) gets a name. The subject, message, and
+  # notification ID): the recipients (to, toEmail, cc, bcc, from, replyTo,
+  # and the email of each routing rule) are lists of addresses whose merge
+  # tags ({admin_email}, {Email:3}) and field IDs (a to of toType field)
+  # are kept, and each literal address gets the run's email replacement;
+  # the sender's name (fromName) gets a name. Gravity Forms saves every
+  # field of the settings screen into the notification, so toEmail holds
+  # the recipient beside to, and toField the recipient field's ID. The subject, message, and
   # conditions are kept and swept. The confirmations (their message, URL,
   # and query string of merge tags) and the entries list's columns are
   # kept and swept.
@@ -65,6 +67,7 @@ tables:
       notifications:
         json:
           "**.to": email-list
+          "**.toEmail": email-list
           "**.cc": email-list
           "**.bcc": email-list
           "**.from": email-list
