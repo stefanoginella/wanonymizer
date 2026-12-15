@@ -1132,14 +1132,20 @@ for the five extension packs (each value and the risk that stays in
   microdeposit verification page
   (`verify_with_microdeposits.hosted_verification_url`), the
   redirect URL with the intent's client secret
-  (`redirect_to_url.url`), and the 3-D Secure 2 source ID
-  (`use_stripe_sdk.three_d_secure_2_source`); removes its caches and
-  transients and the plain-text `account_password` of older versions;
-  and keeps the customer, intent, charge, checkout session, mandate,
-  and refund IDs. A city or
-  postcode at a place of an event that no rule names is left to the
-  sweep, and so is the ID of an event whose own object is a payment
-  method or a source.
+  (`redirect_to_url.url`), the 3-D Secure 2 source ID
+  (`use_stripe_sdk.three_d_secure_2_source`), and the values that open
+  or pay the payment without the shop's account: the 3-D Secure page
+  (`use_stripe_sdk.stripe_js`), Alipay's redirect
+  (`alipay_handle_redirect.url`), Cash App's authorization URL and QR
+  code images (`cashapp_handle_redirect_or_display_qr_code`
+  `mobile_auth_url`, `qr_code.image_url_png`, `qr_code.image_url_svg`),
+  and WeChat Pay's QR code (`wechat_pay_display_qr_code` `data`,
+  `image_url_png`, `image_url_svg`, `image_data_url`); removes its
+  caches and transients and the plain-text `account_password` of older
+  versions; and keeps the customer, intent, charge, checkout session,
+  mandate, and refund IDs. A city or postcode at a place of an event
+  that no rule names is left to the sweep, and so is the ID of an event
+  whose own object is a payment method or a source.
 - PayPal Payments: it replaces the payer's, contact, and billing
   emails and phones, the merchant email, a saved account's email, and
   the payer and checkout form fields of the session's `ppcp` value;

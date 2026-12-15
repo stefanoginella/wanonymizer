@@ -220,11 +220,19 @@ tables:
   # verifies a bank account by microdeposits
   # (verify_with_microdeposits.hosted_verification_url), and the
   # redirect URL, which carries the intent's client secret
-  # (redirect_to_url.url) (D-19), and the 3-D Secure 2 source's ID
-  # (use_stripe_sdk.three_d_secure_2_source, a src_, D-01): on fixed
-  # paths at the event's object, where Stripe puts next_action, as a
-  # recursive pdf or url would empty other values. The request of the
-  # metadata hook holds no next_action.
+  # (redirect_to_url.url) (D-19), the 3-D Secure 2 source's ID
+  # (use_stripe_sdk.three_d_secure_2_source, a src_, D-01), and the
+  # other values that open or pay the payment without the shop's
+  # account (D-22): the 3-D Secure page of Stripe.js
+  # (use_stripe_sdk.stripe_js), Alipay's redirect
+  # (alipay_handle_redirect.url), Cash App's mobile authorization URL
+  # and QR code images (cashapp_handle_redirect_or_display_qr_code
+  # mobile_auth_url, qr_code.image_url_png and image_url_svg), and
+  # WeChat Pay's QR code (wechat_pay_display_qr_code data,
+  # image_url_png, image_url_svg, and image_data_url): on fixed paths at
+  # the event's object, where Stripe puts next_action, as a recursive
+  # pdf or url would empty other values. The request of the metadata
+  # hook holds no next_action.
   # The rest (event, charge, intent, customer IDs, the order ID and
   # key, the signature) is kept and swept.
   - suffix: actionscheduler_actions
@@ -289,6 +297,15 @@ tables:
               notification.data.object.next_action.verify_with_microdeposits.hosted_verification_url: empty
               notification.data.object.next_action.redirect_to_url.url: empty
               notification.data.object.next_action.use_stripe_sdk.three_d_secure_2_source: empty
+              notification.data.object.next_action.use_stripe_sdk.stripe_js: empty
+              notification.data.object.next_action.alipay_handle_redirect.url: empty
+              notification.data.object.next_action.cashapp_handle_redirect_or_display_qr_code.mobile_auth_url: empty
+              notification.data.object.next_action.cashapp_handle_redirect_or_display_qr_code.qr_code.image_url_png: empty
+              notification.data.object.next_action.cashapp_handle_redirect_or_display_qr_code.qr_code.image_url_svg: empty
+              notification.data.object.next_action.wechat_pay_display_qr_code.data: empty
+              notification.data.object.next_action.wechat_pay_display_qr_code.image_url_png: empty
+              notification.data.object.next_action.wechat_pay_display_qr_code.image_url_svg: empty
+              notification.data.object.next_action.wechat_pay_display_qr_code.image_data_url: empty
               notification.data.object.charges.data.*.card.id: empty
               notification.data.object.billing_details.address.country: keep
               notification.data.object.billing_details.address.state: keep
@@ -370,6 +387,15 @@ tables:
               notification.data.object.next_action.verify_with_microdeposits.hosted_verification_url: empty
               notification.data.object.next_action.redirect_to_url.url: empty
               notification.data.object.next_action.use_stripe_sdk.three_d_secure_2_source: empty
+              notification.data.object.next_action.use_stripe_sdk.stripe_js: empty
+              notification.data.object.next_action.alipay_handle_redirect.url: empty
+              notification.data.object.next_action.cashapp_handle_redirect_or_display_qr_code.mobile_auth_url: empty
+              notification.data.object.next_action.cashapp_handle_redirect_or_display_qr_code.qr_code.image_url_png: empty
+              notification.data.object.next_action.cashapp_handle_redirect_or_display_qr_code.qr_code.image_url_svg: empty
+              notification.data.object.next_action.wechat_pay_display_qr_code.data: empty
+              notification.data.object.next_action.wechat_pay_display_qr_code.image_url_png: empty
+              notification.data.object.next_action.wechat_pay_display_qr_code.image_url_svg: empty
+              notification.data.object.next_action.wechat_pay_display_qr_code.image_data_url: empty
               notification.data.object.charges.data.*.card.id: empty
               notification.data.object.billing_details.address.country: keep
               notification.data.object.billing_details.address.state: keep
