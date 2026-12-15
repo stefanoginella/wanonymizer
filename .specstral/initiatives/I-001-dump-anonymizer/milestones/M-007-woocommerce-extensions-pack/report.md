@@ -36,9 +36,9 @@ Open blockers for `/specstral:uat M-007`: F-12 (an event whose own object is a p
 ## Blockers
 
 - F-12: an event whose own object is a Stripe payment method or source (for example `payment_method.attached`, `notification.data.object.id` = `pm_…`) keeps its `id`; no pack rule tells it from a kept charge or intent `id` at the same path. Options: a value-dependent rule (empty a value that starts with `pm_`, `src_`, or `card_`), a conditional field rule (when the sibling `object` is `payment_method` or `source`), or accept the risk that README.md and docs/packs.md now name.
-- F-16: closed in text, not proven: the AC-07 uat run on DDEV did not run (it reads `uploads/wc-logs/` for a gateway request).
 - F-42: the legacy-card `address_city` and `address_zip` rules of the Stripe args have no canary that only they empty (their canaries sit under `'**.source': empty-all`).
 - F-55: D-16's `empty-all` empties a Stripe customer ID (`cus_`) inside a payment method or source object, against D-01; keep it with `'**.customer': keep`, or amend D-01 and the kept-IDs line.
+- Gate 3: the AC-07 checklist's step 7 reads `wcs_ignore_duplicate_siteurl_notice` on the copy, but no setup step makes it (Subscriptions 9.5.0 writes it only when an admin dismisses the notice on a copy, `class-wcs-staging.php:118`), so the option is missing and the step fails on a correct output. Change the checklist: step 3 adds the option to the original with its own lock value, as a dismissed copy stores it (the 2026-12-15 run showed both options then hold `https://example_[wc_subscriptions_siteurl]_.invalid` and the notice still shows), or drop that option from step 7?
 - F-56: a Boleto voucher PDF link, a microdeposit verification URL, and a redirect URL with the intent's client secret stay in the Stripe args beside the emptied voucher URL; empty them under D-12, or accept.
 
 ## Findings
@@ -58,7 +58,7 @@ Open blockers for `/specstral:uat M-007`: F-12 (an event whose own object is a p
 | F-13 | Medium | medium | no | security | packs/woocommerce-stripe.yaml:220 | sensitive-data-exposure: Stripe `receipt_url` (and likely hosted voucher URLs) kept; Scope keeps "the rest" | fixed in 3edc9c8 (D-12; red: a33d963, `receipt_url` and the hosted URLs kept) |
 | F-14 | Medium | high | no | test quality | cmd/wanonymizer/m007_report_test.go:28 | missing-ac-test: the kept-IDs line's key and `when` triggers are not tested alone | fixed in 3b6bcd9 (the new tests fail with each trigger branch deleted) |
 | F-15 | Medium | high | no | documentation quality | cmd/wanonymizer/testdata/uat/M-007.AC-07-import-check.md:208 | doc-wrong: `grep -ci 'gateway'` and `grep -c 'Subscriptions'` (:207) pass without the lines they check | fixed in a33d963 (D-13, the AC-07 checklist greps the exact lines) |
-| F-16 | Medium | medium | no | documentation quality | cmd/wanonymizer/testdata/uat/M-007.AC-07-import-check.md:287 | doc-wrong: the debug.log grep cannot show that no gateway request was tried | blocker: closed in text, not proven: the AC-07 uat run on DDEV |
+| F-16 | Medium | medium | no | documentation quality | cmd/wanonymizer/testdata/uat/M-007.AC-07-import-check.md:287 | doc-wrong: the debug.log grep cannot show that no gateway request was tried | fixed in a33d963 (proven: the AC-07 DDEV run of 2026-12-15 at ba7fa05; the wc-logs grep printed 0, the renewal `1 pending [] []`) |
 | F-17 | Low | medium | no | simplicity | packs/woocommerce-memberships.yaml:143 | unneeded-code: `member_profile_fields: keep` changes no output | fixed in cbcb764 |
 | F-18 | Low | medium | no | simplicity | packs/woocommerce-memberships.yaml:93 | unneeded-code: a `when` block that repeats the table's `keep` | fixed in cbcb764 |
 | F-19 | Low | medium | no | simplicity | packs/woocommerce-bookings.yaml:121 | unneeded-code: a `when` block that repeats the table's `keep` | fixed in cbcb764 |
