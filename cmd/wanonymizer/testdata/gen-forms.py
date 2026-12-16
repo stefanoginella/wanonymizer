@@ -17,7 +17,7 @@ Flamingo stores with its contact, a Fluent Forms submission with its
 details, draft, and Stripe transaction, and a Ninja Forms submission,
 and holds a WooCommerce order: her name, email, phone, and address get
 one replacement everywhere. A guest, Bea, fills a second Gravity Forms
-entry with a US address.
+entry with a US address, and a second draft.
 
 Canaries (cmd/wanonymizer/helpers_test.go): rcnry in every value that a
 rule replaces, empties, or turns into filler; kcnry in kept values;
@@ -171,6 +171,22 @@ w.EMAILS.update({
     "rcnry.nfcc@mail.test": "nfcc",
     "rcnry.nfchunk@mail.test": "nfchunk",
     "rcnry.nfold@mail.test": "nfold",
+    "rcnry.gffrom@mail.test": "gffromaddr",
+    "rcnry.gfreply@mail.test": "gfreply",
+    "rcnry.gfbcc@mail.test": "gfbcc",
+    "rcnry.wpreply@mail.test": "wpreply",
+    "rcnry.wptplto@mail.test": "wptplto",
+    "rcnry.wptplcc@mail.test": "wptplcc",
+    "rcnry.wptplsender@mail.test": "wptplsender",
+    "rcnry.wptplreply@mail.test": "wptplreply",
+    "rcnry.cf7to2@mail.test": "cf7to2",
+    "rcnry.ffreply@mail.test": "ffreply",
+    "rcnry.ffcc@mail.test": "ffcc",
+    "rcnry.ffhelp@mail.test": "ffhelp",
+    "rcnry.ffreport@mail.test": "ffreport",
+    "rcnry.fflicense@mail.test": "fflicense",
+    "rcnry.nfreply@mail.test": "nfreply",
+    "rcnry.nfbcc@mail.test": "nfbcc",
     "scnry.ref@scnry-mail.it": "ref",
     "scnry.note@scnry-mail.it": "gfnote",
     "scnry.legal@scnry-mail.it": "legal",
@@ -354,9 +370,22 @@ def ser(v):
         return i_(v)
     if v is None:
         return L("N;")
+    if isinstance(v, Obj):
+        out = L('O:%d:"%s":%d:{' % (blen(v.cls), v.cls, len(v.props)))
+        for k, x in v.props.items():
+            out += s_(k) + ser(x)
+        return out + L("}")
     if isinstance(v, list):
         return a_([(i, ser(x)) for i, x in enumerate(v)])
     return a_([(k, ser(x)) for k, x in v.items()])
+
+
+class Obj:
+    """A PHP object of class cls with public properties, as serialize()
+    writes a stdClass that json_decode made (AC-05: class names kept)."""
+
+    def __init__(self, cls, props):
+        self.cls, self.props = cls, props
 
 
 def SS(parts):
@@ -386,11 +415,25 @@ def nf_meta_cols():
             c("value", "longtext"), c("meta_key", "longtext"), c("meta_value", "longtext")]
 
 
-GF_FILE_KEY = hashlib.sha512(b"kcnry-gf-file-1").hexdigest()
 GF_FOLDER = UPLOADS + "/gravity_forms/1-kcnryhash/2026/12/"
 GF_CV_URL = GF_FOLDER + "Rcnry-Ada-CV.pdf"
 GF_CV_PATH = "/var/www/html/wp-content/uploads/gravity_forms/1-kcnryhash/2026/12/Rcnry-Ada-CV.pdf"
+# The key of a file's own row: the SHA-512 of the file's URL, as
+# GF_Field_FileUpload::get_file_upload_path_meta_key_hash makes it
+# (3.2.3.1); in the output, the SHA-512 of the new URL (D-23).
+GF_FILE_KEY = hashlib.sha512(GF_CV_URL.encode()).hexdigest()
+# The resume tokens of the drafts: 32 hex digits, the table's primary key,
+# rows in its order; each drawn again by the hash rule (D-24).
+GF_DRAFT_ADA = hashlib.md5(b"kcnry-gf-draft-1").hexdigest()
+GF_DRAFT_BEA = hashlib.md5(b"kcnry-gf-draft-2").hexdigest()
+assert GF_DRAFT_ADA < GF_DRAFT_BEA
 WP_FOLDER = UPLOADS + "/wpforms/100-kcnryhash/"
+# A WPForms Pro file name as Upload::process_file makes it: the uploader's
+# name, sanitized, a 32-hex wp_hash, and the extension.
+WP_CV_NAME = "rcnry-ada-cv-" + hashlib.md5(b"kcnry-wp-cv").hexdigest() + ".pdf"
+# The protection hash of a protected file (wp_hash of its URL in the
+# plugin), in the entry's field and in wpforms_protected_files.
+WP_PROTECT_HASH = "rcnryprotect" + "0" * 19 + "1"
 FF_CV_URL = UPLOADS + "/fluentform/ff-0a1b2c3d4e5f60718293a4b5c6d7e8f9-ff-Rcnry-Ada-CV.pdf"
 TASK_PAYLOAD = base64.b64encode(b'{"to":"rcnry.ada@mail.test","subject":"Your entry","message":"Rcnry-Ada wrote"}').decode()
 
@@ -445,8 +488,8 @@ def build():
 
     gm_rows = []
 
-    def gm(form, entry, key, cell):
-        gm_rows.append([N(len(gm_rows) + 1), N(form), N(entry), K(key), cell, K("")])
+    def gm(form, entry, key, cell, key_cell=None):
+        gm_rows.append([N(len(gm_rows) + 1), N(form), N(entry), key_cell or K(key), cell, K("")])
 
     msg = "Rcnry: please call me back\nbefore Friday"
     gm(1, 1, "1.3", pre_cell(ADA.first, LONG, ADA.first_cell(LONG)))
@@ -483,25 +526,40 @@ def build():
         "form_title": "Kcnry contact", "payment_amount": "10.00", "email": SS(em(ADA_EMAIL)),
         "address": SS(street("12 Rcnry Road")), "address2": SS(street("Flat Rcnry 3")),
         "city": SS(city("Rcnry-Cambridge")), "state": "", "zip": SS(pc("GB", "CB1 2AB")), "country": "GB",
+        # The card of the payment add-ons: emptied (D-08).
+        "card_number": SS(Z("XXXXXXXXXXXX9271")), "card_expiration_date": [SS(Z("12")), SS(Z("2029"))],
+        "card_security_code": SS(Z("rcnry-cvc")), "card_name": SS(Z(ADA_FULL)),
     })))
+    gb_addr = {"address_line_1": SS(street("12 Rcnry Road")), "address_line_2": SS(street("Flat Rcnry 3")),
+               "admin_area_2": SS(city("Rcnry-Cambridge")), "admin_area_1": "",
+               "postal_code": SS(pc("GB", "CB1 2AB")), "country_code": "GB"}
     gm(1, 1, "order_data", C(ser({
         "id": "KCNRYPPORDER01", "status": "COMPLETED",
         "payer": {"name": {"given_name": SS(ADA.first_span()), "surname": SS(ADA.last_span())},
                   "email_address": SS(em(ADA_EMAIL)), "payer_id": "KCNRYPAYER01",
-                  "address": {"country_code": "GB"}},
+                  "phone": {"phone_number": {"national_number": SS(ph(ADA_PHONE))}},
+                  "address": gb_addr},
+        "payment_source": {"card": {"name": SS(Z(ADA_FULL)), "last_digits": SS(Z("9271")),
+                                    "expiry": SS(Z("2029-12")), "brand": "VISA"}},
+        "purchase_units": [{"reference_id": "default",
+                            "shipping": {"name": {"full_name": SS(full_span(ADA))}, "address": gb_addr}}],
     })))
-    feed_status = ser([{"timestamp": 1764580000, "status": "success", "code": "",
-                        "message": "Rcnry-Ada subscribed as rcnry.ada@mail.test", "data": []}])
-    gm(1, 1, "feed_3_status", any_cell(inp_of(feed_status), LONG))
+    # A feed's status: its message emptied, its data emptied whole, its
+    # timestamp and status kept (D-09).
+    gm(1, 1, "feed_3_status", C(ser([{"timestamp": 1764580000, "status": "success", "code": "",
+                                      "message": SS(Z("Rcnry-Ada subscribed as rcnry.ada@mail.test")),
+                                      "data": []}])))
     gm(1, 1, "processed_feeds", K('a:1:{s:21:"gravityformsmailchimp";a:1:{i:0;i:3;}}'))
     gm(1, 1, "payment_gateway", K("gravityformsstripe"))
     gm(1, 1, "stripe_customer_id", K("cus_kcnryGf01"))
     gm(1, 1, "payment_element_intent_id", K("pi_kcnryGf01"))
-    # The file's own row: the SHA-512 prefix as key, {path, url,
-    # file_name} as value, one new file name for all three (D-04).
+    # The file's own row: the SHA-512 of the file's URL as key, {path, url,
+    # file_name} as value, one new file name for all three (D-04); its key
+    # the SHA-512 of the new URL (D-23), which the AC-02 test computes.
     gm(1, 1, GF_FILE_KEY, C(ser({"path": SS(file_span(GF_CV_PATH, "adacv")),
                                  "url": SS(file_span(GF_CV_URL, "adacv")),
-                                 "file_name": SS(file_span("Rcnry-Ada-CV.pdf", "adacv"))})))
+                                 "file_name": SS(file_span("Rcnry-Ada-CV.pdf", "adacv"))})),
+       R(GF_FILE_KEY, "{{any 255}}"))
     # Bea, a guest, with a US address whose state stays.
     bea_msg = "Rcnry: is the Gold plan open to guests"
     gm(1, 2, "1.3", pre_cell(BEA.first, LONG, BEA.first_cell(LONG)))
@@ -562,11 +620,15 @@ def build():
         c("amount", "decimal(19,2) DEFAULT NULL"), c("date_created", "datetime DEFAULT NULL"),
     ], [pk("id")], [[N(1), N(1), K("payment"), K("ch_kcnryGf01"), NULL, N(0), N("10.00"), K(DATE)]])
 
-    draft_uuid = "rcnrydraft0000000000000000000001"
-    assert len(draft_uuid) == 32
+    # Ada's draft holds a value of each kind of her form: names, an email,
+    # a phone, street and city lines, a country, free text, and a card
+    # number (T-04, Scope: by the field kinds).
     draft = J({
         "submitted_values": {"1.3": S(pre(ADA.first_span())), "1.6": S(pre(ADA.last_span())),
-                             "3": S(pre(em(ADA_EMAIL)))},
+                             "3": S(pre(em(ADA_EMAIL))), "4": S(pre(ph(ADA_PHONE))),
+                             "2.1": S(pre(street("12 Rcnry Road"))), "2.3": S(pre(city("Rcnry-Cambridge"))),
+                             "2.6": S(pre(L("United Kingdom"))), "5": S(pre(fl("Rcnry: a draft message"))),
+                             "11": S(pre(fl("Rcnry draft campaign"))), "12.1": S(pre(Z("XXXXXXXXXXXX9271")))},
         "partial_entry": {"id": None, "form_id": 1, "post_id": None, "date_created": "2026-11-30 09:00:00",
                           "ip": S(ip_span("192.0.2.10")), "source_url": SITE + "/contact/",
                           "user_agent": S(Z("Mozilla/5.0 rcnry-draft-ua")), "created_by": "23", "currency": "GBP",
@@ -574,12 +636,26 @@ def build():
                           "3": S(pre(em(ADA_EMAIL)))},
         "field_values": "", "page_number": 1, "files": [], "gform_unique_id": "kcnry5f2a",
     })
+    # Bea's draft, a guest's: a second row, so the new resume tokens must
+    # differ (D-24).
+    bea_draft = J({
+        "submitted_values": {"3": S(pre(em(BEA_EMAIL)))},
+        "partial_entry": {"id": None, "form_id": 1, "post_id": None, "date_created": "2026-11-30 11:00:00",
+                          "ip": S(ip_span("198.51.100.7")), "source_url": SITE + "/contact/",
+                          "user_agent": S(Z("Mozilla/5.0 rcnry-draft-ua-2")), "created_by": None, "currency": "GBP",
+                          "3": S(pre(em(BEA_EMAIL)))},
+        "field_values": "", "page_number": 1, "files": [], "gform_unique_id": "kcnry5f2b",
+    })
     table("wp_gf_draft_submissions", [
         c("uuid", "char(32) NOT NULL"), c("email", "varchar(255) DEFAULT NULL"), c("form_id", "mediumint unsigned NOT NULL"),
         c("date_created", "datetime NOT NULL"), c("ip", "varchar(45) NOT NULL"), c("source_url", "longtext NOT NULL"),
         c("submission", "longtext NOT NULL"),
-    ], [pk("uuid")], [[E(draft_uuid), w.email(ADA_EMAIL, 255), N(1), K("2026-11-30 09:00:00"), w.ip("192.0.2.10", 45),
-                       K(SITE + "/contact/"), C(draft)]])
+    ], [pk("uuid")], [
+        [R(GF_DRAFT_ADA, "{{any 32}}"), w.email(ADA_EMAIL, 255), N(1), K("2026-11-30 09:00:00"),
+         w.ip("192.0.2.10", 45), K(SITE + "/contact/"), C(draft)],
+        [R(GF_DRAFT_BEA, "{{any 32}}"), w.email(BEA_EMAIL, 255), N(1), K("2026-11-30 11:00:00"),
+         w.ip("198.51.100.7", 45), K(SITE + "/contact/"), C(bea_draft)],
+    ])
 
     table("wp_gf_entry", GF_ENTRY_COLS, [pk("id")], [
         [N(1), N(1), NULL, K(DATE), K(DATE), N(0), N(1), w.ip("192.0.2.10", 45),
@@ -606,14 +682,24 @@ def build():
          K("Payment is complete. Amount: £10.00. Transaction Id: ch_kcnryGf01."), K("success"), K("")],
     ])
     table("wp_gf_form", GF_FORM_COLS, [pk("id")], [[N(1), K("Kcnry contact"), K(DATE), K(DATE), N(1), N(0)]])
+    # The admin notification holds a literal address in each address
+    # setting (toEmail is the settings screen's copy of to); the user
+    # notification only merge tags and a field ID, which keep their bytes.
+    gf_to = cat(em("rcnry.gfto@mail.test"), L(", {admin_email}"))
     notifications = J({"5a1b2c3d4e5f6": {
         "id": "5a1b2c3d4e5f6", "isActive": True, "name": "Admin Notification", "event": "form_submission",
-        "to": S(cat(em("rcnry.gfto@mail.test"), L(", {admin_email}"))), "toType": "email",
-        "from": "{admin_email}", "fromName": S(own_name_span("Rcnry Forms Desk", "gffrom")),
-        "replyTo": "{Email:3}", "cc": S(em("rcnry.gfcc@mail.test")), "bcc": "",
+        "to": S(gf_to), "toType": "email", "toEmail": S(gf_to),
+        "from": S(em("rcnry.gffrom@mail.test")), "fromName": S(own_name_span("Rcnry Forms Desk", "gffrom")),
+        "replyTo": S(em("rcnry.gfreply@mail.test")), "cc": S(em("rcnry.gfcc@mail.test")),
+        "bcc": S(em("rcnry.gfbcc@mail.test")),
         "subject": "New submission from {Name (First):1.3}", "message": "{all_fields}",
         "routing": [{"fieldId": "9", "operator": "is", "value": "Kcnry Gold",
                      "email": S(em("rcnry.gfroute@mail.test"))}],
+    }, "5a1b2c3d4e5f8": {
+        "id": "5a1b2c3d4e5f8", "isActive": True, "name": "User Notification", "event": "form_submission",
+        "to": "3", "toType": "field", "toField": "3", "from": "{admin_email}", "fromName": "",
+        "replyTo": "{Email:3}", "cc": "", "bcc": "",
+        "subject": "Thanks, {Name (First):1.3}", "message": "{all_fields}",
     }})
     confirmations = J({"5a1b2c3d4e5f7": {
         "id": "5a1b2c3d4e5f7", "name": "Default Confirmation", "isDefault": True, "type": "message",
@@ -660,31 +746,33 @@ def build():
     table("wp_2_gf_form_meta", GF_FORM_META_COLS, [pk("form_id")], [[N(1), C(S2_DISPLAY), NULL, K("{}"), K("{}")]])
 
     # --- WPForms Pro 2.0.3 -------------------------------------------------
-    WP_CV = WP_FOLDER + "rcnry-ada-cv-5f2a1b.pdf"
+    WP_CV = WP_FOLDER + WP_CV_NAME
     WP_PH1, WP_PH2 = WP_FOLDER + "rcnry-photo-one-5f2a1c.jpg", WP_FOLDER + "rcnry-photo-two-5f2a1d.jpg"
     WP_SIG = WP_FOLDER + "rcnry-signature-5f2a1e.png"
     addr_value = "12 Rcnry Road\nFlat Rcnry 3\nRcnry-Cambridge CB1 2AB\nUnited Kingdom"
     wp_msg = "Rcnry: the café order was late"
+    wp_company, wp_bio = "Rcnry Analytics Ltd", "Rcnry writes about her day"
+    wp_stripe_card = "Rcnry-Ada Rcnry-Lovelace\nVisa ending 4242"
     eve_full = cat(EVE.first_span(), L(" "), EVE.last_span())
 
     def photo(url, name, orig, group):
         return {"value": S(file_span(url, group)), "file": S(file_span(name, group)),
                 "file_original": S(file_span(orig, group + "o")), "file_user_name": S(file_span(orig, group + "o")),
-                "ext": "jpg", "attachment_id": 0}
+                "ext": "jpg", "attachment_id": 0, "protection_hash": S(Z("rcnryprotect-" + group))}
 
     wp_fields = J({
         "1": {"name": "Name", "value": S(full_span(ADA)), "id": 1, "type": "name", "first": S(ADA.first_span()),
               "middle": "", "last": S(ADA.last_span())},
         "2": {"name": "Email", "value": S(em(ADA_EMAIL)), "id": 2, "type": "email"},
         "3": {"name": "Phone", "value": S(ph(ADA_PHONE)), "id": 3, "type": "phone"},
-        "4": {"name": "Address", "value": S(any_span(addr_value)), "id": 4, "type": "address",
+        "4": {"name": "Address", "value": S(fl(addr_value)), "id": 4, "type": "address",
               "address1": S(street("12 Rcnry Road")), "address2": S(street("Flat Rcnry 3")),
               "city": S(city("Rcnry-Cambridge")), "state": "", "postal": S(pc("GB", "CB1 2AB")), "country": "GB"},
         "5": {"name": Raw('"Caf\\u00e9 message"'), "value": S(fl(wp_msg)), "id": 5, "type": "textarea"},
-        "6": {"name": "CV", "value": S(file_span(WP_CV, "wpcv")), "file": S(file_span("rcnry-ada-cv-5f2a1b.pdf", "wpcv")),
+        "6": {"name": "CV", "value": S(file_span(WP_CV, "wpcv")), "file": S(file_span(WP_CV_NAME, "wpcv")),
               "file_original": S(file_span("Rcnry Ada CV.pdf", "wpcvo")),
               "file_user_name": S(file_span("Rcnry Ada CV.pdf", "wpcvo")), "ext": "pdf", "attachment_id": 0,
-              "id": 6, "type": "file-upload"},
+              "protection_hash": S(Z(WP_PROTECT_HASH)), "id": 6, "type": "file-upload"},
         "7": {"name": "Photos", "value": S(cat(file_span(WP_PH1, "wpph1"), L("\n"), file_span(WP_PH2, "wpph2"))),
               "value_raw": [photo(WP_PH1, "rcnry-photo-one-5f2a1c.jpg", "Rcnry photo one.jpg", "wpph1"),
                             photo(WP_PH2, "rcnry-photo-two-5f2a1d.jpg", "Rcnry photo two.jpg", "wpph2")],
@@ -703,6 +791,9 @@ def build():
         # Ada, logged in, names another person: names of their own.
         "16": {"name": "Emergency contact", "value": S(eve_full), "id": 16, "type": "name",
                "first": S(EVE.first_span()), "middle": "", "last": S(EVE.last_span())},
+        "17": {"name": "Company", "value": S(fl(wp_company)), "id": 17, "type": "text"},
+        "18": {"name": "About you", "value": S(fl(wp_bio)), "id": 18, "type": "richtext"},
+        "19": {"name": "Stripe card", "value": S(Z(wp_stripe_card)), "id": 19, "type": "stripe-credit-card"},
     })
     table("wp_wpforms_entries", [
         c("entry_id", "bigint NOT NULL AUTO_INCREMENT"), c("form_id", "bigint NOT NULL"), c("post_id", "bigint NOT NULL"),
@@ -722,7 +813,7 @@ def build():
     efield(1, full_cell(LONG))
     efield(2, w.email(ADA_EMAIL, LONG))
     efield(3, w.phone(ADA_PHONE, LONG))
-    efield(4, any_cell(addr_value, LONG))
+    efield(4, w.filler(addr_value, LONG))
     efield(5, w.filler(wp_msg, LONG))
     efield(6, file_cell(WP_CV, "wpcv", LONG))
     efield(7, C(cat(file_span(WP_PH1, "wpph1"), L("\n"), file_span(WP_PH2, "wpph2"))))
@@ -735,6 +826,9 @@ def build():
     efield(14, K("3"))
     efield(15, K("5"))
     efield(16, C(eve_full))
+    efield(17, w.filler(wp_company, LONG))
+    efield(18, w.filler(wp_bio, LONG))
+    efield(19, E(wp_stripe_card))
     # A field deleted from the form since: no field of its entry names it
     # (D-12).
     efield(99, untyped_cell("Rcnry answer to a deleted question", LONG))
@@ -752,10 +846,14 @@ def build():
         [N(3), N(1), N(100), N(0), K(""), K("page_url"), K(SITE + "/contact/"), K(DATE)],
         [N(4), N(1), N(100), N(0), K(""), K("url_referer"), K("https://kcnry-search.test/"), K(DATE)],
     ])
+    # The columns of WPForms Pro 2.0.3 (src/Pro/Db/Files/Restrictions.php):
+    # the password hash emptied, the rules (roles allowed) kept.
     table("wp_wpforms_file_restrictions", [
-        c("id", "bigint NOT NULL AUTO_INCREMENT"), c("form_id", "bigint NOT NULL"), c("field_id", "int NOT NULL"),
-        c("password", "varchar(255) NOT NULL"), c("created_at", "datetime NOT NULL"),
-    ], [pk("id")], [[N(1), N(100), N(6), E("$P$Brcnry-restrict-0001"), K(DATE)]])
+        c("id", "bigint NOT NULL AUTO_INCREMENT"), c("form_id", "bigint NOT NULL"), c("field_id", "bigint NOT NULL"),
+        c("password", "varchar(255) NOT NULL"), c("rules", "longtext NOT NULL"),
+    ], [pk("id"), "KEY `form_id` (`form_id`)", "KEY `field_id` (`field_id`)"],
+        [[N(1), N(100), N(6), E("$P$Brcnry-restrict-0001"),
+          K('a:1:{s:23:"user_roles_restrictions";a:1:{i:0;s:13:"administrator";}}')]])
     table("wp_wpforms_logs", [
         c("id", "bigint NOT NULL AUTO_INCREMENT"), c("title", "varchar(255) NOT NULL"), c("message", "longtext NOT NULL"),
         c("types", "varchar(255) NOT NULL"), c("create_at", "datetime NOT NULL"), c("form_id", "bigint"),
@@ -768,6 +866,8 @@ def build():
               "middle": "", "last": S(ADA.last_span())},
         "2": {"name": "Email", "value": S(em(ADA_EMAIL)), "id": 2, "type": "email"},
         "3": {"name": "Phone", "value": S(ph(ADA_PHONE)), "id": 3, "type": "phone"},
+        "8": {"name": "Password", "value": S(Z("rcnry-pass-0001")), "id": 8, "type": "password"},
+        "17": {"name": "Company", "value": S(fl(wp_company)), "id": 17, "type": "text"},
     })
     pmeta = []
 
@@ -817,12 +917,17 @@ def build():
          K("paypal_commerce"), K("one-time"), K("live"), K("KCNRYPPWP02"), K(""), K(""), K(""),
          w.email(ADA_EMAIL, 255), K(DATE), K(DATE), N(1)],
     ])
+    # The columns of WPForms Pro 2.0.3 (src/Pro/Db/Files/ProtectedFiles.php):
+    # a row per protected file of an entry, its file the entry field's
+    # file name (the uploader's name and a hash), which gets the entry's
+    # new file name (D-04), and its protection hash emptied (Scope).
     table("wp_wpforms_protected_files", [
-        c("id", "bigint NOT NULL AUTO_INCREMENT"), c("form_id", "bigint NOT NULL"), c("entry_id", "bigint NOT NULL"),
-        c("field_id", "int NOT NULL"), c("file", "varchar(255) NOT NULL"), c("hash", "varchar(64) NOT NULL"),
-        c("created_at", "datetime NOT NULL"),
-    ], [pk("id")], [[N(1), N(100), N(1), N(6), K("wpforms/100-kcnryhash/kcnry-protected.pdf"), E("rcnryhash00000001"),
-                     K(DATE)]])
+        c("id", "bigint NOT NULL AUTO_INCREMENT"), c("entry_id", "bigint NOT NULL"), c("form_id", "bigint NOT NULL"),
+        c("restriction_id", "bigint NOT NULL"), c("hash", "varchar(64) NOT NULL"), c("file", "longtext NOT NULL"),
+        c("last_usage_at", "datetime NOT NULL"),
+    ], [pk("id"), "KEY `entry_id` (`entry_id`)", "KEY `form_id` (`form_id`)", "KEY `restriction_id` (`restriction_id`)",
+        "KEY `hash` (`hash`(32))"],
+        [[N(1), N(1), N(100), N(1), E(WP_PROTECT_HASH), file_cell(WP_CV_NAME, "wpcv", LONG), K(DATE)]])
     table("wp_wpforms_tasks_meta", [
         c("id", "bigint NOT NULL AUTO_INCREMENT"), c("action", "varchar(255) NOT NULL"), c("data", "longtext NOT NULL"),
         c("date", "datetime NOT NULL"),
@@ -844,14 +949,45 @@ def build():
                 "replyto": '{field_id="2"}',
                 "carboncopy": S(em("rcnry.wpcc@mail.test")),
                 "message": "{all_fields}",
+            }, "2": {
+                "notification_name": "Copy to the submitter",
+                "email": '{field_id="2"}',
+                "subject": "Your entry",
+                "sender_name": "",
+                "sender_address": "{admin_email}",
+                "replyto": S(em("rcnry.wpreply@mail.test")),
+                "carboncopy": "",
+                "message": "{all_fields}",
             }},
             "confirmations": {"1": {"type": "message", "message": "<p>Thanks, we will reply soon.</p>"}},
         },
         "meta": {"template": "blank"},
     })
+    # A form template of the site (post type wpforms-template): its
+    # notification settings by the same rules as a form's.
+    WP_TEMPLATE = J({
+        "fields": {"1": {"id": "1", "type": "email", "label": "Email"}},
+        "id": "110", "field_id": 2,
+        "settings": {
+            "form_title": "Kcnry template",
+            "notifications": {"1": {
+                "notification_name": "Default Notification",
+                "email": S(cat(em("rcnry.wptplto@mail.test"), L(", {admin_email}"))),
+                "subject": "New Entry: Kcnry template",
+                "sender_name": S(own_name_span("Rcnry Template Sender", "wptplfrom")),
+                "sender_address": S(em("rcnry.wptplsender@mail.test")),
+                "replyto": S(em("rcnry.wptplreply@mail.test")),
+                "carboncopy": S(em("rcnry.wptplcc@mail.test")),
+                "message": "{all_fields}",
+            }},
+        },
+        "meta": {"template": "kcnry-template"},
+    })
 
     # --- Contact Form 7 6.2.6 and Flamingo 2.7.0 -------------------------
     CF7_FORM = ("<label> Your name\n    [text* your-name autocomplete:name] </label>\n\n"
+                "<label> First name\n    [text your-first autocomplete:given-name] </label>\n\n"
+                "<label> Last name\n    [text your-last autocomplete:family-name] </label>\n\n"
                 "<label> Your email\n    [email* your-email autocomplete:email] </label>\n\n"
                 "<label> Phone\n    [tel your.phone] </label>\n\n"
                 "<label> Subject\n    [text* your-subject] </label>\n\n"
@@ -859,7 +995,7 @@ def build():
                 "<label> CV\n    [file your-file] </label>\n\n"
                 "<label> Topic\n    [select your-topic \"Kcnry billing\" \"Kcnry other\"] </label>\n\n"
                 "[acceptance your-consent] Kcnry terms [/acceptance]\n\n"
-                "<label> Date\n    [date your-date] </label>\n\n[submit \"Submit\"]")
+                "<label> Date\n    [date your-date] </label>\n\n[hidden your-ref]\n\n[submit \"Submit\"]")
     mail = [
         ("active", True), ("subject", '[_site_title] "[your-subject]"'),
         ("sender", cat(L("[_site_title] <"), em("rcnry.cf7sender@mail.test"), L(">"))),
@@ -872,7 +1008,7 @@ def build():
     mail2 = [
         ("active", False), ("subject", '[_site_title] "[your-subject]"'),
         ("sender", cat(L("[_site_title] <"), em("rcnry.cf7sender2@mail.test"), L(">"))),
-        ("recipient", "[your-email]"),
+        ("recipient", cat(L("[your-email], "), em("rcnry.cf7to2@mail.test"))),
         ("body", "Thanks for your message:\n[your-message]"),
         ("additional_headers", cat(L("Reply-To: "), em("rcnry.cf7reply@mail.test"))),
         ("attachments", ""), ("use_html", False), ("exclude_blank", False),
@@ -922,18 +1058,21 @@ def build():
     meta(310, "_from_name", full_cell(LONG))
     meta(310, "_from_email", w.email(ADA_EMAIL, LONG))
     meta(310, "_field_your-name", full_cell(LONG))
+    meta(310, "_field_your-first", ADA.first_cell(LONG))
+    meta(310, "_field_your-last", ADA.last_cell(LONG))
     meta(310, "_field_your-email", w.email(ADA_EMAIL, LONG))
     # your.phone: sanitize_key drops the dot of the tag name.
     meta(310, "_field_yourphone", w.phone(ADA_PHONE, LONG))
     meta(310, "_field_your-subject", w.filler(subject, LONG))
     meta(310, "_field_your-message", w.filler(inbound_msg, LONG))
-    meta(310, "_field_your-file", K(""))
+    meta(310, "_field_your-file", file_cell("Rcnry-Ada-Letter.pdf", "cf7letter", LONG))
     meta(310, "_field_your-topic", K("Kcnry billing"))
     meta(310, "_field_your-consent", K("1"))
     meta(310, "_field_your-date", K("2026-12-01"))
-    meta(310, "_fields", K('a:9:{s:9:"your-name";N;s:10:"your-email";N;s:10:"your.phone";N;s:12:"your-subject";N;'
-                           's:12:"your-message";N;s:9:"your-file";N;s:10:"your-topic";N;s:12:"your-consent";N;'
-                           's:9:"your-date";N;}'))
+    meta(310, "_field_your-ref", w.filler("Rcnry hidden contact ref", LONG))
+    cf7_names = ["your-name", "your-first", "your-last", "your-email", "your.phone", "your-subject", "your-message",
+                 "your-file", "your-topic", "your-consent", "your-date", "your-ref"]
+    meta(310, "_fields", K("a:%d:{%s}" % (len(cf7_names), "".join('s:%d:"%s";N;' % (len(n), n) for n in cf7_names))))
     meta(310, "_meta", C(ser({
         "remote_ip": SS(ip_span("192.0.2.10")), "remote_port": "54321",
         "user_agent": SS(Z("Mozilla/5.0 rcnry-cf7-ua")), "url": SITE + "/contact/", "unit_tag": "wpcf7-f300-p12-o1",
@@ -946,13 +1085,14 @@ def build():
     })))
     akismet = ser({"comment_author": ADA_FULL, "comment_author_email": ADA_EMAIL, "comment_content": inbound_msg,
                    "user_ip": "192.0.2.10", "user_agent": "Mozilla/5.0 rcnry-cf7-ua"})
-    meta(310, "_akismet", any_cell(inp_of(akismet), LONG))
+    meta(310, "_akismet", E(inp_of(akismet)))
     meta(310, "_submission_status", K("mail_sent"))
     meta(310, "_hash", K("kcnry0inbound0hash0310"))
     # The contact of Ada.
     meta(320, "_email", w.email(ADA_EMAIL, LONG))
     meta(320, "_name", full_cell(LONG))
-    meta(320, "_props", C(ser({"first_name": SS(ADA.first_span()), "last_name": SS(ADA.last_span())})))
+    meta(320, "_props", C(ser({"first_name": SS(ADA.first_span()), "last_name": SS(ADA.last_span()),
+                               "name": SS(full_span(ADA))})))
     meta(320, "_last_contacted", K(DATE))
 
     # --- Ninja Forms 3.16.3: the submission of Ada ------------------------
@@ -963,6 +1103,14 @@ def build():
         (15, "Children", "repeater_1", "repeater"), (16, "Signature", "signature_1", "signature"),
         (17, "Upload", "file_upload_1", "file_upload"), (18, "Plan", "listselect_1", "listselect"),
         (19, "Date", "date_1", "date"), (20, "Ref", "hidden_1", "hidden"),
+        (21, "Address 2", "address2_1", "address2"), (22, "Card", "creditcard_1", "creditcard"),
+        (23, "Card number", "creditcardnumber_1", "creditcardnumber"), (24, "CVC", "creditcardcvc_1", "creditcardcvc"),
+        (25, "Expiry", "creditcardexpiration_1", "creditcardexpiration"),
+        (26, "Name on card", "creditcardfullname_1", "creditcardfullname"),
+        (27, "Card zip", "creditcardzip_1", "creditcardzip"), (28, "Password", "password_1", "password"),
+        (29, "Confirm password", "passwordconfirm_1", "passwordconfirm"), (30, "reCAPTCHA", "recaptcha_1", "recaptcha"),
+        (31, "reCAPTCHA v3", "recaptcha_v3_1", "recaptcha_v3"), (32, "hCaptcha", "hcaptcha_1", "hcaptcha"),
+        (33, "Turnstile", "turnstile_1", "turnstile"),
     ]
     nf_msg, nf_note = "Rcnry: ring twice please", "Rcnry repeater note"
     meta(400, "_form_id", K("1"))
@@ -986,6 +1134,13 @@ def build():
     meta(400, "_field_18", K("kcnry-gold"))
     meta(400, "_field_19", K("12/01/2026"))
     meta(400, "_field_20", w.filler("Rcnry hidden ref", LONG))
+    meta(400, "_field_21", X("Flat Rcnry 3", STREET))
+    # Cards, passwords, and captcha responses: emptied (Scope, D-08).
+    for fid, v in ((22, "rcnry-nf-card-block"), (23, "rcnry-4111-card-number"), (24, "rcnry-cvc"),
+                   (25, "rcnry-12/2029"), (26, ADA_FULL), (27, "rcnry-cb1-zip"), (28, "rcnry-nf-pass-0001"),
+                   (29, "rcnry-nf-pass-0001"), (30, "rcnry-nf-recaptcha-response"), (31, "rcnry-nf-recaptcha-v3-response"),
+                   (32, "rcnry-nf-hcaptcha-response"), (33, "rcnry-nf-turnstile-response")):
+        meta(400, "_field_%d" % fid, E(v))
     meta(400, "paypal_order_id", K("KCNRYNFPP01"))
     meta(400, "paypal_transaction_id", K("KCNRYNFTX01"))
     meta(400, "paypal_status", K("COMPLETED"))
@@ -996,6 +1151,7 @@ def build():
     POSTS = [
         post(12, 1, K("[contact-form-7 id=\"300\"]"), K("Contact"), "publish", K("contact"), "page"),
         post(100, 1, C(WP_FORM), K("Kcnry contact"), "publish", K("kcnry-contact"), "wpforms"),
+        post(110, 1, C(WP_TEMPLATE), K("Kcnry template"), "publish", K("kcnry-template"), "wpforms-template"),
         post(300, 1, C(cf7_content), K("Kcnry contact form"), "publish", K("kcnry-contact-form"),
              "wpcf7_contact_form"),
         # The inbound message's slug is its subject, slugged: emptied
@@ -1057,10 +1213,11 @@ def build():
         "server_prefix": "us1"})))
     opt("gf_mailchimp_settings", C(ser({"apiKey": SS(Z("rcnry-mailchimp-old-key"))})))
     # With GF_ENCRYPTION_KEY: an opaque encrypted value, emptied whole.
-    opt("gravityformsaddon_gravityformsppcp_settings",
-        any_cell('{"encrypted":true,"value":"rcnryEncryptedPpcpSettings0001=="}', LONG))
+    opt("gravityformsaddon_gravityformsppcp_settings", E('{"encrypted":true,"value":"rcnryEncryptedPpcpSettings0001=="}'))
     # WPForms options (R-012).
     opt("wpforms_license", C(ser({"key": SS(Z("rcnry-wpforms-license")), "type": "pro", "is_expired": False})))
+    opt("wpforms_license_key_hash", E("rcnry-wpforms-license-hash"))
+    opt("wpforms_product_events_license", E("rcnry-wpforms-events-license"))
     opt("wpforms_crypto_secret_key", E("rcnry-wpforms-crypto-key"))
     opt("wpforms_connect", E("rcnry-wpforms-connect"))
     opt("wpforms_connect_token", E("rcnry-wpforms-connect-token"))
@@ -1072,29 +1229,37 @@ def build():
         "stripe-live-publishable-key": SS(PUB("kcnry-wp-live-publishable")), "stripe-live-secret-key": SS(Z("sk_live_rcnry-wp")),
         "stripe-test-secret-key": SS(Z("sk_test_rcnry-wp")),
         "stripe-webhooks-secret-live": SS(Z("whsec_rcnry-wp-live")),
+        "stripe-webhooks-secret-test": SS(Z("whsec_rcnry-wp-test")),
         "square-webhooks-secret-live": SS(Z("rcnry-wp-square-hook")),
+        "square-webhooks-secret-sandbox": SS(Z("rcnry-wp-square-hook-sandbox")),
         "geolocation-google-places-api-key": SS(Z("rcnry-wp-places-key")),
         "geolocation-mapbox-search-access-token": SS(Z("rcnry-wp-mapbox-token")),
         "email-summaries-recipients": SS(cat(em("rcnry.wpsum@mail.test"), L(", "), em("rcnry.wpsum2@mail.test"))),
         "email-summaries-from-email": SS(em("rcnry.wpfrom@mail.test")),
     })))
     opt("wpforms_stripe_connections", C(ser({"live": {
-        "access_token": SS(Z("rcnry-wp-stripe-access")), "account_id": "acct_kcnryWp01"}})))
+        "access_token": SS(Z("rcnry-wp-stripe-access")), "refresh_token": SS(Z("rcnry-wp-stripe-refresh")),
+        "account_id": "acct_kcnryWp01"}})))
     opt("wpforms_square_connections", C(ser({"production": {
         "access_token": SS(Z("rcnry-wp-square-access")), "refresh_token": SS(Z("rcnry-wp-square-refresh")),
         "client_id": "kcnry-square-client", "merchant_id": "KCNRYSQMERCHANT"}})))
     opt("wpforms_paypal_commerce_connections", C(ser({"live": {
         "access_token": SS(Z("rcnry-wp-pp-access")), "client_token": SS(Z("rcnry-wp-pp-client-token")),
         "sdk_client_token": SS(Z("rcnry-wp-pp-sdk-token")), "secret": SS(Z("rcnry-wp-pp-secret")),
+        "refresh_token": SS(Z("rcnry-wp-pp-refresh")),
         "client_id": "kcnry-pp-client", "merchant_id": "KCNRYPPMERCHANT"}})))
     opt("wpforms_providers", C(ser({
         "drip": {"kcnrydrip01": {"api_token": SS(Z("rcnry-drip-token")), "label": "Kcnry Drip", "date": 1764580000}},
+        "mailchimpv3": {"kcnrymc01": {"api_key": SS(Z("rcnry-mc-key-us1")), "label": "Kcnry MC", "date": 1764580000}},
         "constant-contact-v3": {"kcnrycc01": {
             "access_token": SS(Z("rcnry-cc-access")), "refresh_token": SS(Z("rcnry-cc-refresh")),
             "email": SS(em("scnry.provider@scnry-mail.it")), "label": "Kcnry CC", "date": 1764580000}},
     })))
     opt("wpforms_lite_connect", C(ser({"site": {"key": SS(Z("rcnry-lc-site-key")), "nonce": SS(Z("rcnry-lc-nonce"))},
                                        "access_token": SS(Z("rcnry-lc-access"))})))
+    opt("wpforms_lite_connect_staging", C(ser({"site": {"key": SS(Z("rcnry-lcs-site-key")),
+                                                        "nonce": SS(Z("rcnry-lcs-nonce"))},
+                                               "access_token": SS(Z("rcnry-lcs-access"))})))
     # Contact Form 7 (R-011): the secrets under their site keys.
     opt("wpcf7", C(ser({
         "version": "6.2.6", "recaptcha": {"kcnry-recaptcha-site": SS(Z("rcnry-cf7-recaptcha-secret"))},
@@ -1114,8 +1279,17 @@ def build():
     opt("_fluentform_turnstile_details", C(ser({"siteKey": "kcnry-ff-turnstile-site",
                                                 "secretKey": SS(Z("rcnry-ff-turnstile-secret"))})))
     opt("_fluentform_mailchimp_details", C(ser({"apiKey": SS(Z("rcnry-ff-mailchimp-key")), "status": True})))
-    opt("_fluentform_openai_settings", any_cell(inp_of(ser({"access_token": "rcnry-ff-openai-key", "status": True})),
-                                                LONG))
+    opt("_fluentform_openai_settings", E(inp_of(ser({"access_token": "rcnry-ff-openai-key", "status": True}))))
+    opt("_fluentform_cleantalk_details", C(ser({"accessKey": SS(Z("rcnry-ff-cleantalk-key")), "status": True})))
+    # The sweep's email hint of the option's name reaches its other
+    # values: this one holds only its recipients.
+    opt("_fluentform_email_report_summary", C(ser({
+        "custom_recipients": SS(cat(em("rcnry.ffreport@mail.test"), L(", {wp.admin_email}")))})))
+    opt("_fluentform_telegram_settings", C(ser({"bot_token": SS(Z("rcnry-ff-telegram-token")), "chat_id": "kcnry-chat",
+                                                 "status": True})))
+    opt("fluentform_payment_settings_mollie", C(ser({
+        "is_active": "yes", "payment_mode": "live", "live_api_key": SS(Z("live_rcnry-ff-mollie")),
+        "test_api_key": SS(Z("test_rcnry-ff-mollie"))})))
     opt("_fluentform_encryption_key", E("rcnry-ff-encryption-key"))
     opt("_fluentform_security_salt", E("rcnry-ff-security-salt"))
     opt("fluentform_stripe_webhook_secret", E("whsec_rcnry-ff"))
@@ -1132,6 +1306,9 @@ def build():
     opt("_fluentform_activecampaign_settings", C(ser({"apiUrl": "https://kcnry.api-us1.test",
                                                       "apiKey": SS(Z("rcnry-ff-ac-key")), "status": True})))
     opt("_ff_fluentform_pro_license_key", E("rcnry-ff-pro-license"))
+    opt("_ff_fluentform_pro_license_status_checking", C(ser({
+        "status": "valid", "customer_name": SS(own_name_span("Rcnry Licensee Name", "fflicensee")),
+        "customer_email": SS(em("rcnry.fflicense@mail.test")), "expires": "2027-12-01 00:00:00"})))
     # Ninja Forms (R-011).
     opt("ninja_forms_settings", C(ser({
         "recaptcha_site_key": "kcnry-nf-recaptcha-site", "recaptcha_secret_key": SS(Z("rcnry-nf-recaptcha-secret")),
@@ -1143,7 +1320,7 @@ def build():
                                     "merchant_id": "KCNRYNFMERCHANT"})))
     session = ser({"nf_processing_data": {"fields": {"9": {"value": ADA_EMAIL}, "7": {"value": ADA.first}}},
                    "nf_processing_form_data": {"form_id": 1}, "nf_processing_form_cache": {"id": 1}})
-    opt("_wp_session_kcnry01", any_cell(inp_of(session), LONG), "off")
+    opt("_wp_session_kcnry01", E(inp_of(session)), "off")
     opt("_wp_session_expires_kcnry01", K("1764600000"), "off")
 
     table("wp_options", [c("option_id", "bigint unsigned NOT NULL AUTO_INCREMENT"),
@@ -1155,6 +1332,11 @@ def build():
     table("wp_posts", POST_COLS, [pk("ID")], POSTS)
 
     # --- Fluent Forms 7.0.1 and Pro 6.2.4 ----------------------------------
+    def ff_stripe_addr():
+        return {"line1": SS(street("12 Rcnry Road")), "line2": SS(street("Flat Rcnry 3")),
+                "city": SS(city("Rcnry-Cambridge")), "state": "", "postal_code": SS(pc("GB", "CB1 2AB")),
+                "country": "GB"}
+
     FF_FIELDS = {"fields": [
         {"index": 0, "element": "input_name", "attributes": {"name": "names"},
          "fields": {"first_name": {"element": "input_text", "attributes": {"name": "first_name"}},
@@ -1189,7 +1371,9 @@ def build():
         "repeater_field": [[S(fl(ff_kid)), "7"]], "dropdown": "Kcnry Gold", "datetime": "2026-12-01",
         "hidden": S(fl(ff_hidden)), "password": S(Z("rcnry-ff-pass-0001")), "input_text": S(fl(ff_text)),
         "g-recaptcha-response": S(Z("rcnry-captcha-response-0001")),
-        "__stripe_payment_method_id": "pm_kcnryFf01",
+        "h-captcha-response": S(Z("rcnry-hcaptcha-response-0001")),
+        "cf-turnstile-response": S(Z("rcnry-turnstile-response-0001")),
+        "__stripe_payment_method_id": S(Z("pm_rcnryFf01")),
         "__checkout_billing_address_details": {
             "line1": S(street("12 Rcnry Road")), "line2": S(street("Flat Rcnry 3")), "city": S(city("Rcnry-Cambridge")),
             "state": "", "postal_code": S(pc("GB", "CB1 2AB")), "country": "GB"},
@@ -1215,7 +1399,12 @@ def build():
         c("created_at", "timestamp NULL DEFAULT NULL"), c("updated_at", "timestamp NULL DEFAULT NULL"),
     ], [pk("id")], [[N(1), N(1), E("rcnryffdrafthash0001"), K("step_data"), N(1), N(23),
                      C(J({"names": {"first_name": S(pre(ADA.first_span())), "last_name": S(pre(ADA.last_span()))},
-                          "email": S(pre(em(ADA_EMAIL))), "description": S(pre(fl(ff_desc)))})),
+                          "email": S(pre(em(ADA_EMAIL))), "phone": S(pre(ph(ADA_PHONE))),
+                          "address_1": {"address_line_1": S(pre(street("12 Rcnry Road"))),
+                                        "city": S(pre(city("Rcnry-Cambridge"))), "country": S(pre(L("GB")))},
+                          "description": S(pre(fl(ff_desc))), "hidden": S(pre(fl("Rcnry draft ref"))),
+                          "input_text": S(pre(fl("Rcnry draft answer"))),
+                          "password": S(pre(Z("rcnry-ff-draft-pass")))})),
                      K(SITE + "/kcnry-contact/"), K("Chrome"), K("desktop"), w.ip("192.0.2.10", 45), K(DATE), K(DATE)]])
     det = []
 
@@ -1239,6 +1428,7 @@ def build():
     detail("datetime", "", "2026-12-01", K("2026-12-01"))
     detail("hidden", "", ff_hidden, w.filler(ff_hidden, LONG))
     detail("input_text", "", ff_text, w.filler(ff_text, LONG))
+    detail("password", "", "rcnry-ff-pass-0001", E("rcnry-ff-pass-0001"))
     table("wp_fluentform_entry_details", [
         c("id", "bigint unsigned NOT NULL AUTO_INCREMENT"), c("form_id", "bigint unsigned DEFAULT NULL"),
         c("submission_id", "bigint unsigned DEFAULT NULL"), c("field_name", "varchar(255) DEFAULT NULL"),
@@ -1258,7 +1448,8 @@ def build():
             "routing": [{"email": S(em("rcnry.ffroute@mail.test")), "field": "dropdown", "operator": "=",
                          "value": "Kcnry Gold"}]},
         "fromName": S(own_name_span("Rcnry Ff Sender", "fffrom")), "fromEmail": S(em("rcnry.fffrom@mail.test")),
-        "replyTo": "{inputs.email}", "bcc": S(em("rcnry.ffbcc@mail.test")), "cc": "",
+        "replyTo": S(em("rcnry.ffreply@mail.test")), "bcc": S(em("rcnry.ffbcc@mail.test")),
+        "cc": S(cat(em("rcnry.ffcc@mail.test"), L(", {inputs.email}"))),
         "subject": "New entry from {inputs.names.first_name}", "message": "<p>{all_data}</p>", "enabled": True,
     })
     ff_approval = J({"status": "yes", "auto_approve": "no",
@@ -1272,11 +1463,19 @@ def build():
         c("id", "int unsigned NOT NULL AUTO_INCREMENT"), c("form_id", "int unsigned DEFAULT NULL"),
         c("meta_key", "varchar(255) NOT NULL"), c("value", "longtext"),
     ], [pk("id")], [
-        [N(1), N(1), K("formSettings"), K('{"confirmation":{"redirectTo":"samePage","messageToShow":"Thanks"}}')],
+        [N(1), N(1), K("formSettings"), C(J({"confirmation": {"redirectTo": "samePage", "messageToShow": S(cat(
+            L("Thanks! Questions? Write to "), em("rcnry.ffhelp@mail.test"), L(".")))}}))],
         [N(2), N(1), K("notifications"), C(ff_notification)],
         [N(3), N(1), K("admin_approval_settings"), C(ff_approval)],
         [N(4), N(1), K("_payment_settings"), C(ff_payment)],
         [N(5), N(1), K("slack"), C(ff_slack)],
+        [N(6), N(1), K("fluentform_webhook_feed"), C(J({
+            "name": "Kcnry webhook", "request_url": S(Z("https://hooks.kcnry.test/rcnry-ff-webhook")),
+            "request_method": "POST", "request_format": "json",
+            "request_headers": [{"key": S(Z("Authorization")), "value": S(Z("Bearer rcnry-ff-webhook-token"))}],
+            "enabled": True}))],
+        [N(7), N(1), K("zapier_feed"), C(J({"name": "Kcnry Zapier",
+                                             "url": S(Z("https://hooks.zapier.test/rcnry-ff-zap")), "enabled": True}))],
     ])
     table("wp_fluentform_forms", [
         c("id", "int unsigned NOT NULL AUTO_INCREMENT"), c("title", "varchar(255) NOT NULL"),
@@ -1338,20 +1537,47 @@ def build():
         c("vendor_customer_id", "varchar(255) DEFAULT NULL"), c("vendor_subscription_id", "varchar(255) DEFAULT NULL"),
         c("vendor_plan_id", "varchar(255) DEFAULT NULL"), c("vendor_response", "longtext"),
         c("created_at", "timestamp NULL DEFAULT NULL"), c("updated_at", "timestamp NULL DEFAULT NULL"),
-    ], [pk("id")], [[N(1), N(1), N(1), N(1000), K("Kcnry Gold"), K("active"), K("cus_kcnryFf01"), K("sub_kcnryFf01"),
-                     K("price_kcnryFf01"),
-                     C(ser({"id": "in_kcnryFf01", "customer": "cus_kcnryFf01", "customer_email": SS(em(ADA_EMAIL)),
-                            "customer_name": SS(full_span(ADA)), "customer_phone": SS(ph(ADA_PHONE)),
-                            "status": "paid"})), K(DATE), K(DATE)]])
-    pay_note = ser({
-        "id": "ch_kcnryFf01",
-        "billing_details": {"name": SS(full_span(ADA)), "email": SS(em(ADA_EMAIL)), "phone": SS(ph(ADA_PHONE)),
-                            "address": {"line1": SS(street("12 Rcnry Road")), "line2": SS(street("Flat Rcnry 3")),
-                                        "city": SS(city("Rcnry-Cambridge")), "state": "",
-                                        "postal_code": SS(pc("GB", "CB1 2AB")), "country": "GB"}},
-        "payment_method_details": {"card": {"brand": "visa", "last4": SS(Z("8731")),
-                                            "fingerprint": SS(Z("rcnryFpFf0001"))}},
-    })
+    ], [pk("id")], [
+        # A Stripe subscription: its invoice with the customer's address
+        # and shipping block.
+        [N(1), N(1), N(1), N(1000), K("Kcnry Gold"), K("active"), K("cus_kcnryFf01"), K("sub_kcnryFf01"),
+         K("price_kcnryFf01"),
+         C(ser({"id": "in_kcnryFf01", "customer": "cus_kcnryFf01", "customer_email": SS(em(ADA_EMAIL)),
+                "customer_name": SS(full_span(ADA)), "customer_phone": SS(ph(ADA_PHONE)),
+                "customer_address": ff_stripe_addr(),
+                "customer_shipping": {"name": SS(full_span(ADA)), "phone": SS(ph(ADA_PHONE)), "address": ff_stripe_addr()},
+                "status": "paid"})), K(DATE), K(DATE)],
+        # A PayPal subscription: its subscriber block.
+        [N(2), N(1), N(1), N(500), K("Kcnry Silver"), K("active"), K(""), K("I-KCNRYPPSUB01"), K("P-KCNRYPPPLAN01"),
+         C(ser({"id": "I-KCNRYPPSUB01", "status": "ACTIVE", "plan_id": "P-KCNRYPPPLAN01",
+                "subscriber": {"email_address": SS(em(ADA_EMAIL)), "payer_id": "KCNRYPAYER02",
+                               "name": {"given_name": SS(ADA.first_span()), "surname": SS(ADA.last_span())},
+                               "shipping_address": {"name": {"full_name": SS(full_span(ADA))}, "address": {
+                                   "address_line_1": SS(street("12 Rcnry Road")),
+                                   "address_line_2": SS(street("Flat Rcnry 3")),
+                                   "admin_area_2": SS(city("Rcnry-Cambridge")), "admin_area_1": "",
+                                   "postal_code": SS(pc("GB", "CB1 2AB")), "country_code": "GB"}}}})),
+         K(DATE), K(DATE)],
+    ])
+    # The Stripe charge as Fluent Forms stores it: the object that
+    # json_decode made, a stdClass at each level, serialized (AC-05:
+    # class names kept), with the charges list of its payment intent.
+    def charge():
+        return Obj("stdClass", {
+            "id": "ch_kcnryFf01",
+            "billing_details": Obj("stdClass", {
+                "name": SS(full_span(ADA)), "email": SS(em(ADA_EMAIL)), "phone": SS(ph(ADA_PHONE)),
+                "address": Obj("stdClass", {"line1": SS(street("12 Rcnry Road")), "line2": SS(street("Flat Rcnry 3")),
+                                            "city": SS(city("Rcnry-Cambridge")), "state": "",
+                                            "postal_code": SS(pc("GB", "CB1 2AB")), "country": "GB"})}),
+            "payment_method_details": Obj("stdClass", {"card": Obj("stdClass", {
+                "brand": "visa", "last4": SS(Z("8731")), "fingerprint": SS(Z("rcnryFpFf0001")),
+                "exp_month": SS(Z("12")), "exp_year": SS(Z("2029"))})}),
+            "receipt_email": SS(em(ADA_EMAIL)),
+        })
+    note = charge()
+    note.props["charges"] = Obj("stdClass", {"object": "list", "data": [charge()]})
+    pay_note = ser(note)
     table("wp_fluentform_transactions", [
         c("id", "int unsigned NOT NULL AUTO_INCREMENT"), c("transaction_hash", "varchar(255) DEFAULT NULL"),
         c("payer_name", "varchar(255) DEFAULT NULL"), c("payer_email", "varchar(255) DEFAULT NULL"),
@@ -1380,11 +1606,11 @@ def build():
         am.append([N(len(am) + 1), N(1), K(key), cell_fn(), K(key), cell_fn()])
 
     action_meta("to", lambda: C(cat(em("rcnry.nfto@mail.test"), L(",{wp:admin_email}"))))
-    action_meta("reply_to", lambda: K("{field:email_1}"))
+    action_meta("reply_to", lambda: w.email("rcnry.nfreply@mail.test", LONG))
     action_meta("from_name", lambda: R("Rcnry Nf Sender", "{{author - nffrom %d}}" % LONG))
     action_meta("from_address", lambda: w.email("rcnry.nffrom@mail.test", LONG))
     action_meta("cc", lambda: w.email("rcnry.nfcc@mail.test", LONG))
-    action_meta("bcc", lambda: K(""))
+    action_meta("bcc", lambda: C(cat(em("rcnry.nfbcc@mail.test"), L(",{field:email_1}"))))
     action_meta("email_subject", lambda: K("Kcnry submission from {field:firstname_1}"))
     action_meta("email_message", lambda: K("{fields_table}"))
     table("wp_nf3_actions", [
@@ -1394,8 +1620,10 @@ def build():
     ], [pk("id")], [[N(1), K("Email Notification"), K("email_1"), K("email"), N(1), N(1), K(DATE), K(DATE),
                      K("Email Notification")]])
     chunk = J({"actions": [{"type": "email", "to": S(cat(em("rcnry.nfchunk@mail.test"), L(",{wp:admin_email}"))),
+                            "reply_to": S(em("rcnry.nfreply@mail.test")),
                             "from_name": S(own_name_span("Rcnry Nf Sender", "nffrom")),
-                            "from_address": S(em("rcnry.nffrom@mail.test"))}]})
+                            "from_address": S(em("rcnry.nffrom@mail.test")), "cc": S(em("rcnry.nfcc@mail.test")),
+                            "bcc": S(cat(em("rcnry.nfbcc@mail.test"), L(",{field:email_1}")))}]})
     table("wp_nf3_chunks", [c("id", "int NOT NULL AUTO_INCREMENT"), c("name", "varchar(200) NOT NULL"),
                             c("value", "longtext")], [pk("id")], [[N(1), K("nf_form_1_publishing_0"), C(chunk)]])
     table("wp_nf3_field_meta", nf_meta_cols(), [pk("id")], [])
@@ -1428,8 +1656,10 @@ def build():
     # The 2.9 upgrade's copy of the form: its action settings a serialized
     # string inside the serialized cache (double serialization).
     old_action = ser({"type": "email", "to": SS(em("rcnry.nfold@mail.test")),
+                      "reply_to": SS(em("rcnry.nfreply@mail.test")),
                       "from_name": SS(own_name_span("Rcnry Nf Sender", "nffrom")),
-                      "from_address": SS(em("rcnry.nffrom@mail.test"))})
+                      "from_address": SS(em("rcnry.nffrom@mail.test")), "cc": SS(em("rcnry.nfcc@mail.test")),
+                      "bcc": SS(cat(em("rcnry.nfbcc@mail.test"), L(",{field:email_1}")))})
     cache = ser({"settings": {"title": "Kcnry NF form"}, "actions": [SS(old_action)]})
     table("wp_nf3_upgrades", [c("id", "int NOT NULL"), c("cache", "longtext"), c("stage", "int NOT NULL DEFAULT '0'"),
                               c("maintenance", "bit(1) DEFAULT NULL")], [pk("id")], [[N(1), C(cache), N(2), N(0)]])

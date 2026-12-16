@@ -19,20 +19,27 @@ import (
 //
 //   - Ada, user 23 (login group ada), logged in: Gravity Forms entry 1
 //     (an address in GB whose postcode row comes before its country row,
-//     a list field, a file with its own {path, url, file_name} row, a
-//     signature, two files in a JSON list, a card, the add-on keys) and
-//     her draft; WPForms entry 1 with its entry fields (an unmapped
-//     signature type, a deleted field 99, a second name field with
-//     another person's names) and payments 1 (Stripe) and 2 (PayPal);
-//     Flamingo message 310 and contact 320 from the contact form 300;
-//     Fluent Forms submission 1 with its details, draft, Stripe
-//     transaction, and subscription; Ninja Forms submission 400 (a zip
-//     with no country, a repeater with a multibyte name, a signature, an
-//     unmapped file_upload type); WooCommerce order 101;
-//   - Bea, a guest: Gravity Forms entry 2, an address in the US;
-//   - the notifications of every plugin, with literal addresses, comma
-//     lists, merge tags, and sender names; plugin and staff notes; the
-//     logs and queued tasks of D-09; the plugins' secret options.
+//     a list field, a file with its own {path, url, file_name} row under
+//     the SHA-512 of the file's URL, a signature, two files in a JSON
+//     list, a card, the add-on keys with card fields and a PayPal order's
+//     payer, card, and shipping blocks) and her draft (a value of each
+//     kind); WPForms entry 1 with its entry fields (text, rich text, a
+//     Stripe card, a protected file with its wpforms_protected_files row,
+//     an unmapped signature type, a deleted field 99, a second name field
+//     with another person's names) and payments 1 (Stripe) and 2
+//     (PayPal); Flamingo message 310 (a given and a family name, a file,
+//     a hidden tag) and contact 320 from the contact form 300; Fluent
+//     Forms submission 1 with its details, draft, Stripe transaction (a
+//     stdClass charge with its charges copy), and a Stripe and a PayPal
+//     subscription; Ninja Forms submission 400 (a zip with no country, a
+//     repeater with a multibyte name, a signature, cards, passwords,
+//     captchas, an unmapped file_upload type); WooCommerce order 101;
+//   - Bea, a guest: Gravity Forms entry 2, an address in the US, and the
+//     second draft;
+//   - the notifications of every plugin, a WPForms form template's too,
+//     with literal addresses in every address setting, comma lists,
+//     merge tags, and sender names; plugin and staff notes; the logs and
+//     queued tasks of D-09; the plugins' secret options.
 const formsFixture = "forms"
 
 // formsStdinTemplate is the expected output of the fixture on stdin:
@@ -47,23 +54,25 @@ var formPackNames = []string{"Gravity Forms", "WPForms", "Contact Form 7", "Flue
 
 // formValues are the original values of the fixture that hold no canary
 // marker and that the run replaces or empties: phones, IP addresses,
-// postcodes, the masked card number, card digits, and a card expiry.
-// None may be in the output or a report.
+// postcodes, the masked card number, card digits, a card expiry, and the
+// resume tokens of the two Gravity Forms drafts (32 hex digits, drawn
+// again by the hash rule, D-24). None may be in the output or a report.
 var formValues = []string{
 	"+1 201-555-0142", "(212) 555-0187", "192.0.2.10", "198.51.100.7", "203.0.113.5", "CB1 2AB", "10001",
 	"XXXXXXXXXXXX9271", "6610", "8731", "12/2029",
+	"99261fb74423779be949c5f5b018cb85", "e12276eb7c11683a2f812de6b164b95f",
 }
 
 // The counts of the fixture that gen-forms.py prints (AC-04): on stdin,
 // the strings of entry values filled before their form definition (the
 // Gravity Forms entry meta of both sites, 25 of entry 1, 10 of entry 2,
-// and 2 of site 2, the 6 of Ada's draft, and the Fluent Forms 17 entry
-// details and 4 draft strings); and the entry values with no known type
-// (the WPForms signature in the entry and in its entry fields, the
-// deleted WPForms field 99, and the Ninja Forms file_upload field), the
-// same on stdin and from a FILE.
+// and 2 of site 2, the 13 of Ada's draft and the 2 of Bea's, and the
+// Fluent Forms 18 entry details and 11 draft strings); and the entry
+// values with no known type (the WPForms signature in the entry and in
+// its entry fields, the deleted WPForms field 99, and the Ninja Forms
+// file_upload field), the same on stdin and from a FILE.
 const (
-	formsFilledBeforeDefinition = 64
+	formsFilledBeforeDefinition = 81
 	formsWithoutType            = 4
 )
 
@@ -162,7 +171,8 @@ func wpEntryFields(t *testing.T, dump []byte) map[string]string {
 // The columns of the fixture's tables that the tests read, by position.
 const (
 	gfEntryIP, gfEntrySourceURL, gfEntryUserAgent = 7, 8, 9
-	gfDraftEmail, gfDraftIP, gfDraftSubmission    = 1, 4, 6
+	gfDraftUUID, gfDraftEmail                     = 0, 1
+	gfDraftIP, gfDraftSubmission                  = 4, 6
 	wpEntryFieldsJSON, wpEntryIP, wpEntryUA       = 8, 12, 13
 	wpEntryUUID, wpPaymentTitle                   = 14, 15
 	ffResponse, ffSourceURL, ffIP                 = 3, 4, 10
@@ -170,6 +180,8 @@ const (
 	ffTxPayerName, ffTxPayerEmail, ffTxCardLast4  = 2, 3, 12
 	ffTxNote, ffSubResponse                       = 19, 9
 	postContent, postTitle, postName              = 4, 5, 11
+	wpProtectedHash, wpProtectedFile              = 4, 5
+	wpRestrictionPassword                         = 3
 )
 
 // The originals of Ada's data in the fixture.

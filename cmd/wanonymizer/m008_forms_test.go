@@ -1,8 +1,12 @@
 package main
 
 import (
+	"crypto/sha512"
+	"encoding/hex"
 	"net/netip"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -95,6 +99,16 @@ func TestFormsDumpMatchesItsTemplate(t *testing.T) {
 	}
 }
 
+// reHex32Lower is a Gravity Forms resume token: 32 lower-case hex digits.
+var reHex32Lower = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
+// sha512Hex returns the SHA-512 of s in lower-case hex, as PHP's
+// hash('sha512', s) gives it: the key of a Gravity Forms file row.
+func sha512Hex(s string) string {
+	h := sha512.Sum512([]byte(s))
+	return hex.EncodeToString(h[:])
+}
+
 // formStores are Ada's values of each kind in every store of an output
 // of the forms fixture, by where they sit.
 type formStores struct {
@@ -132,40 +146,48 @@ func adaStores(t *testing.T, out []byte) formStores {
 	tx := wooRowByID(t, out, "wp_fluentform_transactions", "1")
 	note := plainLeaves(t, "payment_note", tx[ffTxNote])
 	vend := plainLeaves(t, "vendor_response", wooRowByID(t, out, "wp_fluentform_subscriptions", "1")[ffSubResponse])
+	pp := plainLeaves(t, "vendor_response", wooRowByID(t, out, "wp_fluentform_subscriptions", "2")[ffSubResponse])
 	addr := addressRow(t, out, "101", "billing")
 	const bill = "__checkout_billing_address_details/"
+	const ship, payer = "purchase_units/0/shipping/", "payer/address/"
+	const charge, cship = "charges/data/0/billing_details/", "customer_shipping/"
+	const ppShip = "subscriber/shipping_address/"
 	s := formStores{
 		email: map[string]string{
-			"wp_users 23 user_email":                    wooRowByID(t, out, "wp_users", "23")[4],
-			"gf_entry_meta 1 3":                         gf["3"],
-			"gf_entry_meta 1 submission_data email":     sub["email"],
-			"gf_entry_meta 1 order_data payer email":    order["payer/email_address"],
-			"gf_draft_submissions email":                wooRows(t, out, "wp_gf_draft_submissions")[0][gfDraftEmail],
-			"gf draft submitted_values 3":               draft["submitted_values/3"],
-			"gf draft partial_entry 3":                  draft["partial_entry/3"],
-			"wpforms entry fields 2/value":              wp["2/value"],
-			"wpforms_entry_fields 2":                    wpf["2"],
-			"wpforms_payment_meta 1 customer_email":     pm["1"]["customer_email"],
-			"wpforms_payment_meta 1 fields 2/value":     payFields["2/value"],
-			"wpforms_payment_meta 2 payer_email":        pm["2"]["payer_email"],
-			"wpforms_payments 2 title":                  wooRowByID(t, out, "wp_wpforms_payments", "2")[wpPaymentTitle],
-			"flamingo 310 _from_email":                  in310["_from_email"],
-			"flamingo 310 _from email":                  from[2],
-			"flamingo 310 _field_your-email":            in310["_field_your-email"],
-			"flamingo 310 _meta user_email":             fl["user_email"],
-			"flamingo 320 _email":                       c320["_email"],
-			"flamingo 320 post_title":                   contact[postTitle],
-			"flamingo 320 post_content line 1":          lines[0],
-			"fluentform response email":                 ff["email"],
-			"fluentform response __stripe_email":        ff["__stripe_email"],
-			"fluentform_entry_details email":            det["email"],
-			"fluentform draft email":                    ffDraft["email"],
-			"fluentform_transactions payer_email":       tx[ffTxPayerEmail],
-			"fluentform payment_note email":             note["billing_details/email"],
-			"fluentform vendor_response customer_email": vend["customer_email"],
-			"ninja forms 400 _field_9":                  nf["_field_9"],
-			"wc_orders 101 billing_email":               wooRowByID(t, out, "wp_wc_orders", "101")[orderBillingEmail],
-			"wc_order_addresses 101 email":              addr[addrEmail],
+			"wp_users 23 user_email":                     wooRowByID(t, out, "wp_users", "23")[4],
+			"gf_entry_meta 1 3":                          gf["3"],
+			"gf_entry_meta 1 submission_data email":      sub["email"],
+			"gf_entry_meta 1 order_data payer email":     order["payer/email_address"],
+			"gf_draft_submissions email":                 wooRows(t, out, "wp_gf_draft_submissions")[0][gfDraftEmail],
+			"gf draft submitted_values 3":                draft["submitted_values/3"],
+			"gf draft partial_entry 3":                   draft["partial_entry/3"],
+			"wpforms entry fields 2/value":               wp["2/value"],
+			"wpforms_entry_fields 2":                     wpf["2"],
+			"wpforms_payment_meta 1 customer_email":      pm["1"]["customer_email"],
+			"wpforms_payment_meta 1 fields 2/value":      payFields["2/value"],
+			"wpforms_payment_meta 2 payer_email":         pm["2"]["payer_email"],
+			"wpforms_payments 2 title":                   wooRowByID(t, out, "wp_wpforms_payments", "2")[wpPaymentTitle],
+			"flamingo 310 _from_email":                   in310["_from_email"],
+			"flamingo 310 _from email":                   from[2],
+			"flamingo 310 _field_your-email":             in310["_field_your-email"],
+			"flamingo 310 _meta user_email":              fl["user_email"],
+			"flamingo 320 _email":                        c320["_email"],
+			"flamingo 320 post_title":                    contact[postTitle],
+			"flamingo 320 post_content line 1":           lines[0],
+			"fluentform response email":                  ff["email"],
+			"fluentform response __stripe_email":         ff["__stripe_email"],
+			"fluentform_entry_details email":             det["email"],
+			"fluentform draft email":                     ffDraft["email"],
+			"fluentform_transactions payer_email":        tx[ffTxPayerEmail],
+			"fluentform payment_note email":              note["billing_details/email"],
+			"fluentform vendor_response customer_email":  vend["customer_email"],
+			"fluentform payment_note receipt_email":      note["receipt_email"],
+			"fluentform payment_note charges email":      note[charge+"email"],
+			"fluentform payment_note charges receipt":    note["charges/data/0/receipt_email"],
+			"fluentform subscription 2 subscriber email": pp["subscriber/email_address"],
+			"ninja forms 400 _field_9":                   nf["_field_9"],
+			"wc_orders 101 billing_email":                wooRowByID(t, out, "wp_wc_orders", "101")[orderBillingEmail],
+			"wc_order_addresses 101 email":               addr[addrEmail],
 		},
 		phone: map[string]string{
 			"gf_entry_meta 1 4":                         gf["4"],
@@ -178,6 +200,11 @@ func adaStores(t *testing.T, out []byte) formStores {
 			"fluentform_entry_details phone":            det["phone"],
 			"fluentform payment_note phone":             note["billing_details/phone"],
 			"fluentform vendor_response customer_phone": vend["customer_phone"],
+			"fluentform vendor_response shipping phone": vend[cship+"phone"],
+			"fluentform payment_note charges phone":     note[charge+"phone"],
+			"fluentform draft phone":                    ffDraft["phone"],
+			"gf_entry_meta 1 order_data payer phone":    order["payer/phone/phone_number/national_number"],
+			"gf draft submitted_values 4":               draft["submitted_values/4"],
 			"ninja forms 400 _field_10":                 nf["_field_10"],
 			"wc_order_addresses 101 phone":              addr[addrPhone],
 		},
@@ -197,20 +224,27 @@ func adaStores(t *testing.T, out []byte) formStores {
 			"fluentform_transactions payer_name":       tx[ffTxPayerName],
 			"fluentform payment_note name":             note["billing_details/name"],
 			"fluentform vendor_response customer_name": vend["customer_name"],
+			"fluentform vendor_response shipping name": vend[cship+"name"],
+			"fluentform payment_note charges name":     note[charge+"name"],
+			"fluentform subscription 2 shipping name":  pp[ppShip+"name/full_name"],
+			"gf order_data shipping full_name":         order[ship+"name/full_name"],
+			"flamingo 320 _props name":                 props["name"],
 		},
 		names: map[string]personName{
-			"gf_entry_meta 1 1.3 1.6":           {gf["1.3"], gf["1.6"]},
-			"gf_entry_meta 1 order_data payer":  {order["payer/name/given_name"], order["payer/name/surname"]},
-			"gf draft submitted_values":         {draft["submitted_values/1.3"], draft["submitted_values/1.6"]},
-			"gf draft partial_entry":            {draft["partial_entry/1.3"], draft["partial_entry/1.6"]},
-			"wpforms entry fields 1":            {wp["1/first"], wp["1/last"]},
-			"wpforms_payment_meta 1 fields 1":   {payFields["1/first"], payFields["1/last"]},
-			"flamingo 320 _props":               {props["first_name"], props["last_name"]},
-			"fluentform response names":         {ff["names/first_name"], ff["names/last_name"]},
-			"fluentform_entry_details names":    {det["names/first_name"], det["names/last_name"]},
-			"fluentform draft names":            {ffDraft["names/first_name"], ffDraft["names/last_name"]},
-			"ninja forms 400 _field_7 _field_8": {nf["_field_7"], nf["_field_8"]},
-			"wc_order_addresses 101 billing":    {addr[addrFirst], addr[addrLast]},
+			"gf_entry_meta 1 1.3 1.6":              {gf["1.3"], gf["1.6"]},
+			"gf_entry_meta 1 order_data payer":     {order["payer/name/given_name"], order["payer/name/surname"]},
+			"gf draft submitted_values":            {draft["submitted_values/1.3"], draft["submitted_values/1.6"]},
+			"gf draft partial_entry":               {draft["partial_entry/1.3"], draft["partial_entry/1.6"]},
+			"wpforms entry fields 1":               {wp["1/first"], wp["1/last"]},
+			"wpforms_payment_meta 1 fields 1":      {payFields["1/first"], payFields["1/last"]},
+			"flamingo 320 _props":                  {props["first_name"], props["last_name"]},
+			"flamingo 310 _field_your-first -last": {in310["_field_your-first"], in310["_field_your-last"]},
+			"fluentform subscription 2 subscriber": {pp["subscriber/name/given_name"], pp["subscriber/name/surname"]},
+			"fluentform response names":            {ff["names/first_name"], ff["names/last_name"]},
+			"fluentform_entry_details names":       {det["names/first_name"], det["names/last_name"]},
+			"fluentform draft names":               {ffDraft["names/first_name"], ffDraft["names/last_name"]},
+			"ninja forms 400 _field_7 _field_8":    {nf["_field_7"], nf["_field_8"]},
+			"wc_order_addresses 101 billing":       {addr[addrFirst], addr[addrLast]},
 		},
 		street: map[string]string{
 			"gf_entry_meta 1 2.1": gf["2.1"], "gf_entry_meta 1 2.2": gf["2.2"],
@@ -220,23 +254,49 @@ func adaStores(t *testing.T, out []byte) formStores {
 			"fluentform details address_line_1": det["address_1/address_line_1"],
 			"fluentform details address_line_2": det["address_1/address_line_2"],
 			"fluentform stripe line1":           ff[bill+"line1"], "fluentform stripe line2": ff[bill+"line2"],
-			"fluentform payment_note line1":    note["billing_details/address/line1"],
-			"fluentform payment_note line2":    note["billing_details/address/line2"],
-			"ninja forms 400 _field_11":        nf["_field_11"],
-			"wc_order_addresses 101 address_1": addr[addrA1], "wc_order_addresses 101 address_2": addr[addrA2],
+			"fluentform payment_note line1":        note["billing_details/address/line1"],
+			"fluentform payment_note line2":        note["billing_details/address/line2"],
+			"ninja forms 400 _field_11":            nf["_field_11"],
+			"ninja forms 400 _field_21 (address2)": nf["_field_21"],
+			"wc_order_addresses 101 address_1":     addr[addrA1], "wc_order_addresses 101 address_2": addr[addrA2],
+			"gf order_data payer line 1": order[payer+"address_line_1"], "gf order_data payer line 2": order[payer+"address_line_2"],
+			"gf order_data shipping line 1":             order[ship+"address/address_line_1"],
+			"gf order_data shipping line 2":             order[ship+"address/address_line_2"],
+			"gf draft submitted_values 2.1":             draft["submitted_values/2.1"],
+			"fluentform draft address_line_1":           ffDraft["address_1/address_line_1"],
+			"fluentform payment_note charges line1":     note[charge+"address/line1"],
+			"fluentform payment_note charges line2":     note[charge+"address/line2"],
+			"fluentform vendor_response address line1":  vend["customer_address/line1"],
+			"fluentform vendor_response address line2":  vend["customer_address/line2"],
+			"fluentform vendor_response shipping line1": vend[cship+"address/line1"],
+			"fluentform vendor_response shipping line2": vend[cship+"address/line2"],
+			"fluentform subscription 2 shipping line 1": pp[ppShip+"address/address_line_1"],
+			"fluentform subscription 2 shipping line 2": pp[ppShip+"address/address_line_2"],
 		},
 		city: map[string]string{
 			"gf_entry_meta 1 2.3": gf["2.3"], "gf submission_data city": sub["city"], "wpforms 4/city": wp["4/city"],
 			"fluentform city": ff["address_1/city"], "fluentform details city": det["address_1/city"],
 			"fluentform stripe city": ff[bill+"city"], "fluentform payment_note city": note["billing_details/address/city"],
 			"ninja forms 400 _field_12": nf["_field_12"], "wc_order_addresses 101 city": addr[addrCity],
+			"gf order_data payer city": order[payer+"admin_area_2"], "gf order_data shipping city": order[ship+"address/admin_area_2"],
+			"gf draft submitted_values 2.3": draft["submitted_values/2.3"], "fluentform draft city": ffDraft["address_1/city"],
+			"fluentform payment_note charges city":     note[charge+"address/city"],
+			"fluentform vendor_response city":          vend["customer_address/city"],
+			"fluentform vendor_response shipping city": vend[cship+"address/city"],
+			"fluentform subscription 2 shipping city":  pp[ppShip+"address/admin_area_2"],
 		},
 		postcode: map[string]string{
 			"gf_entry_meta 1 2.5": gf["2.5"], "gf submission_data zip": sub["zip"], "wpforms 4/postal": wp["4/postal"],
 			"fluentform zip": ff["address_1/zip"], "fluentform details zip": det["address_1/zip"],
-			"fluentform stripe postal_code":       ff[bill+"postal_code"],
-			"fluentform payment_note postal_code": note["billing_details/address/postal_code"],
-			"wc_order_addresses 101 postcode":     addr[addrPostcode],
+			"fluentform stripe postal_code":                   ff[bill+"postal_code"],
+			"fluentform payment_note postal_code":             note["billing_details/address/postal_code"],
+			"wc_order_addresses 101 postcode":                 addr[addrPostcode],
+			"gf order_data payer postal_code":                 order[payer+"postal_code"],
+			"gf order_data shipping postal_code":              order[ship+"address/postal_code"],
+			"fluentform payment_note charges postal_code":     note[charge+"address/postal_code"],
+			"fluentform vendor_response postal_code":          vend["customer_address/postal_code"],
+			"fluentform vendor_response shipping postal_code": vend[cship+"address/postal_code"],
+			"fluentform subscription 2 shipping postal_code":  pp[ppShip+"address/postal_code"],
 		},
 	}
 	return s
@@ -245,13 +305,16 @@ func adaStores(t *testing.T, out []byte) formStores {
 // M-008.AC-02 (D-02, D-05, D-08, D-13): run from a FILE in each style,
 // Ada's email, phone, first and last names, full name, street lines,
 // city, and postcode, which sit in her Gravity Forms entry (its field
-// rows, its submission_data and PayPal order_data keys) and draft, her
-// WPForms entry, entry fields, payments, and payment meta (with its copy
-// of the fields), her Flamingo message and contact (the contact's
-// post_title and post_content lines too), her Fluent Forms submission
-// (its Stripe extras), entry details, draft, transaction (its
-// payment_note), and subscription, her Ninja Forms submission, her
-// WooCommerce order, and her WordPress user, get one replacement each in
+// rows, its submission_data and PayPal order_data keys, the order's
+// payer and shipping blocks) and draft, her WPForms entry, entry fields,
+// payments, and payment meta (with its copy of the fields), her Flamingo
+// message (its given and family name tags) and contact (the contact's
+// post_title, post_content lines, and props too), her Fluent Forms
+// submission (its Stripe extras), entry details, draft, transaction (its
+// payment_note charge and the charges copy in it), and Stripe and PayPal
+// subscriptions (their address, shipping, and subscriber blocks), her
+// Ninja Forms submission, her WooCommerce order, and her WordPress user,
+// get one replacement each in
 // every store, which is not the original: her names those of her
 // account, the new first_name and last_name of user 23 (she was logged
 // in and gave her account's names), her full name the two joined by a
@@ -382,11 +445,18 @@ func TestFormsGiveAGuestAndAnotherPersonNamesOfTheirOwn(t *testing.T) {
 // has its digits drawn again and its letters kept; the postcode row of a
 // Gravity Forms address that comes before its country row is drawn
 // again for GB. Choices, numbers, consents, ratings, and dates keep
-// their bytes; stored passwords, card fragments, a signature, captcha
-// responses, resume hashes, user agents, cookie IDs, and the Flamingo
-// inbound message's post_name, a slug of its subject (D-22), are
-// emptied; every entry IP is one address of 240.0.0.0/4 for one
-// original.
+// their bytes; stored passwords, card fragments (Gravity Forms'
+// submission_data and PayPal order card, a WPForms Stripe card, the
+// Fluent Forms charge and its charges copy, Ninja Forms' card fields),
+// the Fluent Forms Stripe payment method ID (D-08), a signature, every
+// captcha response, protection and resume hashes, the Flamingo Akismet
+// copy, user agents, cookie IDs, and the Flamingo inbound message's
+// post_name, a slug of its subject (D-22), are emptied; each Gravity
+// Forms draft's resume uuid is 32 hex digits drawn again, one per draft
+// (D-24); a Venmo user name is a user name of the run; every entry IP is
+// one address of 240.0.0.0/4 for one original. Free text includes a
+// draft's paragraph and hidden values, WPForms text and rich text in
+// each of its three stores, and the joined block of a WPForms address.
 func TestFormsGiveEachEntryValueTheRuleOfItsFieldKind(t *testing.T) {
 	in := readTestdata(t, formsFixture+".sql")
 	r, raw := wooRun(t, in, testutil.Realistic, testutil.FileInput, "forms kinds")
@@ -404,6 +474,12 @@ func TestFormsGiveEachEntryValueTheRuleOfItsFieldKind(t *testing.T) {
 	inbIn, inb := wooRowByID(t, in, "wp_posts", "310"), wooRowByID(t, out, "wp_posts", "310")
 	listIn, list := plainLeaves(t, "list field", gfIn["7"]), plainLeaves(t, "list field", gf["7"])
 	repIn, rep := plainLeaves(t, "repeater", pmIn["400"]["_field_15"]), plainLeaves(t, "repeater", pm["400"]["_field_15"])
+	draftsIn, drafts := wooRows(t, in, "wp_gf_draft_submissions"), wooRows(t, out, "wp_gf_draft_submissions")
+	draftIn, draft := jsonStrings(t, draftsIn[0][gfDraftSubmission]), jsonStrings(t, drafts[0][gfDraftSubmission])
+	payIn, pay := wooMeta(t, in, "wp_wpforms_payment_meta"), wooMeta(t, out, "wp_wpforms_payment_meta")
+	payFieldsIn, payFields := jsonStrings(t, payIn["1"]["fields"]), jsonStrings(t, pay["1"]["fields"])
+	ffDraftIn := jsonStrings(t, wooRowByID(t, in, "wp_fluentform_draft_submissions", "1")[ffDraftResponse])
+	ffDraft := jsonStrings(t, wooRowByID(t, out, "wp_fluentform_draft_submissions", "1")[ffDraftResponse])
 	if inbIn[postName] != "rcnry-question-about-my-order" || pmIn["310"]["_field_your-subject"] != "Rcnry question about my order" {
 		t.Fatalf("the fixture's inbound 310 post_name %q is not the slug of its subject %q with a canary",
 			inbIn[postName], pmIn["310"]["_field_your-subject"])
@@ -435,6 +511,18 @@ func TestFormsGiveEachEntryValueTheRuleOfItsFieldKind(t *testing.T) {
 		"ninja forms 400 _field_20 (hidden)":      {pm["400"]["_field_20"], pmIn["400"]["_field_20"]},
 		"ninja forms 400 repeater textbox":        {rep["15.2_0/value"], repIn["15.2_0/value"]},
 		"ninja forms 400 _field_17 (unmapped)":    {pm["400"]["_field_17"], pmIn["400"]["_field_17"]},
+		"gf draft submitted_values 5 (paragraph)": {draft["submitted_values/5"], draftIn["submitted_values/5"]},
+		"gf draft submitted_values 11 (hidden)":   {draft["submitted_values/11"], draftIn["submitted_values/11"]},
+		"wpforms 4/value (an address's block)":    {wp["4/value"], wpIn["4/value"]},
+		"wpforms 17/value (text)":                 {wp["17/value"], wpIn["17/value"]},
+		"wpforms 18/value (richtext)":             {wp["18/value"], wpIn["18/value"]},
+		"wpforms_entry_fields 4 (address block)":  {wpf["4"], wpfIn["4"]},
+		"wpforms_entry_fields 17 (text)":          {wpf["17"], wpfIn["17"]},
+		"wpforms_entry_fields 18 (richtext)":      {wpf["18"], wpfIn["18"]},
+		"wpforms payment 1 fields 17/value":       {payFields["17/value"], payFieldsIn["17/value"]},
+		"flamingo 310 _field_your-ref (hidden)":   {pm["310"]["_field_your-ref"], pmIn["310"]["_field_your-ref"]},
+		"fluentform draft hidden":                 {ffDraft["hidden"], ffDraftIn["hidden"]},
+		"fluentform draft input_text":             {ffDraft["input_text"], ffDraftIn["input_text"]},
 	}
 	for _, at := range sortedKeys(filler) {
 		if v := filler[at]; !isFillerOf(v[0], v[1]) {
@@ -488,42 +576,101 @@ func TestFormsGiveEachEntryValueTheRuleOfItsFieldKind(t *testing.T) {
 		}
 	}
 
-	pay := wooMeta(t, out, "wp_wpforms_payment_meta")
 	tx := wooRowByID(t, out, "wp_fluentform_transactions", "1")
 	note := plainLeaves(t, "payment_note", tx[ffTxNote])
-	draft := jsonStrings(t, wooRows(t, out, "wp_gf_draft_submissions")[0][gfDraftSubmission])
+	sub := plainLeaves(t, "submission_data", gf["submission_data"])
+	order := plainLeaves(t, "order_data", gf["order_data"])
+	protected := wooRowByID(t, out, "wp_wpforms_protected_files", "1")
 	fl := plainLeaves(t, "_meta", pm["310"]["_meta"])
+	const card, charge = "payment_method_details/card/", "charges/data/0/payment_method_details/card/"
 	emptied := map[string]string{
-		"gf 12.1 (masked card number)":             gf["12.1"],
-		"gf userregistration_password":             gf["userregistration_password"],
-		"gf_draft_submissions uuid":                wooRows(t, out, "wp_gf_draft_submissions")[0][0],
-		"gf draft partial_entry user_agent":        draft["partial_entry/user_agent"],
-		"gf_entry 1 user_agent":                    wooRowByID(t, out, "wp_gf_entry", "1")[gfEntryUserAgent],
-		"wpforms 8/value (password)":               wp["8/value"],
-		"wpforms 11/value (card block)":            wp["11/value"],
-		"wpforms_entry_fields 8":                   wpf["8"],
-		"wpforms_entry_fields 11":                  wpf["11"],
-		"wpforms_entries user_agent":               wpRow[wpEntryUA],
-		"wpforms_entries user_uuid":                wpRow[wpEntryUUID],
-		"wpforms_payment_meta credit_card_name":    pay["1"]["credit_card_name"],
-		"wpforms_payment_meta credit_card_last4":   pay["1"]["credit_card_last4"],
-		"wpforms_payment_meta credit_card_expires": pay["1"]["credit_card_expires"],
-		"wpforms_payment_meta user_agent":          pay["1"]["user_agent"],
-		"wpforms_payment_meta user_uuid":           pay["1"]["user_uuid"],
-		"flamingo _meta user_agent":                fl["user_agent"],
-		"flamingo inbound 310 post_name (D-22)":    inb[postName],
-		"fluentform password":                      ff["password"],
-		"fluentform g-recaptcha-response":          ff["g-recaptcha-response"],
-		"fluentform_draft_submissions hash":        wooRowByID(t, out, "wp_fluentform_draft_submissions", "1")[2],
-		"fluentform_transactions card_last_4":      tx[ffTxCardLast4],
-		"fluentform payment_note last4":            note["payment_method_details/card/last4"],
-		"fluentform payment_note fingerprint":      note["payment_method_details/card/fingerprint"],
-		"ninja forms _field_16 (signature)":        pm["400"]["_field_16"],
+		"gf 12.1 (masked card number)":                 gf["12.1"],
+		"gf userregistration_password":                 gf["userregistration_password"],
+		"gf submission_data card_number":               sub["card_number"],
+		"gf submission_data card_expiration_date 0":    sub["card_expiration_date/0"],
+		"gf submission_data card_expiration_date 1":    sub["card_expiration_date/1"],
+		"gf submission_data card_security_code":        sub["card_security_code"],
+		"gf submission_data card_name":                 sub["card_name"],
+		"gf order_data payment_source card name":       order["payment_source/card/name"],
+		"gf order_data card last_digits":               order["payment_source/card/last_digits"],
+		"gf order_data card expiry":                    order["payment_source/card/expiry"],
+		"gf draft submitted_values 12.1 (card)":        draft["submitted_values/12.1"],
+		"gf draft partial_entry user_agent":            draft["partial_entry/user_agent"],
+		"gf Bea's draft partial_entry user_agent":      jsonStrings(t, drafts[1][gfDraftSubmission])["partial_entry/user_agent"],
+		"gf_entry 1 user_agent":                        wooRowByID(t, out, "wp_gf_entry", "1")[gfEntryUserAgent],
+		"wpforms 8/value (password)":                   wp["8/value"],
+		"wpforms 11/value (card block)":                wp["11/value"],
+		"wpforms_entry_fields 8":                       wpf["8"],
+		"wpforms_entry_fields 11":                      wpf["11"],
+		"wpforms_entries user_agent":                   wpRow[wpEntryUA],
+		"wpforms_entries user_uuid":                    wpRow[wpEntryUUID],
+		"wpforms_payment_meta credit_card_name":        pay["1"]["credit_card_name"],
+		"wpforms_payment_meta credit_card_last4":       pay["1"]["credit_card_last4"],
+		"wpforms_payment_meta credit_card_expires":     pay["1"]["credit_card_expires"],
+		"wpforms_payment_meta user_agent":              pay["1"]["user_agent"],
+		"wpforms_payment_meta user_uuid":               pay["1"]["user_uuid"],
+		"wpforms payment 1 fields 8/value (password)":  payFields["8/value"],
+		"wpforms 19/value (stripe-credit-card)":        wp["19/value"],
+		"wpforms_entry_fields 19":                      wpf["19"],
+		"wpforms 6/protection_hash":                    wp["6/protection_hash"],
+		"wpforms 7/value_raw/0/protection_hash":        wp["7/value_raw/0/protection_hash"],
+		"wpforms 7/value_raw/1/protection_hash":        wp["7/value_raw/1/protection_hash"],
+		"wpforms_protected_files 1 hash":               protected[wpProtectedHash],
+		"wpforms_file_restrictions 1 password":         wooRowByID(t, out, "wp_wpforms_file_restrictions", "1")[wpRestrictionPassword],
+		"flamingo _meta user_agent":                    fl["user_agent"],
+		"flamingo 310 _akismet":                        pm["310"]["_akismet"],
+		"flamingo inbound 310 post_name (D-22)":        inb[postName],
+		"fluentform password":                          ff["password"],
+		"fluentform g-recaptcha-response":              ff["g-recaptcha-response"],
+		"fluentform h-captcha-response":                ff["h-captcha-response"],
+		"fluentform cf-turnstile-response":             ff["cf-turnstile-response"],
+		"fluentform __stripe_payment_method_id (D-08)": ff["__stripe_payment_method_id"],
+		"fluentform draft password":                    ffDraft["password"],
+		"fluentform_entry_details password":            det["password"],
+		"fluentform_draft_submissions hash":            wooRowByID(t, out, "wp_fluentform_draft_submissions", "1")[2],
+		"fluentform_transactions card_last_4":          tx[ffTxCardLast4],
+		"fluentform payment_note last4":                note[card+"last4"],
+		"fluentform payment_note fingerprint":          note[card+"fingerprint"],
+		"fluentform payment_note exp_month":            note[card+"exp_month"],
+		"fluentform payment_note exp_year":             note[card+"exp_year"],
+		"fluentform payment_note charges last4":        note[charge+"last4"],
+		"fluentform payment_note charges fingerprint":  note[charge+"fingerprint"],
+		"fluentform payment_note charges exp_month":    note[charge+"exp_month"],
+		"fluentform payment_note charges exp_year":     note[charge+"exp_year"],
+		"ninja forms _field_16 (signature)":            pm["400"]["_field_16"],
+	}
+	// Ninja Forms' cards, passwords, and captcha responses: fields 22 to
+	// 33 of its form.
+	for id := 22; id <= 33; id++ {
+		key := "_field_" + strconv.Itoa(id)
+		emptied["ninja forms 400 "+key] = pm["400"][key]
 	}
 	for _, at := range sortedKeys(emptied) {
 		if v := emptied[at]; v != "" {
 			t.Errorf("%s: %q, want it emptied (D-08, Scope)", at, v)
 		}
+	}
+
+	// The resume token of each Gravity Forms draft, the table's primary
+	// key, is drawn again by the hash rule (D-24): 32 lower-case hex
+	// digits as its original, not its original, and no two drafts share
+	// one.
+	if len(drafts) != 2 || len(draftsIn) != 2 {
+		t.Fatalf("gf_draft_submissions: %d rows in, %d out, want the 2 drafts", len(draftsIn), len(drafts))
+	}
+	if drafts[0][gfDraftUUID] == drafts[1][gfDraftUUID] {
+		t.Errorf("gf_draft_submissions: both drafts have the uuid %q, want a new one each (D-24)", drafts[0][gfDraftUUID])
+	}
+	for i := range drafts {
+		if v := drafts[i][gfDraftUUID]; !reHex32Lower.MatchString(v) || v == draftsIn[i][gfDraftUUID] {
+			t.Errorf("gf_draft_submissions row %d: uuid %q, want 32 hex digits drawn again from %q (D-24)", i+1, v, draftsIn[i][gfDraftUUID])
+		}
+	}
+
+	// A WPForms Venmo user name is a user name of the run, as the login
+	// rule makes one: not its original.
+	if v := pay["2"]["venmo_username"]; v == payIn["2"]["venmo_username"] || !testutil.ReRealisticLogin.MatchString(v) {
+		t.Errorf("wpforms_payment_meta 2 venmo_username: %q, want a user name of the run in place of %q", v, payIn["2"]["venmo_username"])
 	}
 
 	ips := map[string]string{
@@ -546,15 +693,20 @@ func TestFormsGiveEachEntryValueTheRuleOfItsFieldKind(t *testing.T) {
 	}
 }
 
-// M-008.AC-02 (D-03, D-04): run from a FILE, every file upload URL,
+// M-008.AC-02 (D-03, D-04, D-23): run from a FILE, every file upload URL,
 // path, and file name (Gravity Forms' field, its {path, url, file_name}
 // row, its signature, and its JSON list of two files; WPForms' value,
-// file, file_original, file_user_name, and value_raw; Fluent Forms'
-// ff-<md5>-ff-<name> URL) keeps its folders and extension with a new
-// file name, one name for one original file name: the Gravity Forms
-// field and its file row share one, the WPForms value and file another,
-// and two files never share one. The Flamingo contact's post_name is its
-// new post_title email made into a slug as Flamingo makes it (D-03).
+// file, file_original, file_user_name, and value_raw, and the file of
+// its wpforms_protected_files row, the uploader's name and a hash;
+// Fluent Forms' ff-<md5>-ff-<name> URL; a Contact Form 7 file tag's
+// value in Flamingo) keeps its folders and extension with a new file
+// name, one name for one original file name: the Gravity Forms field and
+// its file row share one, the WPForms value, file, and protected file
+// another, and two files never share one. The Gravity Forms file row's
+// key, the SHA-512 of the field's file URL in the input, is the SHA-512
+// of the field's new URL in the output, so that no kept key confirms a
+// guessed original name. The Flamingo contact's post_name is its new
+// post_title email made into a slug as Flamingo makes it (D-03).
 func TestFormsGiveFilesNewNamesAndTheContactASlugOfItsNewEmail(t *testing.T) {
 	in := readTestdata(t, formsFixture+".sql")
 	r, _ := wooRun(t, in, testutil.Realistic, testutil.FileInput, "forms files")
@@ -567,10 +719,21 @@ func TestFormsGiveFilesNewNamesAndTheContactASlugOfItsNewEmail(t *testing.T) {
 			fileKey = k
 		}
 	}
-	if fileKey == "" {
-		t.Fatal("the fixture's Gravity Forms entry 1 has no file row under a 128-hex key")
+	if fileKey == "" || fileKey != sha512Hex(gfIn["6"]) {
+		t.Fatalf("the fixture's Gravity Forms entry 1 has no file row under the SHA-512 of its field 6 URL %q", gfIn["6"])
 	}
-	rowIn, row := plainLeaves(t, "file row", gfIn[fileKey]), plainLeaves(t, "file row", gf[fileKey])
+	var newKey string
+	for k := range gf {
+		if len(k) == 128 {
+			newKey = k
+		}
+	}
+	if newKey != sha512Hex(gf["6"]) || newKey == fileKey {
+		t.Errorf("gf file row key: %q, want %q, the SHA-512 of the new URL %q, in place of %q (D-23)",
+			newKey, sha512Hex(gf["6"]), gf["6"], fileKey)
+	}
+	rowIn, row := plainLeaves(t, "file row", gfIn[fileKey]), plainLeaves(t, "file row", gf[newKey])
+	pmIn, pm := wooMeta(t, in, "wp_postmeta")["310"], wooMeta(t, out, "wp_postmeta")["310"]
 	wpIn := jsonStrings(t, wooRowByID(t, in, "wp_wpforms_entries", "1")[wpEntryFieldsJSON])
 	wp := jsonStrings(t, wooRowByID(t, out, "wp_wpforms_entries", "1")[wpEntryFieldsJSON])
 	ffIn := jsonStrings(t, wooRowByID(t, in, "wp_fluentform_submissions", "1")[ffResponse])
@@ -591,6 +754,9 @@ func TestFormsGiveFilesNewNamesAndTheContactASlugOfItsNewEmail(t *testing.T) {
 		"wpforms 7/value_raw/0/value": {wpIn["7/value_raw/0/value"], wp["7/value_raw/0/value"]},
 		"wpforms 7/value_raw/1/file":  {wpIn["7/value_raw/1/file"], wp["7/value_raw/1/file"]},
 		"fluentform file-upload/0":    {ffIn["file-upload/0"], ff["file-upload/0"]},
+		"wpforms_protected_files 1 file": {wooRowByID(t, in, "wp_wpforms_protected_files", "1")[wpProtectedFile],
+			wooRowByID(t, out, "wp_wpforms_protected_files", "1")[wpProtectedFile]},
+		"flamingo 310 _field_your-file": {pmIn["_field_your-file"], pm["_field_your-file"]},
 	}
 	for _, at := range sortedKeys(files) {
 		v := files[at]
@@ -601,7 +767,7 @@ func TestFormsGiveFilesNewNamesAndTheContactASlugOfItsNewEmail(t *testing.T) {
 	name := testutil.FileName
 	for _, same := range [][]string{
 		{"gf 6", "gf file row path", "gf file row url", "gf file row file_name"},
-		{"wpforms 6/value", "wpforms 6/file"},
+		{"wpforms 6/value", "wpforms 6/file", "wpforms_protected_files 1 file"},
 		{"wpforms 6/file_original", "wpforms 6/file_user_name"},
 	} {
 		for _, at := range same[1:] {

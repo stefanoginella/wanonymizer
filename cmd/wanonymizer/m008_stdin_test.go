@@ -12,13 +12,13 @@ import (
 // on stdin in each style, the forms fixture comes out as its stdin
 // template forms.stdin.want.sql: every entry value whose form definition
 // comes later in the dump (the Gravity Forms entry meta of both sites
-// and Ada's draft, before gf_form_meta; the Fluent Forms entry details
-// and draft, before fluentform_forms) is filler of its byte length, each
-// string inside a serialized or JSON value on its own, while the entry
-// values after their definition (the Fluent Forms submission, Ninja
-// Forms, whose nf3_fields come before postmeta, Flamingo, whose CF7 form
-// tags come first in postmeta) and the WPForms entries, which carry
-// their types, hold their AC-02 replacements. Both reports count the 64
+// and the drafts of Ada and Bea, before gf_form_meta; the Fluent Forms
+// entry details and draft, before fluentform_forms) is filler of its
+// byte length, each string inside a serialized or JSON value on its own,
+// while the entry values after their definition (the Fluent Forms
+// submission, Ninja Forms, whose nf3_fields come before postmeta,
+// Flamingo, whose CF7 form tags come first in postmeta) and the WPForms
+// entries, which carry their types, hold their AC-02 replacements. Both reports count the 81
 // strings filled before their definition and the 4 entry values with no
 // known type; from a FILE they count 0 and the same 4.
 func TestFormsOnStdinFillTheEntryValuesBeforeTheirDefinition(t *testing.T) {

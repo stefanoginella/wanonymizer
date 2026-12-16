@@ -85,18 +85,24 @@ func checkSetting(t *testing.T, what, in, out string, json bool, checks map[stri
 // M-008.AC-03 (Scope; risk: a pack misses a key, P×I 9): run from a
 // FILE, the notification, confirmation, routing, and approval settings of
 // every plugin keep every byte but their literal addresses, which hold
-// an email replacement, and their sender names, which hold a name: each
-// merge tag ({admin_email}, {Email:3}, {Name (First):1.3},
-// [_site_admin_email], [your-email], {wp.admin_email}, {inputs.email},
-// {field:email_1}, {wp:admin_email}, {field_id="2"}) keeps its bytes,
-// inside a comma list with a literal address too. Ninja Forms' doubled
-// key and meta_key pairs hold the same new value; the CF7 form's
-// post_content copy holds the same addresses as its _mail and _mail_2;
-// the Ninja Forms chunk and the 2.9 upgrade's double-serialized copy
-// follow the same rules. Every definition (Gravity Forms display_meta of
-// both sites, Fluent Forms form_fields and settings, the Ninja Forms
-// field, form, and action tables, the CF7 form tags and settings) keeps
-// its bytes.
+// an email replacement, and their sender names, which hold a name: every
+// address setting holds a literal address in one notification (Gravity
+// Forms to, toEmail, from, replyTo, cc, bcc, and routing; WPForms email,
+// carboncopy, sender_address, and replyto, in a form and in a form
+// template; CF7 recipient, sender, and Cc, Bcc, and Reply-To headers of
+// _mail and _mail_2; Fluent Forms sendTo, routing, fromEmail, replyTo,
+// cc, bcc, and a confirmation message; Ninja Forms to, reply_to,
+// from_address, cc, and bcc), and each merge tag ({admin_email},
+// {Email:3}, {Name (First):1.3}, [_site_admin_email], [your-email],
+// {wp.admin_email}, {inputs.email}, {field:email_1}, {wp:admin_email},
+// {field_id="2"}) and field ID keeps its bytes, alone or inside a comma
+// list with a literal address. Ninja Forms' doubled key and meta_key
+// pairs hold the same new value; the CF7 form's post_content copy holds
+// the same addresses as its _mail and _mail_2; the Ninja Forms chunk and
+// the 2.9 upgrade's double-serialized copy follow the same rules. Every
+// definition (Gravity Forms display_meta of both sites, Fluent Forms
+// form_fields, the Ninja Forms field, form, and action tables, the CF7
+// form tags and settings) keeps its bytes.
 func TestFormsKeepDefinitionsAndMergeTagsAndReplaceLiteralAddresses(t *testing.T) {
 	in := readTestdata(t, formsFixture+".sql")
 	r, _ := wooRun(t, in, testutil.Realistic, testutil.FileInput, "forms definitions")
@@ -107,18 +113,27 @@ func TestFormsKeepDefinitionsAndMergeTagsAndReplaceLiteralAddresses(t *testing.T
 	gfIn, gf := wooRowByID(t, in, "wp_gf_form_meta", "1"), wooRowByID(t, out, "wp_gf_form_meta", "1")
 	const gfn, gfc = "5a1b2c3d4e5f6/", "5a1b2c3d4e5f7/"
 	checkSetting(t, "gf_form_meta 1 notifications", gfIn[4], gf[4], true, map[string]settingCheck{
-		gfn + "to": emailIn("", ", {admin_email}"), gfn + "fromName": aName("Rcnry Forms Desk"),
-		gfn + "cc": email, gfn + "routing/0/email": email,
+		gfn + "to": emailIn("", ", {admin_email}"), gfn + "toEmail": emailIn("", ", {admin_email}"),
+		gfn + "fromName": aName("Rcnry Forms Desk"), gfn + "from": email, gfn + "replyTo": email,
+		gfn + "cc": email, gfn + "bcc": email, gfn + "routing/0/email": email,
 	})
+	if a, b := jsonStrings(t, gf[4])[gfn+"to"], jsonStrings(t, gf[4])[gfn+"toEmail"]; a != b {
+		t.Errorf("gf_form_meta 1 notifications: to %q and its copy toEmail %q differ, want one new list", a, b)
+	}
 	checkSetting(t, "gf_form_meta 1 confirmations", gfIn[3], gf[3], true, map[string]settingCheck{
 		gfc + "message": emailIn("Thanks {Name (First):1.3}! Questions? Write to ", "."),
 	})
 
-	const wpn = "settings/notifications/1/"
+	const wpn, wpn2 = "settings/notifications/1/", "settings/notifications/2/"
 	checkSetting(t, "wpforms form post 100", wooRowByID(t, in, "wp_posts", "100")[postContent],
 		wooRowByID(t, out, "wp_posts", "100")[postContent], true, map[string]settingCheck{
 			wpn + "email": emailIn("", ", {admin_email}"), wpn + "sender_name": aName("Rcnry Wp Sender"),
-			wpn + "sender_address": email, wpn + "carboncopy": email,
+			wpn + "sender_address": email, wpn + "carboncopy": email, wpn2 + "replyto": email,
+		})
+	checkSetting(t, "wpforms form template post 110", wooRowByID(t, in, "wp_posts", "110")[postContent],
+		wooRowByID(t, out, "wp_posts", "110")[postContent], true, map[string]settingCheck{
+			wpn + "email": emailIn("", ", {admin_email}"), wpn + "sender_name": aName("Rcnry Template Sender"),
+			wpn + "sender_address": email, wpn + "carboncopy": email, wpn + "replyto": email,
 		})
 
 	pmIn, pm := wooMeta(t, in, "wp_postmeta")["300"], wooMeta(t, out, "wp_postmeta")["300"]
@@ -127,7 +142,8 @@ func TestFormsKeepDefinitionsAndMergeTagsAndReplaceLiteralAddresses(t *testing.T
 		"additional_headers": emailsBy(regexp.MustCompile(`^Reply-To: \[your-email\]\nCc: (\S+)\nBcc: (\S+)$`)),
 	})
 	checkSetting(t, "cf7 _mail_2", pmIn["_mail_2"], pm["_mail_2"], false, map[string]settingCheck{
-		"sender": emailIn("[_site_title] <", ">"), "additional_headers": emailIn("Reply-To: ", ""),
+		"sender": emailIn("[_site_title] <", ">"), "recipient": emailIn("[your-email], ", ""),
+		"additional_headers": emailIn("Reply-To: ", ""),
 	})
 	mailIn, mail := plainLeaves(t, "_mail", pmIn["_mail"]), plainLeaves(t, "_mail", pm["_mail"])
 	mail2In, mail2 := plainLeaves(t, "_mail_2", pmIn["_mail_2"]), plainLeaves(t, "_mail_2", pm["_mail_2"])
@@ -136,7 +152,7 @@ func TestFormsKeepDefinitionsAndMergeTagsAndReplaceLiteralAddresses(t *testing.T
 	if hIn != nil && h != nil {
 		copyIn := wooRowByID(t, in, "wp_posts", "300")[postContent]
 		want := strings.NewReplacer(mailIn["sender"], mail["sender"], mailIn["recipient"], mail["recipient"],
-			hIn[1], h[1], hIn[2], h[2], mail2In["sender"], mail2["sender"],
+			hIn[1], h[1], hIn[2], h[2], mail2In["sender"], mail2["sender"], mail2In["recipient"], mail2["recipient"],
 			mail2In["additional_headers"], mail2["additional_headers"]).Replace(copyIn)
 		if got := wooRowByID(t, out, "wp_posts", "300")[postContent]; got != want {
 			t.Errorf("cf7 form 300 post_content: %q, want its input with the addresses that _mail and _mail_2 hold now: %q", got, want)
@@ -151,13 +167,18 @@ func TestFormsKeepDefinitionsAndMergeTagsAndReplaceLiteralAddresses(t *testing.T
 	ffIn, ff := wooMeta(t, in, "wp_fluentform_form_meta")["1"], wooMeta(t, out, "wp_fluentform_form_meta")["1"]
 	checkSetting(t, "fluentform notifications", ffIn["notifications"], ff["notifications"], true, map[string]settingCheck{
 		"sendTo/email": emailIn("", ", {wp.admin_email}"), "sendTo/routing/0/email": email,
-		"fromName": aName("Rcnry Ff Sender"), "fromEmail": email, "bcc": email,
+		"fromName": aName("Rcnry Ff Sender"), "fromEmail": email, "replyTo": email,
+		"cc": emailIn("", ", {inputs.email}"), "bcc": email,
+	})
+	checkSetting(t, "fluentform formSettings", ffIn["formSettings"], ff["formSettings"], true, map[string]settingCheck{
+		"confirmation/messageToShow": emailIn("Thanks! Questions? Write to ", "."),
 	})
 	checkSetting(t, "fluentform admin_approval_settings", ffIn["admin_approval_settings"], ff["admin_approval_settings"], true,
 		map[string]settingCheck{"notification_emails": emailIn("", ", {wp.admin_email}")})
 
 	nfChecks := map[string]settingCheck{
-		"to": emailIn("", ",{wp:admin_email}"), "from_name": aName("Rcnry Nf Sender"), "from_address": email, "cc": email,
+		"to": emailIn("", ",{wp:admin_email}"), "reply_to": email, "from_name": aName("Rcnry Nf Sender"),
+		"from_address": email, "cc": email, "bcc": emailIn("", ",{field:email_1}"),
 	}
 	amIn, am := wooRows(t, in, "wp_nf3_action_meta"), wooRows(t, out, "wp_nf3_action_meta")
 	if len(am) != len(amIn) {
@@ -177,11 +198,13 @@ func TestFormsKeepDefinitionsAndMergeTagsAndReplaceLiteralAddresses(t *testing.T
 		}
 	}
 	checkSetting(t, "nf3_chunks 1", wooRowByID(t, in, "wp_nf3_chunks", "1")[2], wooRowByID(t, out, "wp_nf3_chunks", "1")[2], true,
-		map[string]settingCheck{"actions/0/to": emailIn("", ",{wp:admin_email}"),
-			"actions/0/from_name": aName("Rcnry Nf Sender"), "actions/0/from_address": email})
+		map[string]settingCheck{"actions/0/to": emailIn("", ",{wp:admin_email}"), "actions/0/reply_to": email,
+			"actions/0/from_name": aName("Rcnry Nf Sender"), "actions/0/from_address": email, "actions/0/cc": email,
+			"actions/0/bcc": emailIn("", ",{field:email_1}")})
 	checkSetting(t, "nf3_upgrades 1 cache", wooRowByID(t, in, "wp_nf3_upgrades", "1")[1],
 		wooRowByID(t, out, "wp_nf3_upgrades", "1")[1], false, map[string]settingCheck{
-			"actions/0/to": email, "actions/0/from_name": aName("Rcnry Nf Sender"), "actions/0/from_address": email})
+			"actions/0/to": email, "actions/0/reply_to": email, "actions/0/from_name": aName("Rcnry Nf Sender"),
+			"actions/0/from_address": email, "actions/0/cc": email, "actions/0/bcc": emailIn("", ",{field:email_1}")})
 
 	for _, c := range []struct{ table, id string }{{"wp_gf_form_meta", "1"}, {"wp_2_gf_form_meta", "1"}} {
 		if a, b := wooRowByID(t, in, c.table, c.id)[1], wooRowByID(t, out, c.table, c.id)[1]; a != b {
@@ -190,9 +213,6 @@ func TestFormsKeepDefinitionsAndMergeTagsAndReplaceLiteralAddresses(t *testing.T
 	}
 	if a, b := wooRowByID(t, in, "wp_fluentform_forms", "1")[4], wooRowByID(t, out, "wp_fluentform_forms", "1")[4]; a != b {
 		t.Errorf("fluentform_forms 1 form_fields: %q became %q, want it kept", a, b)
-	}
-	if ffIn["formSettings"] != ff["formSettings"] {
-		t.Errorf("fluentform formSettings: %q became %q, want it kept", ffIn["formSettings"], ff["formSettings"])
 	}
 	for _, table := range []string{"wp_nf3_fields", "wp_nf3_field_meta", "wp_nf3_forms", "wp_nf3_form_meta", "wp_nf3_actions",
 		"wp_gf_form", "wp_2_gf_form"} {
@@ -203,13 +223,16 @@ func TestFormsKeepDefinitionsAndMergeTagsAndReplaceLiteralAddresses(t *testing.T
 // M-008.AC-03 (D-08, M-007 D-01; Scope): run from a FILE, entry, form,
 // user, and post IDs, statuses, dates, and the gateway customer, intent,
 // charge, order, transaction, subscription, and plan IDs keep their
-// bytes: the rows of the entries, entry meta, notes, drafts, entry
-// fields, payments, submissions, details, transactions, subscriptions,
-// order items, analytics, and posts but their personal columns, the
-// payment and callback tables of Gravity Forms, the gateway keys of
-// Gravity Forms, WPForms, Fluent Forms, and Ninja Forms meta, and the
-// gateway IDs inside the PayPal order_data, the Fluent Forms response,
-// payment_note, and vendor_response.
+// bytes: the rows of the entries, entry meta (but the key of a file row,
+// D-23), notes, drafts, entry fields, protected files and their
+// restrictions, payments, submissions, details, transactions,
+// subscriptions, order items, analytics, and posts but their personal
+// columns, the payment and callback tables of Gravity Forms, the gateway
+// keys of Gravity Forms, WPForms, Fluent Forms, and Ninja Forms meta, and
+// the gateway IDs inside the PayPal order_data, the Fluent Forms
+// response, payment_note (its charges copy too), and the Stripe and
+// PayPal vendor_response. The Fluent Forms Stripe payment method ID is
+// no such ID: D-08 empties it.
 func TestFormsKeepIDsStatusesDatesAndGatewayIDs(t *testing.T) {
 	in := readTestdata(t, formsFixture+".sql")
 	r, _ := wooRun(t, in, testutil.Realistic, testutil.FileInput, "forms kept")
@@ -220,10 +243,16 @@ func TestFormsKeepIDsStatusesDatesAndGatewayIDs(t *testing.T) {
 	}
 	assertKeptColumns(t, in, out, "wp_gf_entry", not(gfEntryIP, gfEntrySourceURL, gfEntryUserAgent))
 	assertKeptColumns(t, in, out, "wp_2_gf_entry", not(gfEntryIP, gfEntryUserAgent))
-	assertKeptColumns(t, in, out, "wp_gf_entry_meta", not(4))
+	// The key of the file row is the SHA-512 of the file's new URL (D-23),
+	// which the AC-02 files test checks.
+	assertKeptColumns(t, in, out, "wp_gf_entry_meta", func(row []cell, col int) bool {
+		return col != 4 && (col != 3 || len(row[3].val) != 128)
+	})
 	assertKeptColumns(t, in, out, "wp_2_gf_entry_meta", not(4))
 	assertKeptColumns(t, in, out, "wp_gf_entry_notes", not(2, 5))
-	assertKeptColumns(t, in, out, "wp_gf_draft_submissions", not(0, gfDraftEmail, gfDraftIP, gfDraftSubmission))
+	assertKeptColumns(t, in, out, "wp_gf_draft_submissions", not(gfDraftUUID, gfDraftEmail, gfDraftIP, gfDraftSubmission))
+	assertKeptColumns(t, in, out, "wp_wpforms_protected_files", not(wpProtectedHash, wpProtectedFile))
+	assertKeptColumns(t, in, out, "wp_wpforms_file_restrictions", not(wpRestrictionPassword))
 	assertKeptColumns(t, in, out, "wp_wpforms_entries", not(wpEntryFieldsJSON, wpEntryIP, wpEntryUA, wpEntryUUID))
 	assertKeptColumns(t, in, out, "wp_wpforms_entry_fields", not(4))
 	assertKeptColumns(t, in, out, "wp_wpforms_entry_meta", func(row []cell, col int) bool { return col != 6 || row[0].val != "1" })
@@ -251,19 +280,23 @@ func TestFormsKeepIDsStatusesDatesAndGatewayIDs(t *testing.T) {
 	gfIn, gf := gfMeta(t, in, "wp_gf_entry_meta")["1"], gfMeta(t, out, "wp_gf_entry_meta")["1"]
 	add("gf_entry_meta 1", gfIn, gf, "processed_feeds", "payment_gateway", "stripe_customer_id", "payment_element_intent_id")
 	add("gf order_data", plainLeaves(t, "order_data", gfIn["order_data"]), plainLeaves(t, "order_data", gf["order_data"]),
-		"id", "status", "payer/payer_id", "payer/address/country_code")
+		"id", "status", "payer/payer_id", "payer/address/country_code", "payment_source/card/brand",
+		"purchase_units/0/reference_id", "purchase_units/0/shipping/address/country_code")
 	pmIn, pm := wooMeta(t, in, "wp_wpforms_payment_meta"), wooMeta(t, out, "wp_wpforms_payment_meta")
 	add("wpforms_payment_meta 1", pmIn["1"], pm["1"], "credit_card_method", "method_type", "user_id", "coupon_id", "log")
 	add("wpforms_payment_meta 2", pmIn["2"], pm["2"], "country_code", "paypal_order_id")
 	ffIn := jsonStrings(t, wooRowByID(t, in, "wp_fluentform_submissions", "1")[ffResponse])
 	ff := jsonStrings(t, wooRowByID(t, out, "wp_fluentform_submissions", "1")[ffResponse])
-	add("fluentform response", ffIn, ff, "__stripe_payment_method_id", "__fluent_form_embded_post_id", "_wp_http_referer")
+	add("fluentform response", ffIn, ff, "__fluent_form_embded_post_id", "_wp_http_referer")
 	txIn, tx := wooRowByID(t, in, "wp_fluentform_transactions", "1"), wooRowByID(t, out, "wp_fluentform_transactions", "1")
 	add("fluentform payment_note", plainLeaves(t, "payment_note", txIn[ffTxNote]), plainLeaves(t, "payment_note", tx[ffTxNote]),
-		"id", "payment_method_details/card/brand")
+		"id", "payment_method_details/card/brand", "charges/object", "charges/data/0/id")
 	subIn, sub := wooRowByID(t, in, "wp_fluentform_subscriptions", "1"), wooRowByID(t, out, "wp_fluentform_subscriptions", "1")
 	add("fluentform vendor_response", plainLeaves(t, "vendor_response", subIn[ffSubResponse]),
 		plainLeaves(t, "vendor_response", sub[ffSubResponse]), "id", "customer", "status")
+	sub2In, sub2 := wooRowByID(t, in, "wp_fluentform_subscriptions", "2"), wooRowByID(t, out, "wp_fluentform_subscriptions", "2")
+	add("fluentform subscription 2 vendor_response", plainLeaves(t, "vendor_response", sub2In[ffSubResponse]),
+		plainLeaves(t, "vendor_response", sub2[ffSubResponse]), "id", "status", "plan_id", "subscriber/payer_id")
 	nfIn, nf := wooMeta(t, in, "wp_postmeta")["400"], wooMeta(t, out, "wp_postmeta")["400"]
 	add("ninja forms 400", nfIn, nf, "_form_id", "_seq_num", "paypal_order_id", "paypal_transaction_id", "paypal_status")
 	for _, at := range sortedKeys(kept) {
