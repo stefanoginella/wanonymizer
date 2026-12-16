@@ -9,6 +9,7 @@ spec_hash: f498db095516ce2fe0f10899a25f2e50f4a8eec289ceda6617835a4486b2ebf7
 ac_test_commits:
   - 684ae250dada2b2f94daca4d930e94faa077f7b8 6c831d523cbd
   - d2e6aad91a1be6e0aec9d74bef043a2ccd6ce886 3dd7a540523c
+  - c65e990cd9b97222acae468b3655be20c5422efd f498db095516
 ---
 
 ## Goal
