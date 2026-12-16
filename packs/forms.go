@@ -92,6 +92,7 @@ type Forms struct {
 
 	suffix string              // the pack table's suffix, for {prefix}
 	types  map[string]formType // keyed by the type in ASCII lower case
+	cfg    int                 // formsFile.cfg
 }
 
 // formType is the rule of a field type: one rule for every input, or a
@@ -243,6 +244,10 @@ type formsFile struct {
 	Keys      []string  `yaml:"keys"`
 	PostTypes []string  `yaml:"post_types"`
 	Types     yaml.Node `yaml:"types"`
+
+	// cfg: the block's number in its project config's table, 0 for a
+	// block of a pack, so that a load error names it there (F-71).
+	cfg int
 }
 
 // newForms decodes a forms block on its own, its columns in lower case:
@@ -253,7 +258,7 @@ type formsFile struct {
 // and types, a map that only an entries block that reads a value has.
 func newForms(ff formsFile) (*Forms, error) {
 	f := &Forms{
-		Role: FormRole(ff.Role), Reader: FormReader(ff.Reader),
+		cfg: ff.cfg, Role: FormRole(ff.Role), Reader: FormReader(ff.Reader),
 		Form: strings.ToLower(ff.Form), Entry: strings.ToLower(ff.Entry), User: strings.ToLower(ff.User),
 		Payment: strings.ToLower(ff.Payment), Field: strings.ToLower(ff.Field), Input: strings.ToLower(ff.Input), Value: strings.ToLower(ff.Value),
 	}
@@ -417,6 +422,11 @@ func formTypes(n *yaml.Node) (map[string]formType, error) {
 		if v.Kind != yaml.MappingNode || len(v.Content) == 0 {
 			return nil, withLine(v.Line, fmt.Errorf("%s: a rule, or a map of its inputs to rules", name.Value))
 		}
+		if len(v.Content) == 2 && v.Content[0].Value == string(Literal) {
+			// The literal rule's map, {value: <text>}: no type takes it,
+			// and the error quotes no text of it (M-007 D-07).
+			return nil, withLine(v.Line, fmt.Errorf("%s: the literal rule is no rule of a field type", name.Value))
+		}
 		inputs := make(map[string]Rule, len(v.Content)/2)
 		for j := 0; j+1 < len(v.Content); j += 2 {
 			in, rv := v.Content[j], v.Content[j+1]
@@ -498,7 +508,7 @@ func decodeForms(suffix string, files []formsFile) ([]*Forms, error) {
 	for i, ff := range files {
 		f, err := newForms(ff)
 		if err != nil {
-			return nil, fmt.Errorf("%s: forms %d: %w", suffix, i+1, err)
+			return nil, fmt.Errorf("%s: %s: %w", suffix, formsNumber(ff.cfg, i), err)
 		}
 		out[i] = f
 	}
@@ -517,7 +527,7 @@ func decodeForms(suffix string, files []formsFile) ([]*Forms, error) {
 // number in the table's list.
 func (t *Table) addForms(suffix string, blocks []*Forms) error {
 	for i, f := range blocks {
-		fail := func(err error) error { return fmt.Errorf("%s: forms %d: %w", suffix, i+1, err) }
+		fail := func(err error) error { return fmt.Errorf("%s: %s: %w", suffix, formsNumber(f.cfg, i), err) }
 		f.suffix = t.suffix
 		switch {
 		case len(f.Keys) > 0 && t.keys == nil:
@@ -557,8 +567,12 @@ func (t *Table) addForms(suffix string, blocks []*Forms) error {
 			}
 		}
 		for j, o := range t.forms {
-			if o.conflicts(f) {
+			switch {
+			case !o.conflicts(f):
+			case o.cfg == 0 && f.cfg == 0:
 				return fail(fmt.Errorf("forms %d and %d read one value", j+1, i+1))
+			default:
+				return fail(fmt.Errorf("%s and %s read one value", formsNumber(o.cfg, j), formsNumber(f.cfg, i)))
 			}
 		}
 		t.forms = append(t.forms, f)
@@ -584,6 +598,16 @@ func formKeysTaken(blocks []formsFile, rules map[string]yaml.Node, ov *replaced)
 	}
 }
 
+// formsNumber names a forms block in a load error: by its number in its
+// project config's table (cfg), else by its number i+1 in the table's
+// list.
+func formsNumber(cfg, i int) string {
+	if cfg > 0 {
+		return fmt.Sprintf("config forms %d", cfg)
+	}
+	return fmt.Sprintf("forms %d", i+1)
+}
+
 // mergeForms returns the forms blocks of base, a table of an earlier
 // pack, with those of add, a table of a later pack with its suffix: a
 // block of add equal to one of base's once, every other after base's,
@@ -593,7 +617,10 @@ func formKeysTaken(blocks []formsFile, rules map[string]yaml.Node, ov *replaced)
 // cannot be decoded is newTable's to report.
 func mergeForms(base, add []formsFile, ov *replaced) []formsFile {
 	out := slices.Clone(base)
-	for _, a := range add {
+	for j, a := range add {
+		if ov != nil {
+			a.cfg = j + 1
+		}
 		fa, err := newForms(a)
 		if err != nil {
 			out = append(out, a)

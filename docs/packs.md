@@ -724,7 +724,10 @@ column, keys that can match one key, or two submitter blocks of one
 reader), but two entries blocks of different readers on keys, whose
 readers tell their keys apart (Ninja Forms' `_field_<digits>` and
 Flamingo's `_field_<name>` in one postmeta); and on a `forms` block
-beside `action: keep` or `empty`, or `locations`.
+beside `action: keep` or `empty`, or `locations`. An error names the
+block by its number in its table's list, a config's block by its
+number in the config's table (`config forms 2`), and quotes no text of
+a literal rule.
 
 The blocks of the Gravity Forms pack (`packs/gravity-forms.yaml`), with
 its other columns, keys, and types left out:
