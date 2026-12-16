@@ -2859,7 +2859,7 @@ func (r *run) replace(rule packs.Rule, orig []byte, limit int, cs dump.Charset) 
 			v, err = r.email(s, limit)
 			break
 		}
-		v, err = r.nameValue(s, limit)
+		v, err = r.nameWithTags(s, limit)
 	case packs.Password:
 		v, err = fixed(pseudo.Password, limit, true)
 	case packs.FirstName:
@@ -2906,6 +2906,81 @@ func (r *run) nameValue(orig string, limit int) (string, error) {
 		return r.formName(packs.Name, orig, limit, r.valueUser)
 	}
 	return r.fullName(orig, r.fullNamePerson(orig), limit)
+// nameWithTags returns the name rule's replacement of orig, whose merge
+// tags ({site_name}, {wp:site_title}, {Name (First):1.3}, [your-name])
+// keep their bytes (M-008 AC-03): a value that holds no other letter
+// stays as it is, and each run of text between the tags that holds a
+// letter gets a name of its own (nameValue), its spaces kept. A tag is
+// a {…} or […] with no bracket of its kind and no @ inside, as a merge
+// tag of email-list is (notAddress).
+func (r *run) nameWithTags(orig string, limit int) (string, error) {
+	tags := mergeTags(orig)
+	if len(tags) == 0 {
+		return r.nameValue(orig, limit)
+	}
+	var texts [][2]int // the runs of text with a letter, trimmed
+	around := utf8.RuneCountInString(orig)
+	at := 0
+	for _, t := range append(tags, [2]int{len(orig), len(orig)}) {
+		seg := orig[at:t[0]]
+		if trimmed := strings.TrimSpace(seg); strings.IndexFunc(trimmed, unicode.IsLetter) >= 0 {
+			start := at + strings.Index(seg, trimmed)
+			texts = append(texts, [2]int{start, start + len(trimmed)})
+			around -= utf8.RuneCountInString(trimmed)
+		}
+		at = t[1]
+	}
+	if len(texts) == 0 {
+		return orig, nil
+	}
+	build := func(room int) (string, error) {
+		var b strings.Builder
+		at := 0
+		for _, t := range texts {
+			v, err := r.nameValue(orig[t[0]:t[1]], room)
+			if err != nil {
+				return "", err
+			}
+			b.WriteString(orig[at:t[0]] + v)
+			at = t[1]
+		}
+		b.WriteString(orig[at:])
+		return b.String(), nil
+	}
+	v, err := build(0)
+	if err != nil || limit == 0 || utf8.RuneCountInString(v) <= limit {
+		return v, err
+	}
+	room := (limit - around) / len(texts)
+	if room < 1 {
+		return "", fmt.Errorf("the column declares %d characters, too few for a replacement", limit)
+	}
+	return build(room)
+}
+
+// mergeTags returns the byte spans of the merge tags of s, in order: a
+// {…} or […] with no bracket of its kind and no @ inside.
+func mergeTags(s string) [][2]int {
+	var out [][2]int
+	for i := 0; i < len(s); i++ {
+		open := s[i]
+		if open != '{' && open != '[' {
+			continue
+		}
+		end := byte('}')
+		if open == '[' {
+			end = ']'
+		}
+		j := strings.IndexAny(s[i+1:], string(open)+string(end)+"@")
+		if j < 0 || s[i+1+j] != end || j == 0 {
+			continue
+		}
+		out = append(out, [2]int{i, i + j + 2})
+		i += j + 1
+	}
+	return out
+}
+
 }
 
 // replaceText returns the replacement of a decoded value under a rule as
