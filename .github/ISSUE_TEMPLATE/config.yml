@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question
+    url: https://github.com/stefanoginella/wanonymizer/discussions
+    about: Questions and how-to go to Discussions.
+  - name: Security problem
+    url: https://github.com/stefanoginella/wanonymizer/security/advisories/new
+    about: Report a vulnerability privately, never in an issue.

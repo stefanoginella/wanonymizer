@@ -1,0 +1,24 @@
+[
+  {
+    "number": 40,
+    "title": "Sweep misses a phone number in a plugin table",
+    "state": "open",
+    "html_url": "https://github.com/stefanoginella/wanonymizer/issues/40",
+    "labels": [
+      {
+        "name": "bug"
+      }
+    ]
+  },
+  {
+    "number": 41,
+    "title": "Upstream phonenumbers changed",
+    "state": "open",
+    "html_url": "https://github.com/stefanoginella/wanonymizer/issues/41",
+    "labels": [
+      {
+        "name": "upstream-watch"
+      }
+    ]
+  }
+]

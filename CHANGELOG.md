@@ -1,0 +1,29 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.0.1] - 2026-12-16
+
+The first release of wanonymizer: a command-line filter that reads a WordPress SQL dump and writes one without known personal data or keys, which still imports into a blank site.
+
+It ships rule packs for WordPress core, WooCommerce and its extensions, and five form plugins, a project config, and a best-effort sweep of what no rule names. Each run writes a report.
+
+### Added
+
+- `wanonymizer anonymize [FILE]` reads a dump from mysqldump, mariadb-dump, `wp db export`, phpMyAdmin, Adminer, or UpdraftPlus, plain or gzip, from a file or stdin.
+- Rules for every WordPress core table, multisite included, also inside PHP-serialized and JSON values: rows are kept, with personal data replaced, emptied, or removed.
+- A sweep of what no rule names replaces emails, phones, public IPs, keys, tokens, and known users' values on all CPU cores; `--strict` removes those rows and values instead.
+- A WooCommerce 11.3.1 pack for HPOS and legacy orders, with postcodes redrawn so that tax rates and shipping zones still match.
+- Packs for WooCommerce Subscriptions, Stripe, PayPal Payments, Memberships, and Bookings; a copy's Subscriptions staging lock stops gateway renewals.
+- Packs for Gravity Forms, WPForms, Contact Form 7 with Flamingo, Fluent Forms, and Ninja Forms: each entry value gets a replacement of its field's kind.
+- `--config FILE` adds project rules in the pack format, whole-table `keep`, `sweep`, or `empty`, and local always and never word lists; `docs/packs.md` documents them.
+- `--locale en|fr|es` picks realistic names, accents kept where the charset allows; `--style synthetic` gives visibly fake values; IPv4 replacements come from `240.0.0.0/4`.
+- Each run prints a report on stderr, and as JSON with `--report FILE`, of what it replaced, emptied, kept, swept, and did not check.
+- A statement the tool cannot read safely stops the run with exit 1 and a last line that makes an import fail.
+- Release archives for macOS, Linux, and Windows on amd64 and arm64, .deb and .rpm packages, and a Homebrew cask, with checksums, attestations, and third-party notices.
+- Building from source or with `go install` needs Go 1.27.5 or later.
+
+[0.0.1]: https://github.com/stefanoginella/wanonymizer/releases/tag/v0.0.1

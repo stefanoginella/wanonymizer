@@ -1,0 +1,64 @@
+# The committed config of the M-006 fixture site.sql: the rules of the
+# Acme plugin's tables, column, and keys, two built-in rules replaced,
+# and a whole-table choice for three tables.
+format: 1
+tables:
+  # A plugin column of the core users table, and a core column that core
+  # empties, kept here (D-02).
+  - suffix: users
+    columns:
+      acme_phone: phone
+      user_activation_key: keep
+  # A plugin key of core's options, with field rules inside its
+  # serialized value, and a core key that core keeps, removed here.
+  - suffix: options
+    keys:
+      rules:
+        acme_settings:
+          serialized:
+            contact.email: email
+            contact.phone: phone
+        blogdescription: remove
+  # A plugin key of core's postmeta.
+  - suffix: postmeta
+    keys:
+      rules:
+        _acme_contact: email
+  # The plugin's own meta table: its suffix ends in postmeta, and the
+  # longer suffix wins (D-03).
+  - suffix: acme_postmeta
+    match: [meta_id, post_id, meta_key, meta_value]
+    columns:
+      meta_id: keep
+      post_id: keep
+      meta_key: keep
+    keys:
+      key: meta_key
+      value: meta_value
+      rules:
+        _wp_old_slug: filler
+  # The plugin's orders: plain, serialized, and JSON values.
+  - suffix: acme_orders
+    match: [id, customer_email]
+    columns:
+      id: keep
+      customer_name: name
+      customer_email: email
+      customer_phone: phone
+      buyer_ip: ip
+      notes: filler
+      shipping:
+        serialized:
+          street: street
+          email: email
+      meta:
+        json:
+          buyer.email: email
+      created_at: keep
+  # Whole-table choices (D-01).
+  - suffix: acme_log
+    action: keep
+  - suffix: acme_cache
+    action: empty
+  - suffix: acme_queue
+    action: sweep

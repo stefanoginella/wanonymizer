@@ -1,0 +1,765 @@
+# The Fluent Forms pack: the rules for the data of Fluent Forms 7.0.1 and Pro (written from the Pro 6.2.4 copy) (M-008, R-012).
+#
+# It loads after the Contact Form 7 pack, in the order of the built-in
+# packs in packs/packs.go: a table here whose suffix is the suffix of a
+# core table names no match columns, and its rules and keys merge into
+# that table's; a column or key that two packs rule differently fails
+# the load. The format, the rules, and what happens to a table, a column,
+# or a key without a rule are those of core.yaml; the forms blocks are
+# those of docs/packs.md "Form plugins".
+#
+# Written from Fluent Forms 7.0.1 (free) and Fluent Forms Pro 6.2.4. A
+# submission keeps its values in fluentform_submissions.response, a JSON
+# object keyed by each field's name (site-editable: names, email,
+# address_1, …), and again one row per field and sub-field in
+# fluentform_entry_details. The form's form_fields in fluentform_forms,
+# which a mysqldump writes after the drafts and entry details and before
+# the submissions, gives each field its element: on a FILE the run reads
+# the definitions first, so each entry value takes the rule of its
+# field's element (D-05); on stdin a value before its form's definition
+# becomes filler, counted (D-06). A value of an element that the map
+# below does not name, of a deleted field, or of a form with no
+# definition in the dump becomes filler, counted (D-12). Names, emails,
+# and phones get their kinds, a logged-in submitter's name equal to the
+# account's the user's new name (D-02); an address keeps its country and
+# state, its street lines get the fixed street value, its city the fixed
+# city value, and its postcode one drawn again valid for its country
+# (D-13); free text becomes filler (D-01); a file or image upload's URL
+# gets a new file name of the run in the same folder with the same
+# extension (D-04); choices, numbers, ratings, consents, and dates are
+# kept and swept (D-10); a stored password, card fragments, and captcha
+# responses are emptied (D-08). The form definitions keep every byte; the
+# notifications' and the approval's literal addresses get the run's
+# email replacement and the sender's name a name, their merge tags kept.
+# The logs and the scheduled feeds keep their rows with their text
+# emptied (D-09), the secrets are emptied, and the payment rows and
+# gateway IDs are kept (D-08).
+format: 1
+
+tables:
+  # wp_fluentform_forms: the form definitions. form_fields, the fields
+  # with their elements, is the definition that the entries are typed
+  # by, kept byte for byte and not swept. The title, status, appearance
+  # settings, conditions, author, and dates are kept and swept.
+  - suffix: fluentform_forms
+    match: [id, form_fields]
+    columns:
+      id: keep
+      title: keep
+      status: keep
+      appearance_settings: keep
+      has_payment: keep
+      type: keep
+      conditions: keep
+      created_by: keep
+      created_at: keep
+      updated_at: keep
+    forms:
+      - {role: definitions, reader: fluent-forms, form: id, value: form_fields}
+
+  # wp_fluentform_submissions: a submission. user_id, the user ID of a
+  # logged-in submitter, gives the submission's names that user's new
+  # names (D-02), in its response and in its entry details. response is
+  # a JSON object keyed by field name, each value by its field's element
+  # (see the types below): a name and an address an object of their
+  # sub-fields, a file upload a list of URLs, a repeater a list of rows.
+  # The plugin's own keys sit beside the fields: Stripe's payer name,
+  # email, phone, and billing address get their kinds (the address with
+  # its country and state kept); the captcha responses and the payment
+  # method ID are emptied (D-08); the embedding post ID, the referrer,
+  # and the nonce are kept and swept. The IP gets the IP rule; the page URL is kept and
+  # swept. The form and user IDs, the serial number, the statuses, the
+  # browser, device, city, and country, the payment columns, and the
+  # dates are kept (D-08).
+  - suffix: fluentform_submissions
+    match: [id, form_id, response, user_id]
+    columns:
+      id: keep
+      form_id: keep
+      serial_number: keep
+      response:
+        json:
+          __stripe_name: name
+          __stripe_email: email
+          __stripe_phone: phone
+          __stripe_payment_method_id: empty
+          __checkout_billing_address_details.line1: street
+          __checkout_billing_address_details.line2: street
+          __checkout_billing_address_details.city: city
+          __checkout_billing_address_details.state: keep
+          __checkout_billing_address_details.postal_code: postcode
+          __checkout_billing_address_details.country: keep
+          g-recaptcha-response: empty
+          h-captcha-response: empty
+          cf-turnstile-response: empty
+        address:
+          - country: __checkout_billing_address_details.country
+            state: __checkout_billing_address_details.state
+            city: __checkout_billing_address_details.city
+            postcode: __checkout_billing_address_details.postal_code
+      source_url: keep
+      user_id: keep
+      status: keep
+      is_favourite: keep
+      browser: keep
+      device: keep
+      ip: ip
+      city: keep
+      country: keep
+      payment_status: keep
+      payment_method: keep
+      payment_type: keep
+      currency: keep
+      payment_total: keep
+      total_paid: keep
+      created_at: keep
+      updated_at: keep
+    forms:
+      - {role: entries, reader: fluent-forms, entry: id, user: user_id}
+      - role: entries
+        reader: fluent-forms
+        form: form_id
+        entry: id
+        user: user_id
+        value: response
+        types:
+          # A name: the first and middle names a first name, the last
+          # name a last name, any other value a full name.
+          input_name: {first_name: first-name, middle_name: first-name, last_name: last-name, "*": name}
+          input_email: email
+          phone: phone
+          input_url: url
+          # An address: the street lines, city, state, postcode, and
+          # country.
+          address: {address_line_1: street, address_line_2: street, city: city, state: state, zip: postcode, country: country}
+          # Free text: filler of its byte length (D-01), a repeater's
+          # text cells and the post fields too.
+          input_text: filler
+          input_mask: filler
+          textarea: filler
+          rich_text_input: filler
+          input_hidden: filler
+          post_title: filler
+          post_content: filler
+          post_excerpt: filler
+          # Files and images (uploads/fluentform/ff-<md5>-ff-<name>): a
+          # new file name in the same folder (D-04).
+          input_file: file-url
+          input_image: file-url
+          featured_image: file-url
+          # The password (overwritten after the notifications, but stored
+          # in clear text until then): emptied (D-08).
+          input_password: empty
+          # Choices, numbers, ratings, consents, dates, and products:
+          # kept and swept (D-10).
+          select: keep
+          input_radio: keep
+          input_checkbox: keep
+          select_country: keep
+          input_number: keep
+          input_date: keep
+          rangeslider: keep
+          ratings: keep
+          net_promoter_score: keep
+          tabular_grid: keep
+          chained_select: keep
+          color_picker: keep
+          gdpr_agreement: keep
+          terms_and_condition: keep
+          taxonomy: keep
+          cpt_selection: keep
+          quiz_score: keep
+          multi_payment_component: keep
+          custom_payment_component: keep
+          item_quantity_component: keep
+          subscription_payment_component: keep
+          payment_method: keep
+          payment_coupon: keep
+
+  # wp_fluentform_entry_details: the submission again, one row per field
+  # and sub-field (field_name, sub_field_name; a list's elements as rows
+  # by index, a deeper array serialized), each by its field's element.
+  # The IDs are kept.
+  - suffix: fluentform_entry_details
+    match: [id, form_id, submission_id, field_name, sub_field_name, field_value]
+    columns:
+      id: keep
+    forms:
+      - role: entries
+        reader: fluent-forms
+        form: form_id
+        entry: submission_id
+        field: field_name
+        input: sub_field_name
+        value: field_value
+        types:
+          input_name: {first_name: first-name, middle_name: first-name, last_name: last-name, "*": name}
+          input_email: email
+          phone: phone
+          input_url: url
+          address: {address_line_1: street, address_line_2: street, city: city, state: state, zip: postcode, country: country}
+          input_text: filler
+          input_mask: filler
+          textarea: filler
+          rich_text_input: filler
+          input_hidden: filler
+          post_title: filler
+          post_content: filler
+          post_excerpt: filler
+          input_file: file-url
+          input_image: file-url
+          featured_image: file-url
+          input_password: empty
+          select: keep
+          input_radio: keep
+          input_checkbox: keep
+          select_country: keep
+          input_number: keep
+          input_date: keep
+          rangeslider: keep
+          ratings: keep
+          net_promoter_score: keep
+          tabular_grid: keep
+          chained_select: keep
+          color_picker: keep
+          gdpr_agreement: keep
+          terms_and_condition: keep
+          taxonomy: keep
+          cpt_selection: keep
+          quiz_score: keep
+          multi_payment_component: keep
+          custom_payment_component: keep
+          item_quantity_component: keep
+          subscription_payment_component: keep
+          payment_method: keep
+          payment_coupon: keep
+
+  # wp_fluentform_draft_submissions (Pro): Save and Resume drafts. The
+  # resume hash, which opens the draft, is emptied, and so is the
+  # referrer in response, which can hold the resume link
+  # (?fluent_state=); the Stripe extras of a payment form's draft get
+  # the rules of a submission's (the payment method ID emptied); the IP
+  # gets the IP rule. The page URL, which can hold the same resume link,
+  # gets the file-url rule: its query and fragment dropped, a URL that
+  # ends in / kept as it is (a last path part gets a new name). response holds the values so
+  # far, as a submission's, by its fields' elements, a logged-in user's
+  # names that user's new names (D-02). The form and user IDs, the type,
+  # the step, the browser and device, and the dates are kept.
+  - suffix: fluentform_draft_submissions
+    match: [id, form_id, hash, response, user_id]
+    columns:
+      id: keep
+      form_id: keep
+      hash: empty
+      type: keep
+      step_completed: keep
+      user_id: keep
+      response:
+        json:
+          _wp_http_referer: empty
+          __stripe_name: name
+          __stripe_email: email
+          __stripe_phone: phone
+          __stripe_payment_method_id: empty
+          __checkout_billing_address_details.line1: street
+          __checkout_billing_address_details.line2: street
+          __checkout_billing_address_details.city: city
+          __checkout_billing_address_details.state: keep
+          __checkout_billing_address_details.postal_code: postcode
+          __checkout_billing_address_details.country: keep
+          g-recaptcha-response: empty
+          h-captcha-response: empty
+          cf-turnstile-response: empty
+        address:
+          - country: __checkout_billing_address_details.country
+            state: __checkout_billing_address_details.state
+            city: __checkout_billing_address_details.city
+            postcode: __checkout_billing_address_details.postal_code
+      source_url: file-url
+      browser: keep
+      device: keep
+      ip: ip
+      created_at: keep
+      updated_at: keep
+    forms:
+      - role: entries
+        reader: fluent-forms
+        form: form_id
+        user: user_id
+        value: response
+        types:
+          input_name: {first_name: first-name, middle_name: first-name, last_name: last-name, "*": name}
+          input_email: email
+          phone: phone
+          input_url: url
+          address: {address_line_1: street, address_line_2: street, city: city, state: state, zip: postcode, country: country}
+          input_text: filler
+          input_mask: filler
+          textarea: filler
+          rich_text_input: filler
+          input_hidden: filler
+          post_title: filler
+          post_content: filler
+          post_excerpt: filler
+          input_file: file-url
+          input_image: file-url
+          featured_image: file-url
+          input_password: empty
+          select: keep
+          input_radio: keep
+          input_checkbox: keep
+          select_country: keep
+          input_number: keep
+          input_date: keep
+          rangeslider: keep
+          ratings: keep
+          net_promoter_score: keep
+          tabular_grid: keep
+          chained_select: keep
+          color_picker: keep
+          gdpr_agreement: keep
+          terms_and_condition: keep
+          taxonomy: keep
+          cpt_selection: keep
+          quiz_score: keep
+          multi_payment_component: keep
+          custom_payment_component: keep
+          item_quantity_component: keep
+          subscription_payment_component: keep
+          payment_method: keep
+          payment_coupon: keep
+
+  # wp_fluentform_submission_meta: a submission's notes and the data of
+  # its processing, one key per row. A note by staff (_notes) is filler
+  # of its byte length and its author's display name (name) a name
+  # (M-005 D-03). The hash of the public entry view and of the double
+  # opt-in link (_entry_uid_hash) is emptied. The gateways' session,
+  # order, subscription, and payment IDs and the created user's ID are
+  # kept (D-08); every other key is kept and swept. The status, the
+  # submission, form, and user IDs, and the dates are kept.
+  - suffix: fluentform_submission_meta
+    match: [id, response_id, meta_key, value]
+    columns:
+      id: keep
+      response_id: keep
+      form_id: keep
+      meta_key: keep
+      status: keep
+      user_id: keep
+      name: keep
+      created_at: keep
+      updated_at: keep
+    keys:
+      key: meta_key
+      value: value
+      rules:
+        _notes: filler
+        _entry_uid_hash: empty
+        stripe_session_id: keep
+        _paypal_order_id: keep
+        _paypal_subscription_id: keep
+        _mollie_payment_id: keep
+        _razorpay_payment_id: keep
+        _square_*: keep
+        __created_user_id: keep
+    when:
+      - column: meta_key
+        value: _notes
+        columns:
+          name: name
+
+  # wp_fluentform_form_meta: a form's settings, one key per row, JSON.
+  - suffix: fluentform_form_meta
+    match: [id, form_id, meta_key, value]
+    columns:
+      id: keep
+      form_id: keep
+      meta_key: keep
+    keys:
+      key: meta_key
+      value: value
+      rules:
+        # An email notification (one row each): the recipients (sendTo's
+        # email and each routing rule's email), the sender's and the
+        # reply-to addresses, and the copies are lists of addresses whose
+        # merge tags ({wp.admin_email}, {inputs.email}) are kept and each
+        # literal address gets the run's email replacement; the sender's
+        # name gets a name. The subject, message, and conditions are kept
+        # and swept.
+        notifications:
+          json:
+            "**.email": email-list
+            "**.fromEmail": email-list
+            "**.replyTo": email-list
+            "**.cc": email-list
+            "**.bcc": email-list
+            "**.fromName": sender-name
+        # The admin approval's recipients: the same.
+        admin_approval_settings:
+          json:
+            notification_emails: email-list
+        # The settings and the conditional confirmations: the message
+        # shown after a submission is a text that a site admin types,
+        # with merge tags and at times a literal address, which gets the
+        # run's email replacement (D-16); the rest is kept and swept.
+        formSettings:
+          json:
+            "**.messageToShow": emails-in-text
+        confirmations:
+          json:
+            "**.messageToShow": emails-in-text
+        # The form's own Stripe keys: the secret key is emptied; the
+        # publishable key and the mode are kept and swept.
+        _payment_settings:
+          json:
+            stripe_custom_config.secret_key: empty
+        # The Slack incoming webhook URL, a secret: emptied.
+        slack:
+          json:
+            webhook: empty
+        # A webhook feed: its URL, which can carry a token, and its
+        # request headers are emptied; the method, format, and field
+        # mappings are kept and swept.
+        fluentform_webhook_feed:
+          json:
+            request_url: empty
+            request_headers: empty-all
+        # The other feeds of the integrations (one row each, the key the
+        # integration's settings key, ending in _feed): the Zapier feed's
+        # url and the Discord feed's webhook are URLs that carry a token,
+        # emptied, at any depth; the lists, field mappings, conditions,
+        # and flags are kept and swept. The Pro 6.2.4 feeds that end in
+        # _feeds (Automizy, Campaign Monitor, MooSend, Salesflare,
+        # SendFox, user registration) hold no URL or token.
+        "*_feed":
+          json:
+            "**.url": empty-all
+            "**.webhook": empty-all
+
+  # wp_fluentform_logs: the plugin's log of notifications, integrations,
+  # and payments. The description, which names the recipients and the
+  # subject that can copy the submission, is emptied (D-09); the title,
+  # component, status, source IDs, and date are kept.
+  - suffix: fluentform_logs
+    match: [id, source_type, source_id, title, description]
+    columns:
+      id: keep
+      parent_source_id: keep
+      source_type: keep
+      source_id: keep
+      component: keep
+      status: keep
+      title: keep
+      description: empty
+      created_at: keep
+
+  # wp_ff_scheduled_actions: the queued integration feeds. data, the feed
+  # with the values that its merge tags resolved to, and note are
+  # emptied (D-09), so no queued feed can send the submitter's data from
+  # the copy. The action, the form, origin, and feed IDs, the type,
+  # status, retry count, and dates are kept.
+  - suffix: ff_scheduled_actions
+    match: [id, action, origin_id, feed_id, data]
+    columns:
+      id: keep
+      action: keep
+      form_id: keep
+      origin_id: keep
+      feed_id: keep
+      type: keep
+      status: keep
+      data: empty
+      note: empty
+      retry_count: keep
+      created_at: keep
+      updated_at: keep
+
+  # wp_fluentform_form_analytics: the form views. The IP gets the IP
+  # rule; the page URL is kept and swept; the form and user IDs, the
+  # platform, browser, city, country, count, and date are kept.
+  - suffix: fluentform_form_analytics
+    match: [id, form_id, source_url, ip, count]
+    columns:
+      id: keep
+      form_id: keep
+      user_id: keep
+      source_url: keep
+      platform: keep
+      browser: keep
+      city: keep
+      country: keep
+      ip: ip
+      count: keep
+      created_at: keep
+
+  # wp_fluentform_transactions: a payment. user_id gives the payer's
+  # names the user's new names where they are the account's (D-02). The
+  # payer's name and email get their kinds; the billing and shipping
+  # addresses, each one joined text, become filler of their byte length;
+  # the card's last four digits are emptied. payment_note is the
+  # gateway's object (a Stripe charge, or an intent with its charges):
+  # the billing name, email, phone, and address get their kinds (the
+  # country and state kept), the card's last four digits, fingerprint,
+  # and expiry and the payment method ID are emptied, and the charge,
+  # intent, and customer IDs are kept (D-08). The transaction hash, the form, user, submission, and
+  # subscription IDs, the type, method, card brand, charge ID, amount,
+  # status, currency, mode, and dates are kept.
+  - suffix: fluentform_transactions
+    match: [id, transaction_hash, payer_email, user_id, submission_id, payment_note]
+    user: user_id
+    columns:
+      id: keep
+      transaction_hash: keep
+      payer_name: name
+      payer_email: email
+      billing_address: filler
+      shipping_address: filler
+      form_id: keep
+      user_id: keep
+      submission_id: keep
+      subscription_id: keep
+      transaction_type: keep
+      payment_method: keep
+      card_last_4: empty
+      card_brand: keep
+      charge_id: keep
+      payment_total: keep
+      status: keep
+      currency: keep
+      payment_mode: keep
+      payment_note:
+        serialized:
+          billing_details.name: name
+          billing_details.email: email
+          billing_details.phone: phone
+          billing_details.address.line1: street
+          billing_details.address.line2: street
+          billing_details.address.city: city
+          billing_details.address.state: keep
+          billing_details.address.postal_code: postcode
+          billing_details.address.country: keep
+          payment_method_details.card.last4: empty
+          payment_method_details.card.fingerprint: empty
+          payment_method_details.card.exp_month: empty
+          payment_method_details.card.exp_year: empty
+          payment_method: empty
+          receipt_email: email
+          charges.data.*.billing_details.name: name
+          charges.data.*.billing_details.email: email
+          charges.data.*.billing_details.phone: phone
+          charges.data.*.billing_details.address.line1: street
+          charges.data.*.billing_details.address.line2: street
+          charges.data.*.billing_details.address.city: city
+          charges.data.*.billing_details.address.state: keep
+          charges.data.*.billing_details.address.postal_code: postcode
+          charges.data.*.billing_details.address.country: keep
+          charges.data.*.payment_method_details.card.last4: empty
+          charges.data.*.payment_method_details.card.fingerprint: empty
+          charges.data.*.payment_method_details.card.exp_month: empty
+          charges.data.*.payment_method_details.card.exp_year: empty
+          charges.data.*.payment_method: empty
+          charges.data.*.receipt_email: email
+        address:
+          - country: billing_details.address.country
+            state: billing_details.address.state
+            city: billing_details.address.city
+            postcode: billing_details.address.postal_code
+          - country: charges.data.*.billing_details.address.country
+            state: charges.data.*.billing_details.address.state
+            city: charges.data.*.billing_details.address.city
+            postcode: charges.data.*.billing_details.address.postal_code
+      created_at: keep
+      updated_at: keep
+
+  # wp_fluentform_order_items: a payment's line items, no person: kept.
+  - suffix: fluentform_order_items
+    match: [id, form_id, submission_id, item_name, line_total]
+    columns:
+      id: keep
+      form_id: keep
+      submission_id: keep
+      type: keep
+      parent_holder: keep
+      billing_interval: keep
+      item_name: keep
+      quantity: keep
+      item_price: keep
+      line_total: keep
+      created_at: keep
+      updated_at: keep
+
+  # wp_fluentform_subscriptions: a recurring payment. vendor_response is
+  # the gateway's object, a Stripe invoice or a PayPal subscription: the
+  # customer's or subscriber's names, email, phone, and addresses get
+  # their kinds (the country and state kept), a name equal to the
+  # account name of the user whose email it holds that user's new name.
+  # The gateway's customer, subscription, and plan IDs, the invoice ID,
+  # the submission and form IDs, the item, amount, status, and dates are
+  # kept (D-08).
+  - suffix: fluentform_subscriptions
+    match: [id, submission_id, vendor_subscription_id, vendor_response]
+    columns:
+      id: keep
+      submission_id: keep
+      form_id: keep
+      payment_total: keep
+      item_name: keep
+      status: keep
+      vendor_customer_id: keep
+      vendor_subscription_id: keep
+      vendor_plan_id: keep
+      vendor_response:
+        serialized:
+          customer_email: email
+          customer_name: name
+          customer_phone: phone
+          customer_address.line1: street
+          customer_address.line2: street
+          customer_address.city: city
+          customer_address.state: keep
+          customer_address.postal_code: postcode
+          customer_address.country: keep
+          customer_shipping.name: name
+          customer_shipping.phone: phone
+          customer_shipping.address.line1: street
+          customer_shipping.address.line2: street
+          customer_shipping.address.city: city
+          customer_shipping.address.state: keep
+          customer_shipping.address.postal_code: postcode
+          customer_shipping.address.country: keep
+          subscriber.email_address: email
+          subscriber.name.given_name: first-name
+          subscriber.name.surname: last-name
+          subscriber.shipping_address.name.full_name: name
+          subscriber.shipping_address.address.address_line_1: street
+          subscriber.shipping_address.address.address_line_2: street
+          subscriber.shipping_address.address.admin_area_2: city
+          subscriber.shipping_address.address.admin_area_1: keep
+          subscriber.shipping_address.address.postal_code: postcode
+          subscriber.shipping_address.address.country_code: keep
+        address:
+          - country: customer_address.country
+            state: customer_address.state
+            city: customer_address.city
+            postcode: customer_address.postal_code
+          - country: customer_shipping.address.country
+            state: customer_shipping.address.state
+            city: customer_shipping.address.city
+            postcode: customer_shipping.address.postal_code
+          - country: subscriber.shipping_address.address.country_code
+            state: subscriber.shipping_address.address.admin_area_1
+            city: subscriber.shipping_address.address.admin_area_2
+            postcode: subscriber.shipping_address.address.postal_code
+      created_at: keep
+      updated_at: keep
+
+  # wp_options: the global settings, captchas, integrations, payment
+  # settings, keys, and license.
+  - suffix: options
+    keys:
+      rules:
+        # The captchas' and CleanTalk's secrets: emptied; the site keys
+        # and versions are kept and swept.
+        _fluentform_reCaptcha_details:
+          serialized:
+            secretKey: empty
+        _fluentform_hCaptcha_details:
+          serialized:
+            secretKey: empty
+        _fluentform_turnstile_details:
+          serialized:
+            secretKey: empty
+        _fluentform_cleantalk_details:
+          serialized:
+            accessKey: empty
+        # The Mailchimp API key: emptied.
+        _fluentform_mailchimp_details:
+          serialized:
+            apiKey: empty
+        # The OpenAI settings, the AES key of the stored Stripe secrets,
+        # the security salt, and the Stripe webhook secret: emptied.
+        _fluentform_openai_settings: empty
+        _fluentform_encryption_key: empty
+        _fluentform_security_salt: empty
+        fluentform_stripe_webhook_secret: empty
+        # The global settings: the geolocation provider's token is
+        # emptied; the rest is kept and swept.
+        _fluentform_global_form_settings:
+          serialized:
+            misc.geo_provider_token: empty
+        # The email summary's own recipients: the run's email
+        # replacement, merge tags kept. Its settings (on or off, the
+        # recipients' kind, and the day) are kept, swept with no name,
+        # so that the email hint of the option's name turns none of them
+        # into an address.
+        _fluentform_email_report_summary:
+          serialized:
+            custom_recipients: email-list
+            status: keep
+            send_to_type: keep
+            sending_day: keep
+        # Stripe: the secret keys (encrypted, v2:…) are emptied; the
+        # publishable keys, account IDs, and mode are kept and swept.
+        fluentform_payment_settings_stripe:
+          serialized:
+            live_secret_key: empty
+            test_secret_key: empty
+        # Pro's other gateways (PayPal, Razorpay, Mollie, Paystack,
+        # Square, Paddle, Authorize.net), stored plain: each credential
+        # that the Pro 6.2.4 settings classes save, live and test, at
+        # any depth, is emptied: PayPal's secret keys, the API keys and
+        # secrets (Razorpay, Mollie, Paystack, Paddle, and Authorize.net's
+        # login ID and transaction key), Square's access keys, Paddle's
+        # client token, and Authorize.net's webhook signature key; and
+        # the generic names below. The PayPal email gets the run's email
+        # replacement; the client, application, location, and webhook
+        # IDs, the modes, and the active flags are kept and swept. A
+        # serialized value cannot empty all but some fields (a recursive
+        # path there takes only empty-all, and "*" meets every other
+        # path), so the keys are listed.
+        fluentform_payment_settings_*:
+          serialized:
+            paypal_email: email
+            "**.client_secret": empty-all
+            "**.secret_key": empty-all
+            "**.live_secret_key": empty-all
+            "**.test_secret_key": empty-all
+            "**.api_key": empty-all
+            "**.live_api_key": empty-all
+            "**.test_api_key": empty-all
+            "**.live_api_secret": empty-all
+            "**.test_api_secret": empty-all
+            "**.live_access_key": empty-all
+            "**.test_access_key": empty-all
+            "**.client_token": empty-all
+            "**.webhook_signature_key": empty-all
+            "**.apiKey": empty-all
+            "**.apiSecret": empty-all
+            "**.access_token": empty-all
+            "**.accessToken": empty-all
+            "**.refresh_token": empty-all
+            "**.webhook_secret": empty-all
+        # The integrations' global settings (about 40): each credential,
+        # at any depth, is emptied; the URLs, list IDs, and flags are
+        # kept and swept.
+        _fluentform_*_settings:
+          serialized:
+            "**.apiKey": empty-all
+            "**.api_key": empty-all
+            "**.apiSecret": empty-all
+            "**.apiToken": empty-all
+            "**.accessToken": empty-all
+            "**.access_token": empty-all
+            "**.refresh_token": empty-all
+            "**.client_secret": empty-all
+            "**.bot_token": empty-all
+            "**.secret_key": empty-all
+            "**.authToken": empty-all
+            "**.apiPassword": empty-all
+        # Pro's license key, and the license check's copy of the
+        # customer's name and email.
+        _ff_fluentform_pro_license_key: empty
+        _ff_fluentform_pro_license_status_checking:
+          serialized:
+            customer_name: name
+            customer_email: email

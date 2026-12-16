@@ -1,0 +1,124 @@
+# The Memberships pack: the rules for the data of WooCommerce Memberships 1.30.4 (M-007, R-010).
+#
+# It loads after woocommerce.yaml, in the order of the built-in packs in
+# packs/packs.go: a table here whose suffix is the suffix of a core or
+# WooCommerce table names no match columns, and its rules, keys, and when
+# blocks merge into that table's; a column, key, or when value that two
+# packs rule differently fails the load. A run that meets a row that this
+# pack rules says in its report that gateway IDs and subscription,
+# membership, and booking dates were kept. The format, the rules, and
+# what happens to a table, a column, or a key without a rule are those
+# of core.yaml.
+#
+# Memberships has no table of its own. A membership is a post of the
+# type wc_user_membership (its author the member, its parent the plan),
+# its dates and links in post meta; its notes are comments; a member's
+# profile fields sit in user meta, in order item meta, and in the
+# session. Written from the 1.26.11 code and the 1.30 data docs: a key
+# of a later version that R-010 does not name has no rule here, is kept
+# and swept, and the report lists it as a key without a rule. The login
+# token is emptied; the statuses and the post lock are kept; the dates
+# and links sit in keys that other plugins write too, so they have no
+# rule and are kept and swept, as a date or an ID is; a note by WooCommerce itself is kept and swept, a note by
+# staff gets the core comment rules (D-03); the profile field values are
+# kept and swept (D-04), and those in user meta have no rule (D-10).
+format: 1
+
+tables:
+  # wp_options: the plans' content rules and the profile field
+  # definitions: no personal data, kept and swept. Memberships keeps no
+  # secret in options.
+  - suffix: options
+    keys:
+      rules:
+        wc_memberships_rules: keep
+        wc_memberships_profile_fields: keep
+
+  # wp_posts: a membership (wc_user_membership) holds no name or email.
+  # Its post_password is the membership's lock (um_ and a random ID), not
+  # a password: kept, so the lock stays as the plugin wrote it. Its
+  # author (the member), parent (the plan), status (wcm-*), and dates
+  # stay as core keeps them; so do a plan's (wc_membership_plan).
+  - suffix: posts
+    when:
+      - column: post_type
+        value: wc_user_membership
+        columns:
+          post_password: keep
+
+  # wp_postmeta: a membership's login token, and the order and product
+  # meta of Memberships. A membership's dates (_start_date, _end_date,
+  # _cancelled_date, _paused_date, _free_trial_end_date), paused
+  # intervals, lock, and links (_product_id, _order_id, _subscription_id,
+  # _has_installment_plan, _group_id, _previous_owners) have no rule:
+  # other plugins write the same keys on their own posts, whose rows
+  # stay keys without a rule. They are kept and swept, which leaves a
+  # date or an ID as it is, listed in the report, and removed with
+  # --strict.
+  - suffix: postmeta
+    keys:
+      rules:
+        # The renewal login token ({expires, token}) logs the member in
+        # through the renew URL: emptied.
+        _renewal_login_token: empty
+        # The memberships an order granted ({membership ID =>
+        # {already_granted, granting_order_status}}): kept. The
+        # Memberships settings of products and posts (_wc_memberships_
+        # and a name that R-010 does not list) have no rule: kept and
+        # swept, and listed as keys without a rule, as is a key that a
+        # later version adds.
+        _wc_memberships_access_granted: keep
+
+  # HPOS: wp_wc_orders_meta, the memberships an order granted, as in
+  # its legacy copy.
+  - suffix: wc_orders_meta
+    keys:
+      rules:
+        _wc_memberships_access_granted: keep
+
+  # wp_woocommerce_order_itemmeta needs no rule here: the profile fields
+  # that the member typed at checkout
+  # (_wc_memberships_member_profile_fields, {slug => value}) are kept
+  # and swept (D-04), as woocommerce.yaml keeps and sweeps every value
+  # of the table. So are the profile fields and uploaded file IDs of a
+  # cart before checkout, the session's member_profile_fields, as
+  # woocommerce.yaml sweeps every session field that it does not name.
+
+  # wp_usermeta: the member's notices. Each profile field's value,
+  # _wc_memberships_profile_field_ and the field's slug, has no rule
+  # (D-10): the slugs are the site's own, so no fixed rule fits, and a
+  # keep rule would turn the sweep's name hints off, so a date_of_birth,
+  # home_address, or full_name slug would keep its value. As keys without
+  # a rule, they are kept and swept with their name hints (a text field
+  # as typed, a checkbox yes or no, a multi-select serialized, a file an
+  # attachment ID), listed in the report, and removed with --strict; the
+  # project config can rule a site's own field.
+  - suffix: usermeta
+    keys:
+      rules:
+        # Notice flags, the hidden admin columns, and the temporary-user
+        # flag: kept.
+        _wc_memberships_show_user_incomplete_profile_notice: keep
+        _wc_memberships_show_admin_restricted_content_notice: keep
+        _wc_memberships_hidden_profile_field_columns: keep
+        _wc_memberships_temp_user: keep
+
+  # wp_comments: the membership notes (user_membership_note) of D-03, as
+  # the order notes of M-005 D-03. A note that WooCommerce wrote itself,
+  # with author WooCommerce, is the membership's history: its author,
+  # agent, and body are kept and swept, so an email in it is replaced; a
+  # transfer note keeps the two usernames it quotes. Its email,
+  # woocommerce@ and the shop's host, gets the core comment rule. A note
+  # that staff wrote keeps the core comment rules: the author and email
+  # are replaced, the body becomes filler, and the agent is emptied. A
+  # note's commentmeta notified (whether it went to the member) has no
+  # rule, as other plugins write the same key: kept and swept.
+  - suffix: comments
+    when:
+      - match:
+          comment_type: user_membership_note
+          comment_author: WooCommerce
+        columns:
+          comment_author: keep
+          comment_content: keep
+          comment_agent: keep

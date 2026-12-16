@@ -1,0 +1,296 @@
+// Package forms reads the storage of five form plugins (M-008 D-05,
+// D-11): from a form definition, the type of each field; and from where
+// an entry value sits, the field and the input that it belongs to. The
+// readers are written from R-011 and R-012: Gravity Forms 3.2.3.1, Ninja
+// Forms 3.16.3, Fluent Forms 7.0.1 (and Pro 6.2.4), Contact Form 7 6.2.6
+// with Flamingo 2.7.0, and WPForms Pro 2.0.3. They are pure: Read turns
+// one definition into its fields, and a Table, one per site and reader,
+// keeps the fields read so far and types each entry value (Lookup). A
+// Table grows with the forms and fields of the site, never with its
+// entries.
+//
+// No error and no result holds a byte of a value but the field keys,
+// types, and inputs of a definition, which the plugin's admin chose.
+package forms
+
+import (
+	"errors"
+	"strings"
+
+	"github.com/stefanoginella/wanonymizer/packs"
+)
+
+// errReader is the error of a reader that the package does not know.
+var errReader = errors.New("unknown form reader")
+
+// Field is a field of a form: its key, as the plugin's entries name it;
+// its type, as the plugin's definition names it; and its input, the part
+// of a multi-input field that a value holds. In a definition, Input is
+// the input of every value of the field (a Contact Form 7 tag's
+// autocomplete: option), else "".
+type Field struct {
+	Key, Type, Input string
+}
+
+// Definition is a stored form definition, as a definitions block reads
+// it (packs.Forms): Key, the key of a table of keys that holds it ("" for
+// a column); Field, the value of the block's field column (Ninja Forms:
+// the ID of the field, or of the repeater whose fields setting Value
+// is); and Value, the definition, unescaped from its SQL literal.
+type Definition struct {
+	Key, Field string
+	Value      []byte
+}
+
+// Read returns the fields of one definition of the reader's plugin, in
+// the order of the definition:
+//
+//   - gravity-forms: a form's display_meta JSON; each field of its fields
+//     list, and of the fields list of a field that holds one, by its id,
+//     of its type.
+//   - ninja-forms: a row of nf3_fields (Field its ID, Value its type),
+//     or a repeater's serialized fields setting of nf3_field_meta (Key
+//     fields), each child by its id (15.1) with its type.
+//   - fluent-forms: a form's form_fields JSON; each field by its
+//     attributes.name with its element, also inside a container's
+//     columns, and each child of a repeater_field by the repeater's
+//     name and its column, name[0], with its own element. The sub-fields
+//     of a name or address field are its inputs.
+//   - contact-form-7: a contact form's _form text; each form tag with a
+//     name, by the name as Flamingo's sanitize_key writes it, of the
+//     tag's type without its *, with the value of its autocomplete:
+//     option as its input. A count or captchac tag names another tag's
+//     field, so it gives none.
+//   - wpforms: an entry's fields JSON (WPForms keeps no definition that
+//     entries need): each field object by its ID, of its own type.
+//
+// A definition that the reader cannot read gives an error with no byte
+// of the value; a key of a table of keys that holds no definition of
+// the reader gives no fields.
+func Read(r packs.FormReader, d Definition) ([]Field, error) {
+	switch r {
+	case packs.GravityForms:
+		return readGravity(d.Value)
+	case packs.NinjaForms:
+		return readNinja(d)
+	case packs.FluentForms:
+		return readFluent(d.Value)
+	case packs.ContactForm7:
+		if packs.LowerASCII(d.Key) != cf7FormKey {
+			return nil, nil
+		}
+		return readCF7(string(d.Value)), nil
+	case packs.WPForms:
+		return readWPForms(d.Value)
+	}
+	return nil, errReader
+}
+
+// Where is where an entry value sits, as an entries block reads it: Key,
+// the key of a table of keys that holds it ("" for a column); Field and
+// Input, the values of the block's field and input columns; and Path,
+// for a string inside a serialized or JSON value, the key of each level
+// that holds it, the outermost first, an array's element by its index in
+// decimal (nil for the value itself).
+type Where struct {
+	Key, Field, Input string
+	Path              []string
+}
+
+// Status tells what Lookup found of an entry value.
+type Status int
+
+// The statuses of Lookup.
+const (
+	// NotEntry: the value is no entry value of the reader: a key or a
+	// property of the plugin's own (a field's label, a nonce, a
+	// gateway's extra), or a key of another plugin.
+	NotEntry Status = iota
+	// NoForm: an entry value of a form whose definition the table has
+	// not read (on stdin, not yet; or none in the dump).
+	NoForm
+	// NoField: an entry value of a field that its form's definition
+	// lacks (a deleted field; for Contact Form 7, also a _field_ key of
+	// a name that no tag of the site has, which may be another plugin's).
+	NoField
+	// Mixed: two definitions give the field two types or inputs (two
+	// contact forms with one tag name, a WPForms field whose type
+	// changed between entries).
+	Mixed
+	// Found: the field and its type.
+	Found
+)
+
+// ref is the field that an entry value belongs to, from where it sits:
+// its key and input, or typ when its storage alone gives its type.
+type ref struct {
+	field, input, typ string
+}
+
+// locate returns the field of an entry value of the reader from where
+// it sits, or false for a value that is no entry value of the reader.
+func locate(r packs.FormReader, w Where) (ref, bool) {
+	switch r {
+	case packs.GravityForms:
+		return locateGravity(w)
+	case packs.NinjaForms:
+		return locateNinja(w)
+	case packs.FluentForms:
+		return locateFluent(w)
+	case packs.ContactForm7:
+		return locateCF7(w)
+	case packs.WPForms:
+		return locateWPForms(w)
+	}
+	return ref{}, false
+}
+
+// Table is the field table of one reader on one site: form ID to field
+// key to field. Ninja Forms and Contact Form 7 keep one table per site
+// (a Ninja Forms field ID is unique on its site, and a Flamingo message
+// names no form), so for them the form ID is ignored.
+type Table struct {
+	reader packs.FormReader
+	forms  map[string]map[string]entry
+}
+
+// entry is a field of a Table: mixed when two definitions disagree.
+type entry struct {
+	typ, input string
+	mixed      bool
+}
+
+// NewTable returns an empty table of the reader.
+func NewTable(r packs.FormReader) *Table {
+	return &Table{reader: r, forms: map[string]map[string]entry{}}
+}
+
+// perSite reports whether the reader keeps one table per site.
+func (t *Table) perSite() bool {
+	return t.reader == packs.NinjaForms || t.reader == packs.ContactForm7
+}
+
+// Add adds the fields of one definition of a form (Read): the form
+// counts as read even with no field. A field that the table holds with
+// another type or input becomes Mixed.
+func (t *Table) Add(form string, fields []Field) {
+	if t.perSite() {
+		form = ""
+	}
+	m := t.forms[form]
+	if m == nil {
+		m = make(map[string]entry, len(fields))
+		t.forms[form] = m
+	}
+	for _, f := range fields {
+		e, ok := m[f.Key]
+		switch {
+		case !ok:
+			m[f.Key] = entry{typ: f.Type, input: f.Input}
+		case e.typ != f.Type || e.input != f.Input:
+			e.mixed = true
+			m[f.Key] = e
+		}
+	}
+}
+
+// Lookup returns the field of an entry value of the form that sits at
+// w, with its type and input, and Found; or a status that tells why it
+// has none. The input is the one of where the value sits, else the
+// field's own (Contact Form 7's autocomplete:). Where the storage alone
+// gives the type (a Gravity Forms file row), the value is Found with no
+// field key, the form's definition read or not. Where each reader's
+// entry values sit:
+//
+//   - gravity-forms: a key N or N.k of gf_entry_meta is field N, input
+//     k; a key of 128 hex digits, a file's {path, url, file_name} row,
+//     is of the type fileupload; in a draft's submission JSON (no Key),
+//     an input ID under submitted_values or partial_entry, or under
+//     submitted_values a field ID whose object holds its inputs by input
+//     ID. The other keys are the plugin's.
+//   - ninja-forms: a key _field_<digits> is that field; inside a
+//     repeater's value, the value of a <child>_<row> element is the
+//     child's (15.1 of 15.1_0), its id the plugin's.
+//   - fluent-forms: the path of a value (in an entry_details row, the
+//     field and input columns before it): its first name is the field,
+//     a second that is no index its input, and a cell of a repeater,
+//     name/row/column, the child name[column]. A name that starts with
+//     _ and a captcha response are the plugin's.
+//   - contact-form-7: a key _field_<name>, name starting with a letter
+//     (a Ninja Forms key holds digits), is the tag of that name; so is
+//     the value at a name in the serialized _fields key, which an older
+//     Flamingo kept with the values.
+//   - wpforms: in a fields JSON, the first name of the path is the
+//     field's ID and the rest, joined by ., each index as *, its input
+//     (value_raw.*.file); the field object's own name (its label), id,
+//     and type are the plugin's. A row of a field column holds the
+//     field's value input.
+func (t *Table) Lookup(form string, w Where) (Field, Status) {
+	r, ok := locate(t.reader, w)
+	switch {
+	case !ok:
+		return Field{}, NotEntry
+	case r.typ != "":
+		return Field{Type: r.typ, Input: r.input}, Found
+	}
+	if t.perSite() {
+		form = ""
+	}
+	m, ok := t.forms[form]
+	if !ok {
+		return Field{}, NoForm
+	}
+	e, ok := m[r.field]
+	switch {
+	case !ok:
+		return Field{}, NoField
+	case e.mixed:
+		return Field{}, Mixed
+	}
+	in := r.input
+	if in == "" {
+		in = e.input
+	}
+	return Field{Key: r.field, Type: e.typ, Input: in}, Found
+}
+
+// isDigits reports whether s is one or more ASCII digits.
+func isDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if !isDigit(s[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// isDigit reports whether c is an ASCII digit.
+func isDigit(c byte) bool { return '0' <= c && c <= '9' }
+
+// cutField returns the rest of a key after the prefix _field_, in ASCII
+// without case.
+func cutField(key string) (string, bool) {
+	const prefix = "_field_"
+	if len(key) <= len(prefix) || packs.LowerASCII(key[:len(prefix)]) != prefix {
+		return "", false
+	}
+	return key[len(prefix):], true
+}
+
+// joinPath joins a path's names with ., each index as *.
+func joinPath(path []string) string {
+	var b strings.Builder
+	for i, p := range path {
+		if i > 0 {
+			b.WriteByte('.')
+		}
+		if isDigits(p) {
+			p = "*"
+		}
+		b.WriteString(p)
+	}
+	return b.String()
+}

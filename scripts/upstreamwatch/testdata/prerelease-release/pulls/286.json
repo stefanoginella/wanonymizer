@@ -1,0 +1,18 @@
+{
+  "url": "https://api.github.com/repos/nyaruka/phonenumbers/pulls/286",
+  "html_url": "https://github.com/nyaruka/phonenumbers/pull/286",
+  "number": 286,
+  "state": "open",
+  "title": "Look up anchored regexes without building the pattern string",
+  "draft": false,
+  "merged": false,
+  "merged_at": null,
+  "closed_at": null,
+  "head": {
+    "sha": "360dabd0a99a5f76d354554b29dd9a5487bfcd73",
+    "ref": "pr-286"
+  },
+  "base": {
+    "ref": "main"
+  }
+}

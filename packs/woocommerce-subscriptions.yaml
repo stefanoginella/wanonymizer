@@ -1,0 +1,261 @@
+# The Subscriptions pack: the rules for the data of WooCommerce Subscriptions 9.5.0 (M-007, R-010).
+#
+# It loads after woocommerce.yaml, in the order of the built-in packs in
+# packs/packs.go: a table here whose suffix is the suffix of a core or
+# WooCommerce table names no match columns, and its rules, keys, and when
+# blocks merge into that table's; a column, key, or when value that two
+# packs rule differently fails the load. A run that meets a row that this
+# pack rules says in its report that gateway IDs and subscription,
+# membership, and booking dates were kept. The format, the rules, and
+# what happens to a table, a column, or a key without a rule are those
+# of core.yaml.
+#
+# A subscription is an order of the type shop_subscription, in HPOS
+# (wc_orders, wc_order_addresses, wc_order_operational_data,
+# wc_orders_meta) and as a legacy post with its postmeta, often both at
+# once. The order rules of woocommerce.yaml apply to every order type, so
+# a subscription's names, company, street lines, city, postcode, email,
+# phone, IP, and browser string follow them, with the subscription's
+# customer (M-005 D-05 to D-12); its order key, transaction ID, and
+# totals are kept as an order's. Renewal, resubscribe, and switch orders
+# are shop_order rows and keep the M-005 rules. This pack adds what is
+# Subscriptions' own: the legacy post's checkout note and order key, the
+# schedule and the links between subscriptions and orders (kept), the
+# gift recipient's email, the PayPal Standard subscription profile IDs
+# (emptied, D-01), the staging lock (D-05), and the plugin's tables.
+format: 1
+
+tables:
+  # wp_options: the staging lock, the external trigger token, the PayPal
+  # API accounts, and the recipients of the admin emails.
+  - suffix: options
+    keys:
+      rules:
+        # The staging lock (D-05, D-07, D-11): Subscriptions stores the
+        # live site's URL as its scheme, then the rest of the URL with the
+        # marker _[wc_subscriptions_siteurl]_ inserted at the middle of
+        # that rest (class-wcs-staging.php:174-180 in 9.5.0), and treats a
+        # site whose host or path differs as a duplicate, whose renewals
+        # become manual orders with no gateway charge and no subscription
+        # email. Both options get the fixed URL https://example.invalid in
+        # that form, so every copy is a duplicate at any host; an empty
+        # option stays empty.
+        wc_subscriptions_siteurl: {value: "https://example_[wc_subscriptions_siteurl]_.invalid"}
+        wcs_ignore_duplicate_siteurl_notice: {value: "https://example_[wc_subscriptions_siteurl]_.invalid"}
+        # The token that the job-queue endpoint compares with hash_equals:
+        # emptied.
+        woocommerce_subscriptions_external_trigger_token: empty
+        # The PayPal API usernames (a JSON list) and the PayPal profile IDs
+        # (a serialized list) that Subscriptions remembers: each string
+        # emptied, the list kept.
+        wcs_paypal_rt_enabled_accounts:
+          json:
+            "*": empty
+        wcs_paypal_credentials_error_affected_profiles:
+          serialized:
+            "*": empty
+        # The recipients of the six admin emails of Subscriptions, each a
+        # list of addresses separated by commas, as WooCommerce's own: each
+        # address gets the run's email replacement, the commas and spaces
+        # kept (M-005 D-45). The other settings are kept and swept.
+        woocommerce_new_renewal_order_settings:
+          serialized:
+            recipient: email-list
+        woocommerce_new_switch_order_settings:
+          serialized:
+            recipient: email-list
+        woocommerce_cancelled_subscription_settings:
+          serialized:
+            recipient: email-list
+        woocommerce_expired_subscription_settings:
+          serialized:
+            recipient: email-list
+        woocommerce_suspended_subscription_settings:
+          serialized:
+            recipient: email-list
+        woocommerce_reactivated_subscription_settings:
+          serialized:
+            recipient: email-list
+
+  # wp_posts: a legacy subscription is a post of the type
+  # shop_subscription. The title (Subscription and its date), status,
+  # dates, and parent order stay as core keeps them.
+  - suffix: posts
+    when:
+      # The excerpt is the customer's checkout note: filler of its byte
+      # length (M-005 D-06). The password is the order key, the same
+      # string as _order_key, kept so that the two copies agree (M-005
+      # D-13).
+      - column: post_type
+        value: shop_subscription
+        columns:
+          post_excerpt: filler
+          post_password: keep
+
+  # wp_postmeta: the legacy copy of each subscription and the keys that
+  # Subscriptions writes on its related orders. The address, name, email,
+  # phone, and IP keys are woocommerce.yaml's.
+  - suffix: postmeta
+    keys:
+      rules:
+        # The schedule, the billing period, and the subscription's flags
+        # and payment method: kept (Scope).
+        _schedule_start: keep
+        _schedule_trial_end: keep
+        _schedule_next_payment: keep
+        _schedule_cancelled: keep
+        _schedule_end: keep
+        _schedule_payment_retry: keep
+        _billing_period: keep
+        _billing_interval: keep
+        _trial_period: keep
+        _suspension_count: keep
+        _cancelled_email_sent: keep
+        _requires_manual_renewal: keep
+        _last_order_date_created: keep
+        _old_payment_method: keep
+        _old_payment_method_title: keep
+        # The links between subscriptions and their parent, renewal,
+        # resubscribe, and switch orders, and their caches: kept.
+        _subscription_renewal: keep
+        _subscription_resubscribe: keep
+        _subscription_switch: keep
+        _subscription_renewal_early: keep
+        _subscription_renewal_order_ids_cache: keep
+        _subscription_resubscribe_order_ids_cache: keep
+        _subscription_switch_order_ids_cache: keep
+        _subscription_switch_data: keep
+        _failed_order_replaced_by: keep
+        _delayed_update_payment_method_all: keep
+        _wcs_lock_order_payment: keep
+        # PayPal Standard: the subscription profile IDs are recurring
+        # agreements, emptied (D-01); the IPN tracking IDs are transaction
+        # IDs, kept (M-005 D-13).
+        _paypal_subscription_id: empty
+        _old_paypal_subscriber_id: empty
+        _old_paypal_subscription_id: empty
+        _switched_paypal_subscription_id: empty
+        _paypal_ipn_tracking_ids: keep
+        # Gifting: the recipient's user ID kept, the recipient's email the
+        # run's email replacement, the same as in the recipient's users
+        # row.
+        _recipient_user: keep
+        _recipient_user_email_address: email
+
+  # HPOS: wp_wc_orders_meta, the keys of each subscription and order that
+  # have no column: the same rules as their legacy copy in wp_postmeta.
+  - suffix: wc_orders_meta
+    keys:
+      rules:
+        # The schedule, the billing period, and the subscription's flags
+        # and payment method: kept (Scope).
+        _schedule_start: keep
+        _schedule_trial_end: keep
+        _schedule_next_payment: keep
+        _schedule_cancelled: keep
+        _schedule_end: keep
+        _schedule_payment_retry: keep
+        _billing_period: keep
+        _billing_interval: keep
+        _trial_period: keep
+        _suspension_count: keep
+        _cancelled_email_sent: keep
+        _requires_manual_renewal: keep
+        _last_order_date_created: keep
+        _old_payment_method: keep
+        _old_payment_method_title: keep
+        # The links between subscriptions and their parent, renewal,
+        # resubscribe, and switch orders, and their caches: kept.
+        _subscription_renewal: keep
+        _subscription_resubscribe: keep
+        _subscription_switch: keep
+        _subscription_renewal_early: keep
+        _subscription_renewal_order_ids_cache: keep
+        _subscription_resubscribe_order_ids_cache: keep
+        _subscription_switch_order_ids_cache: keep
+        _subscription_switch_data: keep
+        _failed_order_replaced_by: keep
+        _delayed_update_payment_method_all: keep
+        _wcs_lock_order_payment: keep
+        # PayPal Standard: the subscription profile IDs are recurring
+        # agreements, emptied (D-01); the IPN tracking IDs are transaction
+        # IDs, kept (M-005 D-13).
+        _paypal_subscription_id: empty
+        _old_paypal_subscriber_id: empty
+        _old_paypal_subscription_id: empty
+        _switched_paypal_subscription_id: empty
+        _paypal_ipn_tracking_ids: keep
+        # Gifting: the recipient's user ID kept, the recipient's email the
+        # run's email replacement, the same as in the recipient's users
+        # row.
+        _recipient_user: keep
+        _recipient_user_email_address: email
+
+  # wp_woocommerce_order_itemmeta: a gift's line item. The data of a
+  # deleted recipient (wcsg_deleted_recipient_data_ and a JSON object
+  # with the display name and the shipping address) is emptied; the
+  # recipient's ID (wcsg_recipient) and the switch keys are kept as the
+  # table keeps every value.
+  - suffix: woocommerce_order_itemmeta
+    when:
+      - column: meta_key
+        value: wcsg_deleted_recipient_data
+        columns:
+          meta_value: empty
+
+  # wp_usermeta: a customer's subscription IDs, a gift recipient's
+  # flags, and the PayPal Standard subscription profile ID. A gift
+  # recipient is a user and gets the core and WooCommerce rules.
+  - suffix: usermeta
+    keys:
+      rules:
+        _wcs_subscription_ids_cache: keep
+        wcsg_update_account: keep
+        wcsg_recipient_just_reset_password: keep
+        wcsg_recipient_activated: keep
+        _paypal_subscription_id: empty
+
+  # The tables of Subscriptions: kept and swept. A failed renewal's retry
+  # (the order and its rule), the health check's runs and the
+  # subscriptions it flagged (the message can quote a customer, and the
+  # sweep replaces what it finds there), and the downloads that a
+  # subscription grants.
+  - suffix: wcs_payment_retries
+    match: [retry_id, order_id, status, date_gmt, rule_raw]
+    columns:
+      retry_id: keep
+      order_id: keep
+      status: keep
+      date_gmt: keep
+      rule_raw: keep
+  - suffix: wcs_health_check_candidates
+    match: [id, subscription_id, signal_summary, error_message]
+    columns:
+      id: keep
+      run_id: keep
+      subscription_id: keep
+      signal_type: keep
+      signal_summary: keep
+      status: keep
+      fixed_at: keep
+      errored_at: keep
+      error_message: keep
+      snapshot_key: keep
+      created_at: keep
+  - suffix: wcs_health_check_runs
+    match: [id, type, started_at, stats_json]
+    columns:
+      id: keep
+      type: keep
+      started_at: keep
+      completed_at: keep
+      status: keep
+      triggered_by: keep
+      stats_json: keep
+      error_message: keep
+  - suffix: woocommerce_subscription_downloads
+    match: [id, product_id, subscription_id]
+    columns:
+      id: keep
+      product_id: keep
+      subscription_id: keep

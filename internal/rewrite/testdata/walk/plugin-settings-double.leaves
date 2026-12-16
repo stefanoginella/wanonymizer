@@ -1,0 +1,46 @@
+[
+    [
+        "api_key",
+        "Scnry-key-77"
+    ],
+    [
+        "from_email",
+        "jane.scnry@scnry-shop.com"
+    ],
+    [
+        "host",
+        "127.0.0.1"
+    ],
+    [
+        "note",
+        "it's a \"quoted\" \\ back\nslash; call +39 312 345 6789"
+    ],
+    [
+        "name",
+        "Kcnry Ann"
+    ],
+    [
+        "phone",
+        "+39 312 345 6789"
+    ],
+    [
+        "name",
+        "Zoë 日本"
+    ],
+    [
+        "phone",
+        "5550100"
+    ],
+    [
+        "7",
+        "int key"
+    ],
+    [
+        "city",
+        "Scnryville"
+    ],
+    [
+        "zip",
+        "20121"
+    ]
+]

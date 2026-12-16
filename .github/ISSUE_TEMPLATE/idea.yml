@@ -1,0 +1,20 @@
+name: Idea
+description: A problem that wanonymizer could solve better, such as a plugin it does not cover.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Start with the problem, not the solution. Leave out real data: invented values show it just as well.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What gets in your way today, and when. For a plugin, name it and the tables or keys where it keeps personal data.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: How wanonymizer could solve it.

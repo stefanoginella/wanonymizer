@@ -1,0 +1,18 @@
+{
+  "url": "https://api.github.com/repos/nyaruka/phonenumbers/pulls/287",
+  "html_url": "https://github.com/nyaruka/phonenumbers/pull/287",
+  "number": 287,
+  "state": "closed",
+  "title": "Add FindNumbersInRegions to scan candidates once for many regions",
+  "draft": false,
+  "merged": false,
+  "merged_at": null,
+  "closed_at": "2026-12-02T14:00:00Z",
+  "head": {
+    "sha": "e71e3a3efe0f3caa7be293b8df659097db58f4a7",
+    "ref": "pr-287"
+  },
+  "base": {
+    "ref": "main"
+  }
+}
