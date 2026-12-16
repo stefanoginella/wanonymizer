@@ -18,8 +18,9 @@
 // where a rule's path meets its data in another shape than a string: it
 // ends at an array, an object, an integer, a float, or an enum, or goes
 // on through one of the last three or through a string that is not
-// serialized, or a * part meets an element of a string key, which a
-// list does not have. A path that ends at or meets N or b, or that the
+// serialized, or a * last part meets an element of a string key, which
+// a list does not have (a * middle part names each element, whatever
+// its key: M-008 D-30). A path that ends at or meets N or b, or that the
 // value does not hold, changes nothing.
 //
 // A rule with All takes every string under its path, whatever the
@@ -63,9 +64,11 @@ var ErrUnreadable = errors.New("unreadable serialized or JSON value")
 // value (RewriteJSON).
 type Rule struct {
 	// Path names the strings: keys joined by ".", and * for each
-	// element of a list, whose keys are integers; a key-name pattern,
-	// a part with * in it but not * alone (*_license), names each string
-	// key or property of its level whose name fits (M-008 D-26). An integer key
+	// element of a list, whose keys are integers, or, in a middle part,
+	// for each element of an array or object, whatever its key (M-008
+	// D-30); a key-name pattern, a part with * in it but not * alone
+	// (*_license), names each string key or property of its level whose
+	// name fits, in any part (M-008 D-26, D-30). An integer key
 	// matches its decimal form; an object property matches its name
 	// without its class. **.name names the property name of each object
 	// at any depth (M-005 D-32), in a serialized value each string key
@@ -294,10 +297,13 @@ func (w *walker) visit(n *node, states []state) error {
 						next = append(next, state{rule: st.rule, part: st.part, under: true})
 					}
 				case parts[st.part] == "*":
-					if !it.intKey {
-						// * names the elements of a list, which WordPress
-						// writes with integer keys: a string key holds
-						// data that no rule reads (D-05 fails closed).
+					if !it.intKey && st.part == len(parts)-1 {
+						// * at the end names the elements of a list, which
+						// WordPress writes with integer keys: a string key
+						// holds data that no rule reads (D-05 fails
+						// closed). In a middle part, * names each element
+						// of an array or object, whatever its key (M-008
+						// D-30): the rest of the path names the data.
 						return unreadable("a ruled list element with a string key", it.keyStart)
 					}
 					next = append(next, state{rule: st.rule, part: st.part + 1})

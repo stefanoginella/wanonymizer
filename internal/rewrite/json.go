@@ -62,12 +62,13 @@ func WalkJSONWith(value []byte, v Visitor) ([]byte, error) {
 // a serialized one (Rule): an object's property by its name, compared
 // byte for byte with its decoded name (each property of that name, when
 // an object holds it twice), an array's element by its index in
-// decimal, and * for each element of an array. As for a serialized
+// decimal, and * for each element of an array, or, in a middle part,
+// each property of an object too (M-008 D-30). As for a serialized
 // value, a path that meets its data in another shape than a string makes
 // the value unreadable, so that no ruled field is copied in a shape that
 // no rule reads: it ends at an object, an array, or a number, goes on
-// through a number or through a string that is not empty, or a * part
-// meets an object. A path that ends at or meets true, false, or null,
+// through a number or through a string that is not empty, or a * last
+// part meets an object. A path that ends at or meets true, false, or null,
 // or that the value does not hold, changes nothing. Under the path of an
 // All rule, every string is replaced and every other value stays.
 //
@@ -221,7 +222,9 @@ func (s *jsonScan) enterItem(states []state, array bool, name string, index int)
 				next = append(next, state{rule: st.rule, part: st.part, under: true})
 			}
 		case parts[st.part] == "*":
-			if !array {
+			// At the end of a path, * names an array's elements only; in a
+			// middle part, each property of an object too (M-008 D-30).
+			if !array && st.part == len(parts)-1 {
 				return nil, unreadable("a ruled list element in an object", s.pos)
 			}
 			next = append(next, state{rule: st.rule, part: st.part + 1})

@@ -1000,7 +1000,7 @@ their meta. WPForms Pro keeps each entry.
 | `wpforms_logs.message`, and `wpforms_tasks_meta.data` (a queued task's base64 JSON, such as an entry email) | emptied |
 | `wpforms_protected_files`: `file`, the protected upload's file name | a new file name, the one its entry's file gets |
 | `wpforms_protected_files.hash` and `wpforms_file_restrictions.password` | emptied |
-| a form's post (`wpforms` and `wpforms-template`): the notifications' `email`, `carboncopy`, `sender_address`, and `replyto` | the literal addresses replaced, merge tags kept; `sender_name` a name; every other byte kept, and swept |
+| a form's post (`wpforms` and `wpforms-template`): the notifications' `email`, `carboncopy`, `sender_address`, and `replyto` | the literal addresses replaced, merge tags kept; `sender_name` a name; every other byte kept, not swept: a definition (a field's defaults and placeholders, a provider's field map, a subject, a message) |
 | options: the license key and its hash, the WPForms Connect keys, the crypto key, the captcha, Stripe, and Square secrets and the geolocation keys of `wpforms_settings`, the tokens and secrets of the Stripe, Square, and PayPal connections and of the marketing providers, and Lite Connect's site key, nonce, and token | emptied; the site and publishable keys, account IDs, and modes kept, and swept |
 | `email-summaries-recipients` and `email-summaries-from-email` in `wpforms_settings` | the run's email |
 
@@ -1064,7 +1064,9 @@ and can still point to a person together with other records:
 - The form definitions keep every byte, not swept: a default value or
   a text that a site admin typed into a form, such as Gravity Forms'
   `defaultValue`, a Contact Form 7 tag's default in `_form`, a Ninja
-  Forms field's `default`, a label, or an HTML block, stays as it is,
+  Forms field's `default`, a WPForms
+  field's default values outside its notifications, a label, or an
+  HTML block, stays as it is,
   a name or an address in it too.
 - Choices, numbers, consents, and dates stay, beyond what the sweep
   finds: a date of birth in a date field, or a choice that names a
@@ -2156,10 +2158,9 @@ it is, and so can hold a word of either list.
   keeps `{admin_email}` and each recipient keeps its merge tags, while
   its literal addresses get the run's email; and a Fluent Forms form's
   `form_fields`, a form definition, keeps every byte, so the error text
-  in `validation_rules` → `email` → `message` stays as it is. The rest
-  of a WPForms form's JSON is still swept with name hints: a setting
-  under a hinted field name that the pack does not name, such as an
-  address part, takes that hint.
+  in `validation_rules` → `email` → `message` stays as it is; so does
+  the rest of a WPForms form's JSON, not swept, a provider's field map
+  and an address field's default values included.
 - The dates, such as `user_registered`, `post_date`, `comment_date`,
   and the dates of orders, and the order totals: they are kept as they
   are, on purpose (see

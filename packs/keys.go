@@ -100,6 +100,10 @@ type KeyRule struct {
 	// that is a hash whole, 32 or more hex digits; or "", so that every
 	// value that cannot be read with Fields is unreadable.
 	Else Rule
+	// Unswept tells that the strings of the value that no field's rule
+	// names keep their bytes, not swept (sweep: false beside the fields,
+	// M-008 D-30); false: they are swept, as inside a kept value.
+	Unswept bool
 	// Value is the text of the literal rule, when Rule is Literal (M-007
 	// D-07); else "".
 	Value string
@@ -112,7 +116,7 @@ type KeyRule struct {
 
 // equal reports whether two rules are the same.
 func (r KeyRule) equal(o KeyRule) bool {
-	return r.Rule == o.Rule && r.Value == o.Value && r.JSON == o.JSON && r.Else == o.Else &&
+	return r.Rule == o.Rule && r.Value == o.Value && r.JSON == o.JSON && r.Else == o.Else && r.Unswept == o.Unswept &&
 		slices.Equal(r.Fields, o.Fields) && slices.Equal(r.Addresses, o.Addresses)
 }
 
@@ -295,9 +299,11 @@ func (p pattern) anyGlob() string {
 // rule name (remove only for a key), the literal rule {value: "<text>"}
 // (M-007 D-07), or a mapping whose one key serialized or json maps each
 // field path to a rule, whose key address, if any, lists the addresses
-// of those fields (M-005 D-22), and whose key else, if any, is hash, the
+// of those fields (M-005 D-22), whose key else, if any, is hash, the
 // rule of a value that is a hash whole and no serialized or JSON text
-// (M-005 D-30). An error is at the line of the node, or of the part of
+// (M-005 D-30), and whose key sweep, if any, false leaves the strings
+// that no field's rule names unswept (M-008 D-30). An error is at the
+// line of the node, or of the part of
 // it that fails.
 func ruleOf(n *yaml.Node, key bool) (KeyRule, error) {
 	r, err := decodeRule(n, key)
@@ -353,7 +359,7 @@ func decodeRule(n *yaml.Node, key bool) (KeyRule, error) {
 		return KeyRule{}, errors.New("not a rule")
 	}
 	var form string
-	var fields, address, other *yaml.Node
+	var fields, address, other, sweep *yaml.Node
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		switch k := n.Content[i].Value; {
 		case k == "address" && address == nil:
@@ -364,6 +370,10 @@ func decodeRule(n *yaml.Node, key bool) (KeyRule, error) {
 			other = n.Content[i+1]
 		case k == "else":
 			return KeyRule{}, errors.New("else is named twice")
+		case k == sweepKey && sweep == nil:
+			sweep = n.Content[i+1]
+		case k == sweepKey:
+			return KeyRule{}, fmt.Errorf("%s is named twice", sweepKey)
 		case k != "serialized" && k != "json":
 			return KeyRule{}, fmt.Errorf("unknown key %q", k)
 		case fields != nil:
@@ -438,13 +448,37 @@ func decodeRule(n *yaml.Node, key bool) (KeyRule, error) {
 		}
 		elseRule = Hash
 	}
-	return KeyRule{Fields: out, JSON: form == "json", Addresses: addrs, Else: elseRule}, nil
+	unswept, err := sweepOf(sweep)
+	if err != nil {
+		return KeyRule{}, err
+	}
+	return KeyRule{Fields: out, JSON: form == "json", Addresses: addrs, Else: elseRule, Unswept: unswept}, nil
+}
+
+// sweepKey is the key beside the fields of a serialized or JSON value
+// that tells whether the strings that no field's rule names are swept
+// (M-008 D-30): sweep: false keeps them byte for byte.
+const sweepKey = "sweep"
+
+// sweepOf decodes the sweep key of a rule of a value's fields: true, the
+// default with no key, or false; it reports whether the value's other
+// strings are left unswept.
+func sweepOf(n *yaml.Node) (unswept bool, err error) {
+	if n == nil {
+		return false, nil
+	}
+	var swept bool
+	if n.Kind != yaml.ScalarNode || n.ShortTag() != "!!bool" || n.Decode(&swept) != nil {
+		return false, withLine(n.Line, fmt.Errorf("%s: true or false, whether the strings that no field's rule names are swept", sweepKey))
+	}
+	return !swept, nil
 }
 
 // checkPath reports whether a field path is keys joined by ".", each
-// non-empty, with * only as a whole part, but in the last part, which
-// can be a key-name pattern such as *_license, naming each key of its
-// level whose name fits (M-008 D-26); or, where rec is true (a JSON
+// non-empty: * as a whole part names each element of a list, and in a
+// middle part each element of an array or object, whatever its key; a
+// part can be a key-name pattern such as *_license, naming each key of
+// its level whose name fits (M-008 D-26, D-30); or, where rec is true (a JSON
 // value, or an empty-all field of either form), a recursive path
 // **.name, whose name is a property's: not *, and not an index, digits
 // only (M-005 D-32, record D-16).
@@ -461,12 +495,9 @@ func checkPath(path string, rec bool) error {
 		return nil
 	}
 	parts := strings.Split(path, ".")
-	for i, part := range parts {
+	for _, part := range parts {
 		if part == "" {
 			return fmt.Errorf("path %q: an empty part", path)
-		}
-		if part != "*" && strings.Contains(part, "*") && i < len(parts)-1 {
-			return fmt.Errorf("path %q: * only as a whole part, or in the last part as a key-name pattern", path)
 		}
 	}
 	return nil

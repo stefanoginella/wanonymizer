@@ -1599,8 +1599,8 @@ func mergeRule(base, add yaml.Node, key bool, prefix, kind, name, had, at string
 // address of base that shares one of their fields; an address of base
 // keeps only the fields whose role rules (country, state, city,
 // postcode) the merged fields still give, and goes when it is left
-// without a country or without a city and a postcode. add's else, if
-// any, replaces base's.
+// without a country or without a city and a postcode. add's else and
+// sweep, if any, replace base's.
 func mergeFields(base, add *yaml.Node) (yaml.Node, []string) {
 	form, bFields, bAddress, bElse := ruleParts(base)
 	_, aFields, aAddress, aElse := ruleParts(add)
@@ -1666,6 +1666,9 @@ func mergeFields(base, add *yaml.Node) (yaml.Node, []string) {
 	if e := cmp.Or(aElse, bElse); e != nil {
 		out.Content = append(out.Content, scalarNode("else"), e)
 	}
+	if w := cmp.Or(sweepNode(add), sweepNode(base)); w != nil {
+		out.Content = append(out.Content, scalarNode(sweepKey), w)
+	}
 	return out, gone
 }
 
@@ -1674,8 +1677,9 @@ func mergeFields(base, add *yaml.Node) (yaml.Node, []string) {
 // rules the PayPal order in the session value that woocommerce.yaml
 // rules (M-007 plan): base's fields, then each of add's that base does
 // not name, and base's addresses with add's. A field that both name with
-// other rules, or an else that the two do not give the same, is an error
-// that starts with what and names the field or else; paths of the two
+// other rules, or an else or a sweep that the two do not give the same,
+// is an error that starts with what and names the field, else, or sweep;
+// paths of the two
 // that can name one field, or a field in two addresses, fail as ruleOf
 // fails the joined rule.
 func joinFields(base, add *yaml.Node, key bool, what string) (yaml.Node, error) {
@@ -1683,6 +1687,11 @@ func joinFields(base, add *yaml.Node, key bool, what string) (yaml.Node, error) 
 	_, aFields, aAddress, aElse := ruleParts(add)
 	if (bElse == nil) != (aElse == nil) || bElse != nil && bElse.Value != aElse.Value {
 		return yaml.Node{}, fmt.Errorf("%s: else: an earlier pack rules it differently", what)
+	}
+	bSweep, errB := sweepOf(sweepNode(base))
+	aSweep, errA := sweepOf(sweepNode(add))
+	if errA == nil && errB == nil && aSweep != bSweep {
+		return yaml.Node{}, fmt.Errorf("%s: %s: an earlier pack rules it differently", what, sweepKey)
 	}
 	fields := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: slices.Clone(bFields.Content)}
 	for j := 0; j+1 < len(aFields.Content); j += 2 {
@@ -1717,6 +1726,9 @@ func joinFields(base, add *yaml.Node, key bool, what string) (yaml.Node, error) 
 	if bElse != nil {
 		out.Content = append(out.Content, scalarNode("else"), bElse)
 	}
+	if w := sweepNode(base); w != nil {
+		out.Content = append(out.Content, scalarNode(sweepKey), w)
+	}
 	if _, err := ruleOf(&out, key); err != nil {
 		return yaml.Node{}, fmt.Errorf("%s: %w", what, err)
 	}
@@ -1744,11 +1756,23 @@ func ruleParts(n *yaml.Node) (form, fields, address, other *yaml.Node) {
 			address = n.Content[i+1]
 		case "else":
 			other = n.Content[i+1]
+		case sweepKey:
 		default:
 			form, fields = k, n.Content[i+1]
 		}
 	}
 	return form, fields, address, other
+}
+
+// sweepNode returns the node of the sweep key of a rule of a value's
+// fields (M-008 D-30), nil when it has none.
+func sweepNode(n *yaml.Node) *yaml.Node {
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		if n.Content[i].Value == sweepKey {
+			return n.Content[i+1]
+		}
+	}
+	return nil
 }
 
 // scalarNode returns a node of a string.

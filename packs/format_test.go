@@ -78,7 +78,6 @@ func TestLoadRejectsAMalformedKeysWhenOrSerializedBlock(t *testing.T) {
 		{"serialized without fields", attachment, "          serialized: {}\n", "serialized"},
 		{"remove inside a serialized value", "image_meta.credit: empty", "image_meta.credit: remove", "remove"},
 		{"path with an empty part", "image_meta.credit", "image_meta..credit", "image_meta..credit"},
-		{"* inside a path part but the last", "image_meta.keywords.*", "image_meta.key*.*", "key*"},
 		{"a key-name pattern that meets a name", "image_meta.credit: empty", "image_meta.credit: empty\n            image_meta.cred*: empty", "cred*"},
 		{"paths that name one field", "image_meta.credit: empty", "image_meta.credit: empty\n            image_meta.*: empty", "image_meta.*"},
 		{"patterns of one length that match one name", "_transient_*: remove", "_transient_*: remove\n        \"*transient_x\": keep", "*transient_x"},

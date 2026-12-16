@@ -444,13 +444,16 @@ tables:
 
   # wp_posts: a form (post type wpforms) and a form template
   # (wpforms-template): post_content is the form's JSON, fields,
-  # settings, payments, providers, and meta. The notifications'
-  # recipients (email), copies (carboncopy), sender address, and reply-to
-  # address are lists of addresses whose merge tags ({admin_email},
+  # settings, payments, providers, and meta. The notifications
+  # (settings.notifications, keyed by their IDs): the recipients
+  # (email), copies (carboncopy), sender address, and reply-to address
+  # are lists of addresses whose merge tags ({admin_email},
   # {field_id="2"}) are kept and each literal address gets the run's
-  # email replacement; the sender's name gets a name. Every other byte is
-  # kept and swept. A form's revisions (post type revision) are kept and
-  # swept as every revision is.
+  # email replacement; the sender's name gets a name. Every other byte
+  # of the JSON is a definition, kept and not swept (sweep: false, D-30):
+  # a field's default values and placeholders, a provider's field map,
+  # a subject, and a message keep their bytes. A form's revisions (post
+  # type revision) are kept and swept as every revision is.
   - suffix: posts
     when:
       - column: post_type
@@ -458,21 +461,23 @@ tables:
         columns:
           post_content:
             json:
-              "**.email": email-list
-              "**.carboncopy": email-list
-              "**.sender_address": email-list
-              "**.replyto": email-list
-              "**.sender_name": sender-name
+              settings.notifications.*.email: email-list
+              settings.notifications.*.carboncopy: email-list
+              settings.notifications.*.sender_address: email-list
+              settings.notifications.*.replyto: email-list
+              settings.notifications.*.sender_name: sender-name
+            sweep: false
       - column: post_type
         value: wpforms-template
         columns:
           post_content:
             json:
-              "**.email": email-list
-              "**.carboncopy": email-list
-              "**.sender_address": email-list
-              "**.replyto": email-list
-              "**.sender_name": sender-name
+              settings.notifications.*.email: email-list
+              settings.notifications.*.carboncopy: email-list
+              settings.notifications.*.sender_address: email-list
+              settings.notifications.*.replyto: email-list
+              settings.notifications.*.sender_name: sender-name
+            sweep: false
 
   # wp_options: the license, the crypto key, the settings, the payment
   # and provider connections, and Lite Connect.

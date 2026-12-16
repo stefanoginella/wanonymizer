@@ -325,16 +325,20 @@ JSON one, takes the rules of its fields instead of one rule:
 - `json`: the same map for a JSON value. A field written with `\u`
   escapes is read decoded.
 
-A path joins the keys of each level with `.`; `*` stands for each
-element of a level, as a whole part only (`items.*.note`). A part
-compares with its key byte for byte, with case; an array element is
-named by its index, or by `*`. The last part can also be a key-name
-pattern, a name with `*` in it (`*_license`): it names each string
+A path joins the keys of each level with `.`; `*` as a whole part
+stands for each element of a level (`items.*.note`). A part compares
+with its key byte for byte, with case; an array element is named by
+its index, or by `*`. A `*` last part names the elements of a list
+only: an element there with a string key or a property name holds
+data in its key, so the value cannot be read. A `*` in a middle part
+names each element of its level, an array's or an object's, whatever
+its key (`settings.notifications.*.email`, where the notifications
+are keyed by their IDs). A part can also be a key-name pattern, a
+name with `*` in it (`*_license`, `*_conn.key`): it names each string
 key or property of its level whose name fits, `*` standing for any
-run of characters, never an index; give it `empty-all` when a key
-that fits may hold an array, which `empty` reads as a value that
-cannot be read. A `*` in a part but the last, other than a whole
-part, fails the load. A `json` path can also be recursive:
+run of characters, never an index; give a last part `empty-all` when
+a key that fits may hold an array, which `empty` reads as a value
+that cannot be read. A `json` path can also be recursive:
 `**.<property>` names the string of every property of that name at any
 depth, in arrays too, the property not digits only; a value of
 another shape there is read on, not emptied. A recursive path is never
@@ -360,11 +364,17 @@ Beside `serialized` or `json`:
 - `else: hash` gives the `hash` rule to a value that is no serialized or
   JSON text and is a hash whole, 32 or more hex digits. `hash` is the
   only rule that `else` takes.
+- `sweep: false` keeps the fields that no rule names byte for byte,
+  not swept, as a definition is kept (a WPForms form's JSON beside its
+  notification rules); `sweep: true`, the default, sweeps them. Any
+  other value fails the load. A config that rules fields of the value
+  keeps the pack's `sweep`, unless it gives its own; two packs that
+  give one value different `sweep` values fail the load.
 
 A value that the run cannot read whole, or whose ruled field holds
 another shape than the rule expects, is emptied, and the report counts
-it. The fields that no rule names are swept with their names, and a
-field ruled `keep` is swept too.
+it. The fields that no rule names are swept with their names, unless
+`sweep: false` keeps them, and a field ruled `keep` is swept too.
 
 ```yaml wanonymizer.yaml
 format: 1
@@ -673,8 +683,9 @@ after their entries. On stdin, a value that comes before its form's
 definition becomes filler, and the report counts it too. Inside a
 serialized or JSON entry value, each string takes the rule of its
 field's type, and the value keeps its structure; a WPForms `fields`
-JSON that its reader reads but the run cannot rewrite (a lone `\ud800`
-escape) is emptied, and the report counts it as unreadable. A string that the
+value that its reader rejects (a cut JSON, a serialized array), or
+reads but the run cannot rewrite (a lone `\ud800` escape), is emptied,
+also without `--strict`, and the report counts it as unreadable. A string that the
 reader gives no field (a key of the plugin's own) takes the rule that
 the column gives the fields of its value (`serialized:` or `json:`),
 if any, else it is swept; a key of `keys` that the reader takes as no
@@ -1508,8 +1519,9 @@ In short:
   submitter; empties the logs' message and the queued tasks' data, the
   card fields, the protected files' hashes, and the license, crypto
   key, captcha, payment, provider, and Lite Connect secrets; replaces
-  the form posts' notification addresses and sender name; and keeps
-  the gateway IDs.
+  the form posts' notification addresses and sender name
+  (`settings.notifications.*`), keeping every other byte of a form's
+  JSON unswept (`sweep: false`); and keeps the gateway IDs.
 - Contact Form 7: it reads the form tags of `_form` and rules
   Flamingo's `_field_<name>` keys by the tag of that name; replaces the
   mails' recipients and the addresses of their sender and headers;

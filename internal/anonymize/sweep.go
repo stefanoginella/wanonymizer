@@ -36,6 +36,9 @@ type place struct {
 	// names that the sweep gives are written in (M-010 D-03): its
 	// introducer's, else its statement's connection charset.
 	cs dump.Charset
+	// unswept: the strings of a serialized or JSON value that no field's
+	// rule names keep their bytes, not swept (ruledValue; M-008 D-30).
+	unswept bool
 }
 
 // sweepToken writes a row value that leaves the run without a rule, or
@@ -184,6 +187,10 @@ func ruledValue(sw *sweep.Sweeper, v []byte, fields []fieldRule, json bool, p pl
 		rules[i] = f.rule
 	}
 	rewriteWith := func(s *valueSweep, rules []rewrite.Rule) ([]byte, error) {
+		if p.unswept {
+			// The strings that no rule names keep their bytes (M-008 D-30).
+			s = nil
+		}
 		if json {
 			if s == nil {
 				return rewrite.RewriteJSON(v, rules)
