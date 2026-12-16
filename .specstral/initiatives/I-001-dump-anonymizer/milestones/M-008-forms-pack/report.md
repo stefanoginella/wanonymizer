@@ -19,7 +19,7 @@ Review round 1: 16 lens reviewers and 62 verifiers; 114 findings, 48 of them Med
 - [x] T-07: the Fluent Forms pack
 - [x] T-08: the Ninja Forms pack
 - [x] T-09: the report lines and the packs line, the README, and the uat import check `cmd/wanonymizer/testdata/uat/M-008.AC-07-import-check.md`
-- [ ] review
+- [x] review (16 lens reviewers in round 1, a second pass on unread files, 72 verifiers, 2 fix rounds, 2 re-reviews of each round; skipped: UI/a11y: no UI; agent instructions: no prompts, skills, agent files, AGENTS.md, or CLAUDE.md changed); open findings are blockers F-119, F-120, F-121, F-122
 - [ ] verify
 
 ## AC tests
