@@ -1000,7 +1000,7 @@ their meta. WPForms Pro keeps each entry.
 | `wpforms_logs.message`, and `wpforms_tasks_meta.data` (a queued task's base64 JSON, such as an entry email) | emptied |
 | `wpforms_protected_files`: `file`, the protected upload's file name | a new file name, the one its entry's file gets |
 | `wpforms_protected_files.hash` and `wpforms_file_restrictions.password` | emptied |
-| a form's post (`wpforms` and `wpforms-template`): the notifications' `email`, `carboncopy`, `sender_address`, and `replyto` | the literal addresses replaced, merge tags kept; `sender_name` a name; each literal address in a notification's `subject` and `message` and in a confirmation's `message` (and in the `notification_subject` and `confirmation_message` of a form before WPForms 1.4.3) replaced, the rest of that text kept and swept; every other byte kept, not swept: a definition (a field's defaults and placeholders, a provider's field map) |
+| a form's post (`wpforms` and `wpforms-template`): the notifications' `email`, `carboncopy`, `sender_address`, and `replyto` | the literal addresses replaced, merge tags kept; `sender_name` a name; each literal address in a notification's `subject` and `message` and in a confirmation's `message` (and in the `notification_subject` and `confirmation_message` of a form before WPForms 1.4.3) replaced, the rest of that text kept and swept; the legacy notification of a form before 1.4.3 (`settings.notification_email`, `notification_fromaddress`, `notification_replyto`) as the notifications' addresses, its `notification_fromname` a name; the PayPal Standard receiver `payments.paypal_standard.email` replaced; each key at any depth that WPForms' own debug output redacts (`password`, `form_locker_password`, `protection_password`, `protection_password_confirm`, `secret`, `client_secret`, `api_key`, `apikey`, `access_token`, `refresh_token`, `private_key`, `tgm-updater-key`) emptied whole; every other byte kept, not swept: a definition (a field's defaults and placeholders, a provider's field map, another add-on's settings) |
 | options: the license key and its hash, the WPForms Connect keys, the crypto key, the captcha, Stripe, and Square secrets and the geolocation keys of `wpforms_settings`, the tokens and secrets of the Stripe, Square, and PayPal connections and of the marketing providers, and Lite Connect's site key, nonce, and token | emptied; the site and publishable keys, account IDs, and modes kept, and swept |
 | `email-summaries-recipients` and `email-summaries-from-email` in `wpforms_settings` | the run's email |
 
@@ -1118,7 +1118,14 @@ and can still point to a person together with other records:
   Journey, Signature, Geolocation, and provider add-ons; and the
   Gravity Forms add-ons not named above. Their tables and keys are kept
   and swept, and their entry values, of a type that no pack maps, such
-  as a Ninja Forms `file_upload`, become filler, counted.
+  as a Ninja Forms `file_upload`, become filler, counted. A WPForms
+  add-on's settings inside a form's JSON are part of the form
+  definition, so they are kept byte for byte and not swept, also with
+  `--strict`: only the PayPal Standard receiver address and the keys
+  that WPForms' own debug output redacts (`form_locker_password`,
+  `password`, `secret`, `api_key`, `access_token`, and the like, at any
+  depth) have rules; any other add-on key that holds a name, an
+  address, or a secret stays as it is.
 - WPForms Pro was written from a copy of 2.0.3: a key of a later
   version is kept and swept. The WPForms pack is tested on generated
   dumps only, not by an import into a site with WPForms.

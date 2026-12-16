@@ -457,8 +457,18 @@ tables:
   # WPForms 1.4.3 (class-process.php:1565-1570, :1935-1943). Every other
   # byte of the JSON is a definition, kept and not swept (sweep: false,
   # D-30): a field's default values and placeholders and a provider's
-  # field map keep their bytes. A form's revisions (post type revision)
-  # are kept and swept as every revision is.
+  # field map keep their bytes. The keys outside the notifications that
+  # hold personal data or secrets have rules of their own: the legacy
+  # notification of a form before 1.4.3 (settings.notification_email,
+  # _fromaddress, _replyto, and _fromname, which class-process.php:1935
+  # reads in place of the notifications), the PayPal Standard add-on's
+  # receiver address, and, at any depth, each key of WPForms' own list
+  # of the keys whose values its debug output and logs redact
+  # (includes/functions/debug.php wpforms_debug_redact_sensitive_data of
+  # Lite 2.0.5.3), such as the Form Locker add-on's
+  # settings.form_locker_password: emptied whole. Another unread
+  # add-on's key in the JSON stays as it is (README). A form's revisions
+  # (post type revision) are kept and swept as every revision is.
   - suffix: posts
     when:
       - column: post_type
@@ -476,6 +486,23 @@ tables:
               settings.confirmations.*.message: emails-in-text
               settings.notification_subject: emails-in-text
               settings.confirmation_message: emails-in-text
+              settings.notification_email: email-list
+              settings.notification_fromaddress: email-list
+              settings.notification_replyto: email-list
+              settings.notification_fromname: sender-name
+              payments.paypal_standard.email: email
+              "**.password": empty-all
+              "**.form_locker_password": empty-all
+              "**.protection_password": empty-all
+              "**.protection_password_confirm": empty-all
+              "**.secret": empty-all
+              "**.client_secret": empty-all
+              "**.api_key": empty-all
+              "**.apikey": empty-all
+              "**.access_token": empty-all
+              "**.refresh_token": empty-all
+              "**.private_key": empty-all
+              "**.tgm-updater-key": empty-all
             sweep: false
       - column: post_type
         value: wpforms-template
@@ -492,6 +519,23 @@ tables:
               settings.confirmations.*.message: emails-in-text
               settings.notification_subject: emails-in-text
               settings.confirmation_message: emails-in-text
+              settings.notification_email: email-list
+              settings.notification_fromaddress: email-list
+              settings.notification_replyto: email-list
+              settings.notification_fromname: sender-name
+              payments.paypal_standard.email: email
+              "**.password": empty-all
+              "**.form_locker_password": empty-all
+              "**.protection_password": empty-all
+              "**.protection_password_confirm": empty-all
+              "**.secret": empty-all
+              "**.client_secret": empty-all
+              "**.api_key": empty-all
+              "**.apikey": empty-all
+              "**.access_token": empty-all
+              "**.refresh_token": empty-all
+              "**.private_key": empty-all
+              "**.tgm-updater-key": empty-all
             sweep: false
 
   # wp_options: the license, the crypto key, the settings, the payment

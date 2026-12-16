@@ -1536,8 +1536,12 @@ In short:
   the form posts' notification addresses and sender name
   (`settings.notifications.*`), and the literal addresses in a
   notification's subject and message and a confirmation's message
-  (`emails-in-text`), keeping every other byte of a form's JSON
-  unswept (`sweep: false`); and keeps the gateway IDs.
+  (`emails-in-text`), the legacy notification keys of a form before
+  1.4.3, and the PayPal Standard receiver address, and empties each key
+  of WPForms' own redaction list at any depth (`**.password`,
+  `**.form_locker_password`, `**.secret`, and the like), keeping every
+  other byte of a form's JSON unswept (`sweep: false`); and keeps the
+  gateway IDs.
 - Contact Form 7: it reads the form tags of `_form` and rules
   Flamingo's `_field_<name>` keys by the tag of that name; replaces the
   mails' recipients and the addresses of their sender and headers;
