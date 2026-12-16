@@ -83,10 +83,15 @@ func TestFluentFormsEmptiesTheGatewayCredentialsAndTheFeedWebhooks(t *testing.T)
 	}
 	b.WriteString("INSERT INTO `wp_fluentform_form_meta` VALUES " + strings.Join(rows, ",") + ";\n")
 
-	r, _, _ := anonymizeDump(t, b.String())
+	r, _, raw := anonymizeDump(t, b.String())
 	for _, s := range append(secrets, secret{"paypal_email", paypalEmail}) {
-		if strings.Contains(string(r.stdout), s.value) {
-			t.Errorf("the %s keeps its value %q in the output", s.where, s.value)
+		for _, out := range []struct {
+			what string
+			b    []byte
+		}{{"the output", r.stdout}, {"stderr", r.stderr}, {"the --report JSON", raw}} {
+			if strings.Contains(string(out.b), s.value) {
+				t.Errorf("the %s keeps its value %q in %s", s.where, s.value, out.what)
+			}
 		}
 	}
 	got := wooOptions(t, r.stdout)

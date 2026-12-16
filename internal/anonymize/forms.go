@@ -1132,7 +1132,24 @@ func (r *run) formStructured(tok dump.Token, orig []byte, b *formBlock, fv *form
 		}
 		return err
 	}
-	if err := read(true); err != nil {
+	// fieldsRead reports whether the rules of kr's fields alone read the
+	// value: beside the rule of every string, a field's path that meets a
+	// string where it reads an object would not tell.
+	fieldsRead := func() bool {
+		var rules []rewrite.Rule
+		for _, f := range kr.Fields {
+			rules = append(rules, rewrite.Rule{Path: f.Path, All: f.Rule == packs.EmptyAll,
+				Replace: func(old []byte) []byte { return old }})
+		}
+		var err error
+		if json {
+			_, err = rewrite.RewriteJSON(orig, rules)
+		} else {
+			_, err = rewrite.Rewrite(orig, rules)
+		}
+		return err == nil
+	}
+	if err := read(true); err != nil || kr.Fields != nil && !fieldsRead() {
 		seen = seen[:0]
 		if kr.Fields == nil || read(false) != nil {
 			return report.Counts{}, false, nil // text
