@@ -5,7 +5,7 @@ type: feature
 rigor: strict
 uat: yes
 status: building
-spec_hash: 6c831d523cbd120f3843e6583bf311ac649b5d4d21962cb2d48699ef2e45d34f
+spec_hash: 3dd7a540523c0714afb0bd3045752387a84db00ef16530e9beef650a4f3ee268
 ac_test_commits:
   - 684ae250dada2b2f94daca4d930e94faa077f7b8 6c831d523cbd
 ---
@@ -70,3 +70,7 @@ Five built-in packs for the versions that [R-011](../../../../research/R-011-for
 | D-11 | The form definitions are read by named readers written in Go, one per plugin format (Gravity Forms, Ninja Forms, Fluent Forms, Contact Form 7 tags, WPForms' per-field type); a pack names its reader and maps each field type to a rule in YAML | The user's choice (2026-12-15): each format has quirks that a path language handles badly (CF7's tag text, Gravity Forms' input IDs, Fluent Forms' nested containers); the packs stay YAML, as M-005's named `locations` roles do | A generic path language in the pack format: a config could describe other form plugins, but a mini-language in format 1 that is hard to test, and CF7's tags still need a special case |
 | D-12 | An entry value with no known field type (its field deleted, an add-on type that the pack does not map, or no definition of its form in the dump) becomes filler, and the report counts such values | The user's choice (2026-12-15): one safe rule for every value that the run cannot type, as D-01 and D-06 | Keep and sweep: names and street lines stay |
 | D-13 | A form address keeps its country and state, gets the fixed street value in its street lines and the fixed city value, and a postcode redrawn valid for the entry's country, or each digit redrawn (letters kept) when the entry holds no country; an entry whose postcode comes before its country waits in M-005's bounded hold | The user's choice (2026-12-15): addresses stay realistic and pass the plugins' postcode checks; no tax or shipping rule applies to a form | Street, city, and postcode filler: no hold, but the postcode no longer reads as one and may fail an admin's edit |
+
+## Amendments
+
+- D-19: AC-06's base compares allow `post_content` of a posts table to move from the emptied to the replaced class in both reports, as M-005 allowed `post_excerpt`: the form packs' rules inside `post_content` (WPForms form posts, the Contact Form 7 and Flamingo posts of `## Scope`) class the column replaced in every dump with a posts table (M-003 F-06), and no output value of `post_content` may change in a base dump. Why: the user's choice (2026-12-16); the compares could not pass with the rules that `## Scope` asks for.
