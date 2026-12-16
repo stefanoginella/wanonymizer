@@ -35,10 +35,7 @@ Review: 16 lens reviewers, a second pass, 72 verifiers, 2 fix rounds with re-rev
 - c65e990: go test -count=1 -timeout 20m -run 'TestAnonymizeReportsEachCoreTableItsKeysAndItsUnreadableValues|TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGoldenFixture|TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGeneratorMix|TestForms' ./cmd/wanonymizer/ → red (D-20, D-22): the post_name class lines pass, the base compares fail only on the packs line (no Fluent Forms or Ninja Forms pack yet); the inbound 310 post_name is kept, D-22 wants it emptied
 - d6a7e1d: go test -count=1 -run 'TestForms|TestTheReportsNameTheFormPacks' ./cmd/wanonymizer/ → 6 failing (D-23, D-24): the Fluent Stripe pm_ ID kept (F-27), wpforms_protected_files not matched and its file name kept (F-42), the GF file row key not the SHA-512 of the new URL (F-44), both draft uuids emptied (D-24); the F-09 canaries and the uat checklist fixes pass or are the AC-07 checklist
 - 12904a0: go test -count=1 -run 'TestForms|TestTheReportsNameTheFormPacks' ./cmd/wanonymizer/ → green: the code already reads a `_field_` value of a post of unknown type as a form entry value on stdin (D-32, fix round 2), so page 12's value is filler and the stdin count 5 (D-33)
-
-## Blockers
-
-- F-125: three D-34 `emails-in-text` rules of the `wpforms-template` post (packs/wpforms.yaml:517-519) have no golden-dump canary after both verify fix loops; the rules work, only the test is missing (decide in /specstral:uat M-008: add the canary, or accept)
+- 68e15e9: none (uat checklist) → green: checklist text only (D-36); the uat run of 2026-12-16 at 41558a7 passed every step with these changes
 
 ## Findings
 
@@ -51,7 +48,7 @@ Review: 16 lens reviewers, a second pass, 72 verifiers, 2 fix rounds with re-rev
 | F-05 | Medium | high | no | performance | internal/anonymize/forms.go:1297 | target-miss: every authored post kept twice (Ninja and CF7 posts su... | fixed in fbe62fb |
 | F-06 | High | medium | no | correctness | internal/forms/gravity.go:52 | wrong-result: GF draft `submitted_values/<field>/<input>` nested sh... | fixed in f5ef4a7 |
 | F-07 | High | high | no | security | packs/ninja-forms.yaml:242 | sensitive-data-exposure: other add-on licenses kept byte for byte, ... | fixed in 1c42095 |
-| F-125 | High | high | no | checker | DoD golden-dump canary item | check-failed: after fix loop 2, the `wpforms-template` post's D-34 ... | blocker |
+| F-125 | High | high | no | checker | DoD golden-dump canary item | check-failed: after fix loop 2, the `wpforms-template` post's D-34 ... | fixed in 655ae2b |
 | F-08 | Medium | high | no | test quality | Makefile:56 | skip-marker: the M-008 memory test never runs in make check or CI | fixed in 9dec937 |
 | F-09 | Medium | high | no | test quality | cmd/wanonymizer/testdata/gen-forms.py:613 | missing-ac-test: notification keys (GF from/replyTo/bcc, Ninja repl... | fixed in d6a7e1d |
 | F-10 | Medium | high | no | test quality | cmd/wanonymizer/m008_stdin_test.go:31 | missing-ac-test: stdin run scans no canary in stdout/stderr/report | fixed in f797279 |
@@ -97,11 +94,11 @@ Review: 16 lens reviewers, a second pass, 72 verifiers, 2 fix rounds with re-rev
 | F-116 | Medium | high | yes | correctness | packs/fluent-forms.yaml:692 | wrong-result: the email summary option's settings become email addr... | fixed in 1de2e06 |
 | F-117 | Medium | high | no | security | internal/anonymize/forms.go:264 | insecure-default: on a FILE, a form entry key of a post with no pos... | fixed in 7b5cc06 |
 | F-118 | Medium | high | no | security | internal/anonymize/anonymize.go:2977 | sensitive-data-exposure: `sender-name` keeps a bracketed or braced ... | fixed in 0aef699 |
-| F-119 | Medium | high | no | correctness | internal/anonymize/forms.go:174 | regression: posts before postmeta: a known page's `_field_` key is ... | fixed in e11d62d (red: posts first, pages 51 and 52 filled, FILE and stdin) |
-| F-120 | Medium | high | no | spec/intent | internal/anonymize/anonymize.go:3030 | ac-not-met: the sender-name tag grammar rejects real tags (GF `{Pho... | fixed in c76e6dc and 6cb4809 (red: 6 real tags became names; braced literal text kept as tags) |
-| F-121 | Medium | high | no | security | packs/wpforms.yaml:469 | sensitive-data-exposure: `sweep: false` keeps an address typed into... | fixed in 6c0f438 (record D-34; red: 3 addresses kept, FILE, stdin, --strict) |
-| F-122 | Medium | medium | no | security | packs/wpforms.yaml:464 | sensitive-data-exposure: `sweep: false` keeps add-on keys and the l... | fixed in cedd99d and e3c4d96 (record D-34; red: 4 keys kept, also --strict) |
-| F-123 | Medium | high | no | checker | DoD golden-dump canary item | check-failed: the D-34 WPForms keys of fix loop 1 have no canar... | fixed in 8891743 but for 3 template keys, F-125 (red: a rule removed from a scratch pack copy fails FILE, stdin, --strict) |
+| F-119 | Medium | high | no | correctness | internal/anonymize/forms.go:174 | regression: posts before postmeta: a known page's `_field_` key is ... | fixed in e11d62d |
+| F-120 | Medium | high | no | spec/intent | internal/anonymize/anonymize.go:3030 | ac-not-met: the sender-name tag grammar rejects real tags (GF `{Pho... | fixed in c76e6dc and 6cb4809 |
+| F-121 | Medium | high | no | security | packs/wpforms.yaml:469 | sensitive-data-exposure: `sweep: false` keeps an address typed into... | fixed in 6c0f438 (record D-34) |
+| F-122 | Medium | medium | no | security | packs/wpforms.yaml:464 | sensitive-data-exposure: `sweep: false` keeps add-on keys and the l... | fixed in cedd99d and e3c4d96 (record D-34) |
+| F-123 | Medium | high | no | checker | DoD golden-dump canary item | check-failed: the D-34 WPForms keys of fix loop 1 have no canar... | fixed in 8891743 but for 3 template keys, F-125 |
 | F-124 | Medium | high | no | checker | DoD README and pack docs item | check-failed: the docs say any GF label is a tag; a label with `@`... | fixed in 44141e1 (record D-35) |
 | F-56 | Low | high | no | simplicity | packs/gravity-forms.yaml:357 | duplicate-logic: types maps copied per table (drift breaks AC-02) | listed |
 | F-58 | Low | medium | no | simplicity | internal/anonymize/forms.go:683 | unneeded-code: forms branches for rules no types map uses (nickname... | listed |
@@ -150,3 +147,8 @@ Review: 16 lens reviewers, a second pass, 72 verifiers, 2 fix rounds with re-rev
 | D-32 | A Flamingo or Ninja Forms `_field_` value of a post whose type the run does not know (on stdin, where postmeta comes before posts; on a FILE without that post's wp_posts row) fails closed: it is read as the plugin's entry value, so a value that no definition types is filler and counted (D-06, D-12); another plugin's `_field_` key of such a post is filled too, and the README says so; a post the run knows to be of another type keeps no rule (D-25) | The user's choice (2026-12-16, gate 3): AC-04 holds on stdin, and nothing leaks (F-04, F-23, F-117) | Keep and sweep such values, the risk named in the README: AC-04 not met on stdin |
 | D-34 | The WPForms form post (D-30, `sweep: false`) also rules its notification `subject` and `message`, `settings.confirmations.*.message`, and the legacy `notification_subject` and `confirmation_message` with `emails-in-text`; the legacy notification keys (`notification_email`, `notification_fromaddress`, `notification_replyto` email-list, `notification_fromname` sender-name); `payments.paypal_standard.email` email; and empties each key of WPForms' own redaction list at any depth (`**.<key>`: password, form_locker_password, protection_password, secret, client_secret, api_key, access_token, refresh_token, private_key, and the like) | AC-03 (literal addresses of notification and confirmation settings) and the Out-of-scope promise that add-on keys are not kept as they are (F-121, F-122); other unread add-on keys stay unswept in a form definition, named in the README | Sweep the whole form post again: D-30's field references and defaults change |
 | D-35 | A braced text with an `@` stays no merge tag in a sender name, also a Gravity Forms field tag whose label holds an `@`; the README and docs/packs.md say so (F-124) | Fail-closed as F-118: such text gets a name, so no address in braces is kept; the copy's mail is blocked, so a broken tag costs little | Accept an `@` in a GF label, as Gravity Forms does: a braced address with a colon and an ID would keep its bytes |
+
+## UAT log
+
+- change: the AC-07 DDEV import check (2026-12-16, at 41558a7) passed every step after six setup workarounds (WordPress 7.2 for Flamingo 2.7.0; DDEV rewrote wp-config.php and dropped the HTTP block; Fluent Forms' contact form had no notification; plain permalinks; Ninja Forms 3.16.3 moved its list to REST; Gravity Forms rejects `@example.com` on a submission) → D-36, fixed in 68e15e9
+- bug: F-125, the WPForms template's three D-34 `emails-in-text` keys had no canary → fixed in 655ae2b (red: 9 failing with the three template rules removed: each key kept its canary, FILE, stdin, --strict)
