@@ -11,6 +11,7 @@ ac_test_commits:
   - d2e6aad91a1be6e0aec9d74bef043a2ccd6ce886 3dd7a540523c
   - c65e990cd9b97222acae468b3655be20c5422efd f498db095516
   - d6a7e1d1571fb611b5bdabd1d89dd20233a3dfe2 8e118c30738f
+  - 12904a0255b9f9c81cc3f410d2116edd0566fa65 e9fa8b57301b
 ---
 
 ## Goal
