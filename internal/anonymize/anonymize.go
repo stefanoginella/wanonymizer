@@ -2997,22 +2997,24 @@ func mergeTags(s string) [][2]int {
 //   - a word: {admin_email}, {site_name}, {all_fields};
 //   - words joined by dots, Fluent Forms': {inputs.email},
 //     {wp.admin_email}, {inputs.names.first_name}; and its date
-//     smartcode, date. and any PHP date format: {date.m/d/Y},
-//     {date.d M Y};
+//     smartcode, date. and a PHP date format (phpDateFormat):
+//     {date.m/d/Y}, {date.d M Y};
 //   - a word, a colon, and a value with no space, Ninja Forms' and
 //     Gravity Forms': {wp:site_title}, {field:email_1},
 //     {user:display_name}, {all_fields:noadmin};
-//   - a Gravity Forms date, creator, or all-fields tag with a colon and
-//     any value: {date_created:format:d M Y}, {created_by:first_name};
+//   - a Gravity Forms date tag with its options and a PHP date format
+//     (gfDateTag): {date_created:format:d M Y};
 //   - a Gravity Forms field tag (gfFieldTag): any label, a colon, a
-//     field or input ID, and maybe a colon and any modifier:
-//     {Name (First):1.3}, {Phone: Mobile:3}, {Email:2:value};
+//     field or input ID, and maybe a colon and Gravity Forms' own
+//     modifiers: {Name (First):1.3}, {Phone: Mobile:3},
+//     {Email:2:value}, {Date:4:year, urlencode};
 //   - a word and attributes word="value", WPForms': {field_id="3"},
 //     {query_var key="ref"}, {date format="F j, Y"}.
 //
 // A word is ASCII letters, digits, and _, not starting with a digit;
 // a dot-joined part may hold - too. No tag holds a line break. Any other
-// braced text, such as a name with a space ({Ann Lee}), is no tag.
+// braced text, such as a name with a space ({Ann Lee}, {date.Ann Lee},
+// {X:1:Ann Lee}, {created_by:Ann Lee}), is no tag.
 func mergeTagText(t string) bool {
 	word := func(s string) bool {
 		if s == "" || s[0] >= '0' && s[0] <= '9' {
@@ -3026,7 +3028,7 @@ func mergeTagText(t string) bool {
 	if strings.ContainsAny(t, "\r\n") {
 		return false
 	}
-	if format, ok := strings.CutPrefix(t, "date."); ok && format != "" {
+	if format, ok := strings.CutPrefix(t, "date."); ok && phpDateFormat(format) {
 		return true
 	}
 	if parts := strings.Split(t, "."); len(parts) > 1 && word(parts[0]) {
@@ -3041,11 +3043,11 @@ func mergeTagText(t string) bool {
 		}
 	}
 	if head, rest, ok := strings.Cut(t, ":"); ok && word(head) && rest != "" {
-		if !strings.ContainsAny(rest, " \t") || slices.Contains(gfAnyValueTags, strings.ToLower(head)) {
+		if !strings.ContainsAny(rest, " \t") || gfDateTag(head, rest) {
 			return true
 		}
 	}
-	if gfFieldTag.MatchString(t) {
+	if m := gfFieldTag.FindStringSubmatch(t); m != nil && (m[1] == "" || gfModifiers(m[2])) {
 		return true
 	}
 	return wpformsTag(t, word)
@@ -3054,14 +3056,89 @@ func mergeTagText(t string) bool {
 // gfFieldTag is the text of a Gravity Forms field merge tag, by its own
 // pattern '/{[^{]*?:(\d+(\.\w+)?)(:(.*?))?}/mi' (common.php:1469 of
 // 3.2.3.1): a label, a colon, a field ID and maybe a dot and an input,
-// and maybe a colon and a modifier.
-var gfFieldTag = regexp.MustCompile(`^[^{]*?:\d+(?:\.\w+)?(?::.*)?$`)
+// and maybe a colon and the modifiers, the second submatch.
+var gfFieldTag = regexp.MustCompile(`^[^{]*?:\d+(?:\.\w+)?(:(.*))?$`)
 
-// gfAnyValueTags are the Gravity Forms tags whose value after the colon
-// can hold a space, by their own patterns (common.php:1479, :1499,
-// :1705, :1842 of 3.2.3.1): a date format, a creator property, and the
-// all-fields and pricing-fields modifiers.
-var gfAnyValueTags = []string{"date_created", "date_updated", "payment_date", "today", "created_by", "all_fields", "pricing_fields"}
+// gfFieldModifiers are the modifiers of a Gravity Forms field merge tag
+// that Gravity Forms 3.2.3.1 reads (common.php replace_field_variable,
+// includes/fields/*.php get_value_merge_tag, the date field's list).
+var gfFieldModifiers = []string{
+	"value", "label", "admin", "numeric", "qty", "price", "currency", "urlencode", "text", "html", "url",
+	"download", "clean", "id", "img_url", "title", "caption", "description", "alt", "e164", "code", "count",
+	"hour", "minute", "ampm", "year", "month", "day", "ymd", "ymd_dash", "ymd_dot", "ymd_slash", "mdy",
+	"mdy_dash", "mdy_dot", "mdy_slash", "dmy", "dmy_dash", "dmy_dot", "dmy_slash",
+}
+
+// gfModifiers reports whether s is a comma-separated list of Gravity
+// Forms field modifiers, each trimmed and without case, as Gravity Forms
+// splits them (common.php:7486-7490).
+func gfModifiers(s string) bool {
+	for m := range strings.SplitSeq(s, ",") {
+		if !slices.Contains(gfFieldModifiers, strings.ToLower(strings.TrimSpace(m))) {
+			return false
+		}
+	}
+	return true
+}
+
+// gfDateTag reports whether head and rest, a tag's text before and after
+// its first colon, are a Gravity Forms date tag (common.php:1705-1760 of
+// 3.2.3.1): date_created, date_updated, payment_date, or today, and
+// colon-separated options (human, diff, raw, timestamp, time), format
+// followed by a PHP date format whose colons are escaped (\:).
+func gfDateTag(head, rest string) bool {
+	if !slices.Contains([]string{"date_created", "date_updated", "payment_date", "today"}, strings.ToLower(head)) {
+		return false
+	}
+	parts := strings.Split(strings.ReplaceAll(rest, `\:`, "\x00"), ":")
+	for i := 0; i < len(parts); i++ {
+		switch parts[i] {
+		case "human", "diff", "raw", "timestamp", "time":
+		case "format":
+			i++
+			if i == len(parts) || !phpDateFormat(strings.ReplaceAll(parts[i], "\x00", `\:`)) {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// phpDateFormat reports whether s is a PHP date format as a sender's
+// merge tag holds one: PHP date format letters, each alone between
+// separators (/ - . : , and space) or with the S suffix after d or j
+// (jS), and backslash escapes. So a word such as Ann, whose letters are
+// format letters too, is no date format.
+func phpDateFormat(s string) bool {
+	const letters = "dDjlNSwzWFmMntLoXxYyaABgGhHisuveIOPpTZcrU"
+	if s == "" {
+		return false
+	}
+	prev := byte(0) // the format letter just before, 0 after a separator
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c == '\\':
+			if i++; i == len(s) {
+				return false
+			}
+			prev = 0
+		case strings.IndexByte("/-.:, ", c) >= 0:
+			prev = 0
+		case strings.IndexByte(letters, c) < 0:
+			return false
+		case prev == 0:
+			prev = c
+		case c == 'S' && (prev == 'd' || prev == 'j'):
+			prev = 'S'
+		default:
+			return false
+		}
+	}
+	return true
+}
 
 // isWordByte reports whether c is an ASCII letter, digit, or _.
 func isWordByte(c rune) bool {

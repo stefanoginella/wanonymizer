@@ -49,3 +49,35 @@ func TestF120SenderNameKeepsEachPluginsRealMergeTags(t *testing.T) {
 		}
 	}
 }
+
+// F-120 (M-008 Scope: from_name a name): braced text that has the shape
+// of a plugin's tag but not its values is no tag, so its text gets a
+// name: a Fluent Forms date. whose format is no PHP date format, a
+// Gravity Forms field tag whose modifier is none of Gravity Forms', and
+// a creator tag whose property holds a space.
+func TestF120SenderNameNamesBracedTextOutsideThePluginsTagValues(t *testing.T) {
+	const q, bt = "\x27", "\x60"
+	golden := readTestdata(t, formsFixture+".sql")
+	var b bytes.Buffer
+	b.Write(golden[:bytes.Index(golden, []byte("\n--\n-- Table structure"))])
+	b.WriteString("\n" + createTableOf(t, golden, "wp_nf3_action_meta"))
+	names := []string{"{date.Rcnry Lee}", "{X:1:Rcnry Lee}", "{created_by:Rcnry Lee}", "{date_created:format:Rcnry Lee}"}
+	var rows []string
+	for i, n := range names {
+		rows = append(rows, "("+strconv.Itoa(i+1)+",1,"+q+"from_name"+q+","+q+n+q+","+q+"from_name"+q+","+q+n+q+")")
+	}
+	b.WriteString("INSERT INTO " + bt + "wp_nf3_action_meta" + bt + " VALUES " + strings.Join(rows, ",") + ";\n")
+	b.WriteString("\n-- Dump completed\n")
+
+	r, _ := wooRun(t, b.Bytes(), testutil.Realistic, testutil.FileInput, "f120 braced names")
+	mustExit(t, r, 0)
+	out := wooRows(t, r.stdout, "wp_nf3_action_meta")
+	if len(out) != len(names) {
+		t.Fatalf("%d rows, want %d", len(out), len(names))
+	}
+	for i, row := range out {
+		if strings.Contains(row[3], "Rcnry") {
+			t.Errorf("row %s value %q, want the braced name %q replaced", row[0], row[3], names[i])
+		}
+	}
+}
