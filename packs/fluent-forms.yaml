@@ -239,7 +239,9 @@ tables:
   # referrer in response, which can hold the resume link
   # (?fluent_state=); the Stripe extras of a payment form's draft get
   # the rules of a submission's (the payment method ID emptied); the IP
-  # gets the IP rule; the page URL is kept and swept. response holds the values so
+  # gets the IP rule. The page URL, which can hold the same resume link,
+  # gets the file-url rule: its query and fragment dropped, a URL that
+  # ends in / kept as it is (a last path part gets a new name). response holds the values so
   # far, as a submission's, by its fields' elements, a logged-in user's
   # names that user's new names (D-02). The form and user IDs, the type,
   # the step, the browser and device, and the dates are kept.
@@ -273,7 +275,7 @@ tables:
             state: __checkout_billing_address_details.state
             city: __checkout_billing_address_details.city
             postcode: __checkout_billing_address_details.postal_code
-      source_url: keep
+      source_url: file-url
       browser: keep
       device: keep
       ip: ip

@@ -336,8 +336,10 @@ tables:
   # wp_gf_draft_submissions: Save and Continue drafts. The resume token
   # (uuid), the table's primary key, which opens the draft, gets the hash
   # rule: a new token per draft, unique in the run (D-24). The page URL
-  # of a resumed draft ends in the same token (?gf_token=<uuid>), which
-  # gets the same new token there; any other page URL is kept and swept.
+  # of a resumed draft holds the same token in its query
+  # (?gf_token=<uuid>), so the page URL, here and in the partial entry,
+  # gets the file-url rule, which drops its query and fragment and keeps
+  # a URL that ends in / as it is (a last path part gets a new name).
   # The email and IP get their kinds. The submission JSON holds the
   # values by input ID twice (submitted_values, a multi-input field as an
   # object of its inputs, and partial_entry), each by its field's type,
@@ -351,12 +353,12 @@ tables:
       email: email
       date_created: keep
       ip: ip
-      source_url: hash
+      source_url: file-url
       submission:
         json:
           partial_entry.ip: ip
           partial_entry.user_agent: empty
-          partial_entry.source_url: hash
+          partial_entry.source_url: file-url
           "**.uploaded_filename": file-url
     forms:
       - role: entries
