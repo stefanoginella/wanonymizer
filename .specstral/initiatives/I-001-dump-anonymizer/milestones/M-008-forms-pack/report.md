@@ -37,6 +37,10 @@ Review: 16 lens reviewers, a second pass, 72 verifiers, 2 fix rounds with re-rev
 - 12904a0: go test -count=1 -run 'TestForms|TestTheReportsNameTheFormPacks' ./cmd/wanonymizer/ → green: the code already reads a `_field_` value of a post of unknown type as a form entry value on stdin (D-32, fix round 2), so page 12's value is filler and the stdin count 5 (D-33)
 - 68e15e9: none (uat checklist) → green: checklist text only (D-36); the uat run of 2026-12-16 at 41558a7 passed every step with these changes
 
+## Blockers
+
+- Gate 3: correct the AC-07 checklist again (D-37), as c5a133d does? It fixes F-126 and F-127 of the uat fix review: the CF7, Ninja Forms, and Fluent Forms submissions of step 9 use `uat@example.com` again, as the uat run did (only Gravity Forms needs `uat@example.org`), and a count check follows the Fluent Forms notification copy (prints `1`), as the run checked it. The CLI records one AC-test commit per approval, so c5a133d needs its own.
+
 ## Findings
 
 | ID | Severity | Confidence | Pre-existing | Lens | Location | Text | Result |
@@ -49,6 +53,8 @@ Review: 16 lens reviewers, a second pass, 72 verifiers, 2 fix rounds with re-rev
 | F-06 | High | medium | no | correctness | internal/forms/gravity.go:52 | wrong-result: GF draft `submitted_values/<field>/<input>` nested sh... | fixed in f5ef4a7 |
 | F-07 | High | high | no | security | packs/ninja-forms.yaml:242 | sensitive-data-exposure: other add-on licenses kept byte for byte, ... | fixed in 1c42095 |
 | F-125 | High | high | no | checker | DoD golden-dump canary item | check-failed: after fix loop 2, the `wpforms-template` post's D-34 ... | fixed in 655ae2b |
+| F-126 | Low | high | no | spec/intent | spec.md:87 | scope-creep: step 9 submissions moved to example.org beyond D-36 | blocker |
+| F-127 | Low | medium | no | test quality | M-008.AC-07-import-check.md:158 | missing-ac-test: no check of the Fluent copy step | blocker |
 | F-08 | Medium | high | no | test quality | Makefile:56 | skip-marker: the M-008 memory test never runs in make check or CI | fixed in 9dec937 |
 | F-09 | Medium | high | no | test quality | cmd/wanonymizer/testdata/gen-forms.py:613 | missing-ac-test: notification keys (GF from/replyTo/bcc, Ninja repl... | fixed in d6a7e1d |
 | F-10 | Medium | high | no | test quality | cmd/wanonymizer/m008_stdin_test.go:31 | missing-ac-test: stdin run scans no canary in stdout/stderr/report | fixed in f797279 |
