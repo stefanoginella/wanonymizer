@@ -5,7 +5,7 @@ type: feature
 rigor: strict
 uat: yes
 status: building
-spec_hash: 8e118c30738f57f300e768f77f1562b4058c4f6beecbaecea2dc1421247a37aa
+spec_hash: e9fa8b57301bb63c9ba570473a431565f08a988f82f9254809abe65b66296796
 ac_test_commits:
   - 684ae250dada2b2f94daca4d930e94faa077f7b8 6c831d523cbd
   - d2e6aad91a1be6e0aec9d74bef043a2ccd6ce886 3dd7a540523c
@@ -81,3 +81,4 @@ Five built-in packs for the versions that [R-011](../../../../research/R-011-for
 - D-22: The Flamingo inbound message's `post_name`, a slug of its subject, is emptied; it adds to the Contact Form 7 bullet of `## Scope`, which turns the subject (`post_title`) into filler. Why: the user's choice (2026-12-16): a name in a subject stays in its slug, and Flamingo never shows a message's URL. Rejected: filler of the same length; a slug made again from the filler subject (one more rule); keep and sweep (the name stays).
 - D-23: The AC tests are corrected after the review (the user's choice, 2026-12-16): the AC-07 uat checklist installs Gravity Forms from the mirror's tag `3.2.3.1` with a failing download, clears Mailpit before step 9, and proves each plugin's list and entry screen and the Contact Form 7 merge tags by reading stored values; the forms fixture holds a canary in every field that `## Scope` rules (AC-01), the Fluent Forms Stripe payment method ID is emptied (D-08), `wpforms_protected_files` has the plugin's own columns and file name, and the Gravity Forms file row's key is the SHA-512 of its new URL. Why: the review found tests weaker than their ACs (F-01, F-09, F-22, F-24 to F-27, F-42, F-44).
 - D-24: The Gravity Forms draft `uuid`, the table's primary key, gets the `hash` rule (a new value per draft, unique in the run) in place of being emptied; it changes the `gf_draft_submissions` item of `## Scope`. Why: the user's choice (2026-12-16): two emptied drafts break the import (F-03), and the old resume link still stops working. Rejected: keep it (the resume link opens the person's draft on the live site).
+- D-33: AC-04's stdin test follows record D-32: on stdin, where postmeta comes before posts, a `_field_` value of a post whose type the run does not know yet is read as a form entry value, so the forms fixture's page 12 `_field_kcnry_color` is filler and the stdin report counts 5 values with no known type (a FILE run keeps it and counts 4). Why: the user's choice (2026-12-16); the stdin template could not pass under D-32.

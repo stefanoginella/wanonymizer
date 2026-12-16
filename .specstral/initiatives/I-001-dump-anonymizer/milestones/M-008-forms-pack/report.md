@@ -31,7 +31,6 @@ Review round 1: 16 lens reviewers and 62 verifiers; 114 findings, 48 of them Med
 
 ## Blockers
 
-- Gate 3: AC-test fix after D-32: `TestFormsOnStdinFillTheEntryValuesBeforeTheirDefinition` (d6a7e1d) keeps page 12's `_field_kcnry_color` on stdin (`cmd/wanonymizer/testdata/forms.stdin.want.sql:1195`) and wants 4 values without a type on stdin (`m008_helpers_test.go:76`, used at `m008_stdin_test.go:33`); under D-32 the value is filler and the stdin count is 5 (the FILE count stays 4); `gen-forms.py:1148` needs an untyped filler cell in the stdin simulation.
 - F-119: posts before postmeta: a known page's `_field_` key is filled and counted, against D-32 (`internal/anonymize/forms.go:174`).
 - F-120: the `sender-name` tag grammar rejects real merge tags (Gravity Forms `{Phone: Mobile:3}`, Fluent Forms `{date.m/d/Y}`), so they become names (AC-03).
 - F-121: `sweep: false` keeps an address typed into a WPForms notification subject or message, or a confirmation message (AC-03).
