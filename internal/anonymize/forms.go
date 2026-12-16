@@ -586,6 +586,15 @@ func (r *run) formPlain(tok dump.Token, orig []byte, b *formBlock, fv *formVals,
 		return counts, true, err
 	case packs.Postcode:
 		return report.Counts{}, true, r.formSetPostcode(d.group, string(orig), p.limit)
+	case packs.EmailsInText:
+		// WriteValue drops an introducer: the value is read in the
+		// connection charset.
+		kept.cs = r.stmt.Charset()
+		v, counts, err := r.sweptText(orig, kept, unreadable)
+		if err != nil {
+			return counts, true, r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", column, err))
+		}
+		return counts, true, r.writeValue(v)
 	}
 	// WriteValue drops an introducer: the value is read in the connection
 	// charset.
@@ -1031,6 +1040,8 @@ func (r *run) formRule(json bool, cs dump.Charset, kept *keptFields, ferr *error
 			return kept.sweep(r.sw, old, limit, rcs), nil
 		case d.rule == packs.Postcode:
 			return []byte(r.formPostcode(string(old), addrOf(d.group))), nil
+		case d.rule == packs.EmailsInText:
+			return r.sweptField(old, limit, rcs, kept)
 		}
 		v, err := r.formReplace(d.rule, old, limit, rcs, person)
 		cp = rr.Count != nil && nameRule(d.rule)

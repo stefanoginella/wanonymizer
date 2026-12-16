@@ -2382,12 +2382,36 @@ func (r *run) value(tok dump.Token, c int) error {
 			return r.writeValue(r.password)
 		}
 	}
+	if rule == packs.EmailsInText {
+		return r.sweptTextColumn(tok, c)
+	}
 	// WriteValue drops an introducer: the value is read in the
 	// connection charset.
 	v, err := r.replaceText(rule, fields.Value, tok.Decode(), r.cols[c].length, r.stmt.Charset())
 	if err != nil {
 		return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", r.cols[c].name, err))
 	}
+	return r.writeValue(v)
+}
+
+// sweptTextColumn writes the value of column c of a decided row, a
+// string that is not empty, under the emails-in-text rule: its addresses
+// replaced and the rest swept as a kept column's value is (sweptText),
+// counted as the column's sweep (M-004 D-01).
+func (r *run) sweptTextColumn(tok dump.Token, c int) error {
+	col := r.cols[c]
+	// WriteValue drops an introducer: the value is read in the
+	// connection charset.
+	p := place{limit: col.length, kept: true, unique: col.unique, cs: r.stmt.Charset()}
+	v, counts, err := r.sweptText(tok.Decode(), p, func() { r.rep.UnreadableColumn(r.stmt.Table, col.name) })
+	if err != nil {
+		return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", col.name, err))
+	}
+	s := &r.sweptCols[c]
+	if tok.Type == dump.TokString {
+		s.rows++ // the sweep reads strings only
+	}
+	s.changed.Add(counts)
 	return r.writeValue(v)
 }
 
@@ -2457,6 +2481,19 @@ func (r *run) keyValue(tok dump.Token) error {
 		// D-29), and its sweep is counted with the key's table.
 		r.row.sweptInside = true
 		return r.sweepKeyValue(tok)
+	}
+	if kr.Fields == nil && kr.Rule == packs.EmailsInText {
+		// The addresses replaced and the rest swept, as a kept value is,
+		// counted with the key's table.
+		col := r.cols[r.valueCol]
+		p := place{limit: col.length, kept: true, unique: col.unique, cs: r.stmt.Charset()}
+		v, counts, err := r.sweptText(tok.Decode(), p, func() { r.rep.Unreadable(r.stmt.Table, r.row.keyName) })
+		if err != nil {
+			return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", col.name, err))
+		}
+		r.row.swept.Add(counts)
+		r.row.sweptInside = true
+		return r.writeValue(v)
 	}
 	if kr.Fields == nil {
 		col := r.cols[r.valueCol]
@@ -2619,6 +2656,9 @@ func (r *run) fieldRules(kr packs.KeyRule, cs dump.Charset, addrs *valueAddresse
 		draw := func(old []byte, limit int) ([]byte, error) {
 			if rule == packs.Keep {
 				return kept.sweep(r.sw, old, limit, rcs), nil
+			}
+			if rule == packs.EmailsInText {
+				return r.sweptField(old, limit, rcs, kept)
 			}
 			if rule == packs.City || rule == packs.Postcode {
 				if v, ok := addrs.value(path); ok && (limit == 0 || utf8.RuneCountInString(v) <= limit) {
@@ -2905,6 +2945,48 @@ func (r *run) emailsInText(orig string, limit int) (string, error) {
 		return "", fmt.Errorf("the column declares %d characters, too few for a replacement", limit)
 	}
 	return build(room)
+}
+
+// sweptText returns the emails-in-text rule's replacement of orig, a row
+// value that is no serialized or JSON field, swept at p as a kept value
+// is (M-005 F-22): each address replaced, then the rest of the text
+// swept for phones, IPs, tokens, and the other detectors' finds. The
+// replacements sit at example.com, a reserved domain that the sweep
+// keeps (D-10), so no replaced address is swept again. A swept value
+// that starts like a serialized value and cannot be read whole is
+// emptied, and unreadable is called (D-09). It returns what the sweep
+// changed in the value.
+func (r *run) sweptText(orig []byte, p place, unreadable func()) ([]byte, report.Counts, error) {
+	v, err := r.replace(packs.EmailsInText, orig, p.limit, p.cs)
+	if err != nil || len(v) == 0 {
+		return v, report.Counts{}, err
+	}
+	out, did, ok := sweepValue(r.sw, v, p)
+	if !ok {
+		unreadable()
+		return []byte{}, report.Counts{}, nil
+	}
+	for range did.unreadable {
+		unreadable()
+	}
+	r.neverN += did.counts.Never
+	if bytes.Equal(out, v) {
+		return v, report.Counts{}, nil
+	}
+	return out, countsOf(did.counts), nil
+}
+
+// sweptField returns the emails-in-text rule's replacement of old, a
+// string inside a serialized or JSON value, in limit characters (0 for
+// none), swept as a kept field is (keptFields), so that its sweep counts
+// with the value's: each address replaced, then the rest swept; the
+// replacements sit at a reserved domain that the sweep keeps.
+func (r *run) sweptField(old []byte, limit int, cs dump.Charset, kept *keptFields) ([]byte, error) {
+	v, err := r.replace(packs.EmailsInText, old, limit, cs)
+	if err != nil || len(v) == 0 {
+		return v, err
+	}
+	return kept.sweep(r.sw, v, limit, cs), nil
 }
 
 // notAddress reports whether a part of an email list, without the spaces

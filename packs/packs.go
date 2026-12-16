@@ -232,7 +232,8 @@ const (
 	// rule's replacement and keeps every other byte: merge tags, names,
 	// line ends, the brackets of Name <address>, and header words such as
 	// Reply-To: (M-008 D-16). An address at a reserved domain, which the
-	// sweep keeps, is replaced too.
+	// sweep keeps, is replaced too. The rest of the text is kept as keep
+	// keeps a value, so still swept (M-005 F-22).
 	EmailsInText Rule = "emails-in-text"
 
 	// EmptyAll empties every string under a field's path, whatever the
