@@ -671,7 +671,9 @@ FILE: it reads the definitions first, also those that a dump writes
 after their entries. On stdin, a value that comes before its form's
 definition becomes filler, and the report counts it too. Inside a
 serialized or JSON entry value, each string takes the rule of its
-field's type, and the value keeps its structure. A string that the
+field's type, and the value keeps its structure; a WPForms `fields`
+JSON that its reader reads but the run cannot rewrite (a lone `\ud800`
+escape) is emptied, and the report counts it as unreadable. A string that the
 reader gives no field (a key of the plugin's own) takes the rule that
 the column gives the fields of its value (`serialized:` or `json:`),
 if any, else it is swept; a key of `keys` that the reader takes as no

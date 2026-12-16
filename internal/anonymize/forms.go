@@ -763,7 +763,11 @@ func (r *run) formValue(tok dump.Token, b *formBlock, fv *formVals, key string, 
 		}
 	}
 	if table != nil {
-		return report.Counts{}, false, nil
+		// Fields that the reader read but the rewrite cannot (a lone
+		// \ud800 escape): emptied, counted as unreadable, as a value that
+		// its rules cannot read is, so that no name or message stays.
+		unreadable()
+		return report.Counts{}, true, r.writeValue(nil)
 	}
 	return r.formPlain(tok, orig, b, fv, key, column, p, unreadable)
 }
