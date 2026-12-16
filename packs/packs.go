@@ -724,6 +724,7 @@ var builtinPacks = []builtinPack{
 	{file: "gravity-forms.yaml", name: "Gravity Forms"},
 	{file: "wpforms.yaml", name: "WPForms"},
 	{file: "contact-form-7.yaml", name: "Contact Form 7"},
+	{file: "fluent-forms.yaml", name: "Fluent Forms"},
 }
 
 // Core returns the core pack, decoded from the embedded core.yaml.

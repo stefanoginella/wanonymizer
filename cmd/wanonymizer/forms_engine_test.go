@@ -167,12 +167,10 @@ func TestAFormsBlockTypesEntryValuesBeforeTheirDefinitionFromAFile(t *testing.T)
 const ffEngineConfig = `format: 1
 tables:
   - suffix: fluentform_forms
-    match: [id, form_fields]
     columns: {id: keep}
     forms:
       - {role: definitions, reader: fluent-forms, form: id, value: form_fields}
   - suffix: fluentform_submissions
-    match: [id, form_id, response, user_id]
     columns:
       id: keep
       response:
@@ -286,7 +284,6 @@ func TestStrictEmptiesTheFormsValuesThatNoRuleNames(t *testing.T) {
 	const config = `format: 1
 tables:
   - suffix: fluentform_entry_details
-    match: [id, form_id, submission_id, field_name, sub_field_name, field_value]
     columns: {id: keep}
     forms:
       - {role: entries, reader: fluent-forms, form: form_id, entry: submission_id, field: field_name, input: sub_field_name,
