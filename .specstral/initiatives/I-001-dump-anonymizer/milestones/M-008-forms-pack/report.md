@@ -155,3 +155,4 @@ Review: 16 lens reviewers, a second pass, 72 verifiers, 2 fix rounds with re-rev
 
 - change: the AC-07 DDEV import check (2026-12-16, at 41558a7) passed every step after six setup workarounds (WordPress 7.2 for Flamingo 2.7.0; DDEV rewrote wp-config.php and dropped the HTTP block; Fluent Forms' contact form had no notification; plain permalinks; Ninja Forms 3.16.3 moved its list to REST; Gravity Forms rejects `@example.com` on a submission) → D-36, fixed in 68e15e9; the fix review's F-126 and F-127 → D-37, fixed in c5a133d
 - bug: F-125, the WPForms template's three D-34 `emails-in-text` keys had no canary → fixed in 655ae2b (red: 9 failing with the three template rules removed: each key kept its canary, FILE, stdin, --strict)
+- accepted: 2026-12-16
