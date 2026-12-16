@@ -5,7 +5,7 @@ type: feature
 rigor: strict
 uat: yes
 status: building
-spec_hash: 3dd7a540523c0714afb0bd3045752387a84db00ef16530e9beef650a4f3ee268
+spec_hash: f498db095516ce2fe0f10899a25f2e50f4a8eec289ceda6617835a4486b2ebf7
 ac_test_commits:
   - 684ae250dada2b2f94daca4d930e94faa077f7b8 6c831d523cbd
   - d2e6aad91a1be6e0aec9d74bef043a2ccd6ce886 3dd7a540523c
@@ -75,3 +75,5 @@ Five built-in packs for the versions that [R-011](../../../../research/R-011-for
 ## Amendments
 
 - D-19: AC-06's base compares allow `post_content` of a posts table to move from the emptied to the replaced class in both reports, as M-005 allowed `post_excerpt`: the form packs' rules inside `post_content` (WPForms form posts, the Contact Form 7 and Flamingo posts of `## Scope`) class the column replaced in every dump with a posts table (M-003 F-06), and no output value of `post_content` may change in a base dump. Why: the user's choice (2026-12-16); the compares could not pass with the rules that `## Scope` asks for.
+- D-20: AC-06's base compares and the core report test allow `post_name` of a posts table to move from the kept to the replaced class in both reports, as D-19 allows `post_content`: the Flamingo contact's slug rule (D-03) in a `when` block classes the column replaced in every dump with a posts table (M-003 F-06), and no output value of `post_name` may change in a base dump. Why: the user's choice (2026-12-16); the compares could not pass with the rule that D-03 asks for.
+- D-22: The Flamingo inbound message's `post_name`, a slug of its subject, is emptied; it adds to the Contact Form 7 bullet of `## Scope`, which turns the subject (`post_title`) into filler. Why: the user's choice (2026-12-16): a name in a subject stays in its slug, and Flamingo never shows a message's URL. Rejected: filler of the same length; a slug made again from the filler subject (one more rule); keep and sweep (the name stays).
