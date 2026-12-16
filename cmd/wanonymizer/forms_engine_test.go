@@ -292,7 +292,6 @@ tables:
       - {role: entries, reader: fluent-forms, form: form_id, entry: submission_id, field: field_name, input: sub_field_name,
          value: field_value, types: {input_email: email}}
   - suffix: wpforms_payment_meta
-    match: [id, payment_id, meta_key, meta_value]
     columns: {id: keep, payment_id: keep, meta_key: keep}
     keys: {key: meta_key, value: meta_value, rules: {customer_email: email}}
     forms:

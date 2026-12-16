@@ -1,0 +1,532 @@
+# The WPForms pack: the rules for the data of WPForms Lite 2.0.5.3 and Pro (written from the Pro 2.0.3 copy) (M-008, R-012).
+#
+# It loads after the Gravity Forms pack, in the order of the built-in
+# packs in packs/packs.go: a table here whose suffix is the suffix of a
+# core table names no match columns, and its rules and keys merge into
+# that table's; a column or key that two packs rule differently fails
+# the load. The format, the rules, and what happens to a table, a column,
+# or a key without a rule are those of core.yaml; the forms blocks are
+# those of docs/packs.md "Form plugins".
+#
+# Written from the official WPForms Lite 2.0.5.3 zip and a third-party
+# copy of WPForms Pro 2.0.3, whose shared code matches the official Lite
+# 2.0.3; Pro 2.0.4 to 2.0.5.3 are unread, and the Lite changelog shows no
+# entry, payment, or log schema change. Lite keeps no entry on the site:
+# it sends each entry, encrypted, to the remote Lite Connect service, and
+# only a failed send leaves a queued task. Pro keeps each entry in
+# wpforms_entries as a fields JSON whose field objects carry their own
+# type, so an entry needs no form definition: each value takes the rule
+# of its field's type (D-05), also on stdin; an entry field row of
+# wpforms_entry_fields takes the type of the same field of its entry,
+# which the dump writes first. A value of a type that the map below does
+# not name (an add-on's field, such as the signature) or of a field that
+# its entry lacks (a deleted field) becomes filler, counted (D-12).
+# Names, emails, and phones get their kinds, a logged-in submitter's name
+# equal to the account's the user's new name (D-02); an address keeps its
+# country and state, its street lines get the fixed street value, its
+# city the fixed city value, and its postcode one drawn again valid for
+# its country (D-13); free text becomes filler (D-01); a file upload's
+# URL and file names get a new file name of the run in the same folder
+# with the same extension (D-04); choices, numbers, ratings, and dates are
+# kept and swept (D-10); stored passwords and card blocks are emptied
+# (D-08). The form posts keep every byte but their notifications' literal
+# addresses, which get the run's email replacement, and the sender's
+# name, a name; merge tags are kept. The logs and queued tasks keep their
+# rows with their text emptied (D-09); secrets are emptied; gateway IDs
+# and payment rows are kept (D-08).
+format: 1
+
+tables:
+  # wp_wpforms_entries: a Pro entry. user_id, the user ID of a logged-in
+  # submitter, gives the entry's names that user's new names (D-02), in
+  # its fields and in its entry field rows. fields is a JSON object keyed
+  # by field ID, each field object with its label (name), value, id, and
+  # type, and the properties of its type: see the types below. The IP
+  # gets the IP rule; the user agent and the visitor's cookie ID
+  # (user_uuid) are emptied. The form, post, and user IDs, the status
+  # (partial and abandoned entries share the table), the flags, the
+  # dates, the counts, and the meta column (no writer found) are kept.
+  - suffix: wpforms_entries
+    match: [entry_id, form_id, user_id, fields]
+    columns:
+      entry_id: keep
+      form_id: keep
+      post_id: keep
+      user_id: keep
+      status: keep
+      type: keep
+      viewed: keep
+      starred: keep
+      meta: keep
+      date: keep
+      date_modified: keep
+      ip_address: ip
+      user_agent: empty
+      user_uuid: empty
+      notes_count: keep
+    forms:
+      - {role: entries, reader: wpforms, entry: entry_id, user: user_id}
+      - role: entries
+        reader: wpforms
+        form: form_id
+        user: user_id
+        value: fields
+        types:
+          # A name: first and middle names a first name, the last name a
+          # last name, the joined value (and a simple name's) a full
+          # name.
+          name: {first: first-name, middle: first-name, last: last-name, "*": name}
+          email: email
+          phone: phone
+          url: url
+          # An address: the street lines, city, state, postcode, and
+          # country; the joined block in value becomes filler.
+          address: {address1: street, address2: street, city: city, state: state, postal: postcode, country: country, "*": filler}
+          # Free text: filler of its byte length (D-01).
+          text: filler
+          textarea: filler
+          richtext: filler
+          hidden: filler
+          # Files (classic: value, file, file_original, file_user_name;
+          # modern: the URLs joined by line breaks in value and the same
+          # objects in value_raw), the camera's too: a new file name in
+          # the same folder (D-04). The protection hash, which opens a
+          # protected file, is emptied; the extension and attachment ID
+          # are kept.
+          file-upload:
+            value: file-url
+            file: file-url
+            file_original: file-url
+            file_user_name: file-url
+            protection_hash: empty
+            value_raw.*.value: file-url
+            value_raw.*.file: file-url
+            value_raw.*.file_original: file-url
+            value_raw.*.file_user_name: file-url
+            value_raw.*.protection_hash: empty
+            "*": keep
+          camera:
+            value: file-url
+            file: file-url
+            file_original: file-url
+            file_user_name: file-url
+            protection_hash: empty
+            value_raw.*.value: file-url
+            value_raw.*.file: file-url
+            value_raw.*.file_original: file-url
+            value_raw.*.file_user_name: file-url
+            value_raw.*.protection_hash: empty
+            "*": keep
+          # The clear-text password and the card blocks (the cardholder's
+          # name, the masked number, and the brand) are emptied (D-08).
+          password: empty
+          credit-card: empty
+          stripe-credit-card: empty
+          square: empty
+          authorize_net: empty
+          paypal-commerce: empty
+          # Choices, numbers, ratings, scales, dates, and products: kept
+          # and swept (D-10).
+          select: keep
+          radio: keep
+          checkbox: keep
+          number: keep
+          number-slider: keep
+          rating: keep
+          likert_scale: keep
+          net_promoter_score: keep
+          date-time: keep
+          payment-single: keep
+          payment-multiple: keep
+          payment-checkbox: keep
+          payment-select: keep
+          payment-total: keep
+          payment-coupon: keep
+
+  # wp_wpforms_entry_fields: the value of each field of an entry, one row
+  # per field, by the type of the same field in its entry's fields; the
+  # row's input is value. The IDs and the date are kept.
+  - suffix: wpforms_entry_fields
+    match: [id, entry_id, form_id, field_id, value]
+    columns:
+      id: keep
+      date: keep
+    forms:
+      - role: entries
+        reader: wpforms
+        form: form_id
+        entry: entry_id
+        field: field_id
+        value: value
+        types:
+          name: {first: first-name, middle: first-name, last: last-name, "*": name}
+          email: email
+          phone: phone
+          url: url
+          address: {address1: street, address2: street, city: city, state: state, postal: postcode, country: country, "*": filler}
+          text: filler
+          textarea: filler
+          richtext: filler
+          hidden: filler
+          file-upload:
+            value: file-url
+            file: file-url
+            file_original: file-url
+            file_user_name: file-url
+            protection_hash: empty
+            value_raw.*.value: file-url
+            value_raw.*.file: file-url
+            value_raw.*.file_original: file-url
+            value_raw.*.file_user_name: file-url
+            value_raw.*.protection_hash: empty
+            "*": keep
+          camera:
+            value: file-url
+            file: file-url
+            file_original: file-url
+            file_user_name: file-url
+            protection_hash: empty
+            value_raw.*.value: file-url
+            value_raw.*.file: file-url
+            value_raw.*.file_original: file-url
+            value_raw.*.file_user_name: file-url
+            value_raw.*.protection_hash: empty
+            "*": keep
+          password: empty
+          credit-card: empty
+          stripe-credit-card: empty
+          square: empty
+          authorize_net: empty
+          paypal-commerce: empty
+          select: keep
+          radio: keep
+          checkbox: keep
+          number: keep
+          number-slider: keep
+          rating: keep
+          likert_scale: keep
+          net_promoter_score: keep
+          date-time: keep
+          payment-single: keep
+          payment-multiple: keep
+          payment-checkbox: keep
+          payment-select: keep
+          payment-total: keep
+          payment-coupon: keep
+
+  # wp_wpforms_entry_meta: an entry's notes, logs, and the data of its
+  # submission. A note by staff (type note) is filler of its byte length
+  # (M-005 D-03), its user_id its author; every other row (the plugin's
+  # log, the page URL and ID, the referrer, the language, the spam flag,
+  # the raw post data, the previous status, the backup ID) is kept and
+  # swept.
+  - suffix: wpforms_entry_meta
+    match: [id, entry_id, form_id, type, data]
+    columns:
+      id: keep
+      entry_id: keep
+      form_id: keep
+      user_id: keep
+      status: keep
+      type: keep
+      data: keep
+      date: keep
+    when:
+      - column: type
+        value: note
+        columns:
+          data: filler
+
+  # wp_wpforms_payments: a payment of a form. Its title is the customer's
+  # or cardholder's name, else the payer's email: it gets a name of its
+  # own, an email in it too. The form and entry IDs, the status, the
+  # amounts and currency, the gateway, type, and mode, the gateway's
+  # transaction, customer, and subscription IDs, and the dates are kept
+  # (D-08).
+  - suffix: wpforms_payments
+    match: [id, form_id, entry_id, gateway, title]
+    columns:
+      id: keep
+      form_id: keep
+      status: keep
+      subtotal_amount: keep
+      discount_amount: keep
+      total_amount: keep
+      currency: keep
+      entry_id: keep
+      gateway: keep
+      type: keep
+      mode: keep
+      transaction_id: keep
+      customer_id: keep
+      subscription_id: keep
+      subscription_status: keep
+      title: name
+      date_created_gmt: keep
+      date_updated_gmt: keep
+      is_published: keep
+
+  # wp_wpforms_payment_meta: a payment's details, one key per row. The
+  # payer's names and emails get their kinds (a name of its own: a row
+  # names its payment, not its entry), the PayPal email and the Venmo
+  # user name too; the card's name, last four digits, and expiry are
+  # emptied (D-08). fields is the whole entry's fields JSON when no entry
+  # row exists (always with Lite, and with Pro's disable_entries), ruled
+  # as an entry's. The IP gets the IP rule, the user agent and the
+  # visitor's cookie ID are emptied. The card method, the payer's
+  # country, the PayPal account and order IDs, the user and coupon IDs,
+  # and the payment's log are kept (D-08).
+  - suffix: wpforms_payment_meta
+    match: [id, payment_id, meta_key, meta_value]
+    columns:
+      id: keep
+      payment_id: keep
+      meta_key: keep
+    keys:
+      key: meta_key
+      value: meta_value
+      rules:
+        customer_name: name
+        customer_email: email
+        credit_card_name: empty
+        credit_card_last4: empty
+        credit_card_expires: empty
+        credit_card_method: keep
+        method_type: keep
+        payer_name: name
+        payer_email: email
+        paypal_email: email
+        venmo_username: login
+        country_code: keep
+        paypal_account: keep
+        paypal_order_id: keep
+        ip_address: ip
+        user_agent: empty
+        user_uuid: empty
+        user_id: keep
+        coupon_id: keep
+        log: keep
+    forms:
+      - role: entries
+        reader: wpforms
+        keys: [fields]
+        types:
+          name: {first: first-name, middle: first-name, last: last-name, "*": name}
+          email: email
+          phone: phone
+          url: url
+          address: {address1: street, address2: street, city: city, state: state, postal: postcode, country: country, "*": filler}
+          text: filler
+          textarea: filler
+          richtext: filler
+          hidden: filler
+          file-upload:
+            value: file-url
+            file: file-url
+            file_original: file-url
+            file_user_name: file-url
+            protection_hash: empty
+            value_raw.*.value: file-url
+            value_raw.*.file: file-url
+            value_raw.*.file_original: file-url
+            value_raw.*.file_user_name: file-url
+            value_raw.*.protection_hash: empty
+            "*": keep
+          camera:
+            value: file-url
+            file: file-url
+            file_original: file-url
+            file_user_name: file-url
+            protection_hash: empty
+            value_raw.*.value: file-url
+            value_raw.*.file: file-url
+            value_raw.*.file_original: file-url
+            value_raw.*.file_user_name: file-url
+            value_raw.*.protection_hash: empty
+            "*": keep
+          password: empty
+          credit-card: empty
+          stripe-credit-card: empty
+          square: empty
+          authorize_net: empty
+          paypal-commerce: empty
+          select: keep
+          radio: keep
+          checkbox: keep
+          number: keep
+          number-slider: keep
+          rating: keep
+          likert_scale: keep
+          net_promoter_score: keep
+          date-time: keep
+          payment-single: keep
+          payment-multiple: keep
+          payment-checkbox: keep
+          payment-select: keep
+          payment-total: keep
+          payment-coupon: keep
+
+  # wp_wpforms_logs: the plugin's log. Its message is an HTML-escaped
+  # print_r of the logged data, which can copy a whole submission (a spam
+  # entry logs the whole POST): emptied (D-09). The title, types, date,
+  # and form, entry, and user IDs are kept.
+  - suffix: wpforms_logs
+    match: [id, title, message, types]
+    columns:
+      id: keep
+      title: keep
+      message: empty
+      types: keep
+      create_at: keep
+      form_id: keep
+      entry_id: keep
+      user_id: keep
+
+  # wp_wpforms_tasks_meta: the queued tasks' parameters, base64 of a JSON
+  # that holds an entry email (recipient, subject, the whole message), a
+  # provider's fields and the IP, or Lite's encrypted entry: emptied
+  # (D-09), so no queued email can reach its real recipient from the
+  # copy. The action and the date are kept.
+  - suffix: wpforms_tasks_meta
+    match: [id, action, data]
+    columns:
+      id: keep
+      action: keep
+      data: empty
+      date: keep
+
+  # wp_wpforms_protected_files: a protected upload's path and the hash
+  # that opens it: the hash is emptied; the path and the IDs are kept and
+  # swept.
+  - suffix: wpforms_protected_files
+    match: [id, form_id, entry_id, field_id, file, hash]
+    columns:
+      id: keep
+      form_id: keep
+      entry_id: keep
+      field_id: keep
+      file: keep
+      hash: empty
+      created_at: keep
+
+  # wp_wpforms_file_restrictions: a file field's password, a hash: emptied.
+  - suffix: wpforms_file_restrictions
+    match: [id, form_id, field_id, password]
+    columns:
+      id: keep
+      form_id: keep
+      field_id: keep
+      password: empty
+      created_at: keep
+
+  # wp_posts: a form (post type wpforms) and a form template
+  # (wpforms-template): post_content is the form's JSON, fields,
+  # settings, payments, providers, and meta. The notifications'
+  # recipients (email), copies (carboncopy), sender address, and reply-to
+  # address are lists of addresses whose merge tags ({admin_email},
+  # {field_id="2"}) are kept and each literal address gets the run's
+  # email replacement; the sender's name gets a name. Every other byte is
+  # kept and swept. A form's revisions (post type revision) are kept and
+  # swept as every revision is.
+  - suffix: posts
+    when:
+      - column: post_type
+        value: wpforms
+        columns:
+          post_content:
+            json:
+              "**.email": email-list
+              "**.carboncopy": email-list
+              "**.sender_address": email-list
+              "**.replyto": email-list
+              "**.sender_name": name
+      - column: post_type
+        value: wpforms-template
+        columns:
+          post_content:
+            json:
+              "**.email": email-list
+              "**.carboncopy": email-list
+              "**.sender_address": email-list
+              "**.replyto": email-list
+              "**.sender_name": name
+
+  # wp_options: the license, the crypto key, the settings, the payment
+  # and provider connections, and Lite Connect.
+  - suffix: options
+    keys:
+      rules:
+        # The license key, its hash, and the product events' copy, the
+        # WPForms Connect upgrade keys, and the crypto key that decrypts
+        # every ciphertext the plugin stores: emptied.
+        wpforms_license:
+          serialized:
+            key: empty
+        wpforms_license_key_hash: empty
+        wpforms_product_events_license: empty
+        wpforms_connect: empty
+        wpforms_connect_token: empty
+        wpforms_crypto_secret_key: empty
+        # The settings: the captcha, Stripe, and Square secrets and the
+        # geolocation keys are emptied; the site and publishable keys,
+        # webhook and location IDs, and modes are kept and swept. The
+        # email summaries' recipients and sender get the run's email
+        # replacement.
+        wpforms_settings:
+          serialized:
+            recaptcha-secret-key: empty
+            hcaptcha-secret-key: empty
+            turnstile-secret-key: empty
+            stripe-live-secret-key: empty
+            stripe-test-secret-key: empty
+            stripe-webhooks-secret-live: empty
+            stripe-webhooks-secret-test: empty
+            square-webhooks-secret-live: empty
+            square-webhooks-secret-sandbox: empty
+            geolocation-google-places-api-key: empty
+            geolocation-mapbox-search-access-token: empty
+            email-summaries-recipients: email-list
+            email-summaries-from-email: email
+        # The payment connections, per mode: each token and secret, at
+        # any depth, is emptied; the account, client, and merchant IDs
+        # are kept and swept. Stripe's connected user ID per mode is
+        # kept.
+        wpforms_stripe_connections:
+          serialized:
+            "**.access_token": empty-all
+            "**.refresh_token": empty-all
+        wpforms_stripe_*_connect_user_id: keep
+        wpforms_square_connections:
+          serialized:
+            "**.access_token": empty-all
+            "**.refresh_token": empty-all
+        wpforms_paypal_commerce_connections:
+          serialized:
+            "**.access_token": empty-all
+            "**.refresh_token": empty-all
+            "**.client_token": empty-all
+            "**.sdk_client_token": empty-all
+            "**.secret": empty-all
+        # The marketing providers' accounts, by provider and account ID
+        # (Drip, Constant Contact): each API token, access token, and
+        # refresh token, at any depth, is emptied; the account's email,
+        # label, and date are kept and swept, so the email gets the run's
+        # email replacement (a serialized path at any depth takes only
+        # empty-all, and a fixed path needs the key in every account).
+        wpforms_providers:
+          serialized:
+            "**.api_token": empty-all
+            "**.api_key": empty-all
+            "**.access_token": empty-all
+            "**.refresh_token": empty-all
+        # Lite Connect's site key, nonce, and access token: emptied.
+        wpforms_lite_connect:
+          serialized:
+            site.key: empty
+            site.nonce: empty
+            access_token: empty
+        wpforms_lite_connect_staging:
+          serialized:
+            site.key: empty
+            site.nonce: empty
+            access_token: empty

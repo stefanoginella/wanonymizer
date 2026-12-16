@@ -696,6 +696,7 @@ var builtinPacks = []builtinPack{
 	{file: "woocommerce-memberships.yaml", name: "Memberships", extension: true},
 	{file: "woocommerce-bookings.yaml", name: "Bookings", extension: true},
 	{file: "gravity-forms.yaml", name: "Gravity Forms"},
+	{file: "wpforms.yaml", name: "WPForms"},
 }
 
 // Core returns the core pack, decoded from the embedded core.yaml.
