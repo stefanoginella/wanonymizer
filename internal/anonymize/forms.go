@@ -168,19 +168,18 @@ func (s *formsState) noteKeyed(site postSite, post uint64) {
 // name it, or as otherType when a key of an entries block named the post
 // before (noteKeyed).
 func (s *formsState) notePost(site postSite, post uint64, typ string) {
-	i := slices.Index(s.types, packs.LowerASCII(typ))
-	if i < 0 {
-		if _, ok := s.keyed[site][post]; !ok {
-			return
-		}
-		i = otherType
+	var at uint32 = otherType
+	if i := slices.Index(s.types, packs.LowerASCII(typ)); i >= 0 {
+		at = uint32(i) //nolint:gosec // G115: a pack names far fewer post types
+	} else if _, ok := s.keyed[site][post]; !ok {
+		return
 	}
 	m := s.posts[site]
 	if m == nil {
 		m = map[uint64]uint32{}
 		s.posts[site] = m
 	}
-	m[post] = uint32(i) //nolint:gosec // G115: a pack names far fewer post types
+	m[post] = at
 }
 
 // postType returns the type of a post of the site, if the run has read
