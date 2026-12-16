@@ -240,11 +240,15 @@ jobs:
               'LICENSE LICENSE-betterleaks README.md THIRD_PARTY_NOTICES wanonymizer.exe '
           done
           exit "$fail"
+      # Both images come from ECR Public's copy of the Docker official
+      # images: Docker Hub rate-limits anonymous pulls (429) on shared
+      # runners.
       - name: Install the .deb in Debian and run it
         run: |
           want="wanonymizer $(jq -r .version dist/metadata.json)"
           deb=$(basename dist/wanonymizer_*_linux_amd64.deb)
-          got=$(docker run --rm -v "$PWD/dist:/dist:ro" debian:stable-slim \
+          got=$(docker run --rm -v "$PWD/dist:/dist:ro" \
+            public.ecr.aws/docker/library/debian:stable-slim \
             sh -euc 'dpkg -i "/dist/$1" >&2; wanonymizer --version' sh "$deb")
           echo "$got"
           if [ "$got" != "$want" ]; then
@@ -257,7 +261,8 @@ jobs:
         run: |
           want="wanonymizer $(jq -r .version dist/metadata.json)"
           rpm=$(basename dist/wanonymizer_*_linux_amd64.rpm)
-          got=$(docker run --rm -v "$PWD/dist:/dist:ro" fedora:latest \
+          got=$(docker run --rm -v "$PWD/dist:/dist:ro" \
+            public.ecr.aws/docker/library/fedora:latest \
             sh -euc 'dnf install -y "/dist/$1" >&2; wanonymizer --version' sh "$rpm")
           echo "$got"
           if [ "$got" != "$want" ]; then
