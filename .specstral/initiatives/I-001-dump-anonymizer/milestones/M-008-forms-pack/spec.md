@@ -5,7 +5,7 @@ type: feature
 rigor: strict
 uat: yes
 status: building
-spec_hash: aea00f20c2a715032f7fc20841a9ead78da48a40d31474f1de7c9baa3c3bbe66
+spec_hash: 8b1c9a97c1e9404ba7705ab5e6aecce74a31d05c1128edf6115ed911752e9780
 ac_test_commits:
   - 684ae250dada2b2f94daca4d930e94faa077f7b8 6c831d523cbd
   - d2e6aad91a1be6e0aec9d74bef043a2ccd6ce886 3dd7a540523c
@@ -13,6 +13,7 @@ ac_test_commits:
   - d6a7e1d1571fb611b5bdabd1d89dd20233a3dfe2 8e118c30738f
   - 12904a0255b9f9c81cc3f410d2116edd0566fa65 e9fa8b57301b
   - 68e15e9d9eb2aa46ea524084ffb899fa30438d18 aea00f20c2a7
+  - c5a133d7db3882dc4be95dcfcef95ee900e1763e 8b1c9a97c1e9
 ---
 
 ## Goal
@@ -85,3 +86,4 @@ Five built-in packs for the versions that [R-011](../../../../research/R-011-for
 - D-24: The Gravity Forms draft `uuid`, the table's primary key, gets the `hash` rule (a new value per draft, unique in the run) in place of being emptied; it changes the `gf_draft_submissions` item of `## Scope`. Why: the user's choice (2026-12-16): two emptied drafts break the import (F-03), and the old resume link still stops working. Rejected: keep it (the resume link opens the person's draft on the live site).
 - D-33: AC-04's stdin test follows record D-32: on stdin, where postmeta comes before posts, a `_field_` value of a post whose type the run does not know yet is read as a form entry value, so the forms fixture's page 12 `_field_kcnry_color` is filler and the stdin report counts 5 values with no known type (a FILE run keeps it and counts 4). Why: the user's choice (2026-12-16); the stdin template could not pass under D-32.
 - D-36: The AC-07 uat checklist is corrected as the uat run of 2026-12-16 ran it (the user's choice, 2026-12-16): WordPress 7.2, which Flamingo 2.7.0 needs; DDEV's `#ddev-generated` line removed from `wp-config.php` before its constants are set, so an export or import does not rewrite it and drop the outgoing-HTTP block; Fluent Forms' contact form gets the `{wp.admin_email}` notification of its subscription form; REST requests by `?rest_route=` with a nonce from `admin-ajax.php?action=rest-nonce` (plain permalinks); the Ninja Forms list read from its `ninja-forms-submissions/submissions/get` route (3.16.3 moved the list to `page=nf-submissions`); the Gravity Forms submission with an `example.org` address (Gravity Forms rejects `@example.com` as spam). Why: the checklist failed on today's versions in these setup steps, not on the output.
+- D-37: The AC-07 checklist keeps the uat run's addresses and checks (the user's choice, 2026-12-16): only the Gravity Forms submission of step 9 uses an `example.org` address, the CF7, Ninja Forms, and Fluent Forms submissions keep `uat@example.com`, and a count check (prints `1`) follows the Fluent Forms notification copy of D-36, so a failed copy is a setup defect. Why: the uat fix review (F-126, F-127): the D-36 commit had moved the other three submissions to `example.org`, which no run proved.
