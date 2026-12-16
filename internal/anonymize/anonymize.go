@@ -2374,6 +2374,11 @@ func (r *run) value(tok dump.Token, c int) error {
 		}
 		return r.keyValue(tok)
 	}
+	if r.row.fdefs {
+		// A row of a form definition, kept byte for byte in each column,
+		// as the copy of Ninja Forms' doubled key and value (M-008).
+		return r.writeToken(tok)
+	}
 	if c == r.keyCol && r.row.fileKey != nil {
 		// A file row's key, the hash of its new URL (M-008 D-23).
 		return r.writeValue(r.row.fileKey)
