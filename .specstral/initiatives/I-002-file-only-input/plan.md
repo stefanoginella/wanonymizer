@@ -35,11 +35,7 @@ The tool reads a dump from a FILE or from stdin. On stdin (and a pipe, a FIFO, o
 
 | ID | Slug | Type | Rigor | Goal | Scope sketch |
 |---|---|---|---|---|---|
-| M-011 | file-only-input | feature | strict | The run reads only a regular file, plain or gzip, and refuses stdin, `-`, a pipe, a FIFO, and a `/dev` path, so every run gets the first pass and the one-pass mode with its weaker names, sweep, addresses, and form values goes (B-043, B-042). | The refusal by D-01; the one-pass branches of `internal/anonymize`, `internal/report`, and the shop and form state removed; the JSON keys and the text line of D-02 to D-04; the stdin tests and fixtures (`forms.stdin.want.sql`, the `STDIN_SIM_FILE` of `gen-forms.py`, the stdin compares of the M-009 base); the README (section `FILE, stdin, and the names`, the advice to run on the server), `docs/packs.md`, the CLI rule. Out: output to stdout and gzip input stay; no FILE run output changes. |
-
-## Open questions
-
-- M-011: The M-009 base tarballs (`m009-base.tar.gz`, `m009-base-mixes.tar.gz`) hold stdin outputs that are never re-recorded: keep the files as they are and skip their stdin entries, or remove those entries?
+| M-011 | file-only-input | | | → spec.md | |
 
 ## Decisions
 
