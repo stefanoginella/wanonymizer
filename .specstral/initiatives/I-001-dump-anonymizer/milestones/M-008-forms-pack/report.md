@@ -6,7 +6,7 @@ id: M-008
 
 Five form packs (Gravity Forms, WPForms, Contact Form 7 with Flamingo, Fluent Forms, Ninja Forms), the forms block with its five Go readers (internal/forms), the run's form state, and the rules file-url, emails-in-text, name-or-email, name-and-email, email-slug, sender-name (T-01 to T-09; record D-14 to D-34; spec amendments D-19, D-20, D-22 to D-24, D-33). AC-test commits: 684ae25, d2e6aad, c65e990, d6a7e1d, 12904a0. Two commits of fix round 1 (1c93cc2, 2c69ed5) do not build or test; later commits fix them.
 
-Review: 16 lens reviewers, a second pass, 72 verifiers, 2 fix rounds with re-reviews; 122 findings, F-31, F-39, F-45 rejected, the rest fixed or listed. The full rows: [the findings detail](report-findings.md). Verify at 0e2a6a9 passed make check, specstral check, and every AC-test commit's red run, and failed the docs DoD item on F-119 to F-122, which verify fix loop 1 fixed (e11d62d to e3c4d96). Next: verify again (the session was stopped by the user), push, draft PR, then uat (AC-07 on DDEV). Working files are in .specstral/.local/tmp/ (m008-dedup.md, m008-votes.md, m008-repros/, m008-checker/).
+Review: 16 lens reviewers, a second pass, 72 verifiers, 2 fix rounds with re-reviews; 124 findings, F-31, F-39, F-45 rejected, the rest fixed or listed. The full rows: [the findings detail](report-findings.md). Verify at 0e2a6a9 passed make check, specstral check, and every AC-test commit's red run, and failed the docs DoD item on F-119 to F-122, which verify fix loop 1 fixed (e11d62d to e3c4d96). Verify at bd2b6eb failed the golden-dump canary item (F-123) and the docs item (F-124), which verify fix loop 2 fixed (8891743, 44141e1). Then uat (AC-07 on DDEV). Working files are in .specstral/.local/tmp/ (m008-dedup.md, m008-votes.md, m008-repros/, m008-checker/).
 
 ## Checklist
 
@@ -19,8 +19,8 @@ Review: 16 lens reviewers, a second pass, 72 verifiers, 2 fix rounds with re-rev
 - [x] T-07: the Fluent Forms pack
 - [x] T-08: the Ninja Forms pack
 - [x] T-09: the report lines and the packs line, the README, and the uat import check `cmd/wanonymizer/testdata/uat/M-008.AC-07-import-check.md`
-- [x] review (16 lens reviewers in round 1, a second pass on unread files, 72 verifiers, 2 fix rounds, 2 re-reviews of each round; skipped: UI/a11y: no UI; agent instructions: no prompts, skills, agent files, AGENTS.md, or CLAUDE.md changed); F-119 to F-122 fixed in verify fix loop 1
-- [ ] verify: the checker's run at 0e2a6a9 failed the DoD item "README and pack docs match the behavior" (F-119 to F-122; make check, specstral check, the golden-dump item, and the five AC-test commits passed); verify fix loop 1 (e11d62d to e3c4d96) fixed them; the checker has not run again (the user stopped the session)
+- [x] review (16 lens reviewers in round 1, a second pass on unread files, 72 verifiers, 2 fix rounds, 2 re-reviews of each round; skipped: UI/a11y: no UI; agent instructions: no prompts, skills, agent files, AGENTS.md, or CLAUDE.md changed); F-119 to F-122 fixed in verify fix loop 1, F-123 and F-124 in verify fix loop 2
+- [ ] verify: the checker's run at 0e2a6a9 failed the docs DoD item (F-119 to F-122, fixed in verify fix loop 1, e11d62d to e3c4d96); its run at bd2b6eb passed the full make check (go build and check-deps included), specstral check, and the five AC-test commits (red runs reused from 0e2a6a9; no AC test file changed since), and failed the golden-dump canary item (F-123) and the docs item (F-124), fixed in verify fix loop 2 (8891743, 44141e1); AC-07 not run: the uat session runs it
 
 ## AC tests
 
@@ -29,11 +29,6 @@ Review: 16 lens reviewers, a second pass, 72 verifiers, 2 fix rounds with re-rev
 - c65e990: go test -count=1 -timeout 20m -run 'TestAnonymizeReportsEachCoreTableItsKeysAndItsUnreadableValues|TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGoldenFixture|TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGeneratorMix|TestForms' ./cmd/wanonymizer/ → red (D-20, D-22): the post_name class lines pass, the base compares fail only on the packs line (no Fluent Forms or Ninja Forms pack yet); the inbound 310 post_name is kept, D-22 wants it emptied
 - d6a7e1d: go test -count=1 -run 'TestForms|TestTheReportsNameTheFormPacks' ./cmd/wanonymizer/ → 6 failing (D-23, D-24): the Fluent Stripe pm_ ID kept (F-27), wpforms_protected_files not matched and its file name kept (F-42), the GF file row key not the SHA-512 of the new URL (F-44), both draft uuids emptied (D-24); the F-09 canaries and the uat checklist fixes pass or are the AC-07 checklist
 - 12904a0: go test -count=1 -run 'TestForms|TestTheReportsNameTheFormPacks' ./cmd/wanonymizer/ → green: the code already reads a `_field_` value of a post of unknown type as a form entry value on stdin (D-32, fix round 2), so page 12's value is filler and the stdin count 5 (D-33)
-
-
-## Blockers
-
-- Gate 3: the user stopped the session after verify fix loop 1 (2026-12-16): rerun /specstral:build M-008 to run verify again (the checker on e3c4d96), then push the branch and open the draft PR.
 
 ## Findings
 
@@ -95,6 +90,8 @@ Review: 16 lens reviewers, a second pass, 72 verifiers, 2 fix rounds with re-rev
 | F-120 | Medium | high | no | spec/intent | internal/anonymize/anonymize.go:3030 | ac-not-met: the sender-name tag grammar rejects real tags (GF `{Pho... | fixed in c76e6dc and 6cb4809 (red: 6 real tags became names; braced literal text kept as tags) |
 | F-121 | Medium | high | no | security | packs/wpforms.yaml:469 | sensitive-data-exposure: `sweep: false` keeps an address typed into... | fixed in 6c0f438 (record D-34; red: 3 addresses kept, FILE, stdin, --strict) |
 | F-122 | Medium | medium | no | security | packs/wpforms.yaml:464 | sensitive-data-exposure: `sweep: false` keeps add-on keys and the l... | fixed in cedd99d and e3c4d96 (record D-34; red: 4 keys kept, also --strict) |
+| F-123 | Medium | high | no | checker | DoD golden-dump canary item | check-failed: the D-34 WPForms keys of fix loop 1 have no canar... | fixed in 8891743 (red: a rule removed from a scratch pack copy fails FILE, stdin, --strict) |
+| F-124 | Medium | high | no | checker | DoD README and pack docs item | check-failed: the docs say any GF label is a tag; a label with `@`... | fixed in 44141e1 (record D-35) |
 | F-56 | Low | high | no | simplicity | packs/gravity-forms.yaml:357 | duplicate-logic: types maps copied per table (drift breaks AC-02) | listed |
 | F-58 | Low | medium | no | simplicity | internal/anonymize/forms.go:683 | unneeded-code: forms branches for rules no types map uses (nickname... | listed |
 | F-60 | Low | high | no | simplicity | internal/anonymize/forms.go:1201 | duplicate-logic: newFormReading vs formsInsert build formBlock (alr... | listed |
@@ -141,3 +138,4 @@ Review: 16 lens reviewers, a second pass, 72 verifiers, 2 fix rounds with re-rev
 | D-31 | A definitions block can read every key of its set (`keys: ["*"]`), kept byte for byte and not swept; `nf3_field_meta` uses it (F-29) | The user's choice (2026-12-16, gate 3): AC-03 | Accept and name the risk in the README |
 | D-32 | A Flamingo or Ninja Forms `_field_` value of a post whose type the run does not know (on stdin, where postmeta comes before posts; on a FILE without that post's wp_posts row) fails closed: it is read as the plugin's entry value, so a value that no definition types is filler and counted (D-06, D-12); another plugin's `_field_` key of such a post is filled too, and the README says so; a post the run knows to be of another type keeps no rule (D-25) | The user's choice (2026-12-16, gate 3): AC-04 holds on stdin, and nothing leaks (F-04, F-23, F-117) | Keep and sweep such values, the risk named in the README: AC-04 not met on stdin |
 | D-34 | The WPForms form post (D-30, `sweep: false`) also rules its notification `subject` and `message`, `settings.confirmations.*.message`, and the legacy `notification_subject` and `confirmation_message` with `emails-in-text`; the legacy notification keys (`notification_email`, `notification_fromaddress`, `notification_replyto` email-list, `notification_fromname` sender-name); `payments.paypal_standard.email` email; and empties each key of WPForms' own redaction list at any depth (`**.<key>`: password, form_locker_password, protection_password, secret, client_secret, api_key, access_token, refresh_token, private_key, and the like) | AC-03 (literal addresses of notification and confirmation settings) and the Out-of-scope promise that add-on keys are not kept as they are (F-121, F-122); other unread add-on keys stay unswept in a form definition, named in the README | Sweep the whole form post again: D-30's field references and defaults change |
+| D-35 | A braced text with an `@` stays no merge tag in a sender name, also a Gravity Forms field tag whose label holds an `@`; the README and docs/packs.md say so (F-124) | Fail-closed as F-118: such text gets a name, so no address in braces is kept; the copy's mail is blocked, so a broken tag costs little | Accept an `@` in a GF label, as Gravity Forms does: a braced address with a colon and an ID would keep its bytes |
