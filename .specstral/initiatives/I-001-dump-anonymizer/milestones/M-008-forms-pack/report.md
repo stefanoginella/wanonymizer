@@ -22,6 +22,14 @@ id: M-008
 - d2e6aad: go test -count=1 -run 'TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGoldenFixture|TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGeneratorMix|TestReportClassesAColumnByItsWhenRulesToo' ./cmd/wanonymizer/ → 2 failing (D-19): the base compares fail only on the packs line (no CF7 pack yet); the post_content class passes; TestReportClassesAColumnByItsWhenRulesToo passes
 - c65e990: go test -count=1 -timeout 20m -run 'TestAnonymizeReportsEachCoreTableItsKeysAndItsUnreadableValues|TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGoldenFixture|TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGeneratorMix|TestForms' ./cmd/wanonymizer/ → red (D-20, D-22): the post_name class lines pass, the base compares fail only on the packs line (no Fluent Forms or Ninja Forms pack yet); the inbound 310 post_name is kept, D-22 wants it emptied
 
+## Blockers
+
+- Gate 3: AC-test fixes from the review: the uat checklist (F-01 the Gravity Forms tag `3.2.3.1` and `curl -f`; F-22 Mailpit holds the step-2 mails; F-24 the CF7 merge-tag grep cannot fail; F-25, F-26 the Flamingo, Ninja Forms, and Fluent Forms list and entry checks prove no replaced value), and the fixture and templates (F-09 canaries missing in ruled fields; F-27 the Fluent Stripe `pm_` ID pinned as kept, D-08 empties it; F-42 `wpforms_protected_files` has an invented `field_id` column, so the pack never matches the real table, and its file name keeps the uploader's name; F-44 the Gravity Forms file row key is a plain SHA-512 of the original URL).
+- Gate 3: F-03: `gf_draft_submissions.uuid` is the table's primary key; Scope empties it, so two drafts break the import. A spec amendment: the `hash` rule (a new unique value per draft), or keep it.
+- Gate 3: F-04, F-05, F-17, F-23, F-33, F-34, F-37: the posts and postmeta forms blocks have no post-type scope, so every post's author and every order's email are held (memory), legacy order names follow the post author (M-005 D-05 broken), and `_form`/`_field_*` keys of other plugins are ruled. A pack-format addition: a forms block names the post types it reads.
+- Gate 3: F-07: Ninja Forms add-on licenses `<product>_license` inside `ninja_forms_settings`: only one is emptied. A pack-format addition (a key-name pattern in a serialized path), a list of known slugs, or a sweep hint.
+- Gate 3: F-20: a config forms block of another reader on keys drops a built-in definitions block, but the docs say it stays: document the code's contract, or fail the load.
+
 ## Decisions
 
 | ID | Decision | Why | Rejected alternative |
