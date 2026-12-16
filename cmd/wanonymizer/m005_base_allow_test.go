@@ -31,7 +31,12 @@ import (
 // class (the core pack's privacy requests) to the replaced class of the
 // report, as a column is classed by every rule that can change it, the
 // strongest first (M-003 F-06; the base fixtures and mixes hold no form
-// post, so no content value may change); the line of
+// post, so no content value may change); since M-008.AC-06 (D-20),
+// post_name of a posts table, which the Contact Form 7 pack makes again
+// from a Flamingo contact's replaced email (D-03), moved from the kept
+// to the replaced class of the report, by the same rule (the base
+// fixtures and mixes hold no Flamingo contact, so no slug value may
+// change); the line of
 // the addresses kept by a rule (AC-05; the base dumps hold no tax or
 // shipping table, so no stdin advice, D-44); and the not-checked line
 // that names the packs with rules (wooBaseReport), which M-007.AC-06
@@ -383,8 +388,9 @@ func wooPhoneError(got, orig string) string {
 // AC-09 allows applied: the not-checked line that names the packs with
 // rules, which M-007.AC-06 takes from got, the run's report of the same
 // form, once it names every built-in pack (gotPacksLine); post_excerpt
-// of each posts table moved from kept, and its post_content from emptied
-// (M-008.AC-06, D-19), to replaced (movePostsClasses); the keys of
+// and post_name (M-008.AC-06, D-20) of each posts table moved from kept,
+// and its post_content from emptied (M-008.AC-06, D-19), to replaced
+// (movePostsClasses); the keys of
 // wooUserMetaKinds out of each usermeta table's keys without a rule,
 // their rows rewritten, and their sweep counts out of the table's; and,
 // when the dump holds addresses (a billing_city
@@ -422,11 +428,13 @@ func movePostsColumn(t *testing.T, what, col, class string, from, replaced []str
 }
 
 // movePostsClasses returns the kept, emptied, and replaced lists of a
-// posts table with post_excerpt moved from kept (M-005.AC-09) and
-// post_content from emptied (M-008.AC-06, D-19) to replaced.
+// posts table with post_excerpt (M-005.AC-09) and post_name
+// (M-008.AC-06, D-20) moved from kept and post_content from emptied
+// (M-008.AC-06, D-19) to replaced.
 func movePostsClasses(t *testing.T, what string, kept, emptied, replaced []string) ([]string, []string, []string) {
 	t.Helper()
 	kept, replaced = movePostsColumn(t, what, "post_excerpt", "kept", kept, replaced)
+	kept, replaced = movePostsColumn(t, what, "post_name", "kept", kept, replaced)
 	emptied, replaced = movePostsColumn(t, what, "post_content", "emptied", emptied, replaced)
 	return kept, emptied, replaced
 }
@@ -511,8 +519,9 @@ func wooBaseText(t *testing.T, what, base, packsLine string, strict bool) []byte
 	return []byte(strings.Join(out, "\n"))
 }
 
-// wooPostsBlock moves post_excerpt from the kept line and post_content
-// from the emptied line of a posts table's block to its replaced line.
+// wooPostsBlock moves post_excerpt and post_name from the kept line and
+// post_content from the emptied line of a posts table's block to its
+// replaced line.
 func wooPostsBlock(t *testing.T, what string, block []string) []string {
 	t.Helper()
 	ki := slices.IndexFunc(block, func(l string) bool { return strings.HasPrefix(l, "  kept: ") })

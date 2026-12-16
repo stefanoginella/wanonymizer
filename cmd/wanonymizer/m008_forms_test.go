@@ -364,7 +364,7 @@ func TestFormsGiveAGuestAndAnotherPersonNamesOfTheirOwn(t *testing.T) {
 	}
 }
 
-// M-008.AC-02 (D-01, D-04, D-08, D-10, D-12, D-13; Scope): run from a
+// M-008.AC-02 (D-01, D-04, D-08, D-10, D-12, D-13, D-22; Scope): run from a
 // FILE, each entry value holds the rule of its field's kind. Free text
 // (a paragraph, a single-line text, a hidden field, a list cell, a
 // repeater's text cell, a message's subject, Flamingo's posts) is filler
@@ -383,8 +383,10 @@ func TestFormsGiveAGuestAndAnotherPersonNamesOfTheirOwn(t *testing.T) {
 // Gravity Forms address that comes before its country row is drawn
 // again for GB. Choices, numbers, consents, ratings, and dates keep
 // their bytes; stored passwords, card fragments, a signature, captcha
-// responses, resume hashes, user agents, and cookie IDs are emptied;
-// every entry IP is one address of 240.0.0.0/4 for one original.
+// responses, resume hashes, user agents, cookie IDs, and the Flamingo
+// inbound message's post_name, a slug of its subject (D-22), are
+// emptied; every entry IP is one address of 240.0.0.0/4 for one
+// original.
 func TestFormsGiveEachEntryValueTheRuleOfItsFieldKind(t *testing.T) {
 	in := readTestdata(t, formsFixture+".sql")
 	r, raw := wooRun(t, in, testutil.Realistic, testutil.FileInput, "forms kinds")
@@ -402,6 +404,10 @@ func TestFormsGiveEachEntryValueTheRuleOfItsFieldKind(t *testing.T) {
 	inbIn, inb := wooRowByID(t, in, "wp_posts", "310"), wooRowByID(t, out, "wp_posts", "310")
 	listIn, list := plainLeaves(t, "list field", gfIn["7"]), plainLeaves(t, "list field", gf["7"])
 	repIn, rep := plainLeaves(t, "repeater", pmIn["400"]["_field_15"]), plainLeaves(t, "repeater", pm["400"]["_field_15"])
+	if inbIn[postName] != "rcnry-question-about-my-order" || pmIn["310"]["_field_your-subject"] != "Rcnry question about my order" {
+		t.Fatalf("the fixture's inbound 310 post_name %q is not the slug of its subject %q with a canary",
+			inbIn[postName], pmIn["310"]["_field_your-subject"])
+	}
 
 	filler := map[string][2]string{
 		"gf_entry_meta 1 5 (paragraph)":           {gf["5"], gfIn["5"]},
@@ -505,6 +511,7 @@ func TestFormsGiveEachEntryValueTheRuleOfItsFieldKind(t *testing.T) {
 		"wpforms_payment_meta user_agent":          pay["1"]["user_agent"],
 		"wpforms_payment_meta user_uuid":           pay["1"]["user_uuid"],
 		"flamingo _meta user_agent":                fl["user_agent"],
+		"flamingo inbound 310 post_name (D-22)":    inb[postName],
 		"fluentform password":                      ff["password"],
 		"fluentform g-recaptcha-response":          ff["g-recaptcha-response"],
 		"fluentform_draft_submissions hash":        wooRowByID(t, out, "wp_fluentform_draft_submissions", "1")[2],

@@ -998,8 +998,10 @@ def build():
         post(100, 1, C(WP_FORM), K("Kcnry contact"), "publish", K("kcnry-contact"), "wpforms"),
         post(300, 1, C(cf7_content), K("Kcnry contact form"), "publish", K("kcnry-contact-form"),
              "wpcf7_contact_form"),
+        # The inbound message's slug is its subject, slugged: emptied
+        # (D-22).
         post(310, 23, w.filler("Rcnry-Ada Rcnry-Lovelace rcnry.ada@mail.test " + subject + " " + inbound_msg, LONG),
-             w.filler(subject, TEXT), "publish", K("kcnry-inbound-310"), "flamingo_inbound"),
+             w.filler(subject, TEXT), "publish", E("rcnry-question-about-my-order"), "flamingo_inbound"),
         # The contact's slug is its email with @ as -, slugged: made again
         # from the replaced email (D-03), checked by the test.
         post(320, 0, C(cat(em(ADA_EMAIL), L("\n"), full_span(ADA))), w.email(ADA_EMAIL, TEXT),

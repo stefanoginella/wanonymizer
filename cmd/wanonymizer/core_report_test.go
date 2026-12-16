@@ -28,12 +28,14 @@ var (
 	// privacy requests (D-10), so their class is not pinned beyond
 	// post_password being replaced. post_excerpt is replaced too: the
 	// WooCommerce pack replaces a shop_order's excerpt, the checkout
-	// note (M-005 D-06, AC-09).
+	// note (M-005 D-06, AC-09), and so is post_name: the Contact Form 7
+	// pack makes a Flamingo contact's slug again from its replaced email
+	// (M-008 D-03, D-20); the core fixtures hold no Flamingo contact.
 	postsKept = []string{"ID", "post_author", "post_date", "post_date_gmt", "post_status", "comment_status",
-		"ping_status", "post_name", "to_ping", "pinged", "post_modified", "post_modified_gmt", "post_content_filtered",
+		"ping_status", "to_ping", "pinged", "post_modified", "post_modified_gmt", "post_content_filtered",
 		"post_parent", "guid", "menu_order", "post_type", "post_mime_type", "comment_count"}
-	postsReplaced = []string{"post_password", "post_excerpt"}
-	postsAll      = append([]string{"post_content", "post_title", "post_password", "post_excerpt"}, postsKept...)
+	postsReplaced = []string{"post_password", "post_excerpt", "post_name"}
+	postsAll      = append([]string{"post_content", "post_title", "post_password", "post_excerpt", "post_name"}, postsKept...)
 )
 
 // ruledWant is what the report must say of a ruled table that is not a
@@ -237,7 +239,9 @@ func coreReportRun(t *testing.T, fx coreFixture, input string, extra ...string) 
 // FILE and from stdin, the --report JSON lists each users table and
 // ruled table with its rows and its replaced, emptied, kept, and swept
 // columns (post_excerpt of posts replaced, as the WooCommerce pack
-// replaces a shop_order's), and what the sweep changed per detector in
+// replaces a shop_order's, and post_name, as the Contact Form 7 pack
+// replaces a Flamingo contact's, D-20), and what the sweep changed per
+// detector in
 // each swept column; each table of keys with the rows kept, rewritten,
 // removed by D-08, and removed without a rule (--strict), the keys
 // without a rule as D-12 shows them with their rows and what the sweep
