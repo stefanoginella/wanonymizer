@@ -772,7 +772,39 @@ its other columns, keys, and types left out:
           checkbox: keep
 ```
 
-And those of the Contact Form 7 pack, which read the keys of the
+A config can read a form plugin's storage under a suffix of its own,
+such as a plugin that archives Gravity Forms' entry meta in a table of
+its own:
+
+```yaml wanonymizer.yaml
+format: 1
+tables:
+  - suffix: acme_gf_entry_archive
+    match: [id, form_id, entry_id, meta_key, meta_value]
+    columns:
+      id: keep
+      meta_key: keep
+    keys:
+      key: meta_key
+      value: meta_value
+      rules:
+        userregistration_password: empty
+    forms:
+      - role: entries
+        reader: gravity-forms
+        form: form_id
+        entry: entry_id
+        keys: ["*"]
+        types:
+          name: {"3": first-name, "6": last-name, "*": name}
+          email: email
+          textarea: filler
+```
+
+Its entries take their types from the definitions that the Gravity
+Forms pack reads in `gf_form_meta` of the same site.
+
+And the blocks of the Contact Form 7 pack, which read the keys of the
 contact forms' and Flamingo's posts only:
 
 ```yaml
