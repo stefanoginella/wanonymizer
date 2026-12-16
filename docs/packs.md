@@ -647,11 +647,18 @@ its field's type. Each block holds:
   block's `form` column, and the run reads each post's type from the
   `post_type` column of the site's posts table (the table of suffix
   `posts`), on a FILE in its first pass. A key or row of a post of
-  another type, or of a post that the dump does not hold, is no entry
-  value or definition: it keeps its own rule, if any, else it is swept.
-  On stdin, where a dump writes `postmeta` before `posts`, a post whose
-  row has not come yet is read as if the block named no post types. A
-  block that reads a column (`value`) takes no `post_types`.
+  another type is no entry value or definition: it keeps its own rule,
+  if any, else it is swept. A post whose type the run does not know (on
+  stdin, where a dump writes `postmeta` before `posts`; on a FILE whose
+  posts table lacks the post's row, or with a `USE` between the
+  tables) fails closed in an entries block that reads keys: its keys
+  are read as the plugin's entry values, typed by the definitions where
+  a block's reader types them, else filler, counted, so another
+  plugin's `_field_` key of such a post is filled too. A definitions
+  block reads such a post on stdin only. On a FILE, the run knows a
+  post of another type when a key of such a block names it before the
+  posts table, as in a mysqldump. A block that reads a column (`value`)
+  takes no `post_types`.
 
 What each reader reads, and what it calls a field's type and input:
 
@@ -690,11 +697,13 @@ also without `--strict`, and the report counts it as unreadable. A string that t
 reader gives no field (a key of the plugin's own) takes the rule that
 the column gives the fields of its value (`serialized:` or `json:`),
 if any, else it is swept; a key of `keys` that the reader takes as no
-entry value (a `_field_` key of another plugin) has its key rule, if
-any, else no rule. A Flamingo message's `_field_<name>` whose name no
-contact form's tag has (a deleted tag) is of no known type: filler,
-counted; on stdin, it waits for a contact form that comes later, and
-counts as filled before its definition if one has its tag.
+entry value (Ninja Forms' reader takes `_field_<digits>` only) has its
+key rule, if any, else no rule. A Flamingo message's `_field_<name>`
+whose name no contact form's tag has (a deleted tag) is of no known
+type: filler, counted; on stdin, it waits for a contact form that
+comes later, and counts as filled before its definition if one has its
+tag. The same holds for a `_field_` key of a post whose type the run
+does not know (see `post_types`).
 
 The rows or keys of a definitions block are kept byte for byte, not
 swept, also with `--strict`. An entries block that reads no value (no

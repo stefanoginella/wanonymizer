@@ -131,19 +131,49 @@ type formsState struct {
 	types   []string
 	posts   map[postSite]map[uint64]uint32
 	pending []pendingDef
+	// keyed: in the first pass of a FILE, per site, the posts that a key
+	// of an entries block with post types names (D-32): a post of another
+	// type that is one of them is recorded in posts as otherType, so that
+	// its keys keep no rule; any other post of another type is not
+	// recorded. It grows with the posts that hold such a key (form entries
+	// and another plugin's _field_ keys), and is dropped at the end of the
+	// first pass.
+	keyed map[postSite]map[uint64]struct{}
 }
+
+// otherType is the index in formsState.posts of a post of a type that no
+// forms block names (D-32).
+const otherType = math.MaxUint32
 
 func newFormsState(types []string) *formsState {
 	return &formsState{sites: map[formSiteKey]*formSite{}, waiting: map[formWait]int{}, types: types,
-		posts: map[postSite]map[uint64]uint32{}}
+		posts: map[postSite]map[uint64]uint32{}, keyed: map[postSite]map[uint64]struct{}{}}
+}
+
+// noteKeyed records, in the first pass, a post that a key of an entries
+// block with post types names, when its type is not known yet.
+func (s *formsState) noteKeyed(site postSite, post uint64) {
+	if _, ok := s.posts[site][post]; ok {
+		return
+	}
+	m := s.keyed[site]
+	if m == nil {
+		m = map[uint64]struct{}{}
+		s.keyed[site] = m
+	}
+	m[post] = struct{}{}
 }
 
 // notePost records the type of a post of the site, when the forms blocks
-// name it.
+// name it, or as otherType when a key of an entries block named the post
+// before (noteKeyed).
 func (s *formsState) notePost(site postSite, post uint64, typ string) {
 	i := slices.Index(s.types, packs.LowerASCII(typ))
 	if i < 0 {
-		return
+		if _, ok := s.keyed[site][post]; !ok {
+			return
+		}
+		i = otherType
 	}
 	m := s.posts[site]
 	if m == nil {
@@ -153,12 +183,16 @@ func (s *formsState) notePost(site postSite, post uint64, typ string) {
 	m[post] = uint32(i) //nolint:gosec // G115: a pack names far fewer post types
 }
 
-// postType returns the type of a post of the site, if it is one that the
-// forms blocks name and the run has read it.
+// postType returns the type of a post of the site, if the run has read
+// it: a type that the forms blocks name, or "" for a post of another
+// type that a key of an entries block names (otherType).
 func (s *formsState) postType(site postSite, post uint64) (string, bool) {
 	i, ok := s.posts[site][post]
-	if !ok {
+	switch {
+	case !ok:
 		return "", false
+	case i == otherType:
+		return "", true
 	}
 	return s.types[i], true
 }
@@ -167,6 +201,7 @@ func (s *formsState) postType(site postSite, post uint64) (string, bool) {
 // that waited for the type of its post, if the post is of its block's
 // types; the others are another plugin's.
 func (s *formsState) resolvePending() {
+	s.keyed = nil
 	for _, p := range s.pending {
 		if t, ok := s.postType(postSite{p.site.seg, p.site.prefix}, p.post); ok && slices.Contains(p.types, t) {
 			s.site(p.site).table.Add(p.form, p.fields)
@@ -247,9 +282,12 @@ func (r *run) newFormBlock(f packs.Forms, prefix string, names []string) formBlo
 // postApplies reports whether the block reads a row whose post column
 // holds post (D-25): every row of a block with no post types; else a
 // row of a post of one of its types, and typed tells that the run knows
-// the post's type. A post whose type the run has not read is of no such
-// type after the first pass of a FILE; on stdin, where postmeta comes
-// before the posts, the block reads it, as with no post types.
+// the post's type. A post known to be of another type is not read. An
+// entries block that reads values reads a post whose type the run does
+// not know (on stdin, where postmeta comes before the posts; on a FILE
+// without the post's row, or with a USE between the tables): its keys
+// fail closed, read as the plugin's entry values (D-32). Any other
+// block reads such a post on stdin only, as with no post types.
 func (r *run) postApplies(b *formBlock, post string) (applies, typed bool) {
 	if len(b.f.PostTypes) == 0 {
 		return true, false
@@ -260,6 +298,9 @@ func (r *run) postApplies(b *formBlock, post string) (applies, typed bool) {
 	}
 	if t, ok := r.forms.postType(postSite{b.site.seg, b.site.prefix}, p); ok {
 		return b.f.ReadsPostType(t), true
+	}
+	if b.f.Role == packs.FormEntries && !b.submitter() {
+		return true, false
 	}
 	return !r.forms.complete, false
 }
@@ -593,16 +634,10 @@ func (r *run) formLookup(b *formBlock, fv *formVals, w forms.Where, table *forms
 		}
 		return formDecision{kind: fdWait}
 	case forms.NoField:
-		switch {
-		case b.f.Reader != packs.ContactForm7:
-		case !fv.typed:
-			// A _field_ key of a name that no form tag of the site has,
-			// of a post whose type the run does not know: maybe another
-			// plugin's.
-			return formDecision{kind: fdNotEntry}
-		case !r.forms.complete:
-			// A Flamingo message's: a contact form whose _form comes later
-			// may have its tag (D-06).
+		if b.f.Reader == packs.ContactForm7 && !r.forms.complete {
+			// A Flamingo message's, or a _field_ key of a post whose type
+			// the run does not know (D-32): a contact form whose _form
+			// comes later may have its tag (D-06).
 			return formDecision{kind: fdWait}
 		}
 		return formDecision{kind: fdUntyped}
@@ -639,16 +674,28 @@ func (r *run) formKey(key []byte) (int, bool) {
 			return -1, true
 		}
 	}
+	closed := -1 // the first block that takes the key with no type
 	for _, i := range fc.keyEntries {
 		b := &fc.blocks[i]
 		if !r.frow[i].applies || !b.f.ReadsKey(r.stmt.Table, k) {
 			continue
 		}
-		if b.carriesTypes() || r.formLookup(b, &r.frow[i], forms.Where{Key: k}, nil).kind != fdNotEntry {
+		if b.carriesTypes() {
 			return i, false
 		}
+		switch d := r.formLookup(b, &r.frow[i], forms.Where{Key: k}, nil); {
+		case d.kind == fdNotEntry:
+		case r.frow[i].typed || d.kind != fdUntyped && d.kind != fdWait:
+			return i, false
+		case closed < 0:
+			closed = i
+		}
 	}
-	return -1, false
+	// A key of a post whose type the run does not know that no block
+	// types: the first block that reads it fails closed (D-32), so a
+	// Ninja Forms _field_<id> keeps its type where a Contact Form 7 block
+	// comes first.
+	return closed, false
 }
 
 // formColumnValue writes the value of column c of a decided row that
@@ -1323,7 +1370,10 @@ func (r *run) formRule(json bool, cs dump.Charset, kept *keptFields, ferr *error
 // reads the type of each post of a type that the forms blocks name
 // (D-25).
 type formReading struct {
-	blocks           []formBlock
+	blocks []formBlock
+	// keyed: in the first pass, the entries blocks with post types that
+	// read keys, whose posts the run notes (noteKeyed, D-32).
+	keyed            []formBlock
 	keyCol, valueCol int // of a table of keys, -1 for none
 	// idCol and typeCol: the ID and post_type columns of a posts table,
 	// -1 for none.
@@ -1355,6 +1405,11 @@ func (r *run) newFormReading(name string, table *packs.Table, names []string) *f
 	}
 	for _, f := range table.Forms() {
 		b := r.newFormBlock(f, prefix, names)
+		if r.first && f.Role == packs.FormEntries && len(f.Keys) > 0 && len(f.PostTypes) > 0 && b.post >= 0 && fr.keyCol >= 0 {
+			fr.want[b.post], fr.want[fr.keyCol] = true, true
+			fr.keyed = append(fr.keyed, b)
+			continue
+		}
 		switch {
 		case f.Role == packs.FormDefinitions && b.value >= 0:
 			if len(f.Keys) > 0 && fr.keyCol < 0 {
@@ -1371,7 +1426,7 @@ func (r *run) newFormReading(name string, table *packs.Table, names []string) *f
 		}
 		fr.blocks = append(fr.blocks, b)
 	}
-	if len(fr.blocks) == 0 && fr.idCol < 0 {
+	if len(fr.blocks) == 0 && len(fr.keyed) == 0 && fr.idCol < 0 {
 		return nil
 	}
 	fr.vals, fr.got = make([][]byte, len(names)), make([]bool, len(names))
@@ -1418,6 +1473,12 @@ func (fr *formReading) row(r *run) {
 	if fr.idCol >= 0 {
 		if p, ok := id(val(fr.idCol)); ok {
 			r.forms.notePost(fr.posts, p, string(val(fr.typeCol)))
+		}
+	}
+	for i := range fr.keyed {
+		b := &fr.keyed[i]
+		if p, ok := id(val(b.post)); ok && fr.got[fr.keyCol] && b.f.ReadsKey(r.stmt.Table, string(val(fr.keyCol))) {
+			r.forms.noteKeyed(fr.posts, p)
 		}
 	}
 	for i := range fr.blocks {

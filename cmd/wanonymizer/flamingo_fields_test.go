@@ -12,10 +12,9 @@ import (
 // _fields value is ruled by the tag of its posted name: a checkbox's
 // list element by its tag, a name that no tag of the site has filler,
 // counted, from a FILE. On stdin, where postmeta comes before the
-// message's posts row, a name with a tag still takes its tag's rule; a
-// name with no tag is kept and swept, as a _field_ key of such a name
-// there (D-25 keeps the behavior of a post whose type the run has not
-// read).
+// message's posts row, a name with a tag still takes its tag's rule, and
+// a name with no tag fails closed (D-32): filler, counted, as a _field_
+// key of such a name there.
 func TestFlamingoFieldsValuesTakeTheirTagsRulesAtEveryDepth(t *testing.T) {
 	ser := func(s string) string { return fmt.Sprintf(`s:%d:\"%s\";`, len(s), s) }
 	const msg, gone = "Rcnry: please ring me at Elm Cottage", "Rcnry Ann Byrne, 12 Elm Row"
@@ -36,18 +35,10 @@ func TestFlamingoFieldsValuesTakeTheirTagsRulesAtEveryDepth(t *testing.T) {
 		if got["your-topic/0"] != "Kcnry billing" {
 			t.Errorf("%s: your-topic/0 (a checkbox's choice): %q, want it kept", in, got["your-topic/0"])
 		}
-		untyped := 1
-		if in == testutil.FileInput {
-			if !isFillerOf(got["old-question"], gone) {
-				t.Errorf("%s: old-question (no tag): %q, want filler (D-12)", in, got["old-question"])
-			}
-		} else {
-			untyped = 0
-			if got["old-question"] != gone {
-				t.Errorf("%s: old-question (no tag, the post's type not read yet): %q, want it kept", in, got["old-question"])
-			}
+		if !isFillerOf(got["old-question"], gone) {
+			t.Errorf("%s: old-question (no tag): %q, want filler (D-12, D-32)", in, got["old-question"])
 		}
-		checkFormCounts(t, in, r.stderr, raw, 0, untyped)
+		checkFormCounts(t, in, r.stderr, raw, 0, 1)
 	}
 }
 

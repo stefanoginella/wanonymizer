@@ -18,8 +18,10 @@
 # _form of the site's contact forms (D-05), which the dump writes before
 # the messages (postmeta by meta_id). Only the keys of Flamingo's posts
 # are its entries (post_types, D-25): a _field_ key of another post is
-# another plugin's and has no rule here; a message's key whose name no
-# tag of the site has (a deleted tag) has no known type (D-12). Names,
+# another plugin's and has no rule here, but one of a post whose type the
+# run does not know (stdin, or no posts row of the post) is read as a
+# message's (D-32); a message's key whose name no tag of the site has (a
+# deleted tag) has no known type (D-12). Names,
 # emails, and phones get their kinds, a logged-in submitter's name equal
 # to the account's the user's new name (D-02), and a contact's (whose
 # post has no author) the user's whose email it holds; free text becomes
@@ -113,7 +115,8 @@ tables:
       # autocomplete: option; a name that no tag of the site has (a
       # deleted or renamed tag) has no known type (D-12). A contact's
       # keys (flamingo_contact) are one entry, for its names (D-02).
-      # Another post's _field_ key is another plugin's: no rule here.
+      # Another post's _field_ key is another plugin's: no rule here;
+      # a post whose type the run does not know fails closed (D-32).
       - role: entries
         reader: contact-form-7
         entry: post_id

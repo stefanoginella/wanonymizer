@@ -158,7 +158,9 @@ tables:
         _refunded: keep
     forms:
       # A submission's fields, by the type of the field of their ID in
-      # nf3_fields, a repeater's children by its fields setting.
+      # nf3_fields, a repeater's children by its fields setting; the
+      # _field_<id> of a post whose type the run does not know too
+      # (D-32), another post's no rule.
       - role: entries
         reader: ninja-forms
         entry: post_id

@@ -1015,7 +1015,7 @@ as a message (a `flamingo_inbound` post) and each sender as a contact
 | a contact form's `_form`, its form tags | kept byte for byte, not swept; another post's `_form` (another plugin's key) has no rule |
 | a contact form's `_mail` and `_mail_2` (the autoresponder), and the copy of every property in its `post_content` | the literal addresses of `recipient` replaced, merge tags kept; the `sender` (`[_site_title] <address>`) and the `Cc:`, `Bcc:`, and `Reply-To:` headers keep every byte but their addresses; the subject and body kept, and swept |
 | the `wpcf7` option | the reCAPTCHA and Turnstile secrets, the Brevo API key, the Stripe secret key, and the Constant Contact client and tokens emptied; the site keys and the publishable key kept, and swept |
-| a message's `_field_<name>`, and the values by name in its `_fields`, which an older Flamingo kept | by the type of the form tag of that name, as above; a name that no form tag of the site has (a deleted tag) filler, counted as of no known type; another post's `_field_` key (another plugin's) has no rule |
+| a message's `_field_<name>`, and the values by name in its `_fields`, which an older Flamingo kept | by the type of the form tag of that name, as above; a name that no form tag of the site has (a deleted tag) filler, counted as of no known type; another post's `_field_` key (another plugin's) has no rule; a `_field_` key of a post whose type the run does not know (on stdin, or with no row of the post in the dump) is read as a message's, so another plugin's key there becomes filler, counted |
 | a message's `_from_name`, `_from_email`, and `_from` (`Name <address>`) | a name and the run's email; a name that is the account name of the message's author, or of the user whose email `_from` holds, that user's new name |
 | a message's `_subject`, `post_title` (its subject), and `post_content` (the text of every posted value) | ASCII filler words of the original's length in bytes |
 | a message's `post_name`, a slug of its subject | emptied; Flamingo never shows a message's URL |
@@ -1047,7 +1047,7 @@ as a message (a `flamingo_inbound` post) and each sender as a contact
 
 | Data | In the output |
 |---|---|
-| a submission's (`nf_sub` post) `_field_<id>` | by the type of field `<id>` in `nf3_fields`, as above; a repeater's cells by their child's type in the repeater's `fields` setting, the structure kept; another post's `_field_<id>` (another plugin's key) has no rule |
+| a submission's (`nf_sub` post) `_field_<id>` | by the type of field `<id>` in `nf3_fields`, as above; a repeater's cells by their child's type in the repeater's `fields` setting, the structure kept; another post's `_field_<id>` (another plugin's key) has no rule; a `_field_<id>` of a post whose type the run does not know (on stdin, or with no row of the post in the dump) is read as a submission's |
 | `nf3_fields` and every field setting in `nf3_field_meta`, the repeaters' `fields` setting included | kept byte for byte, not swept, in both of its key and value pairs |
 | the email actions in `nf3_action_meta` (both key pairs, `key` and `value`, `meta_key` and `meta_value`), and their copies in `nf3_chunks` and in the 2.9 upgrade cache `nf3_upgrades` | the literal addresses of `to`, `reply_to`, `from_address`, `cc`, and `bcc` replaced, merge tags kept; `from_name` a name; the rest kept, and swept. A chunk that holds part of a JSON value, not a whole one, cannot be read: emptied, and counted as unreadable |
 | a submission held for a payment (`_wp_session_<id>` in options) | emptied |
@@ -1093,6 +1093,13 @@ and can still point to a person together with other records:
   `_props`): the pack rules them on every post, so another plugin's key
   of the same name takes the same rule, and its `_meta` or `_props`
   that is not serialized is emptied and counted as unreadable.
+- A `_field_` key of a post whose type the run does not know is read
+  as a Flamingo message's or a Ninja Forms submission's, so that no
+  entry value stays: on stdin, where a dump writes `postmeta` before
+  `posts`, and on a FILE that holds no `wp_posts` row of the post, or a
+  `USE` between the tables. Another plugin's `_field_` key of such a
+  post becomes filler too, and is counted as of no known type. Give
+  the whole dump as a FILE to keep it.
 - Paid add-ons whose code was not read: Ninja Forms' Stripe,
   Mailchimp, and File Uploads; WPForms' Form Abandonment, User
   Journey, Signature, Geolocation, and provider add-ons; and the
