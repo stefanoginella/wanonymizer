@@ -11,7 +11,7 @@ id: M-008
 - [x] T-05: the WPForms pack
 - [x] T-06: the Contact Form 7 and Flamingo pack
 - [x] T-07: the Fluent Forms pack
-- [ ] T-08: the Ninja Forms pack
+- [x] T-08: the Ninja Forms pack
 - [ ] T-09: the report lines and the packs line, the README, and the uat import check `cmd/wanonymizer/testdata/uat/M-008.AC-07-import-check.md`
 - [ ] review
 - [ ] verify
