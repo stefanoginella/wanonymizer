@@ -4,7 +4,9 @@
 > yet. The current binary changes the tables of WordPress core, on a
 > single site and on a multisite network, those of WooCommerce, and
 > the data of five WooCommerce extensions (Subscriptions, Stripe,
-> PayPal Payments, Memberships, and Bookings),
+> PayPal Payments, Memberships, and Bookings), and the entries and
+> settings of five form plugins (Gravity Forms, WPForms, Contact Form 7
+> with Flamingo, Fluent Forms, and Ninja Forms),
 > and sweeps every other value, the tables of other plugins and themes
 > included, for the emails, phone numbers, IP addresses, and keys that
 > it can recognise: the rest of that data stays as it is. Do not use it
@@ -45,6 +47,11 @@ and settings (see
 Five more packs have rules for WooCommerce Subscriptions, Stripe,
 PayPal Payments, Memberships, and Bookings (see
 [What a run changes with the WooCommerce extensions](#what-a-run-changes-with-the-woocommerce-extensions)).
+Five more have rules for the form plugins Gravity Forms, WPForms,
+Contact Form 7 with Flamingo, Fluent Forms, and Ninja Forms: each
+entry value by the type of its field, and their settings and secrets
+(see
+[What a run changes with the form plugins](#what-a-run-changes-with-the-form-plugins)).
 Rules for other plugins and extensions are planned, not shipped; a
 project config adds the rules of your own plugins and tables (see
 [The project config](#the-project-config)). See
@@ -862,6 +869,244 @@ and can still point to a person together with other records:
   CSV exports under `uploads/` are not in a SQL dump, and the tool does
   not read them.
 
+### What a run changes with the form plugins
+
+Five more packs rule the data of five form plugins, each in its own
+file with a comment that says why for each rule. They load after the
+packs of the WooCommerce extensions, add their rules to the core
+tables (postmeta, posts, options, and sitemeta), and rule the tables of
+their own. As the other packs, a pack reads no plugin list, an empty or
+NULL value stays as it is, a value that a rule keeps is still swept,
+and a table, key, or field that no rule names is swept, or removed or
+emptied with `--strict`.
+
+Each pack was written from one version of its plugin and the sources
+below. A later version may store data under keys that the pack does
+not know: those are kept and swept, and the report lists them as keys
+without a rule (see [The report](#the-report)).
+
+| Pack | File | Written for | Read from |
+|---|---|---|---|
+| Gravity Forms | [`packs/gravity-forms.yaml`](packs/gravity-forms.yaml) | Gravity Forms 3.2.3.1, with its Stripe, PayPal Checkout, Mailchimp, Signature, reCAPTCHA, and Web API add-ons | its code in the GPL mirror `pronamic/gravityforms`, tag 3.2.3.1, and the add-ons' code in GPL mirrors of 2024 |
+| WPForms | [`packs/wpforms.yaml`](packs/wpforms.yaml) | WPForms Lite 2.0.5.3 and WPForms Pro | the wordpress.org zip of Lite 2.0.5.3, and a third-party copy of Pro 2.0.3, as the current Pro is not public |
+| Contact Form 7 | [`packs/contact-form-7.yaml`](packs/contact-form-7.yaml) | Contact Form 7 6.2.6 and Flamingo 2.7.0 | their released zips |
+| Fluent Forms | [`packs/fluent-forms.yaml`](packs/fluent-forms.yaml) | Fluent Forms 7.0.1 and Fluent Forms Pro | the wordpress.org zip of 7.0.1, and a copy of Pro 6.2.4 |
+| Ninja Forms | [`packs/ninja-forms.yaml`](packs/ninja-forms.yaml) | Ninja Forms 3.16.3, without its paid add-ons | the wordpress.org zip of 3.16.3 |
+
+The packs use rules that a project config can use too (see
+[docs/packs.md](docs/packs.md#form-plugins-forms)): the `forms` block,
+which gives each entry value the rule of its field's type and links a
+payment to its entry with `payment`; `file-url` for an upload;
+`emails-in-text` for a text with addresses in it; `name-and-email` for
+Flamingo's `Name <address>` lines; `name-or-email` for a WPForms
+payment's title; and `email-slug` for a Flamingo contact's slug.
+
+#### Entry values
+
+A form plugin stores each entry value under a field ID or a field name
+that the site's admin chose, such as `1.3`, `_field_7`, or `names`, so
+no rule of a column or key name reaches it. Each pack names where its
+plugin keeps its form definitions, which give each field its type, and
+each entry value takes the rule of its field's type: Gravity Forms'
+`display_meta`, Fluent Forms' `form_fields`, Ninja Forms' `nf3_fields`
+(and a repeater's `fields` setting), and the form tags of each Contact
+Form 7 form (`_form`), whose names type the fields of Flamingo's
+messages on the same site, a `text` tag by its `autocomplete:` option
+(`autocomplete:name` is a name). A WPForms entry needs no definition:
+each field of the entry carries its own type. On a FILE, the run reads
+the definitions first, also those that a dump writes after their
+entries (see [FILE, stdin, and the names](#file-stdin-and-the-names)).
+
+| A field of the kind | In the output |
+|---|---|
+| a name: first, middle, last, or whole | a name in the style and language of the run; where the entry's submitter is a logged-in user and the name equals the user's original account name (`first_name` and `last_name` in usermeta), the user's new name, as in an order, so one person stays one person in the copy; a name given for someone else gets a name of its own |
+| an email | the new address that the same address gets everywhere in the run |
+| a phone | the number that the sweep gives the same number, as in an address |
+| an address | its country and state kept; its street lines `1 Example Street`, its city `Example City`, and its postcode drawn again, valid for its country (a country name, as Gravity Forms stores it, such as `United Kingdom`, counts); with no country in the entry, each digit of the postcode drawn again and its letters kept. While a postcode waits for its country, as in Gravity Forms and Ninja Forms, which keep each part in a row of its own, the run holds the entry's output, at most 64 MiB. The joined address that WPForms keeps beside the parts becomes filler |
+| free text: a single line, a paragraph, rich text, a hidden field, an input mask, a post title or content, and the cells of a list or a repeater of such fields | ASCII filler words of the original's length in bytes |
+| a website | an address under `https://example.com` |
+| a file or image upload (Gravity Forms' URL and its `{path, url, file_name}` row, WPForms' `file`, `file_original`, and `file_user_name`, Fluent Forms' `ff-<md5>-ff-<name>`), and Gravity Forms' signature file | its scheme, host, and folders kept, its file name a new one of 16 lower-case letters and digits, the same for the same original name everywhere in the run, and its extension kept when it is a known file type, such as `.pdf` or `.jpg`, else dropped; a query or fragment after it dropped. The file is not in the dump, so the link opens nothing on the copy either way |
+| a choice, number, rating, consent, product, quantity, date, or time | kept, and swept |
+| a password, a card field (the masked number, the cardholder's name, the expiry, and WPForms' whole card block; Gravity Forms' card type is kept), a captcha response, a Ninja Forms signature (a typed name or a drawn image), and WPForms' protection hash of a file | emptied |
+| a value of a type that the pack does not map, such as an add-on's field, of a field deleted from its form, or of a form with no definition in the dump | ASCII filler words of the original's length in bytes; the report counts these values |
+
+Inside a serialized or JSON entry value, such as a Gravity Forms list,
+a WPForms entry's `fields`, or a Fluent Forms `response`, each string
+takes the rule of its field, and the value keeps its structure. The
+plugin's own keys beside the fields have rules of their own, such as
+the Stripe payer fields of Fluent Forms; the rest is swept.
+
+Each IP of an entry, a draft, or a view gets an address as in the
+comments, each browser string is emptied, and the page URLs and
+referrers are kept, and swept. User, form, post, entry, and payment
+IDs, statuses, and dates are kept. A note that staff write on an entry
+becomes filler, and its author's name, where the note holds one, a
+name, as with an order note; a note that the plugin or an add-on
+writes keeps its text, and is swept.
+
+The form settings keep their merge tags: in a notification, the
+recipients, copies, sender, and reply-to addresses are lists in which
+each literal address gets the run's email and each merge tag
+(`{admin_email}`, `[your-email]`, `{inputs.email}`, `{field:email}`,
+`{field_id="3"}`) and field ID stays; the sender's name becomes a name,
+a merge tag there such as `{site_name}` too. A text that a site admin
+types, such as a confirmation message or a Contact Form 7 mail's
+`Name <address>` sender and headers, keeps every byte but its email
+addresses, which get the run's email, and is swept. The subject and the
+message of a notification are kept, and swept.
+
+Logs and queued tasks that copy a whole submission as text keep their
+rows and IDs with their text emptied: no rule can read a `print_r`
+dump or a base64 payload, and an emptied queued email cannot reach its
+real recipient from the copy.
+
+#### Gravity Forms
+
+| Data | In the output |
+|---|---|
+| `gf_entry_meta`: a row per field (`5`) or input (`1.3`), and a row per uploaded file, keyed by 128 hex digits | by the field's type, as above |
+| `gf_entry`: `ip` and `user_agent` | an address as in the comments, and emptied |
+| `gf_entry`: `source_url`, the page URL | kept, and swept |
+| `gf_entry`: the form, post, and user IDs, statuses, dates, and the payment amount, status, method, and transaction ID | kept |
+| `gf_entry_notes` | a note of the type `user` (by staff) filler, and its `user_name` a name; a note by Gravity Forms or an add-on kept, and swept |
+| `gf_draft_submissions` (Save and Continue) | the resume token `uuid`, which opens the draft, emptied; `email` and `ip` by their kinds; the `submission` JSON by its fields' types, its `partial_entry` IP by the IP rule and its browser string emptied |
+| `submission_data` and `order_data` in entry meta (the Stripe and PayPal Checkout add-ons) | the payer's names, email, phone, and address by their kinds; the card's number, expiry, security code, and name emptied; the PayPal order, payer, and capture IDs kept, and swept |
+| `userregistration_password` in entry meta, a plain-text password | emptied |
+| `feed_<id>_status` in entry meta | each run's message and data emptied; its time, status, and code kept |
+| the Stripe customer, checkout session, intent, and subscription IDs in entry meta, and the payment tables `gf_addon_payment_transaction` and `gf_addon_payment_callback` | kept |
+| `display_meta` of `gf_form_meta`, the form's fields | kept byte for byte, not swept |
+| `notifications` and `confirmations` of `gf_form_meta` | the addresses of `to`, `toEmail`, `cc`, `bcc`, `from`, `replyTo`, and each routing rule's `email` replaced, their merge tags kept; `fromName` a name; a confirmation message's email addresses replaced; the rest kept, and swept |
+| `gf_form_revisions`, `gf_addon_feed` (the add-ons' feeds and field mappings) | kept, and swept |
+| `gf_rest_api_keys` | the key's hash, the secret, and the nonces emptied, so no client can sign a request to the copy; the user, description, and last seven characters of the key kept |
+| options: the license key (`rg_gforms_key`, also in sitemeta, and the setup wizard's copy), `gf_site_secret`, the reCAPTCHA private key, and the secrets of the reCAPTCHA, Web API, Stripe, Mailchimp, and PayPal Checkout add-ons | emptied; the site keys, public and publishable keys, account IDs, and modes kept, and swept. An add-on's settings that Gravity Forms encrypts (with `GF_ENCRYPTION_KEY`) cannot be read: emptied whole, and counted as unreadable |
+
+#### WPForms
+
+WPForms Lite keeps no entry on the site: it sends each entry,
+encrypted, to its Lite Connect service, and keeps the payments and
+their meta. WPForms Pro keeps each entry.
+
+| Data | In the output |
+|---|---|
+| `wpforms_entries`: `fields`, a JSON object whose field objects carry their `type` | by each field's type, as above |
+| `wpforms_entries`: `ip_address` | an address as in the comments |
+| `wpforms_entries`: `user_agent`, and `user_uuid`, the visitor's cookie ID | emptied |
+| `wpforms_entry_fields`, a row per field | by the type of the same field in its entry |
+| `wpforms_entry_meta` | a staff note (type `note`) filler; every other row, such as the plugin's log of the entry, kept, and swept |
+| `wpforms_payments.title`, the payer's name or email | a name, or the run's email where it holds an `@`; the name follows the submitter of the payment's entry, which the run links to the payment by its `entry_id` |
+| `wpforms_payment_meta` | the customer's and payer's names (following the payment's entry, as above) and emails, the PayPal email, and the Venmo user name (a login) by their kinds; the card's name, last 4 digits, and expiry emptied; `fields`, the whole entry when no entry row exists (always with Lite), as an entry; IP, browser string, and cookie ID as in an entry; the PayPal account and order IDs kept |
+| the gateway's transaction, customer, and subscription IDs, amounts, statuses, and dates of a payment | kept |
+| `wpforms_logs.message`, and `wpforms_tasks_meta.data` (a queued task's base64 JSON, such as an entry email) | emptied |
+| `wpforms_protected_files.hash` and `wpforms_file_restrictions.password` | emptied |
+| a form's post (`wpforms` and `wpforms-template`): the notifications' `email`, `carboncopy`, `sender_address`, and `replyto` | the literal addresses replaced, merge tags kept; `sender_name` a name; every other byte kept, and swept |
+| options: the license key and its hash, the WPForms Connect keys, the crypto key, the captcha, Stripe, and Square secrets and the geolocation keys of `wpforms_settings`, the tokens and secrets of the Stripe, Square, and PayPal connections and of the marketing providers, and Lite Connect's site key, nonce, and token | emptied; the site and publishable keys, account IDs, and modes kept, and swept |
+| `email-summaries-recipients` and `email-summaries-from-email` in `wpforms_settings` | the run's email |
+
+#### Contact Form 7 and Flamingo
+
+Contact Form 7 stores no submission. Flamingo stores each submission
+as a message (a `flamingo_inbound` post) and each sender as a contact
+(a `flamingo_contact` post).
+
+| Data | In the output |
+|---|---|
+| a contact form's `_form`, its form tags | kept byte for byte, not swept |
+| a contact form's `_mail` and `_mail_2` (the autoresponder), and the copy of every property in its `post_content` | the literal addresses of `recipient` replaced, merge tags kept; the `sender` (`[_site_title] <address>`) and the `Cc:`, `Bcc:`, and `Reply-To:` headers keep every byte but their addresses; the subject and body kept, and swept |
+| the `wpcf7` option | the reCAPTCHA and Turnstile secrets, the Brevo API key, the Stripe secret key, and the Constant Contact client and tokens emptied; the site keys and the publishable key kept, and swept |
+| a message's `_field_<name>` | by the type of the form tag of that name, as above; a key whose name no form tag of the site has (another plugin's `_field_` key) has no rule |
+| a message's `_from_name`, `_from_email`, and `_from` (`Name <address>`) | a name and the run's email; a name that is the account name of the message's author, or of the user whose email `_from` holds, that user's new name |
+| a message's `_subject`, `post_title` (its subject), and `post_content` (the text of every posted value) | ASCII filler words of the original's length in bytes |
+| a message's `post_name`, a slug of its subject | emptied; Flamingo never shows a message's URL |
+| a message's `_meta` | the IP by the IP rule, the browser string emptied, the page author's, site admin's, and logged-in user's names, emails, and login by their kinds; the URLs and post ID kept, and swept |
+| a message's `_akismet`, Akismet's copy of the request | emptied |
+| a contact's `_email`, `_name`, `_props` (first and last name), `post_title` (its email), and `post_content` (its email and name lines) | by their kinds, with the replacements of the same person: where the contact's email is a user's original email, its names that are that user's account name get the user's new names |
+| a contact's `post_name`, a slug of its email | made again from the new email, as Flamingo makes it |
+
+#### Fluent Forms
+
+| Data | In the output |
+|---|---|
+| `fluentform_submissions.response`, a JSON object keyed by field name | by each field's `element`, as above; the Stripe payer's name, email, phone, and billing address (`__stripe_*`, `__checkout_billing_address_details`) by their kinds, the country and state kept; the captcha responses emptied; the payment method ID and the rest of the plugin's own keys kept, and swept |
+| `fluentform_entry_details`, a row per field and sub-field | by the field's `element` |
+| `fluentform_submissions.ip`, `fluentform_form_analytics.ip` | an address as in the comments |
+| `fluentform_draft_submissions` (Pro) | the resume `hash` emptied; `response` as a submission's; `ip` by the IP rule |
+| `fluentform_submission_meta` | a staff note (`_notes`) filler, and its author's name a name; `_entry_uid_hash`, which opens the public entry view and the double opt-in link, emptied; the gateways' IDs kept; every other key kept, and swept |
+| `form_fields` of `fluentform_forms`, the form's fields | kept byte for byte, not swept |
+| `fluentform_form_meta`: `notifications`, and the admin approval's `notification_emails` | the literal addresses replaced, merge tags kept; `fromName` a name; the subject and message kept, and swept |
+| `fluentform_form_meta`: the confirmation messages (`messageToShow`) | their email addresses replaced; the rest kept, and swept |
+| `fluentform_form_meta`: a form's own Stripe secret key, the Slack webhook, the webhook feed's URL and headers, and the URL or webhook of every other `*_feed`, such as Zapier's | emptied |
+| `fluentform_logs.description`, and `ff_scheduled_actions` `data` and `note` (a queued feed with its values) | emptied |
+| `fluentform_transactions` | `payer_name` a name and `payer_email` the run's email, following the user of `user_id`; `billing_address` and `shipping_address`, each one joined text, filler; `card_last_4` emptied; `payment_note`, the gateway's object, with the billing names, email, phone, and address by their kinds and the card's last 4 digits, fingerprint, and expiry emptied; the charge, intent, and customer IDs, amounts, and statuses kept |
+| `fluentform_subscriptions.vendor_response`, a Stripe or PayPal object | the customer's or subscriber's names, email, phone, and addresses by their kinds, the country and state kept; the gateway's customer, subscription, and plan IDs kept |
+| `fluentform_order_items` | kept |
+| options: the captcha and CleanTalk secrets, the Mailchimp key, the OpenAI settings, the encryption key and the security salt, the Stripe webhook secret, the geolocation token, the gateways' secret keys and tokens (Stripe, and Pro's PayPal, Razorpay, Mollie, Paystack, Square, Paddle, and Authorize.net), the credentials of the integrations' settings, and Pro's license key | emptied; the site and publishable keys, account IDs, and modes kept, and swept; the PayPal email, the email summary's recipients, and the license check's customer name and email by their kinds |
+
+#### Ninja Forms
+
+| Data | In the output |
+|---|---|
+| a submission's (`nf_sub` post) `_field_<id>` | by the type of field `<id>` in `nf3_fields`, as above; a repeater's cells by their child's type in the repeater's `fields` setting, the structure kept |
+| `nf3_fields` and the repeaters' `fields` setting in `nf3_field_meta` | kept byte for byte, not swept; the other field settings kept, and swept |
+| the email actions in `nf3_action_meta` (both key pairs, `key` and `value`, `meta_key` and `meta_value`), and their copies in `nf3_chunks` and in the 2.9 upgrade cache `nf3_upgrades` | the literal addresses of `to`, `reply_to`, `from_address`, `cc`, and `bcc` replaced, merge tags kept; `from_name` a name; the rest kept, and swept. A chunk that holds part of a JSON value, not a whole one, cannot be read: emptied, and counted as unreadable |
+| a submission held for a payment (`_wp_session_<id>` in options) | emptied |
+| `ninja_forms_settings` | the reCAPTCHA, hCaptcha, and Turnstile secrets and the Mailchimp add-on's license emptied; the rest kept, and swept |
+| `nf_paypal_connect.credential`, the PayPal signing secret | emptied |
+| a submission's PayPal order and transaction IDs, totals, sequence number, and form | kept, and swept |
+| `nf3_forms`, `nf3_form_meta`, and `nf3_actions` | no rule: kept and swept, and listed as tables without a rule; with `--strict`, their rows are removed |
+
+#### The risk that stays with the form plugins
+
+These stay as they are, on purpose or because no rule can find them,
+and can still point to a person together with other records:
+
+- The form definitions keep every byte, not swept: a default value or
+  a text that a site admin typed into a form, such as Gravity Forms'
+  `defaultValue`, a Contact Form 7 tag's default in `_form`, a Ninja
+  Forms field's `default`, a label, or an HTML block, stays as it is,
+  a name or an address in it too.
+- Choices, numbers, consents, and dates stay, beyond what the sweep
+  finds: a date of birth in a date field, or a choice that names a
+  person, stays. So do the gateway IDs of the forms' payments
+  (Gravity Forms' transaction and Stripe IDs, WPForms' transaction,
+  customer, and subscription IDs, Fluent Forms' charge, intent,
+  customer, and subscription IDs, Ninja Forms' PayPal IDs), and the
+  entry and payment dates: with the site's gateway account, an ID
+  opens the payer's record. The report has no line on these for the
+  form packs.
+- The text that the packs keep and sweep: a notification's subject and
+  message, a confirmation message, a note by the plugin, the page URLs
+  and their query strings, WPForms' entry meta and the path of a
+  protected file (`wpforms_protected_files.file`, which keeps the
+  original file name while the entry gets a new one), Gravity Forms'
+  add-on feeds, Fluent Forms' `chat_gpt_response_*` meta, and the
+  Ninja Forms tables without a rule: a name or a street there stays.
+- Flamingo's meta keys have plain names (`_subject`, `_from`,
+  `_from_name`, `_from_email`, `_meta`, `_akismet`, `_email`, `_name`,
+  `_props`): the pack rules them on every post, so another plugin's key
+  of the same name takes the same rule, and its `_meta` or `_props`
+  that is not serialized is emptied and counted as unreadable.
+- Ninja Forms keeps each add-on's license in `ninja_forms_settings`
+  under `<add-on>_license`: only the Mailchimp add-on's
+  (`ninja-forms-mail-chimp_license`) is emptied; another add-on's is
+  kept and swept.
+- Paid add-ons whose code was not read: Ninja Forms' Stripe,
+  Mailchimp, and File Uploads; WPForms' Form Abandonment, User
+  Journey, Signature, Geolocation, and provider add-ons; and the
+  Gravity Forms add-ons not named above. Their tables and keys are kept
+  and swept, and their entry values, of a type that no pack maps, such
+  as a Ninja Forms `file_upload`, become filler, counted.
+- WPForms Pro was written from a copy of 2.0.3: a key of a later
+  version is kept and swept. The WPForms pack is tested on generated
+  dumps only, not by an import into a site with WPForms.
+- The legacy tables of Gravity Forms before 2.3 (`rg_lead`,
+  `rg_lead_detail`, and the other `rg_*` tables), which an old site may
+  keep: no rule, kept and swept.
+- The forms of page builders, such as Elementor, Divi, Oxygen, and
+  Bricks: no pack, kept and swept.
+- Files outside the dump: the uploads, the signature images, and the
+  WPForms Lite entries kept on the Lite Connect service are not in a
+  SQL dump, and the tool does not read them.
+
 ### The site domain
 
 The site's domain stays everywhere: in `siteurl` and `home`, in each
@@ -977,6 +1222,32 @@ its own site's tables (`wp_2_` for `wp_2_postmeta`, `wp_` for the
 shared `wp_usermeta`), never another site's, also when its own site
 has none. The run still succeeds; the report counts these addresses
 and advises a FILE. For a shop, give the dump as a FILE.
+
+A site with a form plugin needs the first pass too. In a FILE, the
+first pass also reads the form definitions of the form packs, the
+submitter of each entry (the user of `gf_entry`, `wpforms_entries`,
+and `fluentform_submissions`, and the author of a Flamingo message or
+a Ninja Forms submission), the entry of each WPForms payment, and the
+user whose original email each Flamingo contact holds, so that each
+entry value takes the rule of its field's type, and its names follow
+its submitter (see
+[What a run changes with the form plugins](#what-a-run-changes-with-the-form-plugins)).
+These take some bytes per form field and per entry or post with a
+user, not per row of entry values. On stdin, the run reads each
+definition when it comes, and mysqldump writes the entry values of
+Gravity Forms (`wp_gf_entry_meta`, `wp_gf_draft_submissions`) and some
+of Fluent Forms (`wp_fluentform_entry_details`,
+`wp_fluentform_draft_submissions`) before their form definitions
+(`wp_gf_form_meta`, `wp_fluentform_forms`): each such value becomes
+filler, whatever its type, so an email becomes words. WPForms entries,
+which carry their types, and the entries of Ninja Forms, Flamingo,
+and Fluent Forms' `wp_fluentform_submissions`, which come after their
+definitions (a Flamingo message comes after the tags of its contact
+form in postmeta when the form is older than the message, as it
+usually is), keep their rules. An entry's names follow its
+submitter only where the rows that link them came earlier in the
+dump. The run still succeeds; the report counts the values filled
+before their definition and advises a FILE.
 
 ### What a run stops on
 
@@ -1563,9 +1834,15 @@ tax and shipping rules, the customer of each order, and each user's
 original first and last name, login, and email; and with each distinct
 hash that the `hash` rule draws again, such as a rate-limit key or a
 long action's args, about 40 bytes each, so that equal hashes get equal
-replacements and no two get the same one. While an order's or a
-user's postcode waits for its country, the run holds the output of
-that order or user, at most 64 MiB.
+replacements and no two get the same one. With the form packs, it
+grows with the form definitions, by form and field, not by entry, and
+with about 16 bytes for each entry with a user, each post with an
+author (twice: for Ninja Forms and for Flamingo), each WPForms
+payment, and each set of post meta with a key that a rule replaces as
+an email, such as a Flamingo contact's `_email` or a legacy order's
+`_billing_email`. While an order's, a user's, or a form entry's
+postcode waits for its country, the run holds the output of that
+order, user, or entry, at most 64 MiB.
 Beyond these, it holds a few batches of the dump of about 256 KiB
 each, read ahead for the cores, and a cache of the phone matches of the
 texts it has seen, so that a post's revisions or a repeated form
@@ -1666,10 +1943,19 @@ failed run prints only its error. The report lists:
   rows come later in the dump), with the advice to give
   the dump as a FILE (see
   [What a run changes in a WooCommerce shop](#what-a-run-changes-in-a-woocommerce-shop));
+- in a run that met an entry value of a form pack, the entry values
+  filled before their form definition (on stdin; 0 on a FILE), with the
+  advice to give the dump as a FILE, and the entry values filled with no
+  known field type (a field deleted from its form, a form with no
+  definition in the dump, or a type that the pack does not map); each
+  value counts once, and each string inside a serialized or JSON entry
+  value once (see
+  [What a run changes with the form plugins](#what-a-run-changes-with-the-form-plugins));
 - the lines on what the run did not check: first, the packs whose
   tables have rules, by name, core first and WooCommerce last ("Only
   the tables of the core, Subscriptions, Stripe, PayPal Payments,
-  Memberships, Bookings, and WooCommerce packs have rules: every other
+  Memberships, Bookings, Gravity Forms, WPForms, Contact Form 7, Fluent
+  Forms, Ninja Forms, and WooCommerce packs have rules: every other
   table, the tables of other plugins and themes included, is a table
   without a rule."), with "and of the project config" after them in a
   run with `--config`; among the others, what the sweep
@@ -1734,6 +2020,15 @@ one before `not checked by this run:`:
 addresses replaced before the tax and shipping rules were read: 12; their postcodes and cities were drawn as if the shop had no tax or shipping rule. Give the dump as a FILE so that they keep the tax rates and shipping zones that they match.
 ```
 
+A run that met an entry value of a form pack prints two lines there,
+such as these on stdin; from a FILE, the first count is 0, with no
+advice:
+
+```text
+form entry values filled before their form definition: 64; they were read on stdin before their form definition. Give the dump as a FILE so that they take the rules of their fields.
+form entry values filled with no known field type: 4; their field was deleted from its form, its form has no definition in the dump, or the form pack does not map its type.
+```
+
 With `--strict`, the same run reports
 `emptied column acme_note (--strict): 3 values` under `wp_users`,
 `5 removed without a rule` in `wp_options`, with its keys under
@@ -1796,6 +2091,10 @@ table and its choice). The keys:
   two address counts of the text report, only in a run that met a
   WooCommerce address with a postcode or a city, and then both, the
   second 0 on a FILE;
+- `form_values_filled_before_definition` and
+  `form_values_without_type`: the two form counts of the text report,
+  only in a run that met an entry value of a form pack, and then both,
+  the first 0 on a FILE;
 - `config_files`, `table_actions` (each with `name` and `action`),
   `config_overrides` (each with `suffix` and `what`), `always_replaced`,
   and `never_kept`: the facts of the project config, only in a run with
@@ -1828,35 +2127,44 @@ it is, and so can hold a word of either list.
   of scheduled events (cron), in the theme settings, and in the tables,
   keys, and columns of plugins and themes, names, street addresses, and
   other text without a pattern stay as they are.
-- Rules for the data of plugins and themes other than WooCommerce and
-  the five extensions that have packs (Subscriptions, Stripe, PayPal
-  Payments, Memberships, and Bookings), other gateways such as
-  WooPayments, Square, and Braintree, and Teams for Memberships
+- Rules for the data of plugins and themes other than WooCommerce, the
+  five extensions that have packs (Subscriptions, Stripe, PayPal
+  Payments, Memberships, and Bookings), and the five form plugins that
+  have packs (Gravity Forms, WPForms, Contact Form 7 with Flamingo,
+  Fluent Forms, and Ninja Forms), other gateways such as
+  WooPayments, Square, and Braintree, Teams for Memberships, the paid
+  form add-ons that the form packs do not name, and the forms of page
+  builders such as Elementor, Divi, Oxygen, and Bricks
   included: their tables, and their
   keys that no rule names, get the sweep only, or are removed with
   `--strict`, unless your project config rules them (see
   [The project config](#the-project-config)).
 - Files outside the dump, such as the Memberships profile field uploads
-  and CSV exports under `uploads/`: the tool reads a SQL dump only.
-- Rules for the JSON fields of plugins other than WooCommerce and its
-  Subscriptions and Stripe extensions. Name hints apply to the JSON
-  and serialized fields inside every swept value, a value that a rule
-  keeps included (post content, kept
-  options, and the `meta` of signups), so a form plugin's merge tag
-  under a hinted field name is emptied or replaced: in a WPForms form,
-  `sender_address` `{admin_email}` is emptied as an address part, and a
-  recipient under an email name gets an email, until the pack of the
-  form plugins names those fields. A setting text nested under a
-  hinted field name takes that hint too: in a Fluent Forms form, the
-  error text in `validation_rules` → `email` → `message` gets an email,
-  until the same pack names those fields.
+  and CSV exports, and the files and signature images of form entries,
+  under `uploads/`: the tool reads a SQL dump only.
+- Rules for the JSON fields of plugins other than WooCommerce, its
+  Subscriptions and Stripe extensions, and the five form plugins. Name
+  hints apply to the JSON and serialized fields inside every swept
+  value, a value that a rule keeps included (post content, kept
+  options, and the `meta` of signups), so another plugin's merge tag
+  under a hinted field name is emptied or replaced. The form packs name
+  the fields of their notifications: in a WPForms form, `sender_address`
+  keeps `{admin_email}` and each recipient keeps its merge tags, while
+  its literal addresses get the run's email; and a Fluent Forms form's
+  `form_fields`, a form definition, keeps every byte, so the error text
+  in `validation_rules` → `email` → `message` stays as it is. The rest
+  of a WPForms form's JSON is still swept with name hints: a setting
+  under a hinted field name that the pack does not name, such as an
+  address part, takes that hint.
 - The dates, such as `user_registered`, `post_date`, `comment_date`,
   and the dates of orders, and the order totals: they are kept as they
   are, on purpose (see
   [The risk that stays in a shop](#the-risk-that-stays-in-a-shop)); so
   are the gateway IDs and the subscription, membership, and booking
   dates (see
-  [The risk that stays with the extensions](#the-risk-that-stays-with-the-extensions)).
+  [The risk that stays with the extensions](#the-risk-that-stays-with-the-extensions)),
+  and the form entries' dates, choices, and gateway IDs (see
+  [The risk that stays with the form plugins](#the-risk-that-stays-with-the-form-plugins)).
 - Replacing the site domain: the run keeps it on purpose (see
   [The site domain](#the-site-domain)).
 

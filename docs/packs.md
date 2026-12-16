@@ -1181,12 +1181,27 @@ tables do, with their columns, rows, and sweep counts:
 
 The first line under `not checked by this run:`, and the first of the
 JSON report's `not_checked`, names the packs whose tables have rules:
-the built-in packs, core first, then the extension packs, WooCommerce
-last, and, in a run with `--config`, the project config after them:
+the built-in packs, core first, then the extension packs and the form
+packs, WooCommerce last, and, in a run with `--config`, the project
+config after them:
 
 ```text
-Only the tables of the core, Subscriptions, Stripe, PayPal Payments, Memberships, Bookings, and WooCommerce packs and of the project config have rules: every other table, the tables of other plugins and themes included, is a table without a rule.
+Only the tables of the core, Subscriptions, Stripe, PayPal Payments, Memberships, Bookings, Gravity Forms, WPForms, Contact Form 7, Fluent Forms, Ninja Forms, and WooCommerce packs and of the project config have rules: every other table, the tables of other plugins and themes included, is a table without a rule.
 ```
+
+A run that met an entry value of a `forms` block, of a built-in pack
+or of the config, adds two counts before `not checked by this run:`,
+here with no definition in the dump of one form and on a FILE:
+
+```text
+form entry values filled before their form definition: 0
+form entry values filled with no known field type: 2; their field was deleted from its form, its form has no definition in the dump, or the form pack does not map its type.
+```
+
+On stdin, the first counts the values that came before their form's
+definition, with the advice to give the dump as a FILE. The JSON report
+gets them as `form_values_filled_before_definition` and
+`form_values_without_type`.
 
 A run that met a row that a pack of a WooCommerce extension rules (a
 row of a table that such a pack declares, of a key that it names and
@@ -1229,7 +1244,8 @@ A pack is the same YAML as a config file: `format: 1`, and at least one
 table. The built-in packs live in [`packs/`](../packs/), embedded in the
 binary, and load in a fixed order that the code lists: `core.yaml`
 first, then `woocommerce.yaml`, then the packs of the WooCommerce
-extensions (see [The built-in packs](#the-built-in-packs)). A pack
+extensions, then the packs of the form plugins (see
+[The built-in packs](#the-built-in-packs)). A pack
 file in `packs/` that the list does not name fails every load. A table
 of a later pack with the suffix of an earlier
 pack's table names no `match` and adds its rules to that table, as the
@@ -1278,6 +1294,11 @@ name in the first column (see [What the report shows](#what-the-report-shows)):
 | PayPal Payments | [`woocommerce-paypal-payments.yaml`](../packs/woocommerce-paypal-payments.yaml) | WooCommerce PayPal Payments 4.2.3, with the data of the retired PayPal Express Checkout | its public code, tag 4.2.3, and the last public code of PayPal Express Checkout (2023) |
 | Memberships | [`woocommerce-memberships.yaml`](../packs/woocommerce-memberships.yaml) | WooCommerce Memberships 1.30.4 | closed source: the 1.26.11 code of a GPL mirror (2025) and WooCommerce's data-structure document of Memberships |
 | Bookings | [`woocommerce-bookings.yaml`](../packs/woocommerce-bookings.yaml) | WooCommerce Bookings 3.19.0 | closed source: the 2.2.0 code of a GPL mirror (2024), the changelog up to 3.19.0, and Automattic's public list of the 3.x booking meta keys |
+| Gravity Forms | [`gravity-forms.yaml`](../packs/gravity-forms.yaml) | Gravity Forms 3.2.3.1, with its Stripe, PayPal Checkout, Mailchimp, Signature, reCAPTCHA, and Web API add-ons | the GPL mirror `pronamic/gravityforms`, tag 3.2.3.1, and the add-ons' code in GPL mirrors of 2024 |
+| WPForms | [`wpforms.yaml`](../packs/wpforms.yaml) | WPForms Lite 2.0.5.3 and WPForms Pro | the wordpress.org zip of Lite 2.0.5.3, and a third-party copy of Pro 2.0.3 |
+| Contact Form 7 | [`contact-form-7.yaml`](../packs/contact-form-7.yaml) | Contact Form 7 6.2.6 and Flamingo 2.7.0 | their released zips |
+| Fluent Forms | [`fluent-forms.yaml`](../packs/fluent-forms.yaml) | Fluent Forms 7.0.1 and Fluent Forms Pro | the wordpress.org zip of 7.0.1, and a copy of Pro 6.2.4 |
+| Ninja Forms | [`ninja-forms.yaml`](../packs/ninja-forms.yaml) | Ninja Forms 3.16.3, without its paid add-ons | the wordpress.org zip of 3.16.3 |
 
 The README tells what the core and WooCommerce packs change. In short,
 for the five extension packs (each value and the risk that stays in
@@ -1361,3 +1382,57 @@ Memberships and Bookings were written from older public code: a key
 of a later version that the sources do not name is kept and swept, and
 the report lists it as a key without a rule. Files outside the dump,
 such as the Memberships uploads and CSV exports, are not covered.
+
+The five form packs give each entry value the rule of its field's type
+with `forms` blocks (see [Form plugins: forms](#form-plugins-forms)):
+names, emails, and phones by their kinds, a logged-in submitter's name
+equal to the account name the user's new name; an address with its
+country and state kept, `1 Example Street`, `Example City`, and a
+postcode drawn again valid for its country; free text, and a value of
+no known type, filler; a file's URL or name `file-url`; choices,
+numbers, and dates kept and swept; passwords, card fields, and captcha
+responses emptied. Each value and the risk that stays are in
+[What a run changes with the form plugins](../README.md#what-a-run-changes-with-the-form-plugins).
+In short:
+
+- Gravity Forms: it reads `display_meta` of `gf_form_meta` and rules
+  `gf_entry_meta` by input ID, the drafts' `submission` JSON, and the
+  per-file rows; empties the drafts' resume token, the plain-text
+  registration password, the feeds' status messages, the REST API
+  secrets, the license key, the site secret, and the add-ons' secrets
+  (an encrypted settings value whole); replaces the notifications'
+  literal addresses (`email-list`, merge tags kept), the sender's name,
+  and the addresses inside a confirmation message (`emails-in-text`);
+  turns a staff note into filler; and keeps the definitions byte for
+  byte and the payment tables and gateway IDs.
+- WPForms: it rules a Pro entry's `fields` JSON by each field's own
+  `type`, and `wpforms_entry_fields` by the type of the same field of
+  its entry; links each payment to its entry with `payment`, so the
+  payment meta and the title (`name-or-email`) follow the entry's
+  submitter; empties the logs' message and the queued tasks' data, the
+  card fields, the protected files' hashes, and the license, crypto
+  key, captcha, payment, provider, and Lite Connect secrets; replaces
+  the form posts' notification addresses and sender name; and keeps
+  the gateway IDs.
+- Contact Form 7: it reads the form tags of `_form` and rules
+  Flamingo's `_field_<name>` keys by the tag of that name; replaces the
+  mails' recipients and the addresses of their sender and headers;
+  gives Flamingo's sender `Name <address>` and a contact's lines
+  `name-and-email`, and a contact's slug `email-slug`; turns a
+  message's subject and content into filler and empties its slug and
+  `_akismet`; and empties the `wpcf7` option's secrets.
+- Fluent Forms: it reads `form_fields` of `fluentform_forms` and rules
+  the submissions' and drafts' `response` JSON and the entry detail
+  rows by each field's `element`; empties the drafts' hash, the entry
+  hash, the logs' description, the scheduled feeds' data and note, the
+  card digits, the feeds' webhook URLs, and the captcha, gateway,
+  integration, encryption, and license secrets; replaces the
+  notification and approval addresses and the payers' data of the
+  payment tables; and keeps the gateway IDs.
+- Ninja Forms: it reads `nf3_fields` and a repeater's `fields` setting
+  and rules the `_field_<id>` keys of a submission, a repeater's cells
+  by its children's types; replaces the email actions' addresses and
+  sender name in `nf3_action_meta`, `nf3_chunks`, and `nf3_upgrades`;
+  empties a signature, a submission held for a payment
+  (`_wp_session_<id>`), the captcha secrets, the Mailchimp add-on's
+  license, and the PayPal signing secret; and keeps the PayPal IDs.
