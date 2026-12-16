@@ -24,7 +24,14 @@ import (
 // to the rewritten rows in the report, with their sweep counts;
 // post_excerpt of a posts table, which the pack replaces in a shop_order
 // (D-06), in the replaced class of the report (the base fixtures and
-// mixes hold no shop_order, so no excerpt value may change); the line of
+// mixes hold no shop_order, so no excerpt value may change); since
+// M-008.AC-06 (D-19), post_content of a posts table, which the WPForms pack
+// replaces inside a form post's JSON and the Contact Form 7 and Flamingo
+// packs replace in their posts (spec Scope), moved from the emptied
+// class (the core pack's privacy requests) to the replaced class of the
+// report, as a column is classed by every rule that can change it, the
+// strongest first (M-003 F-06; the base fixtures and mixes hold no form
+// post, so no content value may change); the line of
 // the addresses kept by a rule (AC-05; the base dumps hold no tax or
 // shipping table, so no stdin advice, D-44); and the not-checked line
 // that names the packs with rules (wooBaseReport), which M-007.AC-06
@@ -376,10 +383,11 @@ func wooPhoneError(got, orig string) string {
 // AC-09 allows applied: the not-checked line that names the packs with
 // rules, which M-007.AC-06 takes from got, the run's report of the same
 // form, once it names every built-in pack (gotPacksLine); post_excerpt
-// of each posts table moved from kept to
-// replaced; the keys of wooUserMetaKinds out of each usermeta table's
-// keys without a rule, their rows rewritten, and their sweep counts out
-// of the table's; and, when the dump holds addresses (a billing_city
+// of each posts table moved from kept, and its post_content from emptied
+// (M-008.AC-06, D-19), to replaced (movePostsClasses); the keys of
+// wooUserMetaKinds out of each usermeta table's keys without a rule,
+// their rows rewritten, and their sweep counts out of the table's; and,
+// when the dump holds addresses (a billing_city
 // row each), the address counters: none kept by a rule and none replaced
 // before the rules were read, as a FILE and on stdin alike, since the
 // base dumps hold no tax or shipping table (D-44, F-09): the text report
@@ -394,22 +402,33 @@ func wooBaseReport(t *testing.T, what string, base, got []byte, text, strict boo
 	return wooBaseJSON(t, what, base, line, strict)
 }
 
-// movePostExcerpt returns the kept and replaced lists of a posts table
-// with post_excerpt moved from kept to replaced, at its column's place.
-func movePostExcerpt(t *testing.T, what string, kept, replaced []string) ([]string, []string) {
+// movePostsColumn returns the from and replaced lists of a posts table
+// with col moved from from, the base's class class, to replaced, at its
+// column's place; the base must list col in class.
+func movePostsColumn(t *testing.T, what, col, class string, from, replaced []string) ([]string, []string) {
 	t.Helper()
-	i := slices.Index(kept, "post_excerpt")
+	i := slices.Index(from, col)
 	if i < 0 {
-		t.Fatalf("%s: the base does not keep post_excerpt: %q", what, kept)
+		t.Fatalf("%s: the base does not list %s as %s: %q", what, col, class, from)
 	}
-	kept = slices.Delete(slices.Clone(kept), i, i+1)
+	from = slices.Delete(slices.Clone(from), i, i+1)
 	at := slices.IndexFunc(replaced, func(c string) bool {
-		return slices.Index(wpPostsColumns, c) > slices.Index(wpPostsColumns, "post_excerpt")
+		return slices.Index(wpPostsColumns, c) > slices.Index(wpPostsColumns, col)
 	})
 	if at < 0 {
 		at = len(replaced)
 	}
-	return kept, slices.Insert(slices.Clone(replaced), at, "post_excerpt")
+	return from, slices.Insert(slices.Clone(replaced), at, col)
+}
+
+// movePostsClasses returns the kept, emptied, and replaced lists of a
+// posts table with post_excerpt moved from kept (M-005.AC-09) and
+// post_content from emptied (M-008.AC-06, D-19) to replaced.
+func movePostsClasses(t *testing.T, what string, kept, emptied, replaced []string) ([]string, []string, []string) {
+	t.Helper()
+	kept, replaced = movePostsColumn(t, what, "post_excerpt", "kept", kept, replaced)
+	emptied, replaced = movePostsColumn(t, what, "post_content", "emptied", emptied, replaced)
+	return kept, emptied, replaced
 }
 
 // The detectors of the sweep counts in the order of the report.
@@ -492,14 +511,15 @@ func wooBaseText(t *testing.T, what, base, packsLine string, strict bool) []byte
 	return []byte(strings.Join(out, "\n"))
 }
 
-// wooPostsBlock moves post_excerpt from the kept line of a posts table's
-// block to its replaced line.
+// wooPostsBlock moves post_excerpt from the kept line and post_content
+// from the emptied line of a posts table's block to its replaced line.
 func wooPostsBlock(t *testing.T, what string, block []string) []string {
 	t.Helper()
 	ki := slices.IndexFunc(block, func(l string) bool { return strings.HasPrefix(l, "  kept: ") })
+	ei := slices.IndexFunc(block, func(l string) bool { return strings.HasPrefix(l, "  emptied: ") })
 	ri := slices.IndexFunc(block, func(l string) bool { return strings.HasPrefix(l, "  replaced: ") })
-	if ki < 0 || ri < 0 {
-		t.Fatalf("%s: a posts block of the base has no kept or replaced line: %q", what, block)
+	if ki < 0 || ei < 0 || ri < 0 {
+		t.Fatalf("%s: a posts block of the base has no kept, emptied, or replaced line: %q", what, block)
 	}
 	list := func(l, prefix string) []string {
 		s := strings.TrimPrefix(l, prefix)
@@ -508,8 +528,10 @@ func wooPostsBlock(t *testing.T, what string, block []string) []string {
 		}
 		return strings.Split(s, ", ")
 	}
-	kept, replaced := movePostExcerpt(t, what, list(block[ki], "  kept: "), list(block[ri], "  replaced: "))
+	kept, emptied, replaced := movePostsClasses(t, what,
+		list(block[ki], "  kept: "), list(block[ei], "  emptied: "), list(block[ri], "  replaced: "))
 	block[ki] = "  kept: " + cmpOrNone(strings.Join(kept, ", "))
+	block[ei] = "  emptied: " + cmpOrNone(strings.Join(emptied, ", "))
 	block[ri] = "  replaced: " + cmpOrNone(strings.Join(replaced, ", "))
 	return block
 }
@@ -726,8 +748,10 @@ func wooBaseJSON(t *testing.T, what string, base []byte, packsLine string, stric
 		if !strings.HasSuffix(r.get("name").str(), "posts") {
 			continue
 		}
-		kept, replaced := movePostExcerpt(t, what, r.get("kept").strings(), r.get("replaced").strings())
-		r.get("kept").vals, r.get("replaced").vals = strNodes(kept), strNodes(replaced)
+		kept, emptied, replaced := movePostsClasses(t, what,
+			r.get("kept").strings(), r.get("emptied").strings(), r.get("replaced").strings())
+		r.get("kept").vals, r.get("emptied").vals = strNodes(kept), strNodes(emptied)
+		r.get("replaced").vals = strNodes(replaced)
 	}
 
 	addresses := 0
