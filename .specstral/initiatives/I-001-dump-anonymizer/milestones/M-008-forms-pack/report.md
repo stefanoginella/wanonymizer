@@ -1,5 +1,11 @@
 ---
 id: M-008
+changelog:
+  - "Added: built-in packs for Gravity Forms 3.2.3.1, WPForms Lite 2.0.5.3 and Pro, Contact Form 7 6.2.6 with Flamingo 2.7.0, Fluent Forms 7.0.1 free and Pro, and Ninja Forms 3.16.3: form entries, drafts, notes, notification settings, payment data, and plugin keys are replaced, emptied, or kept by rules, not left to the sweep."
+  - "Added: each form entry value gets the replacement of its field's kind (a name, an email, a phone, an address with the country kept, filler for free text, a new file name for an upload), read from the form definitions in the dump."
+  - "Added: on stdin, an entry value whose form definition comes later in the dump becomes filler, and the report counts these values and the values with no known field type."
+  - "Added: the pack format's `forms` block and the rules `file-url`, `emails-in-text`, `name-or-email`, `name-and-email`, `email-slug`, and `sender-name` (a notification's sender name keeps its merge tags)."
+  - "Changed: the report's packs line names the five form packs, and the README's lines on WPForms and Fluent Forms data follow the new packs."
 ---
 
 ## Summary
@@ -20,7 +26,7 @@ Review: 16 lens reviewers, a second pass, 72 verifiers, 2 fix rounds with re-rev
 - [x] T-08: the Ninja Forms pack
 - [x] T-09: the report lines and the packs line, the README, and the uat import check `cmd/wanonymizer/testdata/uat/M-008.AC-07-import-check.md`
 - [x] review (16 lens reviewers in round 1, a second pass on unread files, 72 verifiers, 2 fix rounds, 2 re-reviews of each round; skipped: UI/a11y: no UI; agent instructions: no prompts, skills, agent files, AGENTS.md, or CLAUDE.md changed); F-119 to F-122 fixed in verify fix loop 1, F-123 and F-124 in verify fix loop 2
-- [x] verify: the checker's run at 0e2a6a9 failed the docs DoD item (F-119 to F-122, fixed in verify fix loop 1, e11d62d to e3c4d96); its run at bd2b6eb failed the golden-dump canary item (F-123) and the docs item (F-124), fixed in verify fix loop 2 (8891743, 44141e1); its run at 8139f20 passed the full make check (go build and check-deps included), `go test -race -count=1 ./...` (19 packages), the docs item, specstral check (0 errors, 0 warnings), and the five AC-test commits (684ae25, d2e6aad, c65e990, d6a7e1d red, 12904a0 green by design; runs reused from 0e2a6a9, no AC test file changed since), and failed the golden-dump canary item on three `wpforms-template` keys: F-125, a blocker after both fix loops; AC-07 not run: the uat session runs it
+- [x] verify: the checker's run at 0e2a6a9 failed the docs DoD item (F-119 to F-122, fixed in verify fix loop 1, e11d62d to e3c4d96); its run at bd2b6eb failed the golden-dump canary item (F-123) and the docs item (F-124), fixed in verify fix loop 2 (8891743, 44141e1); its run at 8139f20 passed the full make check (go build and check-deps included), `go test -race -count=1 ./...` (19 packages), the docs item, specstral check (0 errors, 0 warnings), and the five AC-test commits (684ae25, d2e6aad, c65e990, d6a7e1d red, 12904a0 green by design; runs reused from 0e2a6a9, no AC test file changed since), and failed the golden-dump canary item on three `wpforms-template` keys: F-125, a blocker after both fix loops; CI green on 058b81a (run 49832167796: make check on Linux, tests on macOS and Windows, release dry run); AC-07 not run: the uat session runs it
 
 ## AC tests
 
