@@ -2,6 +2,12 @@
 id: M-008
 ---
 
+## Summary
+
+Five form packs (Gravity Forms, WPForms, Contact Form 7 with Flamingo, Fluent Forms, Ninja Forms), the `forms` block with its five Go readers (`internal/forms`), the run's form state, and the rules `file-url`, `emails-in-text`, `name-or-email`, `name-and-email`, `email-slug` (T-01 to T-09, D-14 to D-21; spec amendments D-19, D-20, D-22). Every AC test but the AC-07 uat checklist passes at 5471912. AC-test commits: 684ae25, d2e6aad, c65e990.
+
+Review round 1 (16 lens reviewers, 62 verifiers): 114 findings, 48 Medium+ of which 42 confirmed and F-31, F-39, F-45 rejected; F-05 and F-36 lowered. Working files: `.specstral/.local/tmp/m008-dedup.md` (F-## to lens findings), `m008-votes.md` (verdicts), `m008-repros/` (reproduction tests with their target paths), `m008-findings-table.md` (the table to write into `## Findings`). Five gate-3 questions are open (`## Blockers`); the confirmed findings without a gate go to fix round 1.
+
 ## Checklist
 
 - [x] T-01: the `forms` block and the `file-url` rule in the pack format, with their load errors, `architecture/pack-format.md`, `docs/packs.md`, and the format tests
