@@ -1081,6 +1081,11 @@ and can still point to a person together with other records:
   access rules, Gravity Forms' add-on feeds, Fluent Forms'
   `chat_gpt_response_*` meta, and the Ninja Forms tables without a
   rule: a name or a street there stays.
+- A notification's sender name keeps its merge tags, and a single word
+  in braces, such as `{Ann}`, has the shape of a merge tag in all four
+  plugins that have one: a sender name typed as one word in braces
+  stays as it is. A name in square brackets, or braced words with a
+  space (`{Ann Lee}`), gets a name.
 - Flamingo's meta keys have plain names (`_subject`, `_from`,
   `_from_name`, `_from_email`, `_meta`, `_akismet`, `_email`, `_name`,
   `_props`): the pack rules them on every post, so another plugin's key
