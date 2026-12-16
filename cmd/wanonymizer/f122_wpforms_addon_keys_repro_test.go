@@ -26,7 +26,7 @@ func TestF122WPFormsKeysOutsideNotifications(t *testing.T) {
 		r, _ := wooRun(t, in, testutil.Realistic, testutil.FileInput, "f122", extra...)
 		mustExit(t, r, 0)
 		got := jsonStrings(t, wooRowByID(t, r.stdout, "wp_posts", "100")[postContent])
-		orig := map[string]string{
+		orig := map[string]string{ //nolint:gosec // G101: synthetic canaries, not credentials
 			"payments/paypal_standard/email": "rcnry.ppstd@mail.test",
 			"settings/form_locker_password":  "rcnry-locker-pw",
 			"settings/notification_email":    "rcnry.legacy@mail.test",
