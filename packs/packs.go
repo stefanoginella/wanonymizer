@@ -236,6 +236,12 @@ const (
 	// keeps a value, so still swept (M-005 F-22).
 	EmailsInText Rule = "emails-in-text"
 
+	// NameOrEmail gives a value with an @ the email rule's replacement and
+	// any other value the name rule's, as email-or-id tells its kinds
+	// apart (M-008 D-18): a form payment's title, which holds the payer's
+	// name or, with none, the payer's email.
+	NameOrEmail Rule = "name-or-email"
+
 	// EmptyAll empties every string under a field's path, whatever the
 	// shape there, and keeps its keys, numbers, booleans, nulls, and
 	// structure: a rule of a serialized or JSON field only (report
@@ -258,7 +264,7 @@ var rules = map[Rule]bool{
 	IP: true, Filler: true, PostPassword: true, EmptyList: true,
 	Phone: true, Street: true, Company: true, City: true, Postcode: true,
 	EmailOrID: true, IDEmail: true, EmailList: true, Hash: true,
-	FileURL: true, EmailsInText: true,
+	FileURL: true, EmailsInText: true, NameOrEmail: true,
 }
 
 // Action is the whole-table choice of a pack table (M-006 D-01), or ""

@@ -255,6 +255,59 @@ tables:
 	}
 }
 
+// M-008 D-17, D-18 (risk: a pack misses a column or a key, P×I 9): a
+// forms block names a payment column, in lower case: beside entry in a
+// block that reads no value (the link of each payment to its entry),
+// and in place of entry in a block that reads values; and name-or-email
+// is a rule of the fixed list, for a column, a key, a field of a
+// serialized or JSON value, and a field type.
+func TestLoadTakesThePaymentColumnAndTheNameOrEmailRule(t *testing.T) {
+	const pack = `format: 1
+tables:
+  - suffix: wpforms_payments
+    match: [id, entry_id, title]
+    columns: {id: keep, entry_id: keep, title: name-or-email}
+    forms:
+      - {role: entries, reader: wpforms, entry: entry_id, payment: ID}
+  - suffix: wpforms_payment_meta
+    match: [id, payment_id, meta_key, meta_value]
+    columns: {id: keep, meta_key: keep}
+    keys:
+      key: meta_key
+      value: meta_value
+      rules:
+        payer: name-or-email
+        log: {json: {"*.who": name-or-email}}
+    forms:
+      - {role: entries, reader: wpforms, payment: Payment_ID, keys: [fields], types: {name: name-or-email}}
+`
+	p, err := packs.Load([]byte(pack))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	pay, _ := p.Match("wp_wpforms_payments", "", []string{"id", "entry_id", "title"})
+	if f := pay.Forms(); len(f) != 1 || f[0].Entry != "entry_id" || f[0].Payment != "id" || f[0].Value != "" {
+		t.Errorf("wpforms_payments blocks %+v, want the link of payment id to entry entry_id, and no value", f)
+	}
+	if r, _ := pay.Rule("title"); r != packs.NameOrEmail {
+		t.Errorf("column title: %q, want name-or-email", r)
+	}
+	meta, _ := p.Match("wp_wpforms_payment_meta", "", []string{"id", "payment_id", "meta_key", "meta_value"})
+	f := meta.Forms()
+	if len(f) != 1 || f[0].Payment != "payment_id" || f[0].Entry != "" || !slices.Equal(f[0].Keys, []string{"fields"}) {
+		t.Fatalf("wpforms_payment_meta blocks %+v, want the keys fields of the entry of payment payment_id", f)
+	}
+	if r, ok := f[0].Type("name", ""); r != packs.NameOrEmail || !ok {
+		t.Errorf("type name: %q, %v; want name-or-email", r, ok)
+	}
+	if r, _ := meta.Keys().Rule("wp_wpforms_payment_meta", "payer"); r.Rule != packs.NameOrEmail {
+		t.Errorf("key payer: %q, want name-or-email", r.Rule)
+	}
+	if r, _ := meta.Keys().Rule("wp_wpforms_payment_meta", "log"); !slices.Equal(r.Fields, []packs.Field{{Path: "*.who", Rule: packs.NameOrEmail}}) {
+		t.Errorf("key log: fields %v, want *.who name-or-email", r.Fields)
+	}
+}
+
 // M-008 D-05, D-11, D-12 (risk: a pack misses a column or a key, P×I
 // 9): a forms block that cannot be read, or that would leave a value
 // without its rule or rule one value twice, fails the load: an unknown
@@ -262,7 +315,9 @@ tables:
 // reads no definitions); a type mapped to an unknown rule, or to a rule
 // that no field takes; a block beside a keep or empty action or
 // locations; a value column beside keys, keys outside a table of keys,
-// or neither without the entry and user columns; a column that is no
+// or neither without the entry column and the user or payment column; a
+// payment beside the entry of a block that reads values, or on a
+// definitions block; a column that is no
 // match column, that holds a rule other than keep (or, for an entries
 // block's value, other than its fields), or that a when block rules; a
 // definition's key that is a pattern or has a rule other than keep;
@@ -296,6 +351,12 @@ func TestLoadRejectsAFormsBlockThatCannotBeRead(t *testing.T) {
 		{"value the keys' value column", "keys: [_form]}", "value: meta_value}", "meta_value"},
 		{"no value, keys, or submitter", "{role: entries, reader: gravity-forms, entry: id, user: created_by}",
 			"{role: entries, reader: gravity-forms, entry: id}", "no value column or keys"},
+		{"a payment without its entry", "{role: entries, reader: gravity-forms, entry: id, user: created_by}",
+			"{role: entries, reader: gravity-forms, payment: id}", "no value column or keys"},
+		{"a payment beside the entry of a block that reads values", "        entry: submission_id\n",
+			"        entry: submission_id\n        payment: id\n", "beside entry"},
+		{"a payment on a definitions block", "form: form_id, value: display_meta}",
+			"form: form_id, payment: notifications, value: display_meta}", "payment column"},
 		{"a column that is no match column", "match: [id, type, parent_id]", "match: [id, type]", "parent_id"},
 		{"a column ruled other than keep", "columns: {id: keep, form_id: keep, ip: ip}", "columns: {id: keep, form_id: keep, ip: ip, created_by: empty}", "created_by"},
 		{"an entries value ruled whole", "submission: {json: {partial_entry.ip: ip}}", "submission: filler", "submission"},

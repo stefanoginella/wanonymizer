@@ -2101,6 +2101,10 @@ func (r *run) decide() error {
 			return err
 		}
 		row.fperson = r.frow[r.fcols.setBlock].person
+	} else if withForms && r.fcols.payBlock >= 0 {
+		// A payment's row, with the submitter of its payment's entry
+		// (M-008 D-17).
+		row.fperson = r.frow[r.fcols.payBlock].person
 	}
 	if r.removable {
 		before := &row.sep
@@ -2384,6 +2388,13 @@ func (r *run) value(tok dump.Token, c int) error {
 	}
 	if rule == packs.EmailsInText {
 		return r.sweptTextColumn(tok, c)
+	}
+	if r.row.fperson != nil {
+		// A name of a form entry's row follows the entry's submitter
+		// where it is the user's account name, as in its key (M-008 D-02,
+		// D-17).
+		r.valueUser, r.formNames = r.row.fperson, true
+		defer func() { r.valueUser, r.formNames = nil, false }()
 	}
 	// WriteValue drops an introducer: the value is read in the
 	// connection charset.
@@ -2743,12 +2754,15 @@ func (r *run) replace(rule packs.Rule, orig []byte, limit int, cs dump.Charset) 
 	case packs.DisplayName:
 		v, err = r.gen.Name(s, nil, limit)
 	case packs.Name:
-		if r.formNames {
-			// In a form entry, as the entry's own names (M-008 D-02).
-			v, err = r.formName(packs.Name, s, limit, r.valueUser)
+		v, err = r.nameValue(s, limit)
+	case packs.NameOrEmail:
+		// An email gets the email rule's replacement, any other value the
+		// name rule's (M-008 D-18).
+		if strings.Contains(s, "@") {
+			v, err = r.email(s, limit)
 			break
 		}
-		v, err = r.fullName(s, r.fullNamePerson(s), limit)
+		v, err = r.nameValue(s, limit)
 	case packs.Password:
 		v, err = fixed(pseudo.Password, limit, true)
 	case packs.FirstName:
@@ -2785,6 +2799,16 @@ func (r *run) replace(rule packs.Rule, orig []byte, limit int, cs dump.Charset) 
 		v = nameIn(v, cs, limit)
 	}
 	return []byte(v), nil
+}
+
+// nameValue returns the name rule's replacement of orig: in a form
+// entry, as the entry's own names (M-008 D-02), else a full name of the
+// row's user or of the user whom a serialized or JSON value names.
+func (r *run) nameValue(orig string, limit int) (string, error) {
+	if r.formNames {
+		return r.formName(packs.Name, orig, limit, r.valueUser)
+	}
+	return r.fullName(orig, r.fullNamePerson(orig), limit)
 }
 
 // replaceText returns the replacement of a decoded value under a rule as
@@ -3068,11 +3092,13 @@ func (r *run) addressValue(rule packs.Rule, orig string, limit int) string {
 	return v
 }
 
-// nameRule reports whether rule gives a realistic display, first, or
-// last name, which replace writes in the value's charset (nameIn).
+// nameRule reports whether rule gives, or can give, a realistic display,
+// first, or last name, which replace writes in the value's charset
+// (nameIn); name-or-email's email replacement is ASCII, which nameIn
+// keeps.
 func nameRule(rule packs.Rule) bool {
 	switch rule {
-	case packs.DisplayName, packs.Name, packs.FirstName, packs.LastName:
+	case packs.DisplayName, packs.Name, packs.NameOrEmail, packs.FirstName, packs.LastName:
 		return true
 	}
 	return false

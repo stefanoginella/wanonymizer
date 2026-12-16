@@ -237,12 +237,15 @@ tables:
         columns:
           data: filler
 
-  # wp_wpforms_payments: a payment of a form. Its title is the customer's
-  # or cardholder's name, else the payer's email: it gets a name of its
-  # own, an email in it too. The form and entry IDs, the status, the
-  # amounts and currency, the gateway, type, and mode, the gateway's
-  # transaction, customer, and subscription IDs, and the dates are kept
-  # (D-08).
+  # wp_wpforms_payments: a payment of a form. Its entry_id links the
+  # payment (id) to its entry, read first (D-17), so its payment meta
+  # rows and its title follow the entry's submitter (D-02). Its title is
+  # the customer's or cardholder's name, else the payer's email: a name
+  # gets a name, the submitter's new name where it is the account name,
+  # and an email the run's email replacement (name-or-email, D-18). The
+  # form and entry IDs, the status, the amounts and currency, the
+  # gateway, type, and mode, the gateway's transaction, customer, and
+  # subscription IDs, and the dates are kept (D-08).
   - suffix: wpforms_payments
     match: [id, form_id, entry_id, gateway, title]
     columns:
@@ -261,15 +264,18 @@ tables:
       customer_id: keep
       subscription_id: keep
       subscription_status: keep
-      title: name
+      title: name-or-email
       date_created_gmt: keep
       date_updated_gmt: keep
       is_published: keep
+    forms:
+      - {role: entries, reader: wpforms, entry: entry_id, payment: id}
 
-  # wp_wpforms_payment_meta: a payment's details, one key per row. The
-  # payer's names and emails get their kinds (a name of its own: a row
-  # names its payment, not its entry), the PayPal email and the Venmo
-  # user name too; the card's name, last four digits, and expiry are
+  # wp_wpforms_payment_meta: a payment's details, one key per row. A row
+  # names its payment, whose entry gives the row its submitter (D-17).
+  # The payer's names and emails get their kinds (a name equal to the
+  # submitter's account name the user's new name, D-02), the PayPal
+  # email and the Venmo user name too; the card's name, last four digits, and expiry are
   # emptied (D-08). fields is the whole entry's fields JSON when no entry
   # row exists (always with Lite, and with Pro's disable_entries), ruled
   # as an entry's. The IP gets the IP rule, the user agent and the
@@ -309,6 +315,7 @@ tables:
     forms:
       - role: entries
         reader: wpforms
+        payment: payment_id
         keys: [fields]
         types:
           name: {first: first-name, middle: first-name, last: last-name, "*": name}

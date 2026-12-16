@@ -69,19 +69,21 @@ const anyInput = "*"
 // and the columns of its rows that the reader reads, in lower case, ""
 // for none: the form ID (Form), the entry ID (Entry: the rows of one
 // entry are one key set, read for one address and one submitter), the
-// submitter's user ID (User, M-008 D-02), the field ID (Field), the
-// input of the field (Input), and the value: the definition or the
-// entry value (Value). In a table of keys, Keys names the keys whose
-// values the block reads, in ASCII lower case, as a key rule's name
-// (exact, *, or a leading {prefix}), and Value is the value column of
-// the table's keys. An entries block with neither a value column nor
-// keys reads no value: it gives the submitter (User) of each entry
-// (Entry).
+// submitter's user ID (User, M-008 D-02), the payment ID (Payment,
+// M-008 D-17), the field ID (Field), the input of the field (Input), and
+// the value: the definition or the entry value (Value). In a table of
+// keys, Keys names the keys whose values the block reads, in ASCII lower
+// case, as a key rule's name (exact, *, or a leading {prefix}), and
+// Value is the value column of the table's keys. An entries block with
+// neither a value column nor keys reads no value: it gives the
+// submitter (User) of each entry (Entry), or links each payment
+// (Payment) to its entry (Entry). In a block that reads values, Payment
+// takes the place of Entry: a row's entry is its payment's.
 type Forms struct {
-	Role                                   FormRole
-	Reader                                 FormReader
-	Form, Entry, User, Field, Input, Value string
-	Keys                                   []string
+	Role                                            FormRole
+	Reader                                          FormReader
+	Form, Entry, User, Payment, Field, Input, Value string
+	Keys                                            []string
 
 	suffix string              // the pack table's suffix, for {prefix}
 	types  map[string]formType // keyed by the type in ASCII lower case
@@ -146,7 +148,8 @@ func (f *Forms) ReadsKey(table, key string) bool {
 func (f *Forms) columns() [][2]string {
 	var out [][2]string
 	for _, c := range [][2]string{
-		{"form", f.Form}, {"entry", f.Entry}, {"user", f.User}, {"field", f.Field}, {"input", f.Input}, {"value", f.Value},
+		{"form", f.Form}, {"entry", f.Entry}, {"user", f.User}, {"payment", f.Payment}, {"field", f.Field},
+		{"input", f.Input}, {"value", f.Value},
 	} {
 		if c[1] != "" {
 			out = append(out, c)
@@ -165,7 +168,7 @@ func (f *Forms) label() string { return "forms " + string(f.Reader) + " " + stri
 // equal reports whether two blocks are the same block.
 func (f *Forms) equal(o *Forms) bool {
 	return f.Role == o.Role && f.Reader == o.Reader && f.Form == o.Form && f.Entry == o.Entry &&
-		f.User == o.User && f.Field == o.Field && f.Input == o.Input && f.Value == o.Value &&
+		f.User == o.User && f.Payment == o.Payment && f.Field == o.Field && f.Input == o.Input && f.Value == o.Value &&
 		slices.Equal(f.Keys, o.Keys) && maps.EqualFunc(f.types, o.types, func(a, b formType) bool {
 		return a.rule == b.rule && maps.Equal(a.inputs, b.inputs)
 	})
@@ -207,28 +210,30 @@ func (f *Forms) conflicts(o *Forms) bool {
 // formsFile is the YAML form of a forms block. A type's rule is a rule
 // name or a map of inputs, so the types are decoded from their node.
 type formsFile struct {
-	Role   string    `yaml:"role"`
-	Reader string    `yaml:"reader"`
-	Form   string    `yaml:"form"`
-	Entry  string    `yaml:"entry"`
-	User   string    `yaml:"user"`
-	Field  string    `yaml:"field"`
-	Input  string    `yaml:"input"`
-	Value  string    `yaml:"value"`
-	Keys   []string  `yaml:"keys"`
-	Types  yaml.Node `yaml:"types"`
+	Role    string    `yaml:"role"`
+	Reader  string    `yaml:"reader"`
+	Form    string    `yaml:"form"`
+	Entry   string    `yaml:"entry"`
+	User    string    `yaml:"user"`
+	Payment string    `yaml:"payment"`
+	Field   string    `yaml:"field"`
+	Input   string    `yaml:"input"`
+	Value   string    `yaml:"value"`
+	Keys    []string  `yaml:"keys"`
+	Types   yaml.Node `yaml:"types"`
 }
 
 // newForms decodes a forms block on its own, its columns in lower case:
 // a known role and reader that takes it; a value column or keys, but
-// not both, or, for an entries block, neither with an entry and a user
-// column; the columns that its reader needs; no column in two places;
+// not both, or, for an entries block, neither with an entry column and
+// a user or payment column; the columns that its reader needs; no column
+// in two places;
 // and types, a map that only an entries block that reads a value has.
 func newForms(ff formsFile) (*Forms, error) {
 	f := &Forms{
 		Role: FormRole(ff.Role), Reader: FormReader(ff.Reader),
 		Form: strings.ToLower(ff.Form), Entry: strings.ToLower(ff.Entry), User: strings.ToLower(ff.User),
-		Field: strings.ToLower(ff.Field), Input: strings.ToLower(ff.Input), Value: strings.ToLower(ff.Value),
+		Payment: strings.ToLower(ff.Payment), Field: strings.ToLower(ff.Field), Input: strings.ToLower(ff.Input), Value: strings.ToLower(ff.Value),
 	}
 	switch f.Role {
 	case FormDefinitions, FormEntries:
@@ -275,8 +280,8 @@ func newForms(ff formsFile) (*Forms, error) {
 	case keyed || f.Value != "":
 	case f.Role == FormDefinitions:
 		return nil, errors.New("no value column or keys: a definitions block reads the definitions")
-	case f.Entry == "" || f.User == "":
-		return nil, errors.New("no value column or keys: an entries block reads entry values, or names the entry and user columns of its entries")
+	case f.Entry == "" || f.User == "" && f.Payment == "":
+		return nil, errors.New("no value column or keys: an entries block reads entry values, or names the entry column of its entries and their user or payment column")
 	}
 	if err := f.checkNeeds(keyed); err != nil {
 		return nil, err
@@ -305,10 +310,13 @@ func newForms(ff formsFile) (*Forms, error) {
 // needs: Gravity Forms and Fluent Forms keep their fields per form, so a
 // block of theirs that reads a value names its form column; a Ninja
 // Forms definition names its field; a WPForms entry field row (field)
-// names its form; and an input is a field's.
+// names its form; an input is a field's; and a block that reads values
+// finds a row's entry by its entry or by its payment, not both.
 func (f *Forms) checkNeeds(keyed bool) error {
 	reads := keyed || f.Value != ""
 	switch {
+	case reads && f.Payment != "" && f.Entry != "":
+		return fmt.Errorf("payment %s beside entry %s: a block that reads values finds a row's entry by one of them", f.Payment, f.Entry)
 	case f.Input != "" && f.Field == "":
 		return fmt.Errorf("input %s without a field column", f.Input)
 	case reads && f.Form == "" && (f.Reader == GravityForms || f.Reader == FluentForms):
@@ -317,8 +325,8 @@ func (f *Forms) checkNeeds(keyed bool) error {
 		return fmt.Errorf("reader %s: a definition names its field column", f.Reader)
 	case f.Reader == WPForms && f.Field != "" && f.Form == "":
 		return fmt.Errorf("reader %s: field %s without a form column", f.Reader, f.Field)
-	case f.Role == FormDefinitions && (f.Entry != "" || f.User != ""):
-		return errors.New("a definitions block names no entry or user column")
+	case f.Role == FormDefinitions && (f.Entry != "" || f.User != "" || f.Payment != ""):
+		return errors.New("a definitions block names no entry, user, or payment column")
 	}
 	return nil
 }

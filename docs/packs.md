@@ -275,6 +275,7 @@ Every rule but `remove` leaves an empty or NULL value as it is.
 | `id-email` | a `<digits>:` start kept, the rest as `email` |
 | `email-list` | each address of a list separated by commas as `email`, the commas and spaces kept; a part that is a form plugin's merge tag (`{admin_email}`, `[your-email]`) or a field ID of only digits is no address and stays as it is |
 | `emails-in-text` | each email address inside a text as `email`, also one at a reserved domain such as `example.com` or `.test` that the sweep keeps; every other byte kept, as with `keep`, and still swept: merge tags, names, line ends, the brackets of `Name <address>`, and header words such as `Reply-To:` stay, and a phone number or IP address there gets the sweep's replacement |
+| `name-or-email` | a value with an `@` as `email`, any other as `name`, also as a form entry's name: a form payment's title, which holds the payer's name or email |
 | `hash` | a trailing run of 32 or more hex digits drawn again in hex of its length and case, unique in the run; any other value kept, as `keep` |
 | `file-url` | a file's URL, path, or name with a new file name of the run, the same for the same original name: its scheme, host, folders, and extension kept |
 | `remove` | for a key only: the row leaves the output, whatever its value |
@@ -603,6 +604,11 @@ its field's type. Each block holds:
   - `user`: the user ID of the entry's submitter: `first-name`,
     `last-name`, and `name` take that user's new names where the value
     is the user's original account name, on a FILE;
+  - `payment`: the payment ID: beside `entry` in a block that reads no
+    value, it links each payment to its entry; in a block that reads
+    values, in place of `entry`, a row's entry is its payment's; and
+    the names of the row's values, columns, and key follow that entry's
+    submitter;
   - `field`: the field ID, in a table with a row per field;
   - `input`: beside `field`, the input of the field (a part of a
     multi-input field, such as a first name);
@@ -653,9 +659,15 @@ any, else no rule.
 
 The rows or keys of a definitions block are kept byte for byte, not
 swept, also with `--strict`. An entries block that reads no value (no
-`value` or `keys`) names `entry` and `user`: it gives the submitter of
-each entry to the blocks of its reader whose `entry` holds the entry's
-ID, as `gf_entry` does for `gf_entry_meta`.
+`value` or `keys`) names `entry` and `user`, or `entry` and `payment`.
+With `user`, it gives the submitter of each entry to the blocks of its
+reader whose `entry` holds the entry's ID, as `gf_entry` does for
+`gf_entry_meta`. With `payment`, it gives the entry of each payment to
+the blocks of its reader whose `payment` holds the payment's ID, as
+`wpforms_payments` does for `wpforms_payment_meta`; the run reads it
+first on a FILE, and as it comes on stdin, where a payment's rows that
+come before it get names of their own. Its own row's names follow its
+entry's submitter too, such as a payment's title.
 
 Each column that a block names needs no column rule; a rule of one is
 `keep`, but an entries block's `value`, whose rule, if any, is
@@ -666,12 +678,13 @@ without `role` or `reader`, or with an unknown one, or with a reader
 without its role (`wpforms` with `definitions`); on `value` beside
 `keys`, `keys` outside a table of keys, or a `value` that is a column of
 the table's `keys`; on an entries block with neither `value` nor `keys`
-nor both `entry` and `user`; on a column named in two places, `input`
-without `field`, a `gravity-forms` or `fluent-forms` block that reads
-values without `form`, a `ninja-forms` definition without `field`, a
-`wpforms` block with `field` but no `form`, and `entry` or `user` on a
-definitions block; on `types` on a block that maps none, or none on an
-entries block that reads values; on a type or input mapped to a rule
+nor `entry` with `user` or `payment`; on a column named in two places,
+`input` without `field`, a `gravity-forms` or `fluent-forms` block that
+reads values without `form`, a `ninja-forms` definition without
+`field`, a `wpforms` block with `field` but no `form`, `payment` beside
+`entry` in a block that reads values, and `entry`, `user`, or `payment`
+on a definitions block; on `types` on a block that maps none, or none
+on an entries block that reads values; on a type or input mapped to a rule
 outside the list, or a type `*`; on two blocks that read one value (one
 column, keys that can match one key, or two submitter blocks of one
 reader), but two entries blocks of different readers on keys, whose

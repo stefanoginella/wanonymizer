@@ -25,9 +25,11 @@ import (
 //
 //   - Per site (database and table prefix, as the shop's locations) and
 //     per reader, a field table of internal/forms, which grows with the
-//     forms and fields of the site, never with its entries; and the
+//     forms and fields of the site, never with its entries; the
 //     submitter of each entry with a user, from the blocks that read no
-//     value (gf_entry's created_by), about 16 B per logged-in entry.
+//     value (gf_entry's created_by), about 16 B per logged-in entry; and
+//     the entry of each payment, from the blocks that read no value and
+//     name a payment (wpforms_payments, D-17), about 16 B per payment.
 //   - On a FILE the first pass reads the definitions and submitters, so
 //     that every entry finds its definition, also where the dump writes
 //     it after the entries (Gravity Forms, Fluent Forms). On stdin they
@@ -49,12 +51,15 @@ import (
 //   - Names follow the entry's submitter (D-02): a first, last, or full
 //     name equal to the user's account name takes the user's new name;
 //     inside a serialized or JSON value with no submitter, the user whom
-//     an email of the value names. Addresses keep their country and
-//     state, get the fixed street and city, and a postcode drawn again
-//     valid for the country, or each digit drawn again with no country
-//     (D-13); a postcode row or key before its country waits in the
-//     output held for a key set (address.go, bounded at maxHeld) until
-//     the country comes or the entry ends.
+//     an email of the value names. A row that names a payment and no
+//     entry takes the entry of its payment (D-17), and the name rules of
+//     a row's columns and key follow its entry's submitter too.
+//     Addresses keep their country and state, get the fixed street and
+//     city, and a postcode drawn again valid for the country, or each
+//     digit drawn again with no country (D-13); a postcode row or key
+//     before its country waits in the output held for a key set
+//     (address.go, bounded at maxHeld) until the country comes or the
+//     entry ends.
 
 // formSiteKey names the field table of one reader on one site: the
 // database (USE statements before) and the table prefix.
@@ -65,10 +70,12 @@ type formSiteKey struct {
 }
 
 // formSite is what the run knows of one reader on one site: its field
-// table, and the submitter user ID of each entry with one.
+// table, the submitter user ID of each entry with one, and the entry ID
+// of each payment.
 type formSite struct {
-	table *forms.Table
-	users map[uint64]uint64
+	table    *forms.Table
+	users    map[uint64]uint64
+	payments map[uint64]uint64
 }
 
 // formWait is a form of a site whose entry values were filled on stdin
@@ -99,7 +106,7 @@ func newFormsState() *formsState {
 func (s *formsState) site(k formSiteKey) *formSite {
 	st := s.sites[k]
 	if st == nil {
-		st = &formSite{table: forms.NewTable(k.reader), users: map[uint64]uint64{}}
+		st = &formSite{table: forms.NewTable(k.reader), users: map[uint64]uint64{}, payments: map[uint64]uint64{}}
 		s.sites[k] = st
 	}
 	return st
@@ -148,15 +155,34 @@ func (r *run) finishForms() {
 // INSERT leaves out; value is -1 for a block on keys, which reads the
 // table's value column.
 type formBlock struct {
-	f                                      packs.Forms
-	site                                   formSiteKey
-	form, entry, user, field, input, value int
+	f                                               packs.Forms
+	site                                            formSiteKey
+	form, entry, user, payment, field, input, value int
 }
 
-// submitter reports whether the block gives the submitter of each entry
-// and reads no value.
+// submitter reports whether the block reads no value: it gives the
+// submitter of each entry, or the entry of each payment.
 func (b *formBlock) submitter() bool {
 	return b.f.Role == packs.FormEntries && b.f.Value == ""
+}
+
+// entryOf returns the entry ID of a row of the block on the site st,
+// whose entry and payment columns hold entry and payment: the entry
+// column's, else the entry of the payment that the payment column names
+// (D-17).
+func (b *formBlock) entryOf(st *formSite, entry, payment string) (uint64, bool) {
+	if b.entry >= 0 {
+		return id([]byte(entry))
+	}
+	if b.payment < 0 {
+		return 0, false
+	}
+	p, ok := id([]byte(payment))
+	if !ok {
+		return 0, false
+	}
+	e, ok := st.payments[p]
+	return e, ok
 }
 
 // carriesTypes reports whether the block reads a WPForms fields JSON,
@@ -182,6 +208,10 @@ type formCols struct {
 	// setBlock: the first entries block that names its entry column,
 	// whose entry ID is the key set of a row's addresses; -1 for none.
 	setBlock int
+	// payBlock: the first entries block that names its payment column,
+	// whose payment's entry gives the row its submitter where no setBlock
+	// does (D-17); -1 for none.
+	payBlock int
 	// entries: a block reads entry values.
 	entries bool
 	// people and names: the users and account names of the table's site
@@ -205,7 +235,7 @@ type formVals struct {
 func (r *run) formsInsert(name string, table *packs.Table, names []string) {
 	fc := &r.fcols
 	fc.blocks, fc.need, fc.keyEntries, fc.keyDefs = fc.blocks[:0], fc.need[:0], fc.keyEntries[:0], fc.keyDefs[:0]
-	fc.setBlock, fc.people, fc.names, fc.entries = -1, nil, nil, false
+	fc.setBlock, fc.payBlock, fc.people, fc.names, fc.entries = -1, -1, nil, nil, false
 	blocks := table.Forms()
 	fc.active = len(blocks) > 0
 	if !fc.active {
@@ -218,10 +248,10 @@ func (r *run) formsInsert(name string, table *packs.Table, names []string) {
 	prefix := table.Prefix(name)
 	for _, f := range blocks {
 		b := formBlock{f: f, site: formSiteKey{r.segment, prefix, f.Reader}, form: indexOf(names, f.Form),
-			entry: indexOf(names, f.Entry), user: indexOf(names, f.User), field: indexOf(names, f.Field),
-			input: indexOf(names, f.Input), value: -1}
+			entry: indexOf(names, f.Entry), user: indexOf(names, f.User), payment: indexOf(names, f.Payment),
+			field: indexOf(names, f.Field), input: indexOf(names, f.Input), value: -1}
 		i := len(fc.blocks)
-		for _, c := range []int{b.form, b.entry, b.user, b.field, b.input} {
+		for _, c := range []int{b.form, b.entry, b.user, b.payment, b.field, b.input} {
 			if c < 0 {
 				continue
 			}
@@ -245,6 +275,9 @@ func (r *run) formsInsert(name string, table *packs.Table, names []string) {
 		}
 		if f.Role == packs.FormEntries && b.entry >= 0 && fc.setBlock < 0 && !b.submitter() {
 			fc.setBlock = i
+		}
+		if f.Role == packs.FormEntries && b.payment >= 0 && fc.payBlock < 0 {
+			fc.payBlock = i
 		}
 		fc.entries = fc.entries || f.Role == packs.FormEntries && !b.submitter()
 		fc.blocks = append(fc.blocks, b)
@@ -275,7 +308,7 @@ func formsClass(table *packs.Table, column string) (report.Class, bool) {
 			}
 			return report.Kept, true
 		}
-		if slices.Contains([]string{f.Form, f.Entry, f.User, f.Field, f.Input}, lower) {
+		if slices.Contains([]string{f.Form, f.Entry, f.User, f.Payment, f.Field, f.Input}, lower) {
 			kr, ok := table.Column(column)
 			if !ok || kr.Rule == packs.Keep {
 				return report.Kept, true
@@ -296,7 +329,8 @@ func classFor(table *packs.Table, column string, strict bool) report.Class {
 
 // formRowVals reads, as a row is decided, the values that each block
 // reads beside its value, and the entry's submitter: the block's user
-// column, else the user of the entry that a block with no value gave.
+// column, else the user of the entry that a block with no value gave,
+// the entry of a row with no entry column that of its payment (D-17).
 func (r *run) formRowVals() {
 	fc := &r.fcols
 	r.frow = slices.Grow(r.frow[:0], len(fc.blocks))[:len(fc.blocks)]
@@ -309,10 +343,11 @@ func (r *run) formRowVals() {
 	for i := range fc.blocks {
 		b := &fc.blocks[i]
 		v := formVals{form: text(b.form), entry: text(b.entry), field: text(b.field), input: text(b.input)}
-		if b.f.Role == packs.FormEntries && !b.submitter() && fc.people != nil {
+		if b.f.Role == packs.FormEntries && (!b.submitter() || b.payment >= 0) && fc.people != nil {
 			uid := text(b.user)
-			if e, ok := id([]byte(v.entry)); b.user < 0 && ok {
-				if u, ok := r.forms.site(b.site).users[e]; ok {
+			st := r.forms.site(b.site)
+			if e, ok := b.entryOf(st, v.entry, text(b.payment)); b.user < 0 && ok {
+				if u, ok := st.users[e]; ok {
 					uid = strconv.FormatUint(u, 10)
 				}
 			}
@@ -626,6 +661,11 @@ func (r *run) formReplace(rule packs.Rule, orig []byte, limit int, cs dump.Chars
 		return orig, nil
 	}
 	switch rule {
+	case packs.NameOrEmail:
+		if bytes.IndexByte(orig, '@') >= 0 {
+			return r.replace(packs.Email, orig, limit, cs)
+		}
+		return r.formReplace(packs.Name, orig, limit, cs, c)
 	case packs.FirstName, packs.LastName, packs.Name, packs.Nickname:
 		v, err := r.formName(rule, string(orig), limit, c)
 		if err != nil {
@@ -1060,9 +1100,10 @@ func (r *run) formRule(json bool, cs dump.Charset, kept *keptFields, ferr *error
 	return fieldRule{rule: rr, draw: draw}
 }
 
-// formReading reads, from the rows of an INSERT, the form definitions
-// and the submitters of the entries that the table's forms blocks name:
-// in the first pass of a FILE, and in the run on stdin as the rows come.
+// formReading reads, from the rows of an INSERT, the form definitions,
+// the submitters of the entries, and the entries of the payments that
+// the table's forms blocks name: in the first pass of a FILE, and in the
+// run on stdin as the rows come.
 type formReading struct {
 	blocks           []formBlock
 	keyCol, valueCol int // of a table of keys, -1 for none
@@ -1071,8 +1112,8 @@ type formReading struct {
 	got              []bool
 }
 
-// newFormReading returns the reading of the definitions and submitter
-// blocks of an INSERT of the pack table into the dump table name with
+// newFormReading returns the reading of the definitions, submitter, and
+// payment blocks of an INSERT of the pack table into the dump table name with
 // the value columns names, or nil when the table has none.
 func (r *run) newFormReading(name string, table *packs.Table, names []string) *formReading {
 	fr := &formReading{keyCol: -1, valueCol: -1, want: make([]bool, len(names))}
@@ -1082,18 +1123,18 @@ func (r *run) newFormReading(name string, table *packs.Table, names []string) *f
 	prefix := table.Prefix(name)
 	for _, f := range table.Forms() {
 		b := formBlock{f: f, site: formSiteKey{r.segment, prefix, f.Reader}, form: indexOf(names, f.Form),
-			entry: indexOf(names, f.Entry), user: indexOf(names, f.User), field: indexOf(names, f.Field),
-			value: indexOf(names, f.Value)}
+			entry: indexOf(names, f.Entry), user: indexOf(names, f.User), payment: indexOf(names, f.Payment),
+			field: indexOf(names, f.Field), value: indexOf(names, f.Value)}
 		switch {
 		case f.Role == packs.FormDefinitions && b.value >= 0:
 			if len(f.Keys) > 0 && fr.keyCol < 0 {
 				continue
 			}
-		case b.submitter() && b.entry >= 0 && b.user >= 0:
+		case b.submitter() && b.entry >= 0 && (b.user >= 0 || b.payment >= 0):
 		default:
 			continue
 		}
-		for _, c := range []int{b.form, b.entry, b.user, b.field, b.value, fr.keyCol} {
+		for _, c := range []int{b.form, b.entry, b.user, b.payment, b.field, b.value, fr.keyCol} {
 			if c >= 0 && (c != fr.keyCol || len(f.Keys) > 0) {
 				fr.want[c] = true
 			}
@@ -1135,7 +1176,8 @@ func (fr *formReading) token(tok dump.Token, r *run) {
 	}
 }
 
-// row adds the definitions and the submitter of a row.
+// row adds the definitions, the submitter, and the payment's entry of a
+// row.
 func (fr *formReading) row(r *run) {
 	val := func(c int) []byte {
 		if c < 0 || !fr.got[c] {
@@ -1147,10 +1189,15 @@ func (fr *formReading) row(r *run) {
 		b := &fr.blocks[i]
 		site := r.forms.site(b.site)
 		if b.submitter() {
-			e, ok1 := id(val(b.entry))
-			u, ok2 := id(val(b.user))
-			if ok1 && ok2 && u != 0 {
+			e, ok := id(val(b.entry))
+			if !ok {
+				continue
+			}
+			if u, ok := id(val(b.user)); ok && u != 0 {
 				site.users[e] = u
+			}
+			if p, ok := id(val(b.payment)); ok {
+				site.payments[p] = e
 			}
 			continue
 		}
