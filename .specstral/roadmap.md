@@ -2,13 +2,17 @@
 
 ## Next
 
+- Quick: Report and error leaks (B-029, B-039, B-040, B-041)
+- Quick: WooCommerce pack gaps (B-022, B-023, B-030, B-031, B-032, B-035, B-036)
+- Quick: Replacement fixes (B-038, B-042)
+- Reader and encoding hardening: the dump reader accepts only the statement forms that the dump tools write, and the rewriter, the sweep, and the always lists handle every charset and escape style without losing, leaking, or overflowing a value (B-003, B-004, B-015, B-016, B-017, B-018, B-027).
 - Reversible pseudonymization: a mode that keeps an encrypted map of original and replacement values, and a command that restores them. The output of this mode stays personal data (R-002).
 - Companion logs and files: debug.log, WooCommerce logs, Nginx and Apache access and error logs, and any text or CSV file, rewritten with the same replacements as the dump and packed with it.
-- More name locales for `--locale`: `it`, `de`, `nl`, `pt-BR`, `en-GB`, `en-IE`, `en-AU`, `en-CA`, and others, each once a source with a licence that allows shipping is found for both its given names and its surnames ([R-005](research/R-005-name-sources.md) lists the gaps).
-- More plugin packs: email, security, and log plugins (MailPoet, WP Mail SMTP, Wordfence, Redirection, activity logs); Easy Digital Downloads, Goose Commerce, LearnDash, MemberPress, BuddyPress, bbPress; the forms of Elementor, Divi, Oxygen builder, and Bricks.
+- More plugin packs: email, security, and log plugins (MailPoet, WP Mail SMTP, Wordfence, Redirection, activity logs); Easy Digital Downloads, Goose Commerce, LearnDash, MemberPress, BuddyPress, bbPress; the forms of Elementor, Divi, Oxygen builder, and Bricks; also Teams for WooCommerce Memberships and Gravity Forms' legacy tables (B-028, B-037).
 
 ## Later
 
+- More name locales for `--locale`: `it`, `de`, `nl`, `pt-BR`, `en-GB`, `en-IE`, `en-AU`, `en-CA`, and others, each once a source with a licence that allows shipping is found for both its given names and its surnames ([R-005](research/R-005-name-sources.md) lists the gaps).
 - A WP-CLI command or a WordPress plugin that wraps the tool on a live site.
 - winget and Scoop packages for Windows.
 
