@@ -403,6 +403,17 @@ tables:
           json:
             request_url: empty
             request_headers: empty-all
+        # The other feeds of the integrations (one row each, the key the
+        # integration's settings key, ending in _feed): the Zapier feed's
+        # url and the Discord feed's webhook are URLs that carry a token,
+        # emptied, at any depth; the lists, field mappings, conditions,
+        # and flags are kept and swept. The Pro 6.2.4 feeds that end in
+        # _feeds (Automizy, Campaign Monitor, MooSend, Salesflare,
+        # SendFox, user registration) hold no URL or token.
+        "*_feed":
+          json:
+            "**.url": empty-all
+            "**.webhook": empty-all
 
   # wp_fluentform_logs: the plugin's log of notifications, integrations,
   # and payments. The description, which names the recipients and the
@@ -665,9 +676,18 @@ tables:
             live_secret_key: empty
             test_secret_key: empty
         # Pro's other gateways (PayPal, Razorpay, Mollie, Paystack,
-        # Square, Paddle, Authorize.net): each secret, key, and token, at
-        # any depth, is emptied; the PayPal email gets the run's email
-        # replacement; IDs and modes are kept and swept.
+        # Square, Paddle, Authorize.net), stored plain: each credential
+        # that the Pro 6.2.4 settings classes save, live and test, at
+        # any depth, is emptied: PayPal's secret keys, the API keys and
+        # secrets (Razorpay, Mollie, Paystack, Paddle, and Authorize.net's
+        # login ID and transaction key), Square's access keys, Paddle's
+        # client token, and Authorize.net's webhook signature key; and
+        # the generic names below. The PayPal email gets the run's email
+        # replacement; the client, application, location, and webhook
+        # IDs, the modes, and the active flags are kept and swept. A
+        # serialized value cannot empty all but some fields (a recursive
+        # path there takes only empty-all, and "*" meets every other
+        # path), so the keys are listed.
         fluentform_payment_settings_*:
           serialized:
             paypal_email: email
@@ -678,6 +698,12 @@ tables:
             "**.api_key": empty-all
             "**.live_api_key": empty-all
             "**.test_api_key": empty-all
+            "**.live_api_secret": empty-all
+            "**.test_api_secret": empty-all
+            "**.live_access_key": empty-all
+            "**.test_access_key": empty-all
+            "**.client_token": empty-all
+            "**.webhook_signature_key": empty-all
             "**.apiKey": empty-all
             "**.apiSecret": empty-all
             "**.access_token": empty-all
