@@ -433,7 +433,9 @@ func decodeRule(n *yaml.Node, key bool) (KeyRule, error) {
 }
 
 // checkPath reports whether a field path is keys joined by ".", each
-// non-empty, with * only as a whole part; or, where rec is true (a JSON
+// non-empty, with * only as a whole part, but in the last part, which
+// can be a key-name pattern such as *_license, naming each key of its
+// level whose name fits (M-008 D-26); or, where rec is true (a JSON
 // value, or an empty-all field of either form), a recursive path
 // **.name, whose name is a property's: not *, and not an index, digits
 // only (M-005 D-32, record D-16).
@@ -449,12 +451,13 @@ func checkPath(path string, rec bool) error {
 		}
 		return nil
 	}
-	for _, part := range strings.Split(path, ".") {
+	parts := strings.Split(path, ".")
+	for i, part := range parts {
 		if part == "" {
 			return fmt.Errorf("path %q: an empty part", path)
 		}
-		if part != "*" && strings.Contains(part, "*") {
-			return fmt.Errorf("path %q: * only as a whole part", path)
+		if part != "*" && strings.Contains(part, "*") && i < len(parts)-1 {
+			return fmt.Errorf("path %q: * only as a whole part, or in the last part as a key-name pattern", path)
 		}
 	}
 	return nil
@@ -490,11 +493,12 @@ func fieldsMeet(a, b Field) bool {
 
 // pathsMeet reports whether two paths can name one field, or one field
 // and a field inside it: part by part, as far as the shorter goes, each
-// pair is equal or holds a *.
+// pair is equal, holds a *, or is a key-name pattern and a name that it
+// fits or another pattern that one name can fit (M-008 D-26).
 func pathsMeet(a, b string) bool {
 	pa, pb := strings.Split(a, "."), strings.Split(b, ".")
 	for i := range min(len(pa), len(pb)) {
-		if pa[i] != pb[i] && pa[i] != "*" && pb[i] != "*" {
+		if pa[i] != pb[i] && pa[i] != "*" && pb[i] != "*" && !globsMeet(pa[i], pb[i]) {
 			return false
 		}
 	}

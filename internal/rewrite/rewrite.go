@@ -63,7 +63,9 @@ var ErrUnreadable = errors.New("unreadable serialized or JSON value")
 // value (RewriteJSON).
 type Rule struct {
 	// Path names the strings: keys joined by ".", and * for each
-	// element of a list, whose keys are integers. An integer key
+	// element of a list, whose keys are integers; a key-name pattern,
+	// a part with * in it but not * alone (*_license), names each string
+	// key or property of its level whose name fits (M-008 D-26). An integer key
 	// matches its decimal form; an object property matches its name
 	// without its class. **.name names the property name of each object
 	// at any depth (M-005 D-32), in a serialized value each string key
@@ -299,7 +301,8 @@ func (w *walker) visit(n *node, states []state) error {
 						return unreadable("a ruled list element with a string key", it.keyStart)
 					}
 					next = append(next, state{rule: st.rule, part: st.part + 1})
-				case parts[st.part] == string(it.name):
+				case parts[st.part] == string(it.name),
+					!it.intKey && namePattern(parts[st.part]) && nameMatch(parts[st.part], string(it.name)):
 					next = append(next, state{rule: st.rule, part: st.part + 1})
 				}
 			}
@@ -318,6 +321,40 @@ func (w *walker) visit(n *node, states []state) error {
 		}
 	}
 	return nil
+}
+
+// namePattern reports whether a part of a path is a key-name pattern
+// (M-008 D-26): a name with * in it, not * alone, which names each
+// string key or property of its level whose name fits, * standing for
+// any run of bytes; an integer key or a list's element never fits.
+func namePattern(part string) bool {
+	return part != "*" && strings.Contains(part, "*")
+}
+
+// nameMatch reports whether name fits the key-name pattern.
+func nameMatch(pattern, name string) bool {
+	p, n := 0, 0
+	star, mark := -1, 0
+	for n < len(name) {
+		switch {
+		case p < len(pattern) && pattern[p] == '*':
+			star, mark = p, n
+			p++
+		case p < len(pattern) && pattern[p] == name[n]:
+			p++
+			n++
+		case star >= 0:
+			p = star + 1
+			mark++
+			n = mark
+		default:
+			return false
+		}
+	}
+	for p < len(pattern) && pattern[p] == '*' {
+		p++
+	}
+	return p == len(pattern)
 }
 
 // searching reports whether st is a recursive rule's search for its

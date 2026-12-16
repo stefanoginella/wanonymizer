@@ -225,7 +225,8 @@ func (s *jsonScan) enterItem(states []state, array bool, name string, index int)
 				return nil, unreadable("a ruled list element in an object", s.pos)
 			}
 			next = append(next, state{rule: st.rule, part: st.part + 1})
-		case array && parts[st.part] == strconv.Itoa(index), !array && parts[st.part] == name:
+		case array && parts[st.part] == strconv.Itoa(index), !array && parts[st.part] == name,
+			!array && namePattern(parts[st.part]) && nameMatch(parts[st.part], name):
 			next = append(next, state{rule: st.rule, part: st.part + 1})
 		}
 	}

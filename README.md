@@ -1051,7 +1051,7 @@ as a message (a `flamingo_inbound` post) and each sender as a contact
 | `nf3_fields` and the repeaters' `fields` setting in `nf3_field_meta` | kept byte for byte, not swept; the other field settings kept, and swept |
 | the email actions in `nf3_action_meta` (both key pairs, `key` and `value`, `meta_key` and `meta_value`), and their copies in `nf3_chunks` and in the 2.9 upgrade cache `nf3_upgrades` | the literal addresses of `to`, `reply_to`, `from_address`, `cc`, and `bcc` replaced, merge tags kept; `from_name` a name; the rest kept, and swept. A chunk that holds part of a JSON value, not a whole one, cannot be read: emptied, and counted as unreadable |
 | a submission held for a payment (`_wp_session_<id>` in options) | emptied |
-| `ninja_forms_settings` | the reCAPTCHA, hCaptcha, and Turnstile secrets and the Mailchimp add-on's license emptied; the rest kept, and swept |
+| `ninja_forms_settings` | the reCAPTCHA, hCaptcha, and Turnstile secrets and every add-on's license (`<add-on>_license`) emptied; the rest kept, and swept |
 | `nf_paypal_connect.credential`, the PayPal signing secret | emptied |
 | a submission's PayPal order and transaction IDs, totals, sequence number, and form | kept, and swept |
 | `nf3_forms`, `nf3_form_meta`, and `nf3_actions` | no rule: kept and swept, and listed as tables without a rule; with `--strict`, their rows are removed |
@@ -1085,10 +1085,6 @@ and can still point to a person together with other records:
   `_props`): the pack rules them on every post, so another plugin's key
   of the same name takes the same rule, and its `_meta` or `_props`
   that is not serialized is emptied and counted as unreadable.
-- Ninja Forms keeps each add-on's license in `ninja_forms_settings`
-  under `<add-on>_license`: only the Mailchimp add-on's
-  (`ninja-forms-mail-chimp_license`) is emptied; another add-on's is
-  kept and swept.
 - Paid add-ons whose code was not read: Ninja Forms' Stripe,
   Mailchimp, and File Uploads; WPForms' Form Abandonment, User
   Journey, Signature, Geolocation, and provider add-ons; and the

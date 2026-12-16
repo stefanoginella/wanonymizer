@@ -327,7 +327,13 @@ JSON one, takes the rules of its fields instead of one rule:
 A path joins the keys of each level with `.`; `*` stands for each
 element of a level, as a whole part only (`items.*.note`). A part
 compares with its key byte for byte, with case; an array element is
-named by its index, or by `*`. A `json` path can also be recursive:
+named by its index, or by `*`. The last part can also be a key-name
+pattern, a name with `*` in it (`*_license`): it names each string
+key or property of its level whose name fits, `*` standing for any
+run of characters, never an index; give it `empty-all` when a key
+that fits may hold an array, which `empty` reads as a value that
+cannot be read. A `*` in a part but the last, other than a whole
+part, fails the load. A `json` path can also be recursive:
 `**.<property>` names the string of every property of that name at any
 depth, in arrays too, the property not digits only; a value of
 another shape there is read on, not emptied. A recursive path is never
@@ -1435,5 +1441,6 @@ In short:
   by its children's types; replaces the email actions' addresses and
   sender name in `nf3_action_meta`, `nf3_chunks`, and `nf3_upgrades`;
   empties a signature, a submission held for a payment
-  (`_wp_session_<id>`), the captcha secrets, the Mailchimp add-on's
-  license, and the PayPal signing secret; and keeps the PayPal IDs.
+  (`_wp_session_<id>`), the captcha secrets, every add-on's license
+  (`"*_license": empty-all`), and the PayPal signing secret; and keeps
+  the PayPal IDs.

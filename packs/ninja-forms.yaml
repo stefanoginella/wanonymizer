@@ -231,15 +231,16 @@ tables:
         # The settings, serialized: the reCAPTCHA, hCaptcha, and Turnstile
         # secrets and the add-on licenses are emptied; the site keys and
         # every other setting are kept and swept. An add-on license is
-        # <product>_license, its product the add-on's own name: those
-        # that the pack does not list are kept and swept.
+        # <product>_license, its product the add-on's own name, so the
+        # key-name pattern *_license empties every add-on's (D-26), each
+        # string of it, whatever its shape.
         ninja_forms_settings:
           serialized:
             recaptcha_secret_key: empty
             recaptcha_secret_key_3: empty
             hcaptcha_secret_key: empty
             turnstile_secret_key: empty
-            ninja-forms-mail-chimp_license: empty
+            "*_license": empty-all
         # The PayPal connection: the signing secret is emptied; the
         # merchant ID and the rest are kept and swept (D-08).
         nf_paypal_connect:
