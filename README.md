@@ -1837,7 +1837,9 @@ with about 25 to 75 bytes for each entry with a user (a Ninja Forms
 submission or a Flamingo message with an author among them, never
 another post), each WPForms payment, and each Ninja Forms submission,
 Flamingo message and contact, and contact form, whose post type it
-keeps. While an order's, a user's, or a form entry's
+keeps: a million Gravity Forms entries with a user need about 70 MB
+more, so a dump with more than about three million such entries can
+pass the 256 MB that the tests hold a run to. While an order's, a user's, or a form entry's
 postcode waits for its country, the run holds the output of that
 order, user, or entry, at most 64 MiB.
 Beyond these, it holds a few batches of the dump of about 256 KiB

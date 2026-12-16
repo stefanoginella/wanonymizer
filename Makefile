@@ -42,8 +42,11 @@ tidy:
 	@echo '==> go mod tidy -diff'
 	@go mod tidy -diff
 
-# The swept-table, the phone-cache, the users-first, the shop, and the
-# held-options memory tests skip themselves under -race, where they are
+# The swept-table, the phone-cache, the users-first, the shop, the
+# held-options, and the forms memory tests (M-008: the forms first pass,
+# the post authors and legacy orders that are no form entry, an entry
+# held past the hold's bound, and the entries' submitters) skip
+# themselves under -race, where they are
 # 10 to 20 times slower (the shop and options tests kept the -race run
 # past go test's 10-minute limit on the macOS CI runner), so they run on
 # their own without it (M-004 review F-39, M-009 D-02, M-005). The -race
@@ -52,8 +55,8 @@ tidy:
 test:
 	@echo '==> go test -race -timeout 25m ./...'
 	@go test -race -timeout 25m ./...
-	@echo '==> go test (the swept-table, phone-cache, users-first, shop, and held-options memory tests, without -race)'
-	@go test -count=1 -run '^(TestAnonymizeSweepsALargePluginTableInBoundedMemory|TestAnonymizeSweepsRepeatedTextsPastTheCacheBoundInBoundedMemory|TestAnonymizeSweepsALargeTableAfter50000UsersInBoundedMemory|TestAnonymizeFirstPassReadsTheShopsRulesAndOrderLinksInBoundedMemory|TestOptionsHeldOutputStaysUnderTheHeapLimit)$$' ./cmd/wanonymizer/
+	@echo '==> go test (the swept-table, phone-cache, users-first, shop, held-options, and forms memory tests, without -race)'
+	@go test -count=1 -timeout 20m -run '^(TestAnonymizeSweepsALargePluginTableInBoundedMemory|TestAnonymizeSweepsRepeatedTextsPastTheCacheBoundInBoundedMemory|TestAnonymizeSweepsALargeTableAfter50000UsersInBoundedMemory|TestAnonymizeFirstPassReadsTheShopsRulesAndOrderLinksInBoundedMemory|TestOptionsHeldOutputStaysUnderTheHeapLimit|TestAnonymizeFirstPassReadsTheFormDefinitionsInBoundedMemory|TestAnonymizePostsThatAreNoFormEntryHoldNoSubmitter|TestF34LegacyOrdersFirstPassStaysInBoundedMemory|TestAFormEntryHeldPastTheHoldBoundStaysInBoundedMemory|TestFormEntrySubmittersStayInBoundedMemory)$$' ./cmd/wanonymizer/
 
 build:
 	@echo '==> go build -o /dev/null ./...'
