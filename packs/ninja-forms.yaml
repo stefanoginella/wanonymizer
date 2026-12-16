@@ -50,10 +50,10 @@ tables:
 
   # wp_nf3_field_meta: each field's settings, a table of keys whose
   # key and value pair is stored twice (key and value, meta_key and
-  # meta_value). A repeater's fields setting, the type of each of its
-  # children, is a definition, kept byte for byte and not swept; every
-  # other setting (label, default, placeholder, options, …) is kept and
-  # swept.
+  # meta_value). Every setting is a definition, kept byte for byte and
+  # not swept, in both pairs alike (D-31): a repeater's fields setting,
+  # which types each of its children, and every other setting (label,
+  # default, placeholder, options, …).
   - suffix: nf3_field_meta
     match: [id, parent_id, meta_key, meta_value]
     columns:
@@ -68,7 +68,7 @@ tables:
       rules:
         "*": keep
     forms:
-      - {role: definitions, reader: ninja-forms, field: parent_id, keys: [fields]}
+      - {role: definitions, reader: ninja-forms, field: parent_id, keys: ["*"]}
 
   # wp_nf3_action_meta: each action's settings, with the same doubled
   # pair. An email action's recipients, reply-to, sender, CC, and BCC are

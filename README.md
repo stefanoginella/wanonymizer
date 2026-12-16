@@ -1048,7 +1048,7 @@ as a message (a `flamingo_inbound` post) and each sender as a contact
 | Data | In the output |
 |---|---|
 | a submission's (`nf_sub` post) `_field_<id>` | by the type of field `<id>` in `nf3_fields`, as above; a repeater's cells by their child's type in the repeater's `fields` setting, the structure kept; another post's `_field_<id>` (another plugin's key) has no rule |
-| `nf3_fields` and the repeaters' `fields` setting in `nf3_field_meta` | kept byte for byte, not swept; the other field settings kept, and swept |
+| `nf3_fields` and every field setting in `nf3_field_meta`, the repeaters' `fields` setting included | kept byte for byte, not swept, in both of its key and value pairs |
 | the email actions in `nf3_action_meta` (both key pairs, `key` and `value`, `meta_key` and `meta_value`), and their copies in `nf3_chunks` and in the 2.9 upgrade cache `nf3_upgrades` | the literal addresses of `to`, `reply_to`, `from_address`, `cc`, and `bcc` replaced, merge tags kept; `from_name` a name; the rest kept, and swept. A chunk that holds part of a JSON value, not a whole one, cannot be read: emptied, and counted as unreadable |
 | a submission held for a payment (`_wp_session_<id>` in options) | emptied |
 | `ninja_forms_settings` | the reCAPTCHA, hCaptcha, and Turnstile secrets and every add-on's license (`<add-on>_license`) emptied; the rest kept, and swept |
@@ -1064,7 +1064,7 @@ and can still point to a person together with other records:
 - The form definitions keep every byte, not swept: a default value or
   a text that a site admin typed into a form, such as Gravity Forms'
   `defaultValue`, a Contact Form 7 tag's default in `_form`, a Ninja
-  Forms field's `default`, a WPForms
+  Forms field's `default` or any other field setting, a WPForms
   field's default values outside its notifications, a label, or an
   HTML block, stays as it is,
   a name or an address in it too.

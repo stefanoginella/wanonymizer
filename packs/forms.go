@@ -65,6 +65,10 @@ const (
 // that the map does not name, and a value with no input.
 const anyInput = "*"
 
+// anyKey is the one key pattern of a definitions block (M-008 D-31): it
+// reads every key of its table, each row kept byte for byte, not swept.
+const anyKey = "*"
+
 // Forms is a forms block of a table (M-008 D-05): its role, its reader,
 // and the columns of its rows that the reader reads, in lower case, ""
 // for none: the form ID (Form), the entry ID (Entry: the rows of one
@@ -294,8 +298,8 @@ func newForms(ff formsFile) (*Forms, error) {
 			return nil, errors.New("keys: a key without a name")
 		case strings.ContainsAny(glob, "{}"):
 			return nil, fmt.Errorf("keys: %s: { and } only in a leading %s", name, prefixMark)
-		case f.Role == FormDefinitions && (glob != lower || strings.Contains(glob, "*")):
-			return nil, fmt.Errorf("keys: %s: a definition's key is named exactly", name)
+		case f.Role == FormDefinitions && lower != anyKey && (glob != lower || strings.Contains(glob, "*")):
+			return nil, fmt.Errorf("keys: %s: a definition's key is named exactly, or * for every key", name)
 		case slices.Contains(f.Keys, lower):
 			return nil, fmt.Errorf("keys: %s is named twice", ff.Keys[i])
 		}
@@ -575,6 +579,15 @@ func (t *Table) addForms(suffix string, blocks []*Forms) error {
 			for _, k := range f.Keys {
 				if r, ok := t.keys.Rule(t.suffix, k); ok && (r.Rule != Keep || r.Fields != nil) {
 					return fail(fmt.Errorf("key %s: its key rule must be keep, as the block keeps its definitions", k))
+				}
+				if k != anyKey {
+					continue
+				}
+				// Every key is a definition (D-31): every key rule keeps.
+				for _, r := range t.keys.all() {
+					if r.Rule != Keep || r.Fields != nil {
+						return fail(fmt.Errorf("keys: %s: every key rule of the table must be keep, as the block keeps every key", anyKey))
+					}
 				}
 			}
 		}

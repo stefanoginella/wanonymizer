@@ -636,7 +636,8 @@ its field's type. Each block holds:
   whose values the block reads, as the names of key rules (exact, `*`,
   or a leading `{prefix}`, in ASCII without case); the block reads the
   value column of the table's `keys`. A definitions block names its
-  keys exactly.
+  keys exactly, or reads every key of the table with `keys: ["*"]`, each
+  row kept byte for byte, not swept (Ninja Forms' field settings).
 - `types`: in an entries block, a map from each field type to a rule,
   or, for a multi-input type, to a map from each input to a rule.
 - `post_types`: a list of WordPress post types, in ASCII without case:
@@ -657,7 +658,7 @@ What each reader reads, and what it calls a field's type and input:
 | Reader | Definitions | Entries | Type and input |
 |---|---|---|---|
 | `gravity-forms` | `display_meta` of `gf_form_meta`, by `form` | the keys of `gf_entry_meta`, by `form` and `entry`: a key `N` or `N.k` is field N, input k, and a key of 128 hex digits is a file's `{path, url, file_name}` row, of the type `fileupload`, whose key, the SHA-512 of its URL, becomes the SHA-512 of its new URL; the `submission` JSON of `gf_draft_submissions` (an input ID under `submitted_values` or `partial_entry`, or under `submitted_values` a field ID whose object holds its inputs); and the submitter of each `gf_entry` | the field's `type`; the input is the part of the input ID after the dot (`3` of `1.3`) |
-| `ninja-forms` | a row of `nf3_fields` (`field` its ID, `value` its type), and a repeater's `fields` setting in `nf3_field_meta` (`field` the repeater's ID) | the postmeta keys `_field_<digits>` of a submission (`nf_sub` post) | the type of `nf3_fields`, of a repeater's child in its repeater's setting; no input |
+| `ninja-forms` | a row of `nf3_fields` (`field` its ID, `value` its type), and a repeater's `fields` setting in `nf3_field_meta` (`field` the repeater's ID; the pack reads every key of `nf3_field_meta`, so each setting is kept byte for byte) | the postmeta keys `_field_<digits>` of a submission (`nf_sub` post) | the type of `nf3_fields`, of a repeater's child in its repeater's setting; no input |
 | `fluent-forms` | `form_fields` of `fluentform_forms`, by `form` | the `response` JSON of `fluentform_submissions` and of the drafts, and the rows of `fluentform_entry_details` (`field`, `input`), by `form` | the field's `element`; the input is the sub-field name (`first_name`, `address_line_1`) |
 | `contact-form-7` | the form tags of the `_form` key of each contact form (`wpcf7_contact_form` post) in postmeta, one table of tag names per site | Flamingo's postmeta keys `_field_<name>` of a message (`flamingo_inbound` post), and the values by name of its `_fields` key, which an older Flamingo kept | the tag's type without its `*` (`text`, `email`, `tel`); the input is the value of its `autocomplete:` option (`name` in `[text* your-name autocomplete:name]`) |
 | `wpforms` | none | the `fields` JSON of `wpforms_entries` and of the payment meta, whose field objects carry their `type`; and the rows of `wpforms_entry_fields` (`field`), by `form`, typed by the entries of their form | the field object's `type`; the input is the property that holds the value (`value`, `first`, `last`, `address1`, `file`), a nested one by its path joined by `.`, `*` for each element (`value_raw.*.file`) |
@@ -717,7 +718,8 @@ Each column that a block names needs no column rule; a rule of one is
 `keep`, but an entries block's `value`, whose rule, if any, is
 `serialized:` or `json:`, for the strings that the reader gives no
 field. No `when` block or address names such a column, and a key of a
-definitions block has no key rule but `keep`. The load fails on a block
+definitions block has no key rule but `keep`: with `keys: ["*"]`, no
+key rule of the table is other than `keep`. The load fails on a block
 without `role` or `reader`, or with an unknown one, or with a reader
 without its role (`wpforms` with `definitions`); on `value` beside
 `keys`, `keys` outside a table of keys, or a `value` that is a column of
@@ -1544,4 +1546,5 @@ In short:
   empties a signature, a submission held for a payment
   (`_wp_session_<id>`), the captcha secrets, every add-on's license
   (`"*_license": empty-all`), and the PayPal signing secret; and keeps
-  the PayPal IDs.
+  the PayPal IDs and every field setting of `nf3_field_meta` byte for
+  byte (`keys: ["*"]`).
