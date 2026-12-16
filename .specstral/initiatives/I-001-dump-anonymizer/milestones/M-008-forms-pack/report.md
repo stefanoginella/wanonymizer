@@ -21,6 +21,12 @@ id: M-008
 - 684ae25: go test -count=1 -timeout 25m -run '^(TestForms.*|TestTheReportsNameTheFormPacksAmongThePacksWithRules|TestTheReportsNameEveryPackAndTheKeptGatewayIDsOnlyAfterAnExtensionRow|TestAnonymizeReportsEachCoreTableItsKeysAndItsUnreadableValues|TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGoldenFixture|TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGeneratorMix|TestAnonymizeFirstPassReadsTheFormDefinitionsInBoundedMemory)$' ./cmd/wanonymizer/ → 19 failing: no form packs (canaries, IPs, and phones stay; entry values not ruled by kind; file names kept; logs and notes keep their text; no report counts); the 4 AC-06 compares fail only on the packs line; AC-07 is the uat checklist `cmd/wanonymizer/testdata/uat/M-008.AC-07-import-check.md`
 - d2e6aad: go test -count=1 -run 'TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGoldenFixture|TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGeneratorMix|TestReportClassesAColumnByItsWhenRulesToo' ./cmd/wanonymizer/ → 2 failing (D-19): the base compares fail only on the packs line (no CF7 pack yet); the post_content class passes; TestReportClassesAColumnByItsWhenRulesToo passes
 
+## Blockers
+
+- Gate 3: Flamingo inbound `_from` ("Name <address>") and the contact's `post_content` ("address\nName") need their name part replaced too (AC-01 canary, AC-02); no rule does it (committed: `emails-in-text`, the name stays). Options: A, one new rule `name-and-email` (each address the email replacement, each other part, a line or the text before `<address>`, the name rule, following the user the address names); B, two narrow rules; C, build `_from` from the set's replaced `_from_name` and `_from_email` (a hold; the contact content still needs A or B); D, filler or empty (an AC change).
+- Gate 3: AC-test fix: `cmd/wanonymizer/core_report_test.go` and `m005_base_allow_test.go` keep `post_name` in the kept class, but the Flamingo contact slug rule (`email-slug`, D-03) in a `when` block classes `post_name` replaced in every dump with a posts table (M-003 F-06); no output value changes. The proposed fix (`.specstral/.local/tmp/m008-post-name-allowance.diff`) moves `post_name` from kept to replaced in the report only, as D-19.
+- Gate 3: scope: the Flamingo inbound message's `post_name` is a slug of its subject, which Scope turns into filler, but the slug is kept (a name in a subject stays). Options: A, empty it; B, filler; C, a slug made again from the filler title; D, keep and sweep (as today).
+
 ## Decisions
 
 | ID | Decision | Why | Rejected alternative |
