@@ -2694,6 +2694,8 @@ func (r *run) replace(rule packs.Rule, orig []byte, limit int, cs dump.Charset) 
 		v, err = r.idEmail(s, limit)
 	case packs.EmailList:
 		v, err = r.emailList(s, limit)
+	case packs.EmailsInText:
+		v, err = r.emailsInText(s, limit)
 	case packs.Hash:
 		v, err = r.gen.Hash(s)
 	case packs.URL:
@@ -2857,6 +2859,48 @@ func (r *run) emailList(orig string, limit int) (string, error) {
 		return v, err
 	}
 	room := (limit - around) / n
+	if room < 1 {
+		return "", fmt.Errorf("the column declares %d characters, too few for a replacement", limit)
+	}
+	return build(room)
+}
+
+// emailsInText returns the emails-in-text rule's replacement of orig, a
+// text that holds email addresses, such as a form's confirmation message
+// or a mail's Reply-To and Cc headers (M-008 D-16): each address that
+// sweep.Addresses finds, at a reserved domain too, gets the email rule's
+// replacement, the one that it gets everywhere in the run, and every
+// other byte stays. When the full replacements take more than limit
+// characters (zero for none), each address gets an even share of the
+// room that the kept text leaves.
+func (r *run) emailsInText(orig string, limit int) (string, error) {
+	spans := sweep.Addresses(orig)
+	if len(spans) == 0 {
+		return orig, nil
+	}
+	around := utf8.RuneCountInString(orig)
+	for _, sp := range spans {
+		around -= sp[1] - sp[0] // an address is ASCII
+	}
+	build := func(room int) (string, error) {
+		var b strings.Builder
+		at := 0
+		for _, sp := range spans {
+			v, err := r.email(orig[sp[0]:sp[1]], room)
+			if err != nil {
+				return "", err
+			}
+			b.WriteString(orig[at:sp[0]] + v)
+			at = sp[1]
+		}
+		b.WriteString(orig[at:])
+		return b.String(), nil
+	}
+	v, err := build(0)
+	if err != nil || limit == 0 || utf8.RuneCountInString(v) <= limit {
+		return v, err
+	}
+	room := (limit - around) / len(spans)
 	if room < 1 {
 		return "", fmt.Errorf("the column declares %d characters, too few for a replacement", limit)
 	}

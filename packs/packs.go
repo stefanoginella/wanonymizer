@@ -228,6 +228,13 @@ const (
 	// its file name a new name of the run, one per original name.
 	FileURL Rule = "file-url"
 
+	// EmailsInText gives each email address inside a text the email
+	// rule's replacement and keeps every other byte: merge tags, names,
+	// line ends, the brackets of Name <address>, and header words such as
+	// Reply-To: (M-008 D-16). An address at a reserved domain, which the
+	// sweep keeps, is replaced too.
+	EmailsInText Rule = "emails-in-text"
+
 	// EmptyAll empties every string under a field's path, whatever the
 	// shape there, and keeps its keys, numbers, booleans, nulls, and
 	// structure: a rule of a serialized or JSON field only (report
@@ -250,7 +257,7 @@ var rules = map[Rule]bool{
 	IP: true, Filler: true, PostPassword: true, EmptyList: true,
 	Phone: true, Street: true, Company: true, City: true, Postcode: true,
 	EmailOrID: true, IDEmail: true, EmailList: true, Hash: true,
-	FileURL: true,
+	FileURL: true, EmailsInText: true,
 }
 
 // Action is the whole-table choice of a pack table (M-006 D-01), or ""

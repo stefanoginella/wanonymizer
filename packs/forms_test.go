@@ -218,6 +218,43 @@ tables:
 	}
 }
 
+// M-008 D-16 (risk: a pack misses a column or a key): emails-in-text is
+// a rule of the fixed list, for a column, a key, and a field of a
+// serialized or JSON value.
+func TestLoadTakesTheEmailsInTextRule(t *testing.T) {
+	const pack = `format: 1
+tables:
+  - suffix: mails
+    match: [id, body, meta_key, meta_value]
+    columns: {id: keep, body: emails-in-text, meta_key: keep}
+    keys:
+      key: meta_key
+      value: meta_value
+      rules:
+        headers: emails-in-text
+        _mail: {serialized: {sender: emails-in-text}}
+        confirmations: {json: {"**.message": emails-in-text}}
+`
+	p, err := packs.Load([]byte(pack))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	table, _ := p.Match("wp_mails", "", []string{"id", "body", "meta_key", "meta_value"})
+	if r, _ := table.Rule("body"); r != packs.EmailsInText {
+		t.Errorf("column body: %q, want emails-in-text", r)
+	}
+	if r, _ := table.Keys().Rule("wp_mails", "headers"); r.Rule != packs.EmailsInText {
+		t.Errorf("key headers: %q, want emails-in-text", r.Rule)
+	}
+	if r, _ := table.Keys().Rule("wp_mails", "_mail"); !slices.Equal(r.Fields, []packs.Field{{Path: "sender", Rule: packs.EmailsInText}}) {
+		t.Errorf("key _mail: fields %v, want sender emails-in-text", r.Fields)
+	}
+	if r, _ := table.Keys().Rule("wp_mails", "confirmations"); !r.JSON ||
+		!slices.Equal(r.Fields, []packs.Field{{Path: "**.message", Rule: packs.EmailsInText}}) {
+		t.Errorf("key confirmations: JSON %v, fields %v, want **.message emails-in-text", r.JSON, r.Fields)
+	}
+}
+
 // M-008 D-05, D-11, D-12 (risk: a pack misses a column or a key, P×I
 // 9): a forms block that cannot be read, or that would leave a value
 // without its rule or rule one value twice, fails the load: an unknown

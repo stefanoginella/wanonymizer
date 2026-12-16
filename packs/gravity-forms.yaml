@@ -54,16 +54,21 @@ tables:
   # are kept, and each literal address gets the run's email replacement;
   # the sender's name (fromName) gets a name. Gravity Forms saves every
   # field of the settings screen into the notification, so toEmail holds
-  # the recipient beside to, and toField the recipient field's ID. The subject, message, and
-  # conditions are kept and swept. The confirmations (their message, URL,
-  # and query string of merge tags) and the entries list's columns are
-  # kept and swept.
+  # the recipient beside to, and toField the recipient field's ID. The
+  # subject, message, and conditions are kept and swept. The confirmations
+  # (JSON keyed by confirmation ID): the message is a text that a site
+  # admin types, with merge tags ({Name (First):1.3}) and at times a
+  # literal address, which gets the run's email replacement; the URL and
+  # the query string of merge tags are kept and swept. The entries list's
+  # columns are kept and swept.
   - suffix: gf_form_meta
     match: [form_id, display_meta, notifications]
     columns:
       form_id: keep
       entries_grid_meta: keep
-      confirmations: keep
+      confirmations:
+        json:
+          "**.message": emails-in-text
       notifications:
         json:
           "**.to": email-list

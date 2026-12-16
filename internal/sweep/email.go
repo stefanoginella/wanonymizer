@@ -22,26 +22,51 @@ var reservedDomains = [...]string{"example.com", "example.net", "example.org", "
 // emailSpans returns the email addresses of part, at their offsets plus
 // base, but those at a reserved domain (D-10).
 func emailSpans(part string, base int) []span {
-	if !strings.Contains(part, "@") {
-		return nil
-	}
 	var out []span
-	for _, loc := range reEmail.FindAllStringIndex(part, -1) {
+	eachAddress(part, func(s, e int, domain string) {
+		if !reservedDomain(domain) {
+			out = append(out, span{start: base + s, end: base + e, kind: kindEmail})
+		}
+	})
+	return out
+}
+
+// Addresses returns the start and end offsets of each email address in
+// text, those at a reserved domain included: the addresses that the
+// emails-in-text rule replaces (M-008 D-16), where the sweep keeps a
+// reserved one (D-10). The name of a high-density image (photo@2x.png)
+// is no address.
+func Addresses(text string) [][2]int {
+	var out [][2]int
+	eachAddress(text, func(s, e int, _ string) {
+		out = append(out, [2]int{s, e})
+	})
+	return out
+}
+
+// eachAddress calls f with the start and end offsets of each email
+// address in text and its domain in lower case, in order; a local part
+// keeps no leading dot, and the name of a high-density image is no
+// address.
+func eachAddress(text string, f func(s, e int, domain string)) {
+	if !strings.Contains(text, "@") {
+		return
+	}
+	for _, loc := range reEmail.FindAllStringIndex(text, -1) {
 		s, e := loc[0], loc[1]
-		for s < e && part[s] == '.' {
+		for s < e && text[s] == '.' {
 			s++
 		}
-		at := strings.IndexByte(part[s:e], '@')
+		at := strings.IndexByte(text[s:e], '@')
 		if at <= 0 {
 			continue
 		}
-		domain := strings.ToLower(part[s+at+1 : e])
-		if reservedDomain(domain) || reRetina.MatchString(domain) {
+		domain := strings.ToLower(text[s+at+1 : e])
+		if reRetina.MatchString(domain) {
 			continue
 		}
-		out = append(out, span{start: base + s, end: base + e, kind: kindEmail})
+		f(s, e, domain)
 	}
-	return out
 }
 
 // reservedDomain reports whether a lower-case domain is a reserved one
