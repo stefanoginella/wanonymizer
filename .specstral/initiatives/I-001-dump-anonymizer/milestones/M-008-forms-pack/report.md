@@ -39,7 +39,6 @@ Review: 16 lens reviewers, a second pass, 72 verifiers, 2 fix rounds with re-rev
 ## Blockers
 
 - F-125: three D-34 `emails-in-text` rules of the `wpforms-template` post (packs/wpforms.yaml:517-519) have no golden-dump canary after both verify fix loops; the rules work, only the test is missing (decide in /specstral:uat M-008: add the canary, or accept)
-- Gate 3: the AC-07 checklist (an AC test) fails on today's versions in six setup places that the uat run of 2026-12-16 at 41558a7 worked around; correct it as run (D-36)? WordPress 7.2 (Flamingo 2.7.0 needs it); remove DDEV's `#ddev-generated` line from wp-config.php before the constants (the export or import rewrote it and dropped the HTTP block); Fluent Forms' contact form 1 gets the `{wp.admin_email}` notification of form 2; REST calls by `?rest_route=` with a nonce from `admin-ajax.php?action=rest-nonce` (plain permalinks); the Ninja Forms list read from `ninja-forms-submissions/submissions/get` (3.16.3 moved the list to `page=nf-submissions`); the Gravity Forms submission with `uat@example.org` (it rejects `@example.com` as spam)
 
 ## Findings
 
