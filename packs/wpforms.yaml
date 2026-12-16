@@ -17,8 +17,9 @@
 # wpforms_entries as a fields JSON whose field objects carry their own
 # type, so an entry needs no form definition: each value takes the rule
 # of its field's type (D-05), also on stdin; an entry field row of
-# wpforms_entry_fields takes the type of the same field of its entry,
-# which the dump writes first. A value of a type that the map below does
+# wpforms_entry_fields takes the type of the field of its ID in the
+# entries of its form, which the dump writes first: a field that two
+# entries of the form type differently has no known type. A value of a type that the map below does
 # not name (an add-on's field, such as the signature) or of a field that
 # its entry lacks (a deleted field) becomes filler, counted (D-12).
 # Names, emails, and phones get their kinds, a logged-in submitter's name

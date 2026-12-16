@@ -280,7 +280,7 @@ Every rule but `remove` leaves an empty or NULL value as it is.
 | `name-and-email` | each email address inside a text as `email`, as `emails-in-text` does, and each name as `name`: a line with no address, or the text before an address in `<>` (from the line's start or the previous address), its spaces, double quotes, brackets, and commas kept. A name that is the account name of the user whose original email its address is (for a line, the text's one address) takes that user's new name, so one person stays one person; else it takes what `name` gives it. A blank line, and the text around an address that no name comes before, are kept, as with `keep`, and still swept: Flamingo's sender `Name <address>` and a contact's `address` and `Name` lines |
 | `email-slug` | for a column only: the slug that WordPress makes of the `email` replacement of another column of its row, its `@` written as `-` (lower case, each `.` a `-`, no character but `a-z`, `0-9`, `_`, and `-`, no doubled or end `-`), cut to the column's length: a Flamingo contact's `post_name`, made from its `post_title`. The other column is the one column that the same `columns` map (the table's or the `when` block's) rules `email`; no or two such columns fail the load. A row with no value there gets an empty slug |
 | `hash` | a trailing run of 32 or more hex digits drawn again in hex of its length and case, unique in the run; any other value kept, as `keep` |
-| `file-url` | a file's URL, path, or name with a new file name of the run, the same for the same original name: its scheme, host, folders, and extension kept |
+| `file-url` | a file's URL, path, or name with a new file name of the run, the same for the same original name: its scheme, host, and folders kept, its extension kept only when it is a known file type (such as `.pdf` or `.jpg`; any other part after the last dot dropped with the name), and a query or fragment dropped; a URL with no file name (a folder, ending in `/`) keeps the rest as it is (M-008 D-04, D-15) |
 | `remove` | for a key only: the row leaves the output, whatever its value |
 | `empty-all` | for a field of a serialized or JSON value only, on a fixed or a recursive path: every string under the field emptied, whatever its shape; its keys, numbers, and structure kept |
 | `{value: "<text>"}` | the text, written as a map: the literal rule, for a column, a key, or a field of a serialized or JSON value |
@@ -653,8 +653,9 @@ What each reader reads, and what it calls a field's type and input:
 | `wpforms` | none | the `fields` JSON of `wpforms_entries` and of the payment meta, whose field objects carry their `type`; and the rows of `wpforms_entry_fields` (`field`), by `form`, typed by the entries of their form | the field object's `type`; the input is the property that holds the value (`value`, `first`, `last`, `address1`, `file`), a nested one by its path joined by `.`, `*` for each element (`value_raw.*.file`) |
 
 A type's rule is a rule of [The rules](#the-rules), but `remove`,
-`empty-all`, `email-slug`, and the literal rule, or a part of an address: `country`
-or `state`, kept, or `city` or `postcode`. The parts of one field's
+`empty-all`, `email-slug`, `sender-name`, and the literal rule, or a part of an address: `country`
+or `state`, kept, or `city` or `postcode`. `nickname` there gives a
+nickname of its own, never the submitter's new login. The parts of one field's
 inputs (Gravity Forms, Fluent Forms, WPForms), or of one entry's fields
 (Ninja Forms), make one address: its country and state are kept, its
 city becomes a fixed city, and its postcode is drawn again valid for

@@ -862,7 +862,8 @@ func (r *run) formReplace(rule packs.Rule, orig []byte, limit int, cs dump.Chars
 // first name, last name, or display name of the submitter c where orig
 // is the user's original first name, last name, or both joined by a
 // space (D-02), else a name of its own, as a name given for someone
-// else on a logged-in entry is.
+// else on a logged-in entry is; a nickname is always one of its own,
+// never the submitter's new login.
 func (r *run) formName(rule packs.Rule, orig string, limit int, c *customer) (string, error) {
 	if r.users == nil {
 		// With no first pass, an entry's names are drawn on their own, and
@@ -1064,8 +1065,14 @@ func (r *run) resolveForms(i int) {
 }
 
 // formPostcode returns the postcode orig of the address a (nil for none)
-// drawn again (D-13): valid for its country, a code or a name that the
-// run knows, else with each digit drawn again and its letters kept.
+// drawn again (D-13). Its country is a name of countryNames, a country
+// with a postcode pattern, or any two ASCII letters, read as a code
+// (formCountry): a postcode that passes its country's pattern is drawn
+// again so that it still does, one that does not pass it, or of a code
+// with no pattern, keeps its shape; a postcode whose pattern allows no
+// other value stays as it is, and no form report counts it. With no
+// country, or a name that countryNames lacks, each digit is drawn again
+// and every other character kept.
 func (r *run) formPostcode(orig string, a *formAddr) string {
 	if orig == "" {
 		return ""

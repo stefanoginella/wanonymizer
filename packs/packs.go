@@ -2193,7 +2193,8 @@ func (t *Table) SlugSources() []string {
 }
 
 // uses reports whether a rule of the table, of a column, a field, a when
-// block, or a key, is one of set.
+// block, a key, or a forms block's field type or input (M-008), is one of
+// set.
 func (t *Table) uses(set map[Rule]bool) bool {
 	in := func(kr KeyRule) bool {
 		return set[kr.Rule] || slices.ContainsFunc(kr.Fields, func(f Field) bool { return set[f.Rule] })
