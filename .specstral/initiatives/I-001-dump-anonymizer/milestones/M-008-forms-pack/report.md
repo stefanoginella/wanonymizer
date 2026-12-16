@@ -6,7 +6,7 @@ id: M-008
 
 Five form packs (Gravity Forms, WPForms, Contact Form 7 with Flamingo, Fluent Forms, Ninja Forms), the forms block with its five Go readers (internal/forms), the run's form state, and the rules file-url, emails-in-text, name-or-email, name-and-email, email-slug, sender-name (T-01 to T-09; record D-14 to D-34; spec amendments D-19, D-20, D-22 to D-24, D-33). AC-test commits: 684ae25, d2e6aad, c65e990, d6a7e1d, 12904a0. Two commits of fix round 1 (1c93cc2, 2c69ed5) do not build or test; later commits fix them.
 
-Review: 16 lens reviewers, a second pass, 72 verifiers, 2 fix rounds with re-reviews; 124 findings, F-31, F-39, F-45 rejected, the rest fixed or listed. The full rows: [the findings detail](report-findings.md). Verify at 0e2a6a9 passed make check, specstral check, and every AC-test commit's red run, and failed the docs DoD item on F-119 to F-122, which verify fix loop 1 fixed (e11d62d to e3c4d96). Verify at bd2b6eb failed the golden-dump canary item (F-123) and the docs item (F-124), which verify fix loop 2 fixed (8891743, 44141e1). Then uat (AC-07 on DDEV). Working files are in .specstral/.local/tmp/ (m008-dedup.md, m008-votes.md, m008-repros/, m008-checker/).
+Review: 16 lens reviewers, a second pass, 72 verifiers, 2 fix rounds with re-reviews; 125 findings, F-31, F-39, F-45 rejected, the rest fixed or listed. The full rows: [the findings detail](report-findings.md). Verify at 0e2a6a9 passed make check, specstral check, and every AC-test commit's red run, and failed the docs DoD item on F-119 to F-122, which verify fix loop 1 fixed (e11d62d to e3c4d96). Verify at bd2b6eb failed the golden-dump canary item (F-123) and the docs item (F-124), which verify fix loop 2 fixed (8891743, 44141e1), but for three template keys without a canary: F-125, a blocker. Then uat (AC-07 on DDEV, F-125). Working files are in .specstral/.local/tmp/ (m008-dedup.md, m008-votes.md, m008-repros/, m008-checker/).
 
 ## Checklist
 
@@ -20,7 +20,7 @@ Review: 16 lens reviewers, a second pass, 72 verifiers, 2 fix rounds with re-rev
 - [x] T-08: the Ninja Forms pack
 - [x] T-09: the report lines and the packs line, the README, and the uat import check `cmd/wanonymizer/testdata/uat/M-008.AC-07-import-check.md`
 - [x] review (16 lens reviewers in round 1, a second pass on unread files, 72 verifiers, 2 fix rounds, 2 re-reviews of each round; skipped: UI/a11y: no UI; agent instructions: no prompts, skills, agent files, AGENTS.md, or CLAUDE.md changed); F-119 to F-122 fixed in verify fix loop 1, F-123 and F-124 in verify fix loop 2
-- [ ] verify: the checker's run at 0e2a6a9 failed the docs DoD item (F-119 to F-122, fixed in verify fix loop 1, e11d62d to e3c4d96); its run at bd2b6eb passed the full make check (go build and check-deps included), specstral check, and the five AC-test commits (red runs reused from 0e2a6a9; no AC test file changed since), and failed the golden-dump canary item (F-123) and the docs item (F-124), fixed in verify fix loop 2 (8891743, 44141e1); AC-07 not run: the uat session runs it
+- [x] verify: the checker's run at 0e2a6a9 failed the docs DoD item (F-119 to F-122, fixed in verify fix loop 1, e11d62d to e3c4d96); its run at bd2b6eb failed the golden-dump canary item (F-123) and the docs item (F-124), fixed in verify fix loop 2 (8891743, 44141e1); its run at 8139f20 passed the full make check (go build and check-deps included), `go test -race -count=1 ./...` (19 packages), the docs item, specstral check (0 errors, 0 warnings), and the five AC-test commits (684ae25, d2e6aad, c65e990, d6a7e1d red, 12904a0 green by design; runs reused from 0e2a6a9, no AC test file changed since), and failed the golden-dump canary item on three `wpforms-template` keys: F-125, a blocker after both fix loops; AC-07 not run: the uat session runs it
 
 ## AC tests
 
@@ -29,6 +29,10 @@ Review: 16 lens reviewers, a second pass, 72 verifiers, 2 fix rounds with re-rev
 - c65e990: go test -count=1 -timeout 20m -run 'TestAnonymizeReportsEachCoreTableItsKeysAndItsUnreadableValues|TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGoldenFixture|TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGeneratorMix|TestForms' ./cmd/wanonymizer/ → red (D-20, D-22): the post_name class lines pass, the base compares fail only on the packs line (no Fluent Forms or Ninja Forms pack yet); the inbound 310 post_name is kept, D-22 wants it emptied
 - d6a7e1d: go test -count=1 -run 'TestForms|TestTheReportsNameTheFormPacks' ./cmd/wanonymizer/ → 6 failing (D-23, D-24): the Fluent Stripe pm_ ID kept (F-27), wpforms_protected_files not matched and its file name kept (F-42), the GF file row key not the SHA-512 of the new URL (F-44), both draft uuids emptied (D-24); the F-09 canaries and the uat checklist fixes pass or are the AC-07 checklist
 - 12904a0: go test -count=1 -run 'TestForms|TestTheReportsNameTheFormPacks' ./cmd/wanonymizer/ → green: the code already reads a `_field_` value of a post of unknown type as a form entry value on stdin (D-32, fix round 2), so page 12's value is filler and the stdin count 5 (D-33)
+
+## Blockers
+
+- F-125: three D-34 `emails-in-text` rules of the `wpforms-template` post (packs/wpforms.yaml:517-519) have no golden-dump canary after both verify fix loops; the rules work, only the test is missing (decide in /specstral:uat M-008: add the canary, or accept)
 
 ## Findings
 
@@ -41,6 +45,7 @@ Review: 16 lens reviewers, a second pass, 72 verifiers, 2 fix rounds with re-rev
 | F-05 | Medium | high | no | performance | internal/anonymize/forms.go:1297 | target-miss: every authored post kept twice (Ninja and CF7 posts su... | fixed in fbe62fb |
 | F-06 | High | medium | no | correctness | internal/forms/gravity.go:52 | wrong-result: GF draft `submitted_values/<field>/<input>` nested sh... | fixed in f5ef4a7 |
 | F-07 | High | high | no | security | packs/ninja-forms.yaml:242 | sensitive-data-exposure: other add-on licenses kept byte for byte, ... | fixed in 1c42095 |
+| F-125 | High | high | no | checker | DoD golden-dump canary item | check-failed: after fix loop 2, the `wpforms-template` post's D-34 ... | blocker |
 | F-08 | Medium | high | no | test quality | Makefile:56 | skip-marker: the M-008 memory test never runs in make check or CI | fixed in 9dec937 |
 | F-09 | Medium | high | no | test quality | cmd/wanonymizer/testdata/gen-forms.py:613 | missing-ac-test: notification keys (GF from/replyTo/bcc, Ninja repl... | fixed in d6a7e1d |
 | F-10 | Medium | high | no | test quality | cmd/wanonymizer/m008_stdin_test.go:31 | missing-ac-test: stdin run scans no canary in stdout/stderr/report | fixed in f797279 |
@@ -90,7 +95,7 @@ Review: 16 lens reviewers, a second pass, 72 verifiers, 2 fix rounds with re-rev
 | F-120 | Medium | high | no | spec/intent | internal/anonymize/anonymize.go:3030 | ac-not-met: the sender-name tag grammar rejects real tags (GF `{Pho... | fixed in c76e6dc and 6cb4809 (red: 6 real tags became names; braced literal text kept as tags) |
 | F-121 | Medium | high | no | security | packs/wpforms.yaml:469 | sensitive-data-exposure: `sweep: false` keeps an address typed into... | fixed in 6c0f438 (record D-34; red: 3 addresses kept, FILE, stdin, --strict) |
 | F-122 | Medium | medium | no | security | packs/wpforms.yaml:464 | sensitive-data-exposure: `sweep: false` keeps add-on keys and the l... | fixed in cedd99d and e3c4d96 (record D-34; red: 4 keys kept, also --strict) |
-| F-123 | Medium | high | no | checker | DoD golden-dump canary item | check-failed: the D-34 WPForms keys of fix loop 1 have no canar... | fixed in 8891743 (red: a rule removed from a scratch pack copy fails FILE, stdin, --strict) |
+| F-123 | Medium | high | no | checker | DoD golden-dump canary item | check-failed: the D-34 WPForms keys of fix loop 1 have no canar... | fixed in 8891743 but for 3 template keys, F-125 (red: a rule removed from a scratch pack copy fails FILE, stdin, --strict) |
 | F-124 | Medium | high | no | checker | DoD README and pack docs item | check-failed: the docs say any GF label is a tag; a label with `@`... | fixed in 44141e1 (record D-35) |
 | F-56 | Low | high | no | simplicity | packs/gravity-forms.yaml:357 | duplicate-logic: types maps copied per table (drift breaks AC-02) | listed |
 | F-58 | Low | medium | no | simplicity | internal/anonymize/forms.go:683 | unneeded-code: forms branches for rules no types map uses (nickname... | listed |
