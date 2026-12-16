@@ -1026,17 +1026,17 @@ as a message (a `flamingo_inbound` post) and each sender as a contact
 
 | Data | In the output |
 |---|---|
-| `fluentform_submissions.response`, a JSON object keyed by field name | by each field's `element`, as above; the Stripe payer's name, email, phone, and billing address (`__stripe_*`, `__checkout_billing_address_details`) by their kinds, the country and state kept; the captcha responses emptied; the payment method ID and the rest of the plugin's own keys kept, and swept |
+| `fluentform_submissions.response`, a JSON object keyed by field name | by each field's `element`, as above; the Stripe payer's name, email, phone, and billing address (`__stripe_*`, `__checkout_billing_address_details`) by their kinds, the country and state kept; the captcha responses and the payment method ID (`__stripe_payment_method_id`) emptied; the rest of the plugin's own keys kept, and swept |
 | `fluentform_entry_details`, a row per field and sub-field | by the field's `element` |
 | `fluentform_submissions.ip`, `fluentform_form_analytics.ip` | an address as in the comments |
-| `fluentform_draft_submissions` (Pro) | the resume `hash` emptied; `response` as a submission's; `ip` by the IP rule |
+| `fluentform_draft_submissions` (Pro) | the resume `hash` emptied; `response` as a submission's, its referrer (`_wp_http_referer`, which can hold the resume link) emptied; `ip` by the IP rule |
 | `fluentform_submission_meta` | a staff note (`_notes`) filler, and its author's name a name; `_entry_uid_hash`, which opens the public entry view and the double opt-in link, emptied; the gateways' IDs kept; every other key kept, and swept |
 | `form_fields` of `fluentform_forms`, the form's fields | kept byte for byte, not swept |
 | `fluentform_form_meta`: `notifications`, and the admin approval's `notification_emails` | the literal addresses replaced, merge tags kept; `fromName` a name; the subject and message kept, and swept |
 | `fluentform_form_meta`: the confirmation messages (`messageToShow`) | their email addresses replaced; the rest kept, and swept |
 | `fluentform_form_meta`: a form's own Stripe secret key, the Slack webhook, the webhook feed's URL and headers, and the URL or webhook of every other `*_feed`, such as Zapier's | emptied |
 | `fluentform_logs.description`, and `ff_scheduled_actions` `data` and `note` (a queued feed with its values) | emptied |
-| `fluentform_transactions` | `payer_name` a name and `payer_email` the run's email, following the user of `user_id`; `billing_address` and `shipping_address`, each one joined text, filler; `card_last_4` emptied; `payment_note`, the gateway's object, with the billing names, email, phone, and address by their kinds and the card's last 4 digits, fingerprint, and expiry emptied; the charge, intent, and customer IDs, amounts, and statuses kept |
+| `fluentform_transactions` | `payer_name` a name and `payer_email` the run's email, following the user of `user_id`; `billing_address` and `shipping_address`, each one joined text, filler; `card_last_4` emptied; `payment_note`, the gateway's object, with the billing names, email, phone, and address by their kinds and the card's last 4 digits, fingerprint, and expiry and the payment method ID emptied; the charge, intent, and customer IDs, amounts, and statuses kept |
 | `fluentform_subscriptions.vendor_response`, a Stripe or PayPal object | the customer's or subscriber's names, email, phone, and addresses by their kinds, the country and state kept; the gateway's customer, subscription, and plan IDs kept |
 | `fluentform_order_items` | kept |
 | options: the captcha and CleanTalk secrets, the Mailchimp key, the OpenAI settings, the encryption key and the security salt, the Stripe webhook secret, the geolocation token, the gateways' secret keys and tokens (Stripe, and Pro's PayPal, Razorpay, Mollie, Paystack, Square, Paddle, and Authorize.net), the credentials of the integrations' settings, and Pro's license key | emptied; the site and publishable keys, account IDs, and modes kept, and swept; the PayPal email, the email summary's recipients, and the license check's customer name and email by their kinds |

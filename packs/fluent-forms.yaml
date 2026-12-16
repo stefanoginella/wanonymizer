@@ -65,9 +65,9 @@ tables:
   # sub-fields, a file upload a list of URLs, a repeater a list of rows.
   # The plugin's own keys sit beside the fields: Stripe's payer name,
   # email, phone, and billing address get their kinds (the address with
-  # its country and state kept); the captcha responses are emptied; the
-  # payment method ID, the embedding post ID, the referrer, and the nonce
-  # are kept and swept. The IP gets the IP rule; the page URL is kept and
+  # its country and state kept); the captcha responses and the payment
+  # method ID are emptied (D-08); the embedding post ID, the referrer,
+  # and the nonce are kept and swept. The IP gets the IP rule; the page URL is kept and
   # swept. The form and user IDs, the serial number, the statuses, the
   # browser, device, city, and country, the payment columns, and the
   # dates are kept (D-08).
@@ -82,7 +82,7 @@ tables:
           __stripe_name: name
           __stripe_email: email
           __stripe_phone: phone
-          __stripe_payment_method_id: keep
+          __stripe_payment_method_id: empty
           __checkout_billing_address_details.line1: street
           __checkout_billing_address_details.line2: street
           __checkout_billing_address_details.city: city
@@ -235,8 +235,10 @@ tables:
           payment_coupon: keep
 
   # wp_fluentform_draft_submissions (Pro): Save and Resume drafts. The
-  # resume hash, which opens the draft, is emptied; the IP gets the IP
-  # rule; the page URL is kept and swept. response holds the values so
+  # resume hash, which opens the draft, is emptied, and so is the
+  # referrer in response, which can hold the resume link
+  # (?fluent_state=); the IP gets the IP rule; the page URL is kept and
+  # swept. response holds the values so
   # far, as a submission's, by its fields' elements, a logged-in user's
   # names that user's new names (D-02). The form and user IDs, the type,
   # the step, the browser and device, and the dates are kept.
@@ -251,6 +253,7 @@ tables:
       user_id: keep
       response:
         json:
+          _wp_http_referer: empty
           g-recaptcha-response: empty
           h-captcha-response: empty
           cf-turnstile-response: empty
@@ -479,8 +482,8 @@ tables:
   # gateway's object (a Stripe charge, or an intent with its charges):
   # the billing name, email, phone, and address get their kinds (the
   # country and state kept), the card's last four digits, fingerprint,
-  # and expiry are emptied, and the charge, intent, and customer IDs are
-  # kept (D-08). The transaction hash, the form, user, submission, and
+  # and expiry and the payment method ID are emptied, and the charge,
+  # intent, and customer IDs are kept (D-08). The transaction hash, the form, user, submission, and
   # subscription IDs, the type, method, card brand, charge ID, amount,
   # status, currency, mode, and dates are kept.
   - suffix: fluentform_transactions
@@ -521,6 +524,7 @@ tables:
           payment_method_details.card.fingerprint: empty
           payment_method_details.card.exp_month: empty
           payment_method_details.card.exp_year: empty
+          payment_method: empty
           receipt_email: email
           charges.data.*.billing_details.name: name
           charges.data.*.billing_details.email: email
@@ -535,6 +539,7 @@ tables:
           charges.data.*.payment_method_details.card.fingerprint: empty
           charges.data.*.payment_method_details.card.exp_month: empty
           charges.data.*.payment_method_details.card.exp_year: empty
+          charges.data.*.payment_method: empty
           charges.data.*.receipt_email: email
         address:
           - country: billing_details.address.country
