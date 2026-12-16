@@ -8,7 +8,7 @@ id: M-008
 - [x] T-02: `internal/forms`, the five readers of definitions and entry keys, with unit tests on the R-011 and R-012 shapes
 - [x] T-03: the run's form state: definitions in the first pass and on stdin per site, entry values by kind in rows, keys, and JSON, the D-06 and D-12 filler and counts, form addresses through the M-005 address code and hold, and `file-url` in `internal/pseudo`
 - [x] T-04: the Gravity Forms pack
-- [ ] T-05: the WPForms pack
+- [x] T-05: the WPForms pack
 - [ ] T-06: the Contact Form 7 and Flamingo pack
 - [ ] T-07: the Fluent Forms pack
 - [ ] T-08: the Ninja Forms pack
