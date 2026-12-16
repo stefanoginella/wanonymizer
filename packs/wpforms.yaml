@@ -89,8 +89,9 @@ tables:
           hidden: filler
           # Files (classic: value, file, file_original, file_user_name;
           # modern: the URLs joined by line breaks in value and the same
-          # objects in value_raw), the camera's too: a new file name in
-          # the same folder (D-04). The protection hash, which opens a
+          # objects in value_raw, each with the original file name in
+          # name), the camera's too: a new file name in the same folder
+          # (D-04). The protection hash, which opens a
           # protected file, is emptied; the extension and attachment ID
           # are kept.
           file-upload:
@@ -103,6 +104,7 @@ tables:
             value_raw.*.file: file-url
             value_raw.*.file_original: file-url
             value_raw.*.file_user_name: file-url
+            value_raw.*.name: file-url
             value_raw.*.protection_hash: empty
             "*": keep
           camera:
@@ -115,6 +117,7 @@ tables:
             value_raw.*.file: file-url
             value_raw.*.file_original: file-url
             value_raw.*.file_user_name: file-url
+            value_raw.*.name: file-url
             value_raw.*.protection_hash: empty
             "*": keep
           # The clear-text password and the card blocks (the cardholder's
@@ -125,11 +128,12 @@ tables:
           square: empty
           authorize_net: empty
           paypal-commerce: empty
-          # Choices, numbers, ratings, scales, dates, and products: kept
-          # and swept (D-10).
+          # Choices, consents (gdpr-checkbox), numbers, ratings, scales,
+          # dates, and products: kept and swept (D-10).
           select: keep
           radio: keep
           checkbox: keep
+          gdpr-checkbox: keep
           number: keep
           number-slider: keep
           rating: keep
@@ -178,6 +182,7 @@ tables:
             value_raw.*.file: file-url
             value_raw.*.file_original: file-url
             value_raw.*.file_user_name: file-url
+            value_raw.*.name: file-url
             value_raw.*.protection_hash: empty
             "*": keep
           camera:
@@ -190,6 +195,7 @@ tables:
             value_raw.*.file: file-url
             value_raw.*.file_original: file-url
             value_raw.*.file_user_name: file-url
+            value_raw.*.name: file-url
             value_raw.*.protection_hash: empty
             "*": keep
           password: empty
@@ -201,6 +207,7 @@ tables:
           select: keep
           radio: keep
           checkbox: keep
+          gdpr-checkbox: keep
           number: keep
           number-slider: keep
           rating: keep
@@ -337,6 +344,7 @@ tables:
             value_raw.*.file: file-url
             value_raw.*.file_original: file-url
             value_raw.*.file_user_name: file-url
+            value_raw.*.name: file-url
             value_raw.*.protection_hash: empty
             "*": keep
           camera:
@@ -349,6 +357,7 @@ tables:
             value_raw.*.file: file-url
             value_raw.*.file_original: file-url
             value_raw.*.file_user_name: file-url
+            value_raw.*.name: file-url
             value_raw.*.protection_hash: empty
             "*": keep
           password: empty
@@ -360,6 +369,7 @@ tables:
           select: keep
           radio: keep
           checkbox: keep
+          gdpr-checkbox: keep
           number: keep
           number-slider: keep
           rating: keep
@@ -402,21 +412,26 @@ tables:
       data: empty
       date: keep
 
-  # wp_wpforms_protected_files: a protected upload's path and the hash
-  # that opens it: the hash is emptied; the path and the IDs are kept and
-  # swept.
+  # wp_wpforms_protected_files (Pro 2.0.3, ProtectedFiles.php): a
+  # protected upload of an entry, its file name (the uploader's file
+  # name, sanitized, with a hash) and the hash that opens it: the file
+  # name gets a new name of the run, the entry's (D-04), and the hash is
+  # emptied. The IDs, the restriction it follows, and the date of its
+  # last use are kept.
   - suffix: wpforms_protected_files
-    match: [id, form_id, entry_id, field_id, file, hash]
+    match: [id, entry_id, form_id, restriction_id, hash, file]
     columns:
       id: keep
-      form_id: keep
       entry_id: keep
-      field_id: keep
-      file: keep
+      form_id: keep
+      restriction_id: keep
       hash: empty
-      created_at: keep
+      file: file-url
+      last_usage_at: keep
 
-  # wp_wpforms_file_restrictions: a file field's password, a hash: emptied.
+  # wp_wpforms_file_restrictions (Pro 2.0.3): a file field's access
+  # rules and its password, a hash: the password is emptied; the rules
+  # (roles and users) are kept and swept.
   - suffix: wpforms_file_restrictions
     match: [id, form_id, field_id, password]
     columns:
@@ -424,7 +439,7 @@ tables:
       form_id: keep
       field_id: keep
       password: empty
-      created_at: keep
+      rules: keep
 
   # wp_posts: a form (post type wpforms) and a form template
   # (wpforms-template): post_content is the form's JSON, fields,

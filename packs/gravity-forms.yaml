@@ -307,6 +307,8 @@ tables:
           # A card: only the masked number (.1) and the card type (.4) are
           # stored; the number and any other input are emptied (D-08).
           creditcard: {"4": keep, "*": empty}
+          # The Stripe add-on's card field, of the same inputs.
+          stripe_creditcard: {"4": keep, "*": empty}
           password: empty
 
   # wp_gf_entry_notes: an entry's notes. A note by staff (note type user)
@@ -393,6 +395,8 @@ tables:
   - suffix: gf_addon_feed
     match: [id, form_id, meta, addon_slug]
     columns:
+          # The Stripe add-on's card field, of the same inputs.
+          stripe_creditcard: {"4": keep, "*": empty}
       id: keep
       form_id: keep
       is_active: keep

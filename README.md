@@ -998,6 +998,7 @@ their meta. WPForms Pro keeps each entry.
 | the gateway's transaction, customer, and subscription IDs, amounts, statuses, and dates of a payment | kept |
 | `wpforms_logs.message`, and `wpforms_tasks_meta.data` (a queued task's base64 JSON, such as an entry email) | emptied |
 | `wpforms_protected_files.hash` and `wpforms_file_restrictions.password` | emptied |
+| `wpforms_protected_files`: `file`, the protected upload's file name | a new file name, the one its entry's file gets |
 | a form's post (`wpforms` and `wpforms-template`): the notifications' `email`, `carboncopy`, `sender_address`, and `replyto` | the literal addresses replaced, merge tags kept; `sender_name` a name; every other byte kept, and swept |
 | options: the license key and its hash, the WPForms Connect keys, the crypto key, the captcha, Stripe, and Square secrets and the geolocation keys of `wpforms_settings`, the tokens and secrets of the Stripe, Square, and PayPal connections and of the marketing providers, and Lite Connect's site key, nonce, and token | emptied; the site and publishable keys, account IDs, and modes kept, and swept |
 | `email-summaries-recipients` and `email-summaries-from-email` in `wpforms_settings` | the run's email |
@@ -1075,10 +1076,8 @@ and can still point to a person together with other records:
   form packs.
 - The text that the packs keep and sweep: a notification's subject and
   message, a confirmation message, a note by the plugin, the page URLs
-  and their query strings, WPForms' entry meta and the path of a
-  protected file (`wpforms_protected_files.file`, which keeps the
-  original file name while the entry gets a new one), Gravity Forms'
-  add-on feeds, Fluent Forms' `chat_gpt_response_*` meta, and the
+  and their query strings, WPForms' entry meta and a protected file's
+  access rules, Gravity Forms' add-on feeds, Fluent Forms' `chat_gpt_response_*` meta, and the
   Ninja Forms tables without a rule: a name or a street there stays.
 - Flamingo's meta keys have plain names (`_subject`, `_from`,
   `_from_name`, `_from_email`, `_meta`, `_akismet`, `_email`, `_name`,
