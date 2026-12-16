@@ -34,7 +34,8 @@ import (
 //     the blocks that read no value and name a payment
 //     (wpforms_payments, D-17), the same per payment. Per site, the type
 //     of each post of a type that a block names (D-25), about as much
-//     per such post (form entries, never the site's other posts).
+//     per such post (form entries, never the site's other posts), and
+//     the IDs of the posts read, 16 B per gap between them (D-32).
 //   - On a FILE the first pass reads the definitions and submitters, so
 //     that every entry finds its definition, also where the dump writes
 //     it after the entries (Gravity Forms, Fluent Forms). On stdin they
@@ -126,52 +127,33 @@ type formsState struct {
 	// posts, per site, the type of each post of one of them, as its
 	// index in types: from the first pass of a FILE, else as the posts
 	// come; it grows with the posts of those types (form entries), never
-	// with the site's other posts. pending: the definitions of the first
-	// pass that wait for the type of their post.
+	// with the site's other posts. read: per site, the ID of every post
+	// that the run has read, as runs of consecutive IDs, so that a post
+	// of another type is known as one (D-32); it grows with the gaps
+	// between the IDs, not with the posts (idRuns). pending: the
+	// definitions of the first pass that wait for the type of their post.
 	types   []string
 	posts   map[postSite]map[uint64]uint32
+	read    map[postSite]*idRuns
 	pending []pendingDef
-	// keyed: in the first pass of a FILE, per site, the posts that a key
-	// of an entries block with post types names (D-32): a post of another
-	// type that is one of them is recorded in posts as otherType, so that
-	// its keys keep no rule; any other post of another type is not
-	// recorded. It grows with the posts that hold such a key (form entries
-	// and another plugin's _field_ keys), and is dropped at the end of the
-	// first pass.
-	keyed map[postSite]map[uint64]struct{}
 }
-
-// otherType is the index in formsState.posts of a post of a type that no
-// forms block names (D-32).
-const otherType = math.MaxUint32
 
 func newFormsState(types []string) *formsState {
 	return &formsState{sites: map[formSiteKey]*formSite{}, waiting: map[formWait]int{}, types: types,
-		posts: map[postSite]map[uint64]uint32{}, keyed: map[postSite]map[uint64]struct{}{}}
+		posts: map[postSite]map[uint64]uint32{}, read: map[postSite]*idRuns{}}
 }
 
-// noteKeyed records, in the first pass, a post that a key of an entries
-// block with post types names, when its type is not known yet.
-func (s *formsState) noteKeyed(site postSite, post uint64) {
-	if _, ok := s.posts[site][post]; ok {
-		return
-	}
-	m := s.keyed[site]
-	if m == nil {
-		m = map[uint64]struct{}{}
-		s.keyed[site] = m
-	}
-	m[post] = struct{}{}
-}
-
-// notePost records the type of a post of the site, when the forms blocks
-// name it, or as otherType when a key of an entries block named the post
-// before (noteKeyed).
+// notePost records a post of the site that the run reads, and its type
+// when the forms blocks name it.
 func (s *formsState) notePost(site postSite, post uint64, typ string) {
-	var at uint32 = otherType
-	if i := slices.Index(s.types, packs.LowerASCII(typ)); i >= 0 {
-		at = uint32(i) //nolint:gosec // G115: a pack names far fewer post types
-	} else if _, ok := s.keyed[site][post]; !ok {
+	ids := s.read[site]
+	if ids == nil {
+		ids = &idRuns{}
+		s.read[site] = ids
+	}
+	ids.add(post)
+	i := slices.Index(s.types, packs.LowerASCII(typ))
+	if i < 0 {
 		return
 	}
 	m := s.posts[site]
@@ -179,28 +161,82 @@ func (s *formsState) notePost(site postSite, post uint64, typ string) {
 		m = map[uint64]uint32{}
 		s.posts[site] = m
 	}
-	m[post] = at
+	m[post] = uint32(i) //nolint:gosec // G115: a pack names far fewer post types
 }
 
 // postType returns the type of a post of the site, if the run has read
 // it: a type that the forms blocks name, or "" for a post of another
-// type that a key of an entries block names (otherType).
+// type (D-32).
 func (s *formsState) postType(site postSite, post uint64) (string, bool) {
-	i, ok := s.posts[site][post]
-	switch {
-	case !ok:
-		return "", false
-	case i == otherType:
+	if i, ok := s.posts[site][post]; ok {
+		return s.types[i], true
+	}
+	if ids := s.read[site]; ids != nil && ids.has(post) {
 		return "", true
 	}
-	return s.types[i], true
+	return "", false
+}
+
+// idRuns is a set of post IDs, as sorted runs of consecutive IDs that
+// neither overlap nor touch. A dump writes a posts table in ID order, so
+// an ID mostly extends the last run, and the set takes 16 B per gap
+// between the IDs read, whatever the number of posts.
+type idRuns []idRun
+
+// idRun is the IDs from lo to hi, both included.
+type idRun struct{ lo, hi uint64 }
+
+// at returns the index of the first run that ends at or after id.
+func (s idRuns) at(id uint64) int {
+	if n := len(s); n == 0 || s[n-1].hi < id {
+		return n
+	}
+	lo, hi := 0, len(s)-1
+	for lo < hi {
+		m := int(uint(lo+hi) >> 1)
+		if s[m].hi < id {
+			lo = m + 1
+		} else {
+			hi = m
+		}
+	}
+	return lo
+}
+
+// has reports whether the set holds id.
+func (s idRuns) has(id uint64) bool {
+	i := s.at(id)
+	return i < len(s) && s[i].lo <= id
+}
+
+// add puts id in the set, joining it to the run before or after it.
+func (s *idRuns) add(id uint64) {
+	rs := *s
+	i := rs.at(id)
+	if i < len(rs) && rs[i].lo <= id {
+		return
+	}
+	// Here every run before i ends before id, and the run at i starts
+	// after it.
+	left := i > 0 && rs[i-1].hi+1 == id
+	right := i < len(rs) && rs[i].lo-1 == id
+	switch {
+	case left && right:
+		rs[i-1].hi = rs[i].hi
+		*s = slices.Delete(rs, i, i+1)
+	case left:
+		rs[i-1].hi = id
+	case right:
+		rs[i].lo = id
+	default:
+		*s = slices.Insert(rs, i, idRun{id, id})
+	}
 }
 
 // resolvePending adds, at the end of the first pass, each definition
 // that waited for the type of its post, if the post is of its block's
 // types; the others are another plugin's.
 func (s *formsState) resolvePending() {
-	s.keyed = nil
 	for _, p := range s.pending {
 		if t, ok := s.postType(postSite{p.site.seg, p.site.prefix}, p.post); ok && slices.Contains(p.types, t) {
 			s.site(p.site).table.Add(p.form, p.fields)
@@ -281,11 +317,12 @@ func (r *run) newFormBlock(f packs.Forms, prefix string, names []string) formBlo
 // postApplies reports whether the block reads a row whose post column
 // holds post (D-25): every row of a block with no post types; else a
 // row of a post of one of its types, and typed tells that the run knows
-// the post's type. A post known to be of another type is not read. An
-// entries block that reads values reads a post whose type the run does
-// not know (on stdin, where postmeta comes before the posts; on a FILE
-// without the post's row, or with a USE between the tables): its keys
-// fail closed, read as the plugin's entry values (D-32). Any other
+// the post's type. A post known to be of another type (its posts row
+// read before, in the first pass of a FILE or earlier on stdin) is not
+// read. An entries block that reads values reads a post whose type the
+// run does not know (on stdin, where postmeta comes before the posts; on
+// a FILE without the post's row, or with a USE between the tables): its
+// keys fail closed, read as the plugin's entry values (D-32). Any other
 // block reads such a post on stdin only, as with no post types.
 func (r *run) postApplies(b *formBlock, post string) (applies, typed bool) {
 	if len(b.f.PostTypes) == 0 {
@@ -1367,12 +1404,9 @@ func (r *run) formRule(json bool, cs dump.Charset, kept *keptFields, ferr *error
 // the table's forms blocks name: in the first pass of a FILE, and in the
 // run on stdin as the rows come. In a posts table (suffix posts) it also
 // reads the type of each post of a type that the forms blocks name
-// (D-25).
+// (D-25), and the ID of every post (D-32).
 type formReading struct {
-	blocks []formBlock
-	// keyed: in the first pass, the entries blocks with post types that
-	// read keys, whose posts the run notes (noteKeyed, D-32).
-	keyed            []formBlock
+	blocks           []formBlock
 	keyCol, valueCol int // of a table of keys, -1 for none
 	// idCol and typeCol: the ID and post_type columns of a posts table,
 	// -1 for none.
@@ -1404,11 +1438,6 @@ func (r *run) newFormReading(name string, table *packs.Table, names []string) *f
 	}
 	for _, f := range table.Forms() {
 		b := r.newFormBlock(f, prefix, names)
-		if r.first && f.Role == packs.FormEntries && len(f.Keys) > 0 && len(f.PostTypes) > 0 && b.post >= 0 && fr.keyCol >= 0 {
-			fr.want[b.post], fr.want[fr.keyCol] = true, true
-			fr.keyed = append(fr.keyed, b)
-			continue
-		}
 		switch {
 		case f.Role == packs.FormDefinitions && b.value >= 0:
 			if len(f.Keys) > 0 && fr.keyCol < 0 {
@@ -1425,7 +1454,7 @@ func (r *run) newFormReading(name string, table *packs.Table, names []string) *f
 		}
 		fr.blocks = append(fr.blocks, b)
 	}
-	if len(fr.blocks) == 0 && len(fr.keyed) == 0 && fr.idCol < 0 {
+	if len(fr.blocks) == 0 && fr.idCol < 0 {
 		return nil
 	}
 	fr.vals, fr.got = make([][]byte, len(names)), make([]bool, len(names))
@@ -1472,12 +1501,6 @@ func (fr *formReading) row(r *run) {
 	if fr.idCol >= 0 {
 		if p, ok := id(val(fr.idCol)); ok {
 			r.forms.notePost(fr.posts, p, string(val(fr.typeCol)))
-		}
-	}
-	for i := range fr.keyed {
-		b := &fr.keyed[i]
-		if p, ok := id(val(b.post)); ok && fr.got[fr.keyCol] && b.f.ReadsKey(r.stmt.Table, string(val(fr.keyCol))) {
-			r.forms.noteKeyed(fr.posts, p)
 		}
 	}
 	for i := range fr.blocks {

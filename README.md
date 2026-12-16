@@ -1099,7 +1099,10 @@ and can still point to a person together with other records:
   `posts`, and on a FILE that holds no `wp_posts` row of the post, or a
   `USE` between the tables. Another plugin's `_field_` key of such a
   post becomes filler too, and is counted as of no known type. Give
-  the whole dump as a FILE to keep it.
+  the whole dump as a FILE to keep it. A post whose `wp_posts` row the
+  run has read (on a FILE, every row; on stdin, a `posts` table that
+  comes before `postmeta`) is known: another plugin's `_field_` key of
+  a post of another type keeps no form rule.
 - Paid add-ons whose code was not read: Ninja Forms' Stripe,
   Mailchimp, and File Uploads; WPForms' Form Abandonment, User
   Journey, Signature, Geolocation, and provider add-ons; and the

@@ -655,10 +655,13 @@ its field's type. Each block holds:
   are read as the plugin's entry values, typed by the definitions where
   a block's reader types them, else filler, counted, so another
   plugin's `_field_` key of such a post is filled too. A definitions
-  block reads such a post on stdin only. On a FILE, the run knows a
-  post of another type when a key of such a block names it before the
-  posts table, as in a mysqldump. A block that reads a column (`value`)
-  takes no `post_types`.
+  block reads such a post on stdin only. The run knows the type of
+  every post whose row it has read: on a FILE, all of them, from its
+  first pass; on stdin, those of a posts table that comes before
+  `postmeta`. It keeps the ID of each post it reads, as runs of
+  consecutive IDs, so memory grows with the gaps between the IDs, not
+  with the posts. A block that reads a column (`value`) takes no
+  `post_types`.
 
 What each reader reads, and what it calls a field's type and input:
 
