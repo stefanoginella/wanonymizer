@@ -277,9 +277,10 @@ func formsDumpOf(t *testing.T, tables [][2]string) []byte {
 // output, P×I 9): with --strict, a value of a forms block that its reader
 // takes as no entry value and that no rule names is emptied, as --strict
 // empties what no rule names: a Fluent Forms entry detail of the plugin's
-// own field (_wp_http_referer), a column with no rule, and a WPForms
-// payment's fields key whose value is no fields JSON, a key with no rule,
-// whose row stays. Without --strict, both are kept and swept.
+// own field (_wp_http_referer), a column with no rule; without --strict
+// it is kept and swept. A WPForms payment's fields key whose value is no
+// fields JSON, which the reader rejects, is emptied with and without
+// --strict, its row kept (F-40).
 func TestStrictEmptiesTheFormsValuesThatNoRuleNames(t *testing.T) {
 	const config = `format: 1
 tables:
@@ -308,7 +309,7 @@ tables:
 		mustExit(t, r, 0)
 		detail := wooRowByID(t, r.stdout, "wp_fluentform_entry_details", "1")[5]
 		meta := wooMeta(t, r.stdout, "wp_wpforms_payment_meta")["1"]["fields"]
-		want := map[bool][2]string{false: {"/kcnry-contact/ rcnry plain", "rcnry plain fields"}, true: {"", ""}}[strict]
+		want := map[bool][2]string{false: {"/kcnry-contact/ rcnry plain", ""}, true: {"", ""}}[strict]
 		if detail != want[0] || meta != want[1] {
 			t.Errorf("strict %v: the detail %q and the fields key %q, want %q and %q", strict, detail, meta, want[0], want[1])
 		}

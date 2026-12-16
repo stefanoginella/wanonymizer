@@ -736,7 +736,11 @@ func (r *run) formValue(tok dump.Token, b *formBlock, fv *formVals, key string, 
 		// to the entry fields that come after it.
 		fields, err := forms.Read(packs.WPForms, forms.Definition{Value: orig})
 		if err != nil {
-			return report.Counts{}, false, nil
+			// A value that the reader rejects (a cut JSON, a serialized
+			// array) is emptied and counted as unreadable, as a value that
+			// its rules cannot read is, also without --strict (D-05, F-40).
+			unreadable()
+			return report.Counts{}, true, r.writeValue(nil)
 		}
 		table = forms.NewTable(packs.WPForms)
 		table.Add("", fields)
