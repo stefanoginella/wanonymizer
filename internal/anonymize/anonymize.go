@@ -53,6 +53,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -2990,22 +2991,28 @@ func mergeTags(s string) [][2]int {
 }
 
 // mergeTagText reports whether t, the text inside a {…}, is a merge tag
-// of Gravity Forms, Fluent Forms, Ninja Forms, or WPForms (F-118):
+// of Gravity Forms, Fluent Forms, Ninja Forms, or WPForms, as each
+// plugin's own pattern reads it (F-118, F-120):
 //
 //   - a word: {admin_email}, {site_name}, {all_fields};
 //   - words joined by dots, Fluent Forms': {inputs.email},
-//     {wp.admin_email}, {inputs.names.first_name};
+//     {wp.admin_email}, {inputs.names.first_name}; and its date
+//     smartcode, date. and any PHP date format: {date.m/d/Y},
+//     {date.d M Y};
 //   - a word, a colon, and a value with no space, Ninja Forms' and
 //     Gravity Forms': {wp:site_title}, {field:email_1},
 //     {user:display_name}, {all_fields:noadmin};
-//   - a field label, a colon, a field or input ID, and maybe a colon and
-//     a modifier, Gravity Forms': {Name (First):1.3}, {Email:2:value};
+//   - a Gravity Forms date, creator, or all-fields tag with a colon and
+//     any value: {date_created:format:d M Y}, {created_by:first_name};
+//   - a Gravity Forms field tag (gfFieldTag): any label, a colon, a
+//     field or input ID, and maybe a colon and any modifier:
+//     {Name (First):1.3}, {Phone: Mobile:3}, {Email:2:value};
 //   - a word and attributes word="value", WPForms': {field_id="3"},
-//     {query_var key="ref"}, {date format="m/d/Y"}.
+//     {query_var key="ref"}, {date format="F j, Y"}.
 //
 // A word is ASCII letters, digits, and _, not starting with a digit;
-// a dot-joined part may hold - too. Any other braced text, such as a
-// name with a space ({Ann Lee}), is no tag.
+// a dot-joined part may hold - too. No tag holds a line break. Any other
+// braced text, such as a name with a space ({Ann Lee}), is no tag.
 func mergeTagText(t string) bool {
 	word := func(s string) bool {
 		if s == "" || s[0] >= '0' && s[0] <= '9' {
@@ -3014,6 +3021,12 @@ func mergeTagText(t string) bool {
 		return strings.IndexFunc(s, func(c rune) bool { return !isWordByte(c) }) < 0
 	}
 	if word(t) {
+		return true
+	}
+	if strings.ContainsAny(t, "\r\n") {
+		return false
+	}
+	if format, ok := strings.CutPrefix(t, "date."); ok && format != "" {
 		return true
 	}
 	if parts := strings.Split(t, "."); len(parts) > 1 && word(parts[0]) {
@@ -3027,33 +3040,32 @@ func mergeTagText(t string) bool {
 			return true
 		}
 	}
-	if head, rest, ok := strings.Cut(t, ":"); ok {
-		if word(head) && rest != "" && !strings.ContainsAny(rest, " \t\r\n") {
+	if head, rest, ok := strings.Cut(t, ":"); ok && word(head) && rest != "" {
+		if !strings.ContainsAny(rest, " \t") || slices.Contains(gfAnyValueTags, strings.ToLower(head)) {
 			return true
 		}
-		if strings.TrimSpace(head) != "" && gfFieldRef(rest) {
-			return true
-		}
+	}
+	if gfFieldTag.MatchString(t) {
+		return true
 	}
 	return wpformsTag(t, word)
 }
 
+// gfFieldTag is the text of a Gravity Forms field merge tag, by its own
+// pattern '/{[^{]*?:(\d+(\.\w+)?)(:(.*?))?}/mi' (common.php:1469 of
+// 3.2.3.1): a label, a colon, a field ID and maybe a dot and an input,
+// and maybe a colon and a modifier.
+var gfFieldTag = regexp.MustCompile(`^[^{]*?:\d+(?:\.\w+)?(?::.*)?$`)
+
+// gfAnyValueTags are the Gravity Forms tags whose value after the colon
+// can hold a space, by their own patterns (common.php:1479, :1499,
+// :1705, :1842 of 3.2.3.1): a date format, a creator property, and the
+// all-fields and pricing-fields modifiers.
+var gfAnyValueTags = []string{"date_created", "date_updated", "payment_date", "today", "created_by", "all_fields", "pricing_fields"}
+
 // isWordByte reports whether c is an ASCII letter, digit, or _.
 func isWordByte(c rune) bool {
 	return c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
-}
-
-// gfFieldRef reports whether s, the text after a Gravity Forms merge
-// tag's label and colon, is a field or input ID (digits, maybe a dot
-// and digits) and maybe a colon and a modifier with no space.
-func gfFieldRef(s string) bool {
-	ref, mod, hasMod := strings.Cut(s, ":")
-	if hasMod && (mod == "" || strings.ContainsAny(mod, " \t\r\n")) {
-		return false
-	}
-	field, input, dotted := strings.Cut(ref, ".")
-	digits := func(d string) bool { return d != "" && strings.Trim(d, "0123456789") == "" }
-	return digits(field) && (!dotted || digits(input))
 }
 
 // wpformsTag reports whether t is a WPForms merge tag with attributes:
