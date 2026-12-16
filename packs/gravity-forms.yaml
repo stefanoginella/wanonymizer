@@ -78,7 +78,7 @@ tables:
           "**.from": email-list
           "**.replyTo": email-list
           "**.email": email-list
-          "**.fromName": name
+          "**.fromName": sender-name
     forms:
       - role: definitions
         reader: gravity-forms

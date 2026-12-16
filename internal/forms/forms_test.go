@@ -269,6 +269,8 @@ func TestLookupTypesFluentFormsEntryValues(t *testing.T) {
 // sanitize_key writes so, on any contact form of the site, with its
 // autocomplete: input; a name that no tag has is told apart from a
 // Ninja Forms key, and a name that two forms type differently is Mixed.
+// The values that an older Flamingo kept in _fields, by posted name,
+// are the tags of those names (M-008 F-41).
 func TestLookupTypesFlamingoEntryValuesByTheTagsOfTheSite(t *testing.T) {
 	table := forms.NewTable(packs.ContactForm7)
 	table.Add("300", mustRead(t, packs.ContactForm7, forms.Definition{Key: "_form", Value: []byte(cf7Form)}))
@@ -282,7 +284,10 @@ func TestLookupTypesFlamingoEntryValuesByTheTagsOfTheSite(t *testing.T) {
 		{"two types of one name", "", forms.Where{Key: "_field_your-message"}, forms.Field{}, forms.Mixed},
 		{"another plugin's key", "", forms.Where{Key: "_field_kcnry_color"}, forms.Field{}, forms.NoField},
 		{"ninja forms key", "", forms.Where{Key: "_field_7"}, forms.Field{}, forms.NotEntry},
-		{"field names list", "", forms.Where{Key: "_fields"}, forms.Field{}, forms.NotEntry},
+		{"fields list, whole", "", forms.Where{Key: "_fields"}, forms.Field{}, forms.NoField},
+		{"fields list, a value by name", "", forms.Where{Key: "_fields", Path: []string{"Your-Name"}},
+			forms.Field{Key: "your-name", Type: "text", Input: "name"}, forms.Found},
+		{"fields list, deeper", "", forms.Where{Key: "_fields", Path: []string{"your-name", "0"}}, forms.Field{}, forms.NotEntry},
 		{"sender name", "", forms.Where{Key: "_from_name"}, forms.Field{}, forms.NotEntry},
 	})
 }

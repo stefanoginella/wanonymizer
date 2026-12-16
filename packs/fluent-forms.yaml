@@ -393,7 +393,7 @@ tables:
             "**.replyTo": email-list
             "**.cc": email-list
             "**.bcc": email-list
-            "**.fromName": name
+            "**.fromName": sender-name
         # The admin approval's recipients: the same.
         admin_approval_settings:
           json:

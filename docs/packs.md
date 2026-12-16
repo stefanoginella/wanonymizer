@@ -261,7 +261,8 @@ Every rule but `remove` leaves an empty or NULL value as it is.
 | `first-name` | the first word of the new display name of the row's user, or of the order's customer, where the value is that person's original account name; else a name of its own |
 | `last-name` | what follows the first word of that display name, on the same terms |
 | `nickname` | the new login of the row's user; the table needs `user` |
-| `name` | a name in the run's style and language: the row's user's when the table names `user`; inside a serialized or JSON value, the new display name of the user whom the value's `login` or `email` field names, where the value is that user's original first and last name joined by a space |
+| `name` | a name in the run's style and language: the row's user's when the table names `user`; inside a serialized or JSON value, the new display name of the user whom the value's `login` or `email` field names, where the value is that user's original first and last name joined by a space; any other full name of two or more words, the `first-name` replacement of its first word and the `last-name` replacement of the rest, joined by a space, so that one person's full name and its parts stay one name (M-008 D-14) |
+| `sender-name` | a form notification's sender name: a value whose only text is merge tags (`{site_name}`, `{Name (First):1.3}`, `[your-name]`) kept; each run of text beside a tag a name as `name` gives it, the tag's bytes kept in place. For a column, a key, or a field, not a form field's type |
 | `ip` | an IPv4 address of `240.0.0.0/4` or an IPv6 one of `2001:db8::/32`, the same for the same original |
 | `filler` | ASCII filler words of the original's length in bytes |
 | `post-password` | `wanonymizer-post` |
@@ -628,15 +629,27 @@ its field's type. Each block holds:
   keys exactly.
 - `types`: in an entries block, a map from each field type to a rule,
   or, for a multi-input type, to a map from each input to a rule.
+- `post_types`: a list of WordPress post types, in ASCII without case:
+  the block reads only the rows or keys of the posts of those types,
+  such as Flamingo's `flamingo_inbound` messages among all of
+  `postmeta`. Its post ID is its `entry` column, or a definitions
+  block's `form` column, and the run reads each post's type from the
+  `post_type` column of the site's posts table (the table of suffix
+  `posts`), on a FILE in its first pass. A key or row of a post of
+  another type, or of a post that the dump does not hold, is no entry
+  value or definition: it keeps its own rule, if any, else it is swept.
+  On stdin, where a dump writes `postmeta` before `posts`, a post whose
+  row has not come yet is read as if the block named no post types. A
+  block that reads a column (`value`) takes no `post_types`.
 
 What each reader reads, and what it calls a field's type and input:
 
 | Reader | Definitions | Entries | Type and input |
 |---|---|---|---|
 | `gravity-forms` | `display_meta` of `gf_form_meta`, by `form` | the keys of `gf_entry_meta`, by `form` and `entry`: a key `N` or `N.k` is field N, input k, and a key of 128 hex digits is a file's `{path, url, file_name}` row, of the type `fileupload`, whose key, the SHA-512 of its URL, becomes the SHA-512 of its new URL; the `submission` JSON of `gf_draft_submissions` (an input ID under `submitted_values` or `partial_entry`, or under `submitted_values` a field ID whose object holds its inputs); and the submitter of each `gf_entry` | the field's `type`; the input is the part of the input ID after the dot (`3` of `1.3`) |
-| `ninja-forms` | a row of `nf3_fields` (`field` its ID, `value` its type), and a repeater's `fields` setting in `nf3_field_meta` (`field` the repeater's ID) | the postmeta keys `_field_<digits>` | the type of `nf3_fields`, of a repeater's child in its repeater's setting; no input |
+| `ninja-forms` | a row of `nf3_fields` (`field` its ID, `value` its type), and a repeater's `fields` setting in `nf3_field_meta` (`field` the repeater's ID) | the postmeta keys `_field_<digits>` of a submission (`nf_sub` post) | the type of `nf3_fields`, of a repeater's child in its repeater's setting; no input |
 | `fluent-forms` | `form_fields` of `fluentform_forms`, by `form` | the `response` JSON of `fluentform_submissions` and of the drafts, and the rows of `fluentform_entry_details` (`field`, `input`), by `form` | the field's `element`; the input is the sub-field name (`first_name`, `address_line_1`) |
-| `contact-form-7` | the form tags of the `_form` key of each contact form in postmeta, one table of tag names per site | Flamingo's postmeta keys `_field_<name>` | the tag's type without its `*` (`text`, `email`, `tel`); the input is the value of its `autocomplete:` option (`name` in `[text* your-name autocomplete:name]`) |
+| `contact-form-7` | the form tags of the `_form` key of each contact form (`wpcf7_contact_form` post) in postmeta, one table of tag names per site | Flamingo's postmeta keys `_field_<name>` of a message (`flamingo_inbound` post), and the values by name of its `_fields` key, which an older Flamingo kept | the tag's type without its `*` (`text`, `email`, `tel`); the input is the value of its `autocomplete:` option (`name` in `[text* your-name autocomplete:name]`) |
 | `wpforms` | none | the `fields` JSON of `wpforms_entries` and of the payment meta, whose field objects carry their `type`; and the rows of `wpforms_entry_fields` (`field`), by `form`, typed by the entries of their form | the field object's `type`; the input is the property that holds the value (`value`, `first`, `last`, `address1`, `file`), a nested one by its path joined by `.`, `*` for each element (`value_raw.*.file`) |
 
 A type's rule is a rule of [The rules](#the-rules), but `remove`,
@@ -663,7 +676,10 @@ reader gives no field (a key of the plugin's own) takes the rule that
 the column gives the fields of its value (`serialized:` or `json:`),
 if any, else it is swept; a key of `keys` that the reader takes as no
 entry value (a `_field_` key of another plugin) has its key rule, if
-any, else no rule.
+any, else no rule. A Flamingo message's `_field_<name>` whose name no
+contact form's tag has (a deleted tag) is of no known type: filler,
+counted; on stdin, it waits for a contact form that comes later, and
+counts as filled before its definition if one has its tag.
 
 The rows or keys of a definitions block are kept byte for byte, not
 swept, also with `--strict`. An entries block that reads no value (no
@@ -677,10 +693,11 @@ first on a FILE, and as it comes on stdin, where a payment's rows that
 come before it get names of their own. Its own row's names follow its
 entry's submitter too, such as a payment's title. In a table of keys
 whose entries block names `entry`, a key set with no submitter (a
-Flamingo contact, whose post has no author) takes, on a FILE, the user
-whose original email the set's key ruled `email` holds: the names of
-its keys follow that user where they are the account name. On stdin,
-or with no such key, its names are names of their own.
+Flamingo contact, whose post has no author) takes the user whose
+original email the set's key ruled `email` holds: the names of its
+keys after that key (Flamingo writes a contact's `_email` before its
+`_name` and `_props`) follow that user where they are the account name.
+With no such key, or before it, its names are names of their own.
 
 Each column that a block names needs no column rule; a rule of one is
 `keep`, but an entries block's `value`, whose rule, if any, is
@@ -696,7 +713,9 @@ nor `entry` with `user` or `payment`; on a column named in two places,
 reads values without `form`, a `ninja-forms` definition without
 `field`, a `wpforms` block with `field` but no `form`, `payment` beside
 `entry` in a block that reads values, and `entry`, `user`, or `payment`
-on a definitions block; on `types` on a block that maps none, or none
+on a definitions block; on `post_types` with an empty or repeated type,
+on a block that reads a column, or without its post column (`entry`, or
+`form` on a definitions block); on `types` on a block that maps none, or none
 on an entries block that reads values; on a type or input mapped to a rule
 outside the list, or a type `*`; on two blocks that read one value (one
 column, keys that can match one key, or two submitter blocks of one
@@ -705,11 +724,14 @@ readers tell their keys apart (Ninja Forms' `_field_<digits>` and
 Flamingo's `_field_<name>` in one postmeta); and on a `forms` block
 beside `action: keep` or `empty`, or `locations`.
 
-A pack's blocks, as written for Gravity Forms:
+The blocks of the Gravity Forms pack (`packs/gravity-forms.yaml`), with
+its other columns, keys, and types left out:
 
 ```yaml
   - suffix: gf_form_meta
-    match: [form_id, display_meta]
+    match: [form_id, display_meta, notifications]
+    columns:
+      form_id: keep
     forms:
       - role: definitions
         reader: gravity-forms
@@ -726,8 +748,6 @@ A pack's blocks, as written for Gravity Forms:
     match: [id, form_id, entry_id, meta_key, meta_value]
     columns:
       id: keep
-      form_id: keep
-      entry_id: keep
       meta_key: keep
     keys:
       key: meta_key
@@ -741,22 +761,41 @@ A pack's blocks, as written for Gravity Forms:
         entry: entry_id
         keys: ["*"]
         types:
-          name:
-            "3": first-name
-            "6": last-name
-            "*": name
-          address:
-            "1": street
-            "2": street
-            "3": city
-            "4": state
-            "5": postcode
-            "6": country
+          name: {"2": keep, "3": first-name, "4": first-name, "6": last-name, "8": keep, "*": name}
           email: email
           phone: phone
+          address: {"1": street, "2": street, "3": city, "4": state, "5": postcode, "6": country}
           textarea: filler
           fileupload: file-url
           checkbox: keep
+```
+
+And those of the Contact Form 7 pack, which read the keys of the
+contact forms' and Flamingo's posts only:
+
+```yaml
+  - suffix: postmeta
+    forms:
+      - role: definitions
+        reader: contact-form-7
+        form: post_id
+        keys: ["_form"]
+        post_types: [wpcf7_contact_form]
+      - role: entries
+        reader: contact-form-7
+        entry: post_id
+        keys: ["_field_*", "_fields"]
+        post_types: [flamingo_inbound, flamingo_contact]
+        types:
+          email: email
+          textarea: filler
+  - suffix: posts
+    forms:
+      - role: entries
+        reader: contact-form-7
+        entry: ID
+        user: post_author
+        post_types: [flamingo_inbound, flamingo_contact]
 ```
 
 ## Whole-table choices: action

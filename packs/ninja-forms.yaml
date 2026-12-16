@@ -92,13 +92,13 @@ tables:
       - {column: key, value: from_address, columns: {value: email-list}}
       - {column: key, value: cc, columns: {value: email-list}}
       - {column: key, value: bcc, columns: {value: email-list}}
-      - {column: key, value: from_name, columns: {value: name}}
+      - {column: key, value: from_name, columns: {value: sender-name}}
       - {column: meta_key, value: to, columns: {meta_value: email-list}}
       - {column: meta_key, value: reply_to, columns: {meta_value: email-list}}
       - {column: meta_key, value: from_address, columns: {meta_value: email-list}}
       - {column: meta_key, value: cc, columns: {meta_value: email-list}}
       - {column: meta_key, value: bcc, columns: {meta_value: email-list}}
-      - {column: meta_key, value: from_name, columns: {meta_value: name}}
+      - {column: meta_key, value: from_name, columns: {meta_value: sender-name}}
 
   # wp_nf3_chunks: the JSON of a form being published, in chunks. The
   # email actions in it get the rules of nf3_action_meta; the rest is
@@ -116,7 +116,7 @@ tables:
           "**.from_address": email-list
           "**.cc": email-list
           "**.bcc": email-list
-          "**.from_name": name
+          "**.from_name": sender-name
 
   # wp_nf3_upgrades: each form's definition as the 2.9 upgrade cached it,
   # serialized, each action serialized again inside it. The email actions
@@ -134,7 +134,7 @@ tables:
           actions.*.from_address: email-list
           actions.*.cc: email-list
           actions.*.bcc: email-list
-          actions.*.from_name: name
+          actions.*.from_name: sender-name
 
   # wp_postmeta: the meta of the nf_sub submissions.
   - suffix: postmeta
@@ -163,6 +163,7 @@ tables:
         reader: ninja-forms
         entry: post_id
         keys: ["_field_*"]
+        post_types: [nf_sub]
         types:
           firstname: first-name
           lastname: last-name
@@ -221,7 +222,7 @@ tables:
   # author, a user ID or 0 for a guest (D-02).
   - suffix: posts
     forms:
-      - {role: entries, reader: ninja-forms, entry: ID, user: post_author}
+      - {role: entries, reader: ninja-forms, entry: ID, user: post_author, post_types: [nf_sub]}
 
   # wp_options: the plugin's settings and a submission halted for a
   # payment.

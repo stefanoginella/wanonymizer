@@ -84,6 +84,11 @@ type Forms struct {
 	Reader                                          FormReader
 	Form, Entry, User, Payment, Field, Input, Value string
 	Keys                                            []string
+	// PostTypes: the WordPress post types whose rows or keys the block
+	// reads, in ASCII lower case (M-008 D-25), nil for every row: its
+	// post column (PostColumn) holds a post ID, and the run reads each
+	// post's type from the post_type column of its site's posts table.
+	PostTypes []string
 
 	suffix string              // the pack table's suffix, for {prefix}
 	types  map[string]formType // keyed by the type in ASCII lower case
@@ -143,6 +148,22 @@ func (f *Forms) ReadsKey(table, key string) bool {
 	return false
 }
 
+// PostColumn returns the column that holds the post ID of a block with
+// post types: its entry column, or a definitions block's form column.
+func (f *Forms) PostColumn() string {
+	if f.Role == FormDefinitions {
+		return f.Form
+	}
+	return f.Entry
+}
+
+// ReadsPostType reports whether the block reads the rows or keys of a
+// post of the type, compared in ASCII without case; every type for a
+// block with no post types.
+func (f *Forms) ReadsPostType(typ string) bool {
+	return len(f.PostTypes) == 0 || slices.Contains(f.PostTypes, LowerASCII(typ))
+}
+
 // columns returns the columns that the block names, with their YAML
 // keys, Value last.
 func (f *Forms) columns() [][2]string {
@@ -169,7 +190,7 @@ func (f *Forms) label() string { return "forms " + string(f.Reader) + " " + stri
 func (f *Forms) equal(o *Forms) bool {
 	return f.Role == o.Role && f.Reader == o.Reader && f.Form == o.Form && f.Entry == o.Entry &&
 		f.User == o.User && f.Payment == o.Payment && f.Field == o.Field && f.Input == o.Input && f.Value == o.Value &&
-		slices.Equal(f.Keys, o.Keys) && maps.EqualFunc(f.types, o.types, func(a, b formType) bool {
+		slices.Equal(f.Keys, o.Keys) && slices.Equal(f.PostTypes, o.PostTypes) && maps.EqualFunc(f.types, o.types, func(a, b formType) bool {
 		return a.rule == b.rule && maps.Equal(a.inputs, b.inputs)
 	})
 }
@@ -210,17 +231,18 @@ func (f *Forms) conflicts(o *Forms) bool {
 // formsFile is the YAML form of a forms block. A type's rule is a rule
 // name or a map of inputs, so the types are decoded from their node.
 type formsFile struct {
-	Role    string    `yaml:"role"`
-	Reader  string    `yaml:"reader"`
-	Form    string    `yaml:"form"`
-	Entry   string    `yaml:"entry"`
-	User    string    `yaml:"user"`
-	Payment string    `yaml:"payment"`
-	Field   string    `yaml:"field"`
-	Input   string    `yaml:"input"`
-	Value   string    `yaml:"value"`
-	Keys    []string  `yaml:"keys"`
-	Types   yaml.Node `yaml:"types"`
+	Role      string    `yaml:"role"`
+	Reader    string    `yaml:"reader"`
+	Form      string    `yaml:"form"`
+	Entry     string    `yaml:"entry"`
+	User      string    `yaml:"user"`
+	Payment   string    `yaml:"payment"`
+	Field     string    `yaml:"field"`
+	Input     string    `yaml:"input"`
+	Value     string    `yaml:"value"`
+	Keys      []string  `yaml:"keys"`
+	PostTypes []string  `yaml:"post_types"`
+	Types     yaml.Node `yaml:"types"`
 }
 
 // newForms decodes a forms block on its own, its columns in lower case:
@@ -286,6 +308,9 @@ func newForms(ff formsFile) (*Forms, error) {
 	if err := f.checkNeeds(keyed); err != nil {
 		return nil, err
 	}
+	if err := f.setPostTypes(ff.PostTypes); err != nil {
+		return nil, err
+	}
 	reads := keyed || f.Value != ""
 	switch {
 	case ff.Types.Kind == 0:
@@ -327,6 +352,35 @@ func (f *Forms) checkNeeds(keyed bool) error {
 		return fmt.Errorf("reader %s: field %s without a form column", f.Reader, f.Field)
 	case f.Role == FormDefinitions && (f.Entry != "" || f.User != "" || f.Payment != ""):
 		return errors.New("a definitions block names no entry, user, or payment column")
+	}
+	return nil
+}
+
+// setPostTypes sets the post types of the block (M-008 D-25): each named
+// once, not empty; only on a block that reads keys or no value (the
+// posts of a postmeta table, or the submitters of a posts table), and
+// with its post column.
+func (f *Forms) setPostTypes(types []string) error {
+	if len(types) == 0 {
+		return nil
+	}
+	switch {
+	case f.Value != "" && len(f.Keys) == 0:
+		return errors.New("post_types: only on a block that reads keys or no value")
+	case f.PostColumn() == "" && f.Role == FormDefinitions:
+		return errors.New("post_types: no form column, the post ID of each definition")
+	case f.PostColumn() == "":
+		return errors.New("post_types: no entry column, the post ID of each entry")
+	}
+	for _, t := range types {
+		lower := LowerASCII(t)
+		switch {
+		case t == "":
+			return errors.New("post_types: a post type without a name")
+		case slices.Contains(f.PostTypes, lower):
+			return fmt.Errorf("post_types: %s is named twice", t)
+		}
+		f.PostTypes = append(f.PostTypes, lower)
 	}
 	return nil
 }
@@ -400,8 +454,31 @@ func formRule(n *yaml.Node) (Rule, error) {
 	if r == EmailSlug {
 		return "", withLine(n.Line, errNotColumn)
 	}
+	if r == SenderName {
+		return "", withLine(n.Line, fmt.Errorf("%s: a notification setting's rule, not a field type's", SenderName))
+	}
 	return r, nil
 }
+
+// FormPostTypes returns the post types that the forms blocks of the
+// pack's tables name (M-008 D-25), each once, in ASCII lower case: the
+// run reads the type of each post of those types.
+func (p *Pack) FormPostTypes() []string {
+	var out []string
+	for _, t := range p.tables {
+		for _, f := range t.forms {
+			for _, typ := range f.PostTypes {
+				if !slices.Contains(out, typ) {
+					out = append(out, typ)
+				}
+			}
+		}
+	}
+	return out
+}
+
+// Suffix returns the table's suffix, in lower case.
+func (t *Table) Suffix() string { return t.suffix }
 
 // Forms returns the forms blocks of the table (M-008 D-05), in the order
 // of the packs and of each pack's list; none for a table without one.

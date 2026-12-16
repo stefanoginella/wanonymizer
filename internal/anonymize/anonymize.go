@@ -275,7 +275,7 @@ func Run(opts Options, stdin io.Reader, stdout, stderr io.Writer, random io.Read
 	var users userTables
 	var firstErr error
 	sh := newShop()
-	fs := newFormsState()
+	fs := newFormsState(pack.FormPostTypes())
 	if regularFile(opts.Input) {
 		users, firstErr = firstPass(opts, gen, sw, pack, sh, fs)
 	}
@@ -341,7 +341,7 @@ func newRun(opts Options, in *dump.Input, out *dump.Output, gen *pseudo.Generato
 		tables:  map[string][]column{},
 		present: map[string]bool{},
 		absent:  map[string]bool{},
-		forms:   newFormsState(),
+		forms:   newFormsState(pack.FormPostTypes()),
 	}
 }
 
@@ -404,6 +404,7 @@ func firstPass(opts Options, gen *pseudo.Generator, sw *sweep.Sweeper, pack *pac
 	r.users, r.shop, r.forms = userTables{}, sh, fs
 	err = r.stream()
 	sh.complete, fs.complete = true, true
+	fs.resolvePending()
 	return r.users, err
 }
 
@@ -782,6 +783,9 @@ type rowState struct {
 	// fileKey: the new key of a row whose key is a hash of its file's URL
 	// (forms.FileRowKey), nil for another row (M-008 D-23).
 	fileKey []byte
+	// setEmail: the row's value is the original email of its form entry's
+	// key set (formSet.email), which the set's later rows follow.
+	setEmail bool
 	// fperson: the submitter of the form entry whose key set the row is
 	// in, whose new names a name of another key of the entry takes where
 	// it is the user's account name (D-02), or with none, the user whose
@@ -1817,7 +1821,7 @@ func (r *run) rowToken(tok dump.Token) error {
 	case tok.Type == dump.TokRowOpen:
 		row.decided, row.drop, row.values = false, false, 0
 		row.key, row.keyName, row.noRule, row.swept, row.sweptInside = packs.KeyRule{}, nil, false, report.Counts{}, false
-		row.fkey, row.fdefs, row.fileKey = -1, false, nil
+		row.fkey, row.fdefs, row.fileKey, row.setEmail = -1, false, nil, false
 		for i := range row.at {
 			row.at[i] = -1
 		}
@@ -2130,6 +2134,7 @@ func (r *run) decide() error {
 			// A key set with no submitter: the user whose original email
 			// its key ruled email holds (M-008 D-02).
 			row.fperson = r.formSetPerson()
+			row.setEmail = r.fset.email == "" && row.key.Fields == nil && row.key.Rule == packs.Email
 		}
 	} else if withForms && r.fcols.payBlock >= 0 {
 		// A payment's row, with the submitter of its payment's entry
@@ -2362,6 +2367,9 @@ func (row *rowState) userPerson() *pseudo.Person {
 // type (M-008).
 func (r *run) value(tok dump.Token, c int) error {
 	if c == r.valueCol {
+		if r.row.setEmail {
+			r.fset.email = string(tok.Decode())
+		}
 		return r.keyValue(tok)
 	}
 	if c == r.keyCol && r.row.fileKey != nil {
@@ -2852,6 +2860,8 @@ func (r *run) replace(rule packs.Rule, orig []byte, limit int, cs dump.Charset) 
 		v, err = r.gen.Name(s, nil, limit)
 	case packs.Name:
 		v, err = r.nameValue(s, limit)
+	case packs.SenderName:
+		v, err = r.nameWithTags(s, limit)
 	case packs.NameOrEmail:
 		// An email gets the email rule's replacement, any other value the
 		// name rule's (M-008 D-18).
@@ -2859,7 +2869,7 @@ func (r *run) replace(rule packs.Rule, orig []byte, limit int, cs dump.Charset) 
 			v, err = r.email(s, limit)
 			break
 		}
-		v, err = r.nameWithTags(s, limit)
+		v, err = r.nameValue(s, limit)
 	case packs.Password:
 		v, err = fixed(pseudo.Password, limit, true)
 	case packs.FirstName:
@@ -2898,17 +2908,10 @@ func (r *run) replace(rule packs.Rule, orig []byte, limit int, cs dump.Charset) 
 	return []byte(v), nil
 }
 
-// nameValue returns the name rule's replacement of orig: in a form
-// entry, as the entry's own names (M-008 D-02), else a full name of the
-// row's user or of the user whom a serialized or JSON value names.
-func (r *run) nameValue(orig string, limit int) (string, error) {
-	if r.formNames {
-		return r.formName(packs.Name, orig, limit, r.valueUser)
-	}
-	return r.fullName(orig, r.fullNamePerson(orig), limit)
-// nameWithTags returns the name rule's replacement of orig, whose merge
-// tags ({site_name}, {wp:site_title}, {Name (First):1.3}, [your-name])
-// keep their bytes (M-008 AC-03): a value that holds no other letter
+// nameWithTags returns the sender-name rule's replacement of orig, a
+// form notification's sender name, whose merge tags ({site_name},
+// {wp:site_title}, {Name (First):1.3}, [your-name]) keep their bytes
+// (M-008 AC-03): a value that holds no other letter
 // stays as it is, and each run of text between the tags that holds a
 // letter gets a name of its own (nameValue), its spaces kept. A tag is
 // a {…} or […] with no bracket of its kind and no @ inside, as a merge
@@ -2981,6 +2984,14 @@ func mergeTags(s string) [][2]int {
 	return out
 }
 
+// nameValue returns the name rule's replacement of orig: in a form
+// entry, as the entry's own names (M-008 D-02), else a full name of the
+// row's user or of the user whom a serialized or JSON value names.
+func (r *run) nameValue(orig string, limit int) (string, error) {
+	if r.formNames {
+		return r.formName(packs.Name, orig, limit, r.valueUser)
+	}
+	return r.fullName(orig, r.fullNamePerson(orig), limit)
 }
 
 // replaceText returns the replacement of a decoded value under a rule as
@@ -3442,7 +3453,7 @@ func (r *run) addressValue(rule packs.Rule, orig string, limit int) string {
 // keeps.
 func nameRule(rule packs.Rule) bool {
 	switch rule {
-	case packs.DisplayName, packs.Name, packs.NameOrEmail, packs.FirstName, packs.LastName:
+	case packs.DisplayName, packs.Name, packs.NameOrEmail, packs.FirstName, packs.LastName, packs.SenderName:
 		return true
 	}
 	return false

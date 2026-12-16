@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"hash/maphash"
 	"math"
 	"slices"
 	"strconv"
@@ -30,9 +29,12 @@ import (
 //     per reader, a field table of internal/forms, which grows with the
 //     forms and fields of the site, never with its entries; the
 //     submitter of each entry with a user, from the blocks that read no
-//     value (gf_entry's created_by), about 16 B per logged-in entry; and
-//     the entry of each payment, from the blocks that read no value and
-//     name a payment (wpforms_payments, D-17), about 16 B per payment.
+//     value (gf_entry's created_by), about 25 to 75 B per logged-in
+//     entry, as a Go map holds it; and the entry of each payment, from
+//     the blocks that read no value and name a payment
+//     (wpforms_payments, D-17), the same per payment. Per site, the type
+//     of each post of a type that a block names (D-25), about as much
+//     per such post (form entries, never the site's other posts).
 //   - On a FILE the first pass reads the definitions and submitters, so
 //     that every entry finds its definition, also where the dump writes
 //     it after the entries (Gravity Forms, Fluent Forms). On stdin they
@@ -57,9 +59,9 @@ import (
 //     an email of the value names. A row that names a payment and no
 //     entry takes the entry of its payment (D-17), and the name rules of
 //     a row's columns and key follow its entry's submitter too. A key
-//     set with no submitter (a Flamingo contact, post_author 0) takes the
-//     user whose original email its key ruled email holds, which the
-//     first pass of a FILE reads, about 16 B per set with such a key.
+//     set with no submitter (a Flamingo contact, post_author 0) takes,
+//     for its keys after its key ruled email, the user whose original
+//     email that key holds.
 //     Addresses keep their country and state, get the fixed street and
 //     city, and a postcode drawn again valid for the country, or each
 //     digit drawn again with no country (D-13); a postcode row or key
@@ -76,15 +78,31 @@ type formSiteKey struct {
 }
 
 // formSite is what the run knows of one reader on one site: its field
-// table, the submitter user ID of each entry with one, the entry ID of
-// each payment, and the digest of the original email (formsState.digest)
-// that a key ruled email holds in the key set of each entry, from the
-// first pass.
+// table, the submitter user ID of each entry with one, and the entry ID
+// of each payment.
 type formSite struct {
 	table    *forms.Table
 	users    map[uint64]uint64
 	payments map[uint64]uint64
-	emails   map[uint64]uint64
+}
+
+// postSite names the posts of one site: the database (USE statements
+// before) and the table prefix.
+type postSite struct {
+	seg    int
+	prefix string
+}
+
+// pendingDef is a definition that the first pass read before the type
+// of its post (D-25: a postmeta key, written before the posts): the
+// site, the block's post types, the post, the form, and its fields,
+// added at the end of the first pass if its post is of those types.
+type pendingDef struct {
+	site   formSiteKey
+	types  []string
+	post   uint64
+	form   string
+	fields []forms.Field
 }
 
 // formWait is a form of a site whose entry values were filled on stdin
@@ -104,37 +122,60 @@ type formsState struct {
 	// waiting: on stdin, the strings filled per form before any
 	// definition of it was read.
 	waiting map[formWait]int
-	// seed digests the emails of the key sets (formSite.emails), and
-	// byDigest maps, per users table, the digest of each user's original
-	// email to the user's ID, made at its first use.
-	seed     maphash.Seed
-	byDigest map[*people]map[uint64]string
+	// types are the post types that the forms blocks name (D-25), and
+	// posts, per site, the type of each post of one of them, as its
+	// index in types: from the first pass of a FILE, else as the posts
+	// come; it grows with the posts of those types (form entries), never
+	// with the site's other posts. pending: the definitions of the first
+	// pass that wait for the type of their post.
+	types   []string
+	posts   map[postSite]map[uint64]uint8
+	pending []pendingDef
 }
 
-func newFormsState() *formsState {
-	return &formsState{sites: map[formSiteKey]*formSite{}, waiting: map[formWait]int{}, seed: maphash.MakeSeed(),
-		byDigest: map[*people]map[uint64]string{}}
-}
-
-// digest returns the digest of an original email, compared without
-// ASCII case, as the users' emails are (people.byEmail).
-func (s *formsState) digest(email []byte) uint64 {
-	return maphash.String(s.seed, packs.LowerASCII(string(email)))
-}
-
-// userOfDigest returns the ID of the user of p whose original email has
-// the digest d, and false for none.
-func (s *formsState) userOfDigest(p *people, d uint64) (string, bool) {
-	m, ok := s.byDigest[p]
-	if !ok {
-		m = make(map[uint64]string, len(p.byEmail))
-		for email, uid := range p.byEmail {
-			m[maphash.String(s.seed, email)] = uid
-		}
-		s.byDigest[p] = m
+func newFormsState(types []string) *formsState {
+	if len(types) > math.MaxUint8 {
+		types = types[:math.MaxUint8]
 	}
-	uid, ok := m[d]
-	return uid, ok
+	return &formsState{sites: map[formSiteKey]*formSite{}, waiting: map[formWait]int{}, types: types,
+		posts: map[postSite]map[uint64]uint8{}}
+}
+
+// notePost records the type of a post of the site, when the forms blocks
+// name it.
+func (s *formsState) notePost(site postSite, post uint64, typ string) {
+	i := slices.Index(s.types, packs.LowerASCII(typ))
+	if i < 0 {
+		return
+	}
+	m := s.posts[site]
+	if m == nil {
+		m = map[uint64]uint8{}
+		s.posts[site] = m
+	}
+	m[post] = uint8(i) //nolint:gosec // G115: types holds at most MaxUint8
+}
+
+// postType returns the type of a post of the site, if it is one that the
+// forms blocks name and the run has read it.
+func (s *formsState) postType(site postSite, post uint64) (string, bool) {
+	i, ok := s.posts[site][post]
+	if !ok {
+		return "", false
+	}
+	return s.types[i], true
+}
+
+// resolvePending adds, at the end of the first pass, each definition
+// that waited for the type of its post, if the post is of its block's
+// types; the others are another plugin's.
+func (s *formsState) resolvePending() {
+	for _, p := range s.pending {
+		if t, ok := s.postType(postSite{p.site.seg, p.site.prefix}, p.post); ok && slices.Contains(p.types, t) {
+			s.site(p.site).table.Add(p.form, p.fields)
+		}
+	}
+	s.pending = nil
 }
 
 // site returns the state of the reader on the site k, made empty at its
@@ -142,8 +183,7 @@ func (s *formsState) userOfDigest(p *people, d uint64) (string, bool) {
 func (s *formsState) site(k formSiteKey) *formSite {
 	st := s.sites[k]
 	if st == nil {
-		st = &formSite{table: forms.NewTable(k.reader), users: map[uint64]uint64{}, payments: map[uint64]uint64{},
-			emails: map[uint64]uint64{}}
+		st = &formSite{table: forms.NewTable(k.reader), users: map[uint64]uint64{}, payments: map[uint64]uint64{}}
 		s.sites[k] = st
 	}
 	return st
@@ -190,11 +230,41 @@ func (r *run) finishForms() {
 // formBlock is a forms block of the current INSERT, with the positions
 // of the columns that it names, -1 for one that it does not name or the
 // INSERT leaves out; value is -1 for a block on keys, which reads the
-// table's value column.
+// table's value column; post is the position of the post column of a
+// block with post types (D-25).
 type formBlock struct {
-	f                                               packs.Forms
-	site                                            formSiteKey
-	form, entry, user, payment, field, input, value int
+	f                                                     packs.Forms
+	site                                                  formSiteKey
+	form, entry, user, payment, field, input, value, post int
+}
+
+// newFormBlock returns the block f of an INSERT of the table into the
+// dump table of the prefix with the value columns names.
+func (r *run) newFormBlock(f packs.Forms, prefix string, names []string) formBlock {
+	return formBlock{f: f, site: formSiteKey{r.segment, prefix, f.Reader}, form: indexOf(names, f.Form),
+		entry: indexOf(names, f.Entry), user: indexOf(names, f.User), payment: indexOf(names, f.Payment),
+		field: indexOf(names, f.Field), input: indexOf(names, f.Input), value: indexOf(names, f.Value),
+		post: indexOf(names, f.PostColumn())}
+}
+
+// postApplies reports whether the block reads a row whose post column
+// holds post (D-25): every row of a block with no post types; else a
+// row of a post of one of its types, and typed tells that the run knows
+// the post's type. A post whose type the run has not read is of no such
+// type after the first pass of a FILE; on stdin, where postmeta comes
+// before the posts, the block reads it, as with no post types.
+func (r *run) postApplies(b *formBlock, post string) (applies, typed bool) {
+	if len(b.f.PostTypes) == 0 {
+		return true, false
+	}
+	p, ok := id([]byte(post))
+	if !ok {
+		return false, false
+	}
+	if t, ok := r.forms.postType(postSite{b.site.seg, b.site.prefix}, p); ok {
+		return b.f.ReadsPostType(t), true
+	}
+	return !r.forms.complete, false
 }
 
 // submitter reports whether the block reads no value: it gives the
@@ -242,14 +312,17 @@ type formCols struct {
 	// keyEntries and keyDefs: the entries and definitions blocks that
 	// read keys, by index of blocks.
 	keyEntries, keyDefs []int
-	// setBlock: the first entries block that names its entry column,
-	// whose entry ID is the key set of a row's addresses; -1 for none.
+	// sets: the entries blocks that read values and name their entry
+	// column, in order; setBlock: of the current row, the first of them
+	// that reads it, whose entry ID is the key set of the row's
+	// addresses; -1 for none.
+	sets     []int
 	setBlock int
 	// payBlock: the first entries block that names its payment column,
 	// whose payment's entry gives the row its submitter where no setBlock
 	// does (D-17); -1 for none.
 	payBlock int
-	// entries: a block reads entry values.
+	// entries: a block reads entry values of the current row.
 	entries bool
 	// people and names: the users and account names of the table's site
 	// from the first pass, for the submitters' names (D-02); nil on
@@ -259,10 +332,13 @@ type formCols struct {
 }
 
 // formVals are the values of a row that a block reads beside its value,
-// and the entry's submitter, nil for none.
+// and the entry's submitter, nil for none; applies: the block reads the
+// row, by its post's type (postApplies), and typed: the run knows that
+// type.
 type formVals struct {
 	form, entry, field, input string
 	person                    *customer
+	applies, typed            bool
 }
 
 // formsInsert sets the forms blocks of an INSERT of the pack table into
@@ -272,7 +348,7 @@ type formVals struct {
 func (r *run) formsInsert(name string, table *packs.Table, names []string) {
 	fc := &r.fcols
 	fc.blocks, fc.need, fc.keyEntries, fc.keyDefs = fc.blocks[:0], fc.need[:0], fc.keyEntries[:0], fc.keyDefs[:0]
-	fc.setBlock, fc.payBlock, fc.people, fc.names, fc.entries = -1, -1, nil, nil, false
+	fc.sets, fc.setBlock, fc.payBlock, fc.people, fc.names, fc.entries = fc.sets[:0], -1, -1, nil, nil, false
 	blocks := table.Forms()
 	fc.active = len(blocks) > 0
 	if !fc.active {
@@ -284,11 +360,10 @@ func (r *run) formsInsert(name string, table *packs.Table, names []string) {
 	}
 	prefix := table.Prefix(name)
 	for _, f := range blocks {
-		b := formBlock{f: f, site: formSiteKey{r.segment, prefix, f.Reader}, form: indexOf(names, f.Form),
-			entry: indexOf(names, f.Entry), user: indexOf(names, f.User), payment: indexOf(names, f.Payment),
-			field: indexOf(names, f.Field), input: indexOf(names, f.Input), value: -1}
+		b := r.newFormBlock(f, prefix, names)
+		b.value = -1
 		i := len(fc.blocks)
-		for _, c := range []int{b.form, b.entry, b.user, b.payment, b.field, b.input} {
+		for _, c := range []int{b.form, b.entry, b.user, b.payment, b.field, b.input, b.post} {
 			if c < 0 {
 				continue
 			}
@@ -315,13 +390,12 @@ func (r *run) formsInsert(name string, table *packs.Table, names []string) {
 				fc.byValue[b.value] = i
 			}
 		}
-		if f.Role == packs.FormEntries && b.entry >= 0 && fc.setBlock < 0 && !b.submitter() {
-			fc.setBlock = i
+		if f.Role == packs.FormEntries && b.entry >= 0 && !b.submitter() {
+			fc.sets = append(fc.sets, i)
 		}
 		if f.Role == packs.FormEntries && b.payment >= 0 && fc.payBlock < 0 {
 			fc.payBlock = i
 		}
-		fc.entries = fc.entries || f.Role == packs.FormEntries && !b.submitter()
 		fc.blocks = append(fc.blocks, b)
 	}
 	if r.users != nil {
@@ -413,10 +487,18 @@ func (r *run) formRowVals() {
 		}
 		return string(r.heldValue(c))
 	}
+	fc.setBlock, fc.entries = -1, false
 	for i := range fc.blocks {
 		b := &fc.blocks[i]
 		v := formVals{form: text(b.form), entry: text(b.entry), field: text(b.field), input: text(b.input)}
-		if b.f.Role == packs.FormEntries && (!b.submitter() || b.payment >= 0) && fc.people != nil {
+		v.applies, v.typed = r.postApplies(b, text(b.post))
+		if v.applies && b.f.Role == packs.FormEntries && !b.submitter() {
+			fc.entries = true
+			if fc.setBlock < 0 && slices.Contains(fc.sets, i) {
+				fc.setBlock = i
+			}
+		}
+		if v.applies && b.f.Role == packs.FormEntries && (!b.submitter() || b.payment >= 0) && fc.people != nil {
 			uid := text(b.user)
 			st := r.forms.site(b.site)
 			if e, ok := b.entryOf(st, v.entry, text(b.payment)); b.user < 0 && ok {
@@ -449,27 +531,15 @@ func (r *run) formPerson(uid string) *customer {
 }
 
 // formSetPerson returns, for a row of a table of keys whose key set has
-// no submitter, the user whose original email the set's key ruled email
-// holds, from the first pass, or nil: a Flamingo contact's name takes
-// the user's new name where it is the account name (M-008 D-02).
+// no submitter, the user whose original email a key ruled email of the
+// set before the row holds, or nil: a Flamingo contact's name takes the
+// user's new name where it is the account name (M-008 D-02), as
+// Flamingo writes a contact's _email before its _name and _props.
 func (r *run) formSetPerson() *customer {
-	fc := &r.fcols
-	if fc.people == nil || fc.setBlock < 0 {
+	if r.fset.email == "" {
 		return nil
 	}
-	e, ok := id([]byte(r.frow[fc.setBlock].entry))
-	if !ok {
-		return nil
-	}
-	d, ok := r.forms.site(fc.blocks[fc.setBlock].site).emails[e]
-	if !ok {
-		return nil
-	}
-	uid, ok := r.forms.userOfDigest(fc.people, d)
-	if !ok {
-		return nil
-	}
-	return r.formPerson(uid)
+	return r.formEmailPerson(r.fset.email)
 }
 
 // formEmailPerson returns the user whose original email is email, as a
@@ -526,10 +596,17 @@ func (r *run) formLookup(b *formBlock, fv *formVals, w forms.Where, table *forms
 		}
 		return formDecision{kind: fdWait}
 	case forms.NoField:
-		if b.f.Reader == packs.ContactForm7 {
-			// A _field_ key of a name that no form tag of the site has:
-			// maybe another plugin's.
+		switch {
+		case b.f.Reader != packs.ContactForm7:
+		case !fv.typed:
+			// A _field_ key of a name that no form tag of the site has,
+			// of a post whose type the run does not know: maybe another
+			// plugin's.
 			return formDecision{kind: fdNotEntry}
+		case !r.forms.complete:
+			// A Flamingo message's: a contact form whose _form comes later
+			// may have its tag (D-06).
+			return formDecision{kind: fdWait}
 		}
 		return formDecision{kind: fdUntyped}
 	case forms.Mixed:
@@ -561,13 +638,13 @@ func (r *run) formKey(key []byte) (int, bool) {
 	fc := &r.fcols
 	k := string(key)
 	for _, i := range fc.keyDefs {
-		if fc.blocks[i].f.ReadsKey(r.stmt.Table, k) {
+		if r.frow[i].applies && fc.blocks[i].f.ReadsKey(r.stmt.Table, k) {
 			return -1, true
 		}
 	}
 	for _, i := range fc.keyEntries {
 		b := &fc.blocks[i]
-		if !b.f.ReadsKey(r.stmt.Table, k) {
+		if !r.frow[i].applies || !b.f.ReadsKey(r.stmt.Table, k) {
 			continue
 		}
 		if b.carriesTypes() || r.formLookup(b, &r.frow[i], forms.Where{Key: k}, nil).kind != fdNotEntry {
@@ -859,6 +936,9 @@ type formSet struct {
 	addrs  []formAddr
 	groups map[string]int // the index in addrs of each address group
 	forced bool           // the output held outgrew its bound: no more holding
+	// email: the original value of the set's first key ruled email, ""
+	// before it (formSetPerson).
+	email string
 }
 
 // formAddr is an address of a form entry as read so far: its country and
@@ -886,7 +966,7 @@ func (r *run) formRowSet() error {
 		return err
 	}
 	s := &r.fset
-	s.open, s.id, s.forced = true, id, false
+	s.open, s.id, s.forced, s.email = true, id, false, ""
 	s.table, s.seg, s.cs = r.stmt.Table, r.segment, r.stmt.Charset()
 	s.addrs = s.addrs[:0]
 	if s.groups == nil {
@@ -1210,43 +1290,42 @@ func (r *run) formRule(json bool, cs dump.Charset, kept *keptFields, ferr *error
 // formReading reads, from the rows of an INSERT, the form definitions,
 // the submitters of the entries, and the entries of the payments that
 // the table's forms blocks name: in the first pass of a FILE, and in the
-// run on stdin as the rows come. In the first pass it also reads, in a
-// table of keys whose key sets are entries, the email of each set's key
-// ruled email.
+// run on stdin as the rows come. In a posts table (suffix posts) it also
+// reads the type of each post of a type that the forms blocks name
+// (D-25).
 type formReading struct {
 	blocks           []formBlock
 	keyCol, valueCol int // of a table of keys, -1 for none
-	want             []bool
-	vals             [][]byte
-	got              []bool
-	// table is the pack table; set is the block whose entry column
-	// makes the key sets, as formCols.setBlock, whose emails the reading
-	// keeps, or nil.
-	table *packs.Table
-	set   *formBlock
+	// idCol and typeCol: the ID and post_type columns of a posts table,
+	// -1 for none.
+	idCol, typeCol int
+	want           []bool
+	vals           [][]byte
+	got            []bool
+	posts          postSite
 }
 
 // newFormReading returns the reading of the definitions, submitter, and
-// payment blocks of an INSERT of the pack table into the dump table name with
-// the value columns names, or nil when the table has none.
+// payment blocks of an INSERT of the pack table into the dump table name
+// with the value columns names, and of its posts' types, or nil when the
+// table has none of them.
 func (r *run) newFormReading(name string, table *packs.Table, names []string) *formReading {
-	fr := &formReading{keyCol: -1, valueCol: -1, want: make([]bool, len(names)), table: table}
+	prefix := table.Prefix(name)
+	fr := &formReading{keyCol: -1, valueCol: -1, idCol: -1, typeCol: -1, want: make([]bool, len(names)),
+		posts: postSite{r.segment, prefix}}
 	if k := table.Keys(); k != nil {
 		fr.keyCol, fr.valueCol = indexOf(names, k.Key()), indexOf(names, k.Value())
 	}
-	prefix := table.Prefix(name)
-	for _, f := range table.Forms() {
-		b := formBlock{f: f, site: formSiteKey{r.segment, prefix, f.Reader}, form: indexOf(names, f.Form),
-			entry: indexOf(names, f.Entry), user: indexOf(names, f.User), payment: indexOf(names, f.Payment),
-			field: indexOf(names, f.Field), value: indexOf(names, f.Value)}
-		if r.first && fr.set == nil && f.Role == packs.FormEntries && b.entry >= 0 && !b.submitter() &&
-			fr.keyCol >= 0 && fr.valueCol >= 0 {
-			// The block of the key sets, as formsInsert's setBlock: the
-			// first pass keeps the email of each set.
-			set := b
-			fr.set = &set
-			fr.want[b.entry], fr.want[fr.keyCol], fr.want[fr.valueCol] = true, true, true
+	if table.Suffix() == "posts" && len(r.forms.types) > 0 {
+		fr.idCol, fr.typeCol = indexOf(names, "id"), indexOf(names, "post_type")
+		if fr.idCol < 0 || fr.typeCol < 0 {
+			fr.idCol, fr.typeCol = -1, -1
+		} else {
+			fr.want[fr.idCol], fr.want[fr.typeCol] = true, true
 		}
+	}
+	for _, f := range table.Forms() {
+		b := r.newFormBlock(f, prefix, names)
 		switch {
 		case f.Role == packs.FormDefinitions && b.value >= 0:
 			if len(f.Keys) > 0 && fr.keyCol < 0 {
@@ -1256,28 +1335,18 @@ func (r *run) newFormReading(name string, table *packs.Table, names []string) *f
 		default:
 			continue
 		}
-		for _, c := range []int{b.form, b.entry, b.user, b.payment, b.field, b.value, fr.keyCol} {
+		for _, c := range []int{b.form, b.entry, b.user, b.payment, b.field, b.value, b.post, fr.keyCol} {
 			if c >= 0 && (c != fr.keyCol || len(f.Keys) > 0) {
 				fr.want[c] = true
 			}
 		}
 		fr.blocks = append(fr.blocks, b)
 	}
-	if len(fr.blocks) == 0 && fr.set == nil {
+	if len(fr.blocks) == 0 && fr.idCol < 0 {
 		return nil
 	}
 	fr.vals, fr.got = make([][]byte, len(names)), make([]bool, len(names))
 	return fr
-}
-
-// emailKey reports whether the reading keeps the emails of the key
-// sets and the rule of key is email, as a plain value.
-func (fr *formReading) emailKey(table, key string) bool {
-	if fr.set == nil {
-		return false
-	}
-	kr, ok := fr.table.Keys().Rule(table, key)
-	return ok && kr.Fields == nil && kr.Rule == packs.Email
 }
 
 // reads reports whether a definitions block of the reading reads the
@@ -1299,7 +1368,6 @@ func (fr *formReading) token(tok dump.Token, r *run) {
 	case tok.Column >= 0 && tok.Column < len(fr.want) && fr.want[tok.Column]:
 		c := tok.Column
 		if c == fr.valueCol && fr.keyCol >= 0 && fr.got[fr.keyCol] && !fr.reads(r.stmt.Table, string(fr.vals[fr.keyCol])) &&
-			!fr.emailKey(r.stmt.Table, string(fr.vals[fr.keyCol])) &&
 			!slices.ContainsFunc(fr.blocks, func(b formBlock) bool { return b.value == c && len(b.f.Keys) == 0 }) {
 			return
 		}
@@ -1309,8 +1377,8 @@ func (fr *formReading) token(tok dump.Token, r *run) {
 	}
 }
 
-// row adds the definitions, the submitter, the payment's entry, and the
-// email of the key set of a row.
+// row adds the post's type, the definitions, the submitter, and the
+// payment's entry of a row.
 func (fr *formReading) row(r *run) {
 	val := func(c int) []byte {
 		if c < 0 || !fr.got[c] {
@@ -1318,14 +1386,31 @@ func (fr *formReading) row(r *run) {
 		}
 		return fr.vals[c]
 	}
-	if fr.set != nil && fr.got[fr.keyCol] && fr.emailKey(r.stmt.Table, string(val(fr.keyCol))) {
-		if e, ok := id(val(fr.set.entry)); ok && len(val(fr.valueCol)) > 0 {
-			r.forms.site(fr.set.site).emails[e] = r.forms.digest(val(fr.valueCol))
+	if fr.idCol >= 0 {
+		if p, ok := id(val(fr.idCol)); ok {
+			r.forms.notePost(fr.posts, p, string(val(fr.typeCol)))
 		}
 	}
 	for i := range fr.blocks {
 		b := &fr.blocks[i]
 		site := r.forms.site(b.site)
+		post, typed := uint64(0), false
+		if len(b.f.PostTypes) > 0 {
+			var ok bool
+			if post, ok = id(val(b.post)); !ok {
+				continue
+			}
+			var t string
+			if t, typed = r.forms.postType(fr.posts, post); typed && !b.f.ReadsPostType(t) {
+				continue
+			}
+			if !typed && r.first && b.submitter() {
+				// A post of no type that the blocks name: no submitter. A
+				// definition waits for its post's type (pendingDef); on
+				// stdin, the block reads the row as with no post types.
+				continue
+			}
+		}
 		if b.submitter() {
 			e, ok := id(val(b.entry))
 			if !ok {
@@ -1356,6 +1441,13 @@ func (fr *formReading) row(r *run) {
 			continue
 		}
 		form := string(val(b.form))
+		if len(b.f.PostTypes) > 0 && !typed && r.first {
+			if len(fields) > 0 {
+				r.forms.pending = append(r.forms.pending, pendingDef{site: b.site, types: b.f.PostTypes, post: post,
+					form: form, fields: fields})
+			}
+			continue
+		}
 		site.table.Add(form, fields)
 		r.formLearned(b.site, form)
 	}

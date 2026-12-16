@@ -108,10 +108,13 @@
 //     role (definitions or entries), a reader (gravity-forms,
 //     ninja-forms, fluent-forms, contact-form-7, or wpforms; wpforms
 //     reads no definitions), the columns that the reader reads (form,
-//     entry, user, field, input, and value, each a match column that
-//     needs no rule; a rule of one is keep, but an entries block's
-//     value column may rule the fields of its value), or, in a table of
-//     keys, keys: the names of the keys whose values it reads. An
+//     entry, user, payment, field, input, and value, each a match
+//     column that needs no rule; a rule of one is keep, but an entries
+//     block's value column may rule the fields of its value), or, in a
+//     table of keys, keys: the names of the keys whose values it reads;
+//     and post_types, the WordPress post types whose rows or keys a
+//     block on keys or with no value reads, by its post column (entry,
+//     or a definition's form; M-008 D-25). An
 //     entries block maps each field type in types to a rule or to the
 //     address part country or state, or to a map from each input of a
 //     multi-input type to one, * for the others; a value of a type or
@@ -227,8 +230,10 @@ const (
 	Hash      Rule = "hash"        // a trailing hash of 32 or more hex digits redrawn in hex of its length, unique in the run; any other value as keep keeps it
 
 	// FileURL is the rule of a file upload's URL, path, or file name
-	// (M-008 D-04): its scheme, host, folders, and extension kept, and
-	// its file name a new name of the run, one per original name.
+	// (M-008 D-04, D-15): its scheme, host, and folders kept, its
+	// extension kept when it is a known file type, its query and
+	// fragment dropped, and its file name a new name of the run, one per
+	// original name; a URL with no file name (a folder) keeps the rest.
 	FileURL Rule = "file-url"
 
 	// EmailsInText gives each email address inside a text the email
@@ -254,6 +259,14 @@ const (
 	// "address\nName" content. A blank line and the rest of the text are
 	// kept, so still swept (M-005 F-22).
 	NameAndEmail Rule = "name-and-email"
+
+	// SenderName is the name rule of a form notification's sender name
+	// (M-008 AC-03): a value whose only text is merge tags ({site_name},
+	// {Name (First):1.3}) is kept, and each run of text beside a tag gets
+	// a name, the tag's bytes kept in place; for a column, a key, or a
+	// field, not a form field's type. Every other name rule replaces a
+	// bracketed name as any name.
+	SenderName Rule = "sender-name"
 
 	// EmailSlug gives a column the slug that WordPress's sanitize_title
 	// makes of the email rule's replacement of another column of its row,
@@ -287,7 +300,7 @@ var rules = map[Rule]bool{
 	Phone: true, Street: true, Company: true, City: true, Postcode: true,
 	EmailOrID: true, IDEmail: true, EmailList: true, Hash: true,
 	FileURL: true, EmailsInText: true, NameOrEmail: true, EmailSlug: true,
-	NameAndEmail: true,
+	NameAndEmail: true, SenderName: true,
 }
 
 // Action is the whole-table choice of a pack table (M-006 D-01), or ""

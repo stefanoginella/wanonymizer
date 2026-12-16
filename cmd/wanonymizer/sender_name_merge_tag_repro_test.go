@@ -64,3 +64,21 @@ func TestSenderNameTextBesideAMergeTagGetsANameAndKeepsTheTag(t *testing.T) {
 		t.Errorf("value %q, want a name then \" {wp:site_title}\"", row[3])
 	}
 }
+
+// F-02: only a form notification's sender name (sender-name) keeps its
+// merge tags; a name in brackets or braces in another column ruled name
+// (a config table's, as a core or plugin column) is replaced whole, as
+// any name.
+func TestABracketedNameInAColumnRuledNameIsReplaced(t *testing.T) {
+	cfg := writeFile(t, t.TempDir(), "wanonymizer.yaml", []byte(
+		"format: 1\ntables:\n  - suffix: kcnry_people\n    match: [id, full]\n    columns: {id: keep, full: name}\n"))
+	dump := stopHeader + "CREATE TABLE `wp_kcnry_people` (`id` int, `full` varchar(100));\n" +
+		"INSERT INTO `wp_kcnry_people` VALUES (1,'[Rcnry Doe]'),(2,'Rcnry {Doe}');\n-- Dump completed\n"
+	r, _ := wooRun(t, []byte(dump), testutil.Realistic, testutil.FileInput, "bracketed name", "--config", cfg)
+	mustExit(t, r, 0)
+	for _, row := range wooRows(t, r.stdout, "wp_kcnry_people") {
+		if strings.Contains(row[1], "Rcnry") || strings.ContainsAny(row[1], "[]{}") {
+			t.Errorf("row %s full: %q, want a name in place of the bracketed name", row[0], row[1])
+		}
+	}
+}

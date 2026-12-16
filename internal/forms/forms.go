@@ -217,7 +217,9 @@ func (t *Table) Add(form string, fields []Field) {
 //     name/row/column, the child name[column]. A name that starts with
 //     _ and a captcha response are the plugin's.
 //   - contact-form-7: a key _field_<name>, name starting with a letter
-//     (a Ninja Forms key holds digits), is the tag of that name.
+//     (a Ninja Forms key holds digits), is the tag of that name; so is
+//     the value at a name in the serialized _fields key, which an older
+//     Flamingo kept with the values.
 //   - wpforms: in a fields JSON, the first name of the path is the
 //     field's ID and the rest, joined by ., each index as *, its input
 //     (value_raw.*.file); the field object's own name (its label), id,

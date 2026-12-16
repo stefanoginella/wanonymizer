@@ -16,8 +16,10 @@
 # flamingo_contact post. A Flamingo message names no form, so each
 # _field_<name> value takes the type of the form tag of that name in the
 # _form of the site's contact forms (D-05), which the dump writes before
-# the messages (postmeta by meta_id); a key whose name no tag of the
-# site has (another plugin's _field_ key) has no rule here. Names,
+# the messages (postmeta by meta_id). Only the keys of Flamingo's posts
+# are its entries (post_types, D-25): a _field_ key of another post is
+# another plugin's and has no rule here; a message's key whose name no
+# tag of the site has (a deleted tag) has no known type (D-12). Names,
 # emails, and phones get their kinds, a logged-in submitter's name equal
 # to the account's the user's new name (D-02), and a contact's (whose
 # post has no author) the user's whose email it holds; free text becomes
@@ -97,15 +99,26 @@ tables:
             last_name: last-name
             name: name
     forms:
-      # The tags of each contact form (_form): the type of each field,
-      # by its name, for the whole site.
-      - {role: definitions, reader: contact-form-7, keys: ["_form"]}
-      # A Flamingo message's fields, by the type of the tag of their
-      # name; a text tag by its autocomplete: option.
+      # The tags of each contact form (_form of a wpcf7_contact_form
+      # post): the type of each field, by its name, for the whole site.
+      # Another post's _form is another plugin's: no rule here.
+      - role: definitions
+        reader: contact-form-7
+        form: post_id
+        keys: ["_form"]
+        post_types: [wpcf7_contact_form]
+      # A Flamingo message's fields (a flamingo_inbound post's
+      # _field_<name>, and the values in _fields that an older Flamingo
+      # kept), by the type of the tag of their name; a text tag by its
+      # autocomplete: option; a name that no tag of the site has (a
+      # deleted or renamed tag) has no known type (D-12). A contact's
+      # keys (flamingo_contact) are one entry, for its names (D-02).
+      # Another post's _field_ key is another plugin's: no rule here.
       - role: entries
         reader: contact-form-7
         entry: post_id
-        keys: ["_field_*"]
+        keys: ["_field_*", "_fields"]
+        post_types: [flamingo_inbound, flamingo_contact]
         types:
           # A text tag: a name, a given or family name, an email, or a
           # phone by its autocomplete: option, else free text.
@@ -139,8 +152,12 @@ tables:
   - suffix: posts
     forms:
       # The submitter of a Flamingo message: the post's author, a user ID
-      # or 0 for a guest (D-02).
-      - {role: entries, reader: contact-form-7, entry: ID, user: post_author}
+      # or 0 for a guest (D-02); only Flamingo's posts.
+      - role: entries
+        reader: contact-form-7
+        entry: ID
+        user: post_author
+        post_types: [flamingo_inbound, flamingo_contact]
     when:
       # A contact form: post_content is every property flattened, one
       # line each, so it repeats the mails' addresses: each gets the

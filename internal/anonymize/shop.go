@@ -242,7 +242,7 @@ type customer struct {
 // has that login or email.
 func (r *run) readValueUser(v []byte, kr packs.KeyRule) *customer {
 	if r.users == nil || !slices.ContainsFunc(kr.Fields, func(f packs.Field) bool {
-		return f.Rule == packs.FirstName || f.Rule == packs.LastName || f.Rule == packs.Name || f.Rule == packs.NameOrEmail ||
+		return f.Rule == packs.FirstName || f.Rule == packs.LastName || f.Rule == packs.Name || f.Rule == packs.NameOrEmail || f.Rule == packs.SenderName ||
 			f.Rule == packs.NameAndEmail
 	}) {
 		return nil

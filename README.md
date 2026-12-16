@@ -1012,10 +1012,10 @@ as a message (a `flamingo_inbound` post) and each sender as a contact
 
 | Data | In the output |
 |---|---|
-| a contact form's `_form`, its form tags | kept byte for byte, not swept |
+| a contact form's `_form`, its form tags | kept byte for byte, not swept; another post's `_form` (another plugin's key) has no rule |
 | a contact form's `_mail` and `_mail_2` (the autoresponder), and the copy of every property in its `post_content` | the literal addresses of `recipient` replaced, merge tags kept; the `sender` (`[_site_title] <address>`) and the `Cc:`, `Bcc:`, and `Reply-To:` headers keep every byte but their addresses; the subject and body kept, and swept |
 | the `wpcf7` option | the reCAPTCHA and Turnstile secrets, the Brevo API key, the Stripe secret key, and the Constant Contact client and tokens emptied; the site keys and the publishable key kept, and swept |
-| a message's `_field_<name>` | by the type of the form tag of that name, as above; a key whose name no form tag of the site has (another plugin's `_field_` key) has no rule |
+| a message's `_field_<name>`, and the values by name in its `_fields`, which an older Flamingo kept | by the type of the form tag of that name, as above; a name that no form tag of the site has (a deleted tag) filler, counted as of no known type; another post's `_field_` key (another plugin's) has no rule |
 | a message's `_from_name`, `_from_email`, and `_from` (`Name <address>`) | a name and the run's email; a name that is the account name of the message's author, or of the user whose email `_from` holds, that user's new name |
 | a message's `_subject`, `post_title` (its subject), and `post_content` (the text of every posted value) | ASCII filler words of the original's length in bytes |
 | a message's `post_name`, a slug of its subject | emptied; Flamingo never shows a message's URL |
@@ -1047,7 +1047,7 @@ as a message (a `flamingo_inbound` post) and each sender as a contact
 
 | Data | In the output |
 |---|---|
-| a submission's (`nf_sub` post) `_field_<id>` | by the type of field `<id>` in `nf3_fields`, as above; a repeater's cells by their child's type in the repeater's `fields` setting, the structure kept |
+| a submission's (`nf_sub` post) `_field_<id>` | by the type of field `<id>` in `nf3_fields`, as above; a repeater's cells by their child's type in the repeater's `fields` setting, the structure kept; another post's `_field_<id>` (another plugin's key) has no rule |
 | `nf3_fields` and the repeaters' `fields` setting in `nf3_field_meta` | kept byte for byte, not swept; the other field settings kept, and swept |
 | the email actions in `nf3_action_meta` (both key pairs, `key` and `value`, `meta_key` and `meta_value`), and their copies in `nf3_chunks` and in the 2.9 upgrade cache `nf3_upgrades` | the literal addresses of `to`, `reply_to`, `from_address`, `cc`, and `bcc` replaced, merge tags kept; `from_name` a name; the rest kept, and swept. A chunk that holds part of a JSON value, not a whole one, cannot be read: emptied, and counted as unreadable |
 | a submission held for a payment (`_wp_session_<id>` in options) | emptied |
@@ -1078,8 +1078,9 @@ and can still point to a person together with other records:
 - The text that the packs keep and sweep: a notification's subject and
   message, a confirmation message, a note by the plugin, the page URLs
   and their query strings, WPForms' entry meta and a protected file's
-  access rules, Gravity Forms' add-on feeds, Fluent Forms' `chat_gpt_response_*` meta, and the
-  Ninja Forms tables without a rule: a name or a street there stays.
+  access rules, Gravity Forms' add-on feeds, Fluent Forms'
+  `chat_gpt_response_*` meta, and the Ninja Forms tables without a
+  rule: a name or a street there stays.
 - Flamingo's meta keys have plain names (`_subject`, `_from`,
   `_from_name`, `_from_email`, `_meta`, `_akismet`, `_email`, `_name`,
   `_props`): the pack rules them on every post, so another plugin's key
@@ -1832,11 +1833,11 @@ hash that the `hash` rule draws again, such as a rate-limit key or a
 long action's args, about 40 bytes each, so that equal hashes get equal
 replacements and no two get the same one. With the form packs, it
 grows with the form definitions, by form and field, not by entry, and
-with about 16 bytes for each entry with a user, each post with an
-author (twice: for Ninja Forms and for Flamingo), each WPForms
-payment, and each set of post meta with a key that a rule replaces as
-an email, such as a Flamingo contact's `_email` or a legacy order's
-`_billing_email`. While an order's, a user's, or a form entry's
+with about 25 to 75 bytes for each entry with a user (a Ninja Forms
+submission or a Flamingo message with an author among them, never
+another post), each WPForms payment, and each Ninja Forms submission,
+Flamingo message and contact, and contact form, whose post type it
+keeps. While an order's, a user's, or a form entry's
 postcode waits for its country, the run holds the output of that
 order, user, or entry, at most 64 MiB.
 Beyond these, it holds a few batches of the dump of about 256 KiB

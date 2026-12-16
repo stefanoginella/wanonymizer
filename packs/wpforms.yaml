@@ -461,7 +461,7 @@ tables:
               "**.carboncopy": email-list
               "**.sender_address": email-list
               "**.replyto": email-list
-              "**.sender_name": name
+              "**.sender_name": sender-name
       - column: post_type
         value: wpforms-template
         columns:
@@ -471,7 +471,7 @@ tables:
               "**.carboncopy": email-list
               "**.sender_address": email-list
               "**.replyto": email-list
-              "**.sender_name": name
+              "**.sender_name": sender-name
 
   # wp_options: the license, the crypto key, the settings, the payment
   # and provider connections, and Lite Connect.

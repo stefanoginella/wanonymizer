@@ -125,10 +125,32 @@ func sanitizeKey(s string) string {
 	return b.String()
 }
 
+// cf7FieldsKey is the meta key of a Flamingo message's list of posted
+// fields, which Flamingo before 2.x kept with each field's value
+// (R-011), a serialized array by field name.
+const cf7FieldsKey = "_fields"
+
 // locateCF7 reads a Flamingo inbound message's meta key _field_<name>,
 // its name starting with a letter, as the tag of that name (the
-// sanitize_key form, in ASCII lower case).
+// sanitize_key form, in ASCII lower case); and a value of its _fields
+// key, at the posted name of its field, as the tag of that name.
 func locateCF7(w Where) (ref, bool) {
+	if packs.LowerASCII(w.Key) == cf7FieldsKey {
+		switch len(w.Path) {
+		case 0:
+			// The value whole: an entry value, read by its names (a
+			// value that is no serialized array has no field).
+			return ref{}, true
+		case 1:
+		default:
+			return ref{}, false
+		}
+		name := sanitizeKey(w.Path[0])
+		if name == "" || !isLetter(name[0]) {
+			return ref{}, false
+		}
+		return ref{field: name}, true
+	}
 	name, ok := cutField(w.Key)
 	if !ok || !isLetter(name[0]) {
 		return ref{}, false
