@@ -1084,8 +1084,8 @@ and can still point to a person together with other records:
   `chat_gpt_response_*` meta, and the Ninja Forms tables without a
   rule: a name or a street there stays.
 - A notification's sender name keeps its merge tags, read as each
-  plugin reads its own: a Gravity Forms field tag with any label and
-  Gravity Forms' own modifiers (`{Phone: Mobile:3}`,
+  plugin reads its own: a Gravity Forms field tag with any label
+  without an `@` and Gravity Forms' own modifiers (`{Phone: Mobile:3}`,
   `{Email:2:value}`) or a date tag with a PHP date format
   (`{date_created:format:d M Y}`), a Fluent Forms date
   (`{date.m/d/Y}`), a Ninja Forms `{field:key}`, a WPForms
@@ -1097,7 +1097,9 @@ and can still point to a person together with other records:
   that fit no tag (`{Ann Lee}`, `{date.Ann Lee}`, `{X:1:Ann Lee}`),
   gets a name; so does a Gravity Forms field tag whose label holds a
   space and whose modifier Gravity Forms itself does not read (an
-  add-on's), which then breaks.
+  add-on's), which then breaks. Braced text with an `@` is never read
+  as a tag, so it gets a name too: a Gravity Forms field tag whose
+  label holds an `@` (`{Email @ work:2}`) breaks the same way.
 - Flamingo's meta keys have plain names (`_subject`, `_from`,
   `_from_name`, `_from_email`, `_meta`, `_akismet`, `_email`, `_name`,
   `_props`): the pack rules them on every post, so another plugin's key
