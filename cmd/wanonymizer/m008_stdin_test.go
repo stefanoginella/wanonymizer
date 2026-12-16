@@ -18,9 +18,11 @@ import (
 // while the entry values after their definition (the Fluent Forms
 // submission, Ninja Forms, whose nf3_fields come before postmeta,
 // Flamingo, whose CF7 form tags come first in postmeta) and the WPForms
-// entries, which carry their types, hold their AC-02 replacements. Both reports count the 81
-// strings filled before their definition and the 4 entry values with no
-// known type; from a FILE they count 0 and the same 4.
+// entries, which carry their types, hold their AC-02 replacements; page
+// 12's _field_kcnry_color, whose post type the run does not know yet, is
+// filler (D-32). Both reports count the 81 strings filled before their
+// definition and the 5 entry values with no known type; from a FILE,
+// which keeps page 12's value, they count 0 and 4.
 func TestFormsOnStdinFillTheEntryValuesBeforeTheirDefinition(t *testing.T) {
 	in := readTestdata(t, formsFixture+".sql")
 	want := readTestdata(t, formsStdinTemplate)
@@ -30,7 +32,7 @@ func TestFormsOnStdinFillTheEntryValuesBeforeTheirDefinition(t *testing.T) {
 			mustExit(t, r, 0)
 			testutil.MatchGoldenInput(t, want, r.stdout, style, testutil.StdinInput)
 			testutil.CheckSerializedValues(t, r.stdout)
-			checkFormCounts(t, "stdin", r.stderr, raw, formsFilledBeforeDefinition, formsWithoutType)
+			checkFormCounts(t, "stdin", r.stderr, raw, formsFilledBeforeDefinition, formsWithoutTypeOnStdin)
 		})
 	}
 	t.Run("FILE", func(t *testing.T) {

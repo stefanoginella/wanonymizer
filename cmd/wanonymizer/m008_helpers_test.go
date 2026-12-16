@@ -68,12 +68,14 @@ var formValues = []string{
 // Gravity Forms entry meta of both sites, 25 of entry 1, 10 of entry 2,
 // and 2 of site 2, the 13 of Ada's draft and the 2 of Bea's, and the
 // Fluent Forms 18 entry details and 11 draft strings); and the entry
-// values with no known type (the WPForms signature in the entry and in
-// its entry fields, the deleted WPForms field 99, and the Ninja Forms
-// file_upload field), the same on stdin and from a FILE.
+// values with no known type from a FILE (the WPForms signature in the
+// entry and in its entry fields, the deleted WPForms field 99, and the
+// Ninja Forms file_upload field), and on stdin those and page 12's
+// _field_kcnry_color, whose post type the run does not know yet (D-32).
 const (
 	formsFilledBeforeDefinition = 81
 	formsWithoutType            = 4
+	formsWithoutTypeOnStdin     = 5
 )
 
 // The text report lines of the two counts of M-008.AC-04, each followed

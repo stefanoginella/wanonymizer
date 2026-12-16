@@ -29,9 +29,11 @@ The stdin template differs from the FILE one in the entry values whose
 form definition comes later in the dump (D-06): the Gravity Forms entry
 meta and drafts of both sites and the Fluent Forms entry details and
 draft become filler there, each string inside a serialized or JSON
-value on its own. The script prints how many such strings there are,
-and how many entry values have no known type (D-12), for the counts of
-m008_helpers_test.go.
+value on its own; and the page's _field_ value of another plugin, whose
+post type a stdin run does not know yet, becomes filler with no known
+type (D-32). The script prints how many such strings there are, and how
+many entry values have no known type on stdin and from a FILE (D-12),
+for the counts of m008_helpers_test.go.
 
 Each cell is built once with its input and its templates, so the files
 never drift apart; a change to the fixture is a change here. With
@@ -129,6 +131,15 @@ def untyped(s):
 def untyped_cell(s, mx):
     COUNT["untyped"] += 1
     return w.filler(s, mx)
+
+
+def stdin_untyped_cell(s, mx):
+    """A _field_ value of a post whose type the run does not know yet:
+    on stdin, where postmeta comes before posts, read as a form entry
+    value with no known type, filler, counted (D-32); kept from a FILE."""
+    if MODE == "stdin":
+        return untyped_cell(s, mx)
+    return K(s)
 
 
 def stdin_any(parts):
@@ -1144,8 +1155,10 @@ def build():
     meta(400, "paypal_order_id", K("KCNRYNFPP01"))
     meta(400, "paypal_transaction_id", K("KCNRYNFTX01"))
     meta(400, "paypal_status", K("COMPLETED"))
-    # A _field_ key of another plugin, on a page: a key without a rule.
-    meta(12, "_field_kcnry_color", K("kcnry blue"))
+    # A _field_ key of another plugin, on a page: a key without a rule
+    # from a FILE; on stdin the page is not known yet, so the value is
+    # filler with no known type (D-32).
+    meta(12, "_field_kcnry_color", stdin_untyped_cell("kcnry blue", LONG))
 
     # --- WordPress: posts, users, options ---------------------------------
     POSTS = [
@@ -1723,5 +1736,5 @@ if __name__ == "__main__":
         write(sys.argv[2], text(file_tables, "sim"))
     if len(sys.argv) > 3:
         write(sys.argv[3], text(stdin_tables, "sim"))
-    print("entry values filled before their definition on stdin: %d; with no known type: %d"
-          % (COUNT["before"], untyped_file))
+    print("entry values filled before their definition on stdin: %d; with no known type: %d on stdin, %d from a FILE"
+          % (COUNT["before"], COUNT["untyped"], untyped_file))
