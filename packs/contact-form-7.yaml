@@ -1,0 +1,189 @@
+# The Contact Form 7 pack: the rules for the data of Contact Form 7 6.2.6 and Flamingo 2.7.0 (M-008, R-011).
+#
+# It loads after the WPForms pack, in the order of the built-in packs in
+# packs/packs.go: each table here has the suffix of a core table, so it
+# names no match columns, and its rules, keys, when blocks, and forms
+# blocks merge into that table's; a column or key that two packs rule
+# differently fails the load. The format, the rules, and what happens to
+# a table, a column, or a key without a rule are those of core.yaml; the
+# forms blocks are those of docs/packs.md "Form plugins".
+#
+# Written from the released zips of Contact Form 7 6.2.6 and Flamingo
+# 2.7.0. Contact Form 7 stores no submission: its data is the contact
+# form (a wpcf7_contact_form post with its meta) and the wpcf7 option.
+# Flamingo stores each submission as a flamingo_inbound post, each posted
+# field under a _field_<name> meta key, and each sender as a
+# flamingo_contact post. A Flamingo message names no form, so each
+# _field_<name> value takes the type of the form tag of that name in the
+# _form of the site's contact forms (D-05), which the dump writes before
+# the messages (postmeta by meta_id); a key whose name no tag of the
+# site has (another plugin's _field_ key) has no rule here. Names,
+# emails, and phones get their kinds, a logged-in submitter's name equal
+# to the account's the user's new name (D-02), and a contact's (whose
+# post has no author) the user's whose email it holds; free text becomes
+# filler (D-01); a file field's value (empty once the mail is sent) gets
+# a new file name (D-04); choices, numbers, consents, and dates are kept
+# and swept (D-10). The contact form keeps every byte but its mails'
+# literal addresses, which get the run's email replacement, their merge
+# tags kept. The integrations' secrets are emptied.
+#
+# Flamingo's meta keys (_subject, _from, _email, _name, _props, _meta,
+# _akismet) are plain names: a key of the same name that another plugin
+# writes on another post takes the same rule.
+format: 1
+
+tables:
+  # wp_postmeta: the meta of the contact forms and of Flamingo's posts.
+  - suffix: postmeta
+    keys:
+      rules:
+        # A contact form's mails (_mail, and _mail_2, the autoresponder),
+        # serialized: the recipients are a list of addresses whose merge
+        # tags ([_site_admin_email], [your-email]) are kept and each
+        # literal address gets the run's email replacement; the sender
+        # ("[_site_title] <address>") and the additional headers
+        # (Reply-To:, Cc:, Bcc: lines) keep every byte but their
+        # addresses (D-16). The subject, body, and flags are kept and
+        # swept. _form (the tags), _messages, _additional_settings,
+        # _locale, and _hash have no personal data and no rule here.
+        _mail:
+          serialized:
+            recipient: email-list
+            sender: emails-in-text
+            additional_headers: emails-in-text
+        _mail_2:
+          serialized:
+            recipient: email-list
+            sender: emails-in-text
+            additional_headers: emails-in-text
+        # A Flamingo message (flamingo_inbound): the subject is filler of
+        # its byte length (D-01); the sender's name and email get a name
+        # and the run's email replacement, the name the user's new name
+        # where the post's author is the user and it is the account name
+        # (D-02); _from, "Name <address>", keeps its name as it is for
+        # now and gets the email replacement of its address.
+        _subject: filler
+        _from: emails-in-text
+        _from_name: name
+        _from_email: email
+        # The message's meta, serialized: the IP gets the IP rule, the
+        # user agent is emptied, and the page author's, the site admin's,
+        # and the logged-in user's names, emails, and login get their
+        # kinds; the URLs, the post ID, and the unit tag are kept and
+        # swept.
+        _meta:
+          serialized:
+            remote_ip: ip
+            user_agent: empty
+            post_author: display-name
+            post_author_email: email
+            site_admin_email: email
+            user_login: login
+            user_email: email
+            user_display_name: display-name
+        # Akismet's copy of the request (the whole $_SERVER, the name,
+        # email, and message of the sender): emptied.
+        _akismet: empty
+        # A Flamingo contact (flamingo_contact): its email, its name, and
+        # its first and last names (or a name), with the replacements of
+        # the same person: the user's new names where the contact's email
+        # is the user's and its names the account's.
+        _email: email
+        _name: name
+        _props:
+          serialized:
+            first_name: first-name
+            last_name: last-name
+            name: name
+    forms:
+      # The tags of each contact form (_form): the type of each field,
+      # by its name, for the whole site.
+      - {role: definitions, reader: contact-form-7, keys: ["_form"]}
+      # A Flamingo message's fields, by the type of the tag of their
+      # name; a text tag by its autocomplete: option.
+      - role: entries
+        reader: contact-form-7
+        entry: post_id
+        keys: ["_field_*"]
+        types:
+          # A text tag: a name, a given or family name, an email, or a
+          # phone by its autocomplete: option, else free text.
+          text:
+            name: name
+            given-name: first-name
+            family-name: last-name
+            email: email
+            tel: phone
+            "*": filler
+          email: email
+          tel: phone
+          url: url
+          # Free text: filler of its byte length (D-01).
+          textarea: filler
+          hidden: filler
+          # A file's name (D-04).
+          file: file-url
+          # Choices, numbers, consents, quiz answers, and dates: kept and
+          # swept (D-10).
+          select: keep
+          checkbox: keep
+          radio: keep
+          acceptance: keep
+          quiz: keep
+          number: keep
+          range: keep
+          date: keep
+
+  # wp_posts: the contact forms and Flamingo's messages and contacts.
+  - suffix: posts
+    forms:
+      # The submitter of a Flamingo message: the post's author, a user ID
+      # or 0 for a guest (D-02).
+      - {role: entries, reader: contact-form-7, entry: ID, user: post_author}
+    when:
+      # A contact form: post_content is every property flattened, one
+      # line each, so it repeats the mails' addresses: each gets the
+      # run's email replacement, the rest kept and swept.
+      - column: post_type
+        value: wpcf7_contact_form
+        columns:
+          post_content: emails-in-text
+      # A Flamingo message: the title is its subject, the content the
+      # text of every posted value and meta line, both filler of their
+      # byte length (D-01). The slug (made from the subject) is kept.
+      - column: post_type
+        value: flamingo_inbound
+        columns:
+          post_title: filler
+          post_content: filler
+      # A Flamingo contact: the title is its email, which gets the run's
+      # email replacement; the content its email and name lines, whose
+      # address gets the same replacement, the name kept as it is for
+      # now; the slug is made again from the new email, as Flamingo
+      # makes it (D-03).
+      - column: post_type
+        value: flamingo_contact
+        columns:
+          post_title: email
+          post_content: emails-in-text
+          post_name: email-slug
+
+  # wp_options: the integrations of Contact Form 7, serialized: the
+  # reCAPTCHA and Turnstile secrets (each the value of its site key, so
+  # every string under them; the site keys stay), the Brevo
+  # API key, the Stripe secret key, and the Constant Contact client and
+  # tokens are emptied; the site keys, the publishable key, and the
+  # validation counts are kept and swept.
+  - suffix: options
+    keys:
+      rules:
+        wpcf7:
+          serialized:
+            recaptcha: empty-all
+            turnstile: empty-all
+            sendinblue.api_key: empty
+            stripe.api_keys.secret: empty
+            constant_contact.client_id: empty
+            constant_contact.client_secret: empty
+            constant_contact.access_token: empty
+            constant_contact.refresh_token: empty

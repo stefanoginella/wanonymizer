@@ -276,6 +276,7 @@ Every rule but `remove` leaves an empty or NULL value as it is.
 | `email-list` | each address of a list separated by commas as `email`, the commas and spaces kept; a part that is a form plugin's merge tag (`{admin_email}`, `[your-email]`) or a field ID of only digits is no address and stays as it is |
 | `emails-in-text` | each email address inside a text as `email`, also one at a reserved domain such as `example.com` or `.test` that the sweep keeps; every other byte kept, as with `keep`, and still swept: merge tags, names, line ends, the brackets of `Name <address>`, and header words such as `Reply-To:` stay, and a phone number or IP address there gets the sweep's replacement |
 | `name-or-email` | a value with an `@` as `email`, any other as `name`, also as a form entry's name: a form payment's title, which holds the payer's name or email |
+| `email-slug` | for a column only: the slug that WordPress makes of the `email` replacement of another column of its row, its `@` written as `-` (lower case, each `.` a `-`, no character but `a-z`, `0-9`, `_`, and `-`, no doubled or end `-`), cut to the column's length: a Flamingo contact's `post_name`, made from its `post_title`. The other column is the one column that the same `columns` map (the table's or the `when` block's) rules `email`; no or two such columns fail the load. A row with no value there gets an empty slug |
 | `hash` | a trailing run of 32 or more hex digits drawn again in hex of its length and case, unique in the run; any other value kept, as `keep` |
 | `file-url` | a file's URL, path, or name with a new file name of the run, the same for the same original name: its scheme, host, folders, and extension kept |
 | `remove` | for a key only: the row leaves the output, whatever its value |
@@ -632,7 +633,7 @@ What each reader reads, and what it calls a field's type and input:
 | `wpforms` | none | the `fields` JSON of `wpforms_entries` and of the payment meta, whose field objects carry their `type`; and the rows of `wpforms_entry_fields` (`field`), by `form`, typed by the entries of their form | the field object's `type`; the input is the property that holds the value (`value`, `first`, `last`, `address1`, `file`), a nested one by its path joined by `.`, `*` for each element (`value_raw.*.file`) |
 
 A type's rule is a rule of [The rules](#the-rules), but `remove`,
-`empty-all`, and the literal rule, or a part of an address: `country`
+`empty-all`, `email-slug`, and the literal rule, or a part of an address: `country`
 or `state`, kept, or `city` or `postcode`. The parts of one field's
 inputs (Gravity Forms, Fluent Forms, WPForms), or of one entry's fields
 (Ninja Forms), make one address: its country and state are kept, its
@@ -667,7 +668,12 @@ the blocks of its reader whose `payment` holds the payment's ID, as
 `wpforms_payments` does for `wpforms_payment_meta`; the run reads it
 first on a FILE, and as it comes on stdin, where a payment's rows that
 come before it get names of their own. Its own row's names follow its
-entry's submitter too, such as a payment's title.
+entry's submitter too, such as a payment's title. In a table of keys
+whose entries block names `entry`, a key set with no submitter (a
+Flamingo contact, whose post has no author) takes, on a FILE, the user
+whose original email the set's key ruled `email` holds: the names of
+its keys follow that user where they are the account name. On stdin,
+or with no such key, its names are names of their own.
 
 Each column that a block names needs no column rule; a rule of one is
 `keep`, but an entries block's `value`, whose rule, if any, is

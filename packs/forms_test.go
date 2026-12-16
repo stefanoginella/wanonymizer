@@ -218,6 +218,74 @@ tables:
 	}
 }
 
+// M-008 D-03 (risk: a pack misses a column or a key): email-slug is a
+// rule of a column, of a table or of a when block, whose source is the
+// one column that the same columns map rules email; as a key's, a
+// field's, or a field type's rule, or beside no or two email columns,
+// it fails the load.
+func TestLoadTakesTheEmailSlugRuleOfAColumnWithItsEmailColumn(t *testing.T) {
+	const pack = `format: 1
+tables:
+  - suffix: contacts
+    match: [id, email, slug]
+    columns: {id: keep, email: email, slug: email-slug}
+  - suffix: posts
+    match: [id, post_title, post_name, post_type]
+    columns: {id: keep, post_title: keep, post_name: keep, post_type: keep}
+    when:
+      - column: post_type
+        value: flamingo_contact
+        columns: {post_title: email, post_name: email-slug}
+`
+	p, err := packs.Load([]byte(pack))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	contacts, _ := p.Match("wp_contacts", "", []string{"id", "email", "slug"})
+	if r, _ := contacts.Column("slug"); r.Rule != packs.EmailSlug || r.Value != "email" {
+		t.Errorf("column slug: %q of %q, want email-slug of email", r.Rule, r.Value)
+	}
+	posts, _ := p.Match("wp_posts", "", []string{"id", "post_title", "post_name", "post_type"})
+	if r, _ := posts.RowColumn([]string{"flamingo_contact"}, "post_name"); r.Rule != packs.EmailSlug || r.Value != "post_title" {
+		t.Errorf("a contact's post_name: %q of %q, want email-slug of post_title", r.Rule, r.Value)
+	}
+	if got := posts.SlugSources(); !slices.Equal(got, []string{"post_title"}) {
+		t.Errorf("posts slug sources %v, want [post_title]", got)
+	}
+
+	for _, c := range []struct{ name, old, new, word string }{
+		{"a key's rule", "columns: {id: keep, email: email, slug: email-slug}",
+			"columns: {id: keep, slug: keep}\n    keys: {key: slug, value: email, rules: {a: email-slug}}", "of a column only"},
+		{"a field's rule", "slug: email-slug}", "slug: {json: {a: email-slug}}}", "of a column only"},
+		{"no email column", "email: email, slug", "email: keep, slug", "exactly one column ruled email"},
+		{"two email columns", "id: keep, email: email", "id: email, email: email", "exactly one column ruled email"},
+		{"no email column in its when block", "{post_title: email, post_name: email-slug}", "{post_title: keep, post_name: email-slug}",
+			"exactly one column ruled email"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			bad := strings.Replace(pack, c.old, c.new, 1)
+			if bad == pack {
+				t.Fatalf("the case does not change the pack")
+			}
+			if _, err := packs.Load([]byte(bad)); err == nil || !strings.Contains(err.Error(), c.word) {
+				t.Errorf("Load: %v, want an error that says %q", err, c.word)
+			}
+		})
+	}
+	const typed = `format: 1
+tables:
+  - suffix: postmeta
+    match: [meta_id, post_id, meta_key, meta_value]
+    columns: {meta_id: keep, post_id: keep, meta_key: keep}
+    keys: {key: meta_key, value: meta_value, rules: {}}
+    forms:
+      - {role: entries, reader: contact-form-7, entry: post_id, keys: ["_field_*"], types: {email: email-slug}}
+`
+	if _, err := packs.Load([]byte(typed)); err == nil || !strings.Contains(err.Error(), "of a column only") {
+		t.Errorf("Load of a field type ruled email-slug: %v, want an error that says it is a column's rule only", err)
+	}
+}
+
 // M-008 D-16 (risk: a pack misses a column or a key): emails-in-text is
 // a rule of the fixed list, for a column, a key, and a field of a
 // serialized or JSON value.

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"hash/maphash"
 	"math"
 	"slices"
 	"strconv"
@@ -53,7 +54,10 @@ import (
 //     inside a serialized or JSON value with no submitter, the user whom
 //     an email of the value names. A row that names a payment and no
 //     entry takes the entry of its payment (D-17), and the name rules of
-//     a row's columns and key follow its entry's submitter too.
+//     a row's columns and key follow its entry's submitter too. A key
+//     set with no submitter (a Flamingo contact, post_author 0) takes the
+//     user whose original email its key ruled email holds, which the
+//     first pass of a FILE reads, about 16 B per set with such a key.
 //     Addresses keep their country and state, get the fixed street and
 //     city, and a postcode drawn again valid for the country, or each
 //     digit drawn again with no country (D-13); a postcode row or key
@@ -70,12 +74,15 @@ type formSiteKey struct {
 }
 
 // formSite is what the run knows of one reader on one site: its field
-// table, the submitter user ID of each entry with one, and the entry ID
-// of each payment.
+// table, the submitter user ID of each entry with one, the entry ID of
+// each payment, and the digest of the original email (formsState.digest)
+// that a key ruled email holds in the key set of each entry, from the
+// first pass.
 type formSite struct {
 	table    *forms.Table
 	users    map[uint64]uint64
 	payments map[uint64]uint64
+	emails   map[uint64]uint64
 }
 
 // formWait is a form of a site whose entry values were filled on stdin
@@ -95,10 +102,37 @@ type formsState struct {
 	// waiting: on stdin, the strings filled per form before any
 	// definition of it was read.
 	waiting map[formWait]int
+	// seed digests the emails of the key sets (formSite.emails), and
+	// byDigest maps, per users table, the digest of each user's original
+	// email to the user's ID, made at its first use.
+	seed     maphash.Seed
+	byDigest map[*people]map[uint64]string
 }
 
 func newFormsState() *formsState {
-	return &formsState{sites: map[formSiteKey]*formSite{}, waiting: map[formWait]int{}}
+	return &formsState{sites: map[formSiteKey]*formSite{}, waiting: map[formWait]int{}, seed: maphash.MakeSeed(),
+		byDigest: map[*people]map[uint64]string{}}
+}
+
+// digest returns the digest of an original email, compared without
+// ASCII case, as the users' emails are (people.byEmail).
+func (s *formsState) digest(email []byte) uint64 {
+	return maphash.String(s.seed, packs.LowerASCII(string(email)))
+}
+
+// userOfDigest returns the ID of the user of p whose original email has
+// the digest d, and false for none.
+func (s *formsState) userOfDigest(p *people, d uint64) (string, bool) {
+	m, ok := s.byDigest[p]
+	if !ok {
+		m = make(map[uint64]string, len(p.byEmail))
+		for email, uid := range p.byEmail {
+			m[maphash.String(s.seed, email)] = uid
+		}
+		s.byDigest[p] = m
+	}
+	uid, ok := m[d]
+	return uid, ok
 }
 
 // site returns the state of the reader on the site k, made empty at its
@@ -106,7 +140,8 @@ func newFormsState() *formsState {
 func (s *formsState) site(k formSiteKey) *formSite {
 	st := s.sites[k]
 	if st == nil {
-		st = &formSite{table: forms.NewTable(k.reader), users: map[uint64]uint64{}, payments: map[uint64]uint64{}}
+		st = &formSite{table: forms.NewTable(k.reader), users: map[uint64]uint64{}, payments: map[uint64]uint64{},
+			emails: map[uint64]uint64{}}
 		s.sites[k] = st
 	}
 	return st
@@ -373,6 +408,30 @@ func (r *run) formPerson(uid string) *customer {
 		c.name = fc.names[n]
 	}
 	return c
+}
+
+// formSetPerson returns, for a row of a table of keys whose key set has
+// no submitter, the user whose original email the set's key ruled email
+// holds, from the first pass, or nil: a Flamingo contact's name takes
+// the user's new name where it is the account name (M-008 D-02).
+func (r *run) formSetPerson() *customer {
+	fc := &r.fcols
+	if fc.people == nil || fc.setBlock < 0 {
+		return nil
+	}
+	e, ok := id([]byte(r.frow[fc.setBlock].entry))
+	if !ok {
+		return nil
+	}
+	d, ok := r.forms.site(fc.blocks[fc.setBlock].site).emails[e]
+	if !ok {
+		return nil
+	}
+	uid, ok := r.forms.userOfDigest(fc.people, d)
+	if !ok {
+		return nil
+	}
+	return r.formPerson(uid)
 }
 
 // formEmailPerson returns the user whose original email is email, as a
@@ -1103,20 +1162,27 @@ func (r *run) formRule(json bool, cs dump.Charset, kept *keptFields, ferr *error
 // formReading reads, from the rows of an INSERT, the form definitions,
 // the submitters of the entries, and the entries of the payments that
 // the table's forms blocks name: in the first pass of a FILE, and in the
-// run on stdin as the rows come.
+// run on stdin as the rows come. In the first pass it also reads, in a
+// table of keys whose key sets are entries, the email of each set's key
+// ruled email.
 type formReading struct {
 	blocks           []formBlock
 	keyCol, valueCol int // of a table of keys, -1 for none
 	want             []bool
 	vals             [][]byte
 	got              []bool
+	// table is the pack table; set is the block whose entry column
+	// makes the key sets, as formCols.setBlock, whose emails the reading
+	// keeps, or nil.
+	table *packs.Table
+	set   *formBlock
 }
 
 // newFormReading returns the reading of the definitions, submitter, and
 // payment blocks of an INSERT of the pack table into the dump table name with
 // the value columns names, or nil when the table has none.
 func (r *run) newFormReading(name string, table *packs.Table, names []string) *formReading {
-	fr := &formReading{keyCol: -1, valueCol: -1, want: make([]bool, len(names))}
+	fr := &formReading{keyCol: -1, valueCol: -1, want: make([]bool, len(names)), table: table}
 	if k := table.Keys(); k != nil {
 		fr.keyCol, fr.valueCol = indexOf(names, k.Key()), indexOf(names, k.Value())
 	}
@@ -1125,6 +1191,14 @@ func (r *run) newFormReading(name string, table *packs.Table, names []string) *f
 		b := formBlock{f: f, site: formSiteKey{r.segment, prefix, f.Reader}, form: indexOf(names, f.Form),
 			entry: indexOf(names, f.Entry), user: indexOf(names, f.User), payment: indexOf(names, f.Payment),
 			field: indexOf(names, f.Field), value: indexOf(names, f.Value)}
+		if r.first && fr.set == nil && f.Role == packs.FormEntries && b.entry >= 0 && !b.submitter() &&
+			fr.keyCol >= 0 && fr.valueCol >= 0 {
+			// The block of the key sets, as formsInsert's setBlock: the
+			// first pass keeps the email of each set.
+			set := b
+			fr.set = &set
+			fr.want[b.entry], fr.want[fr.keyCol], fr.want[fr.valueCol] = true, true, true
+		}
 		switch {
 		case f.Role == packs.FormDefinitions && b.value >= 0:
 			if len(f.Keys) > 0 && fr.keyCol < 0 {
@@ -1141,11 +1215,21 @@ func (r *run) newFormReading(name string, table *packs.Table, names []string) *f
 		}
 		fr.blocks = append(fr.blocks, b)
 	}
-	if len(fr.blocks) == 0 {
+	if len(fr.blocks) == 0 && fr.set == nil {
 		return nil
 	}
 	fr.vals, fr.got = make([][]byte, len(names)), make([]bool, len(names))
 	return fr
+}
+
+// emailKey reports whether the reading keeps the emails of the key
+// sets and the rule of key is email, as a plain value.
+func (fr *formReading) emailKey(table, key string) bool {
+	if fr.set == nil {
+		return false
+	}
+	kr, ok := fr.table.Keys().Rule(table, key)
+	return ok && kr.Fields == nil && kr.Rule == packs.Email
 }
 
 // reads reports whether a definitions block of the reading reads the
@@ -1167,6 +1251,7 @@ func (fr *formReading) token(tok dump.Token, r *run) {
 	case tok.Column >= 0 && tok.Column < len(fr.want) && fr.want[tok.Column]:
 		c := tok.Column
 		if c == fr.valueCol && fr.keyCol >= 0 && fr.got[fr.keyCol] && !fr.reads(r.stmt.Table, string(fr.vals[fr.keyCol])) &&
+			!fr.emailKey(r.stmt.Table, string(fr.vals[fr.keyCol])) &&
 			!slices.ContainsFunc(fr.blocks, func(b formBlock) bool { return b.value == c && len(b.f.Keys) == 0 }) {
 			return
 		}
@@ -1176,14 +1261,19 @@ func (fr *formReading) token(tok dump.Token, r *run) {
 	}
 }
 
-// row adds the definitions, the submitter, and the payment's entry of a
-// row.
+// row adds the definitions, the submitter, the payment's entry, and the
+// email of the key set of a row.
 func (fr *formReading) row(r *run) {
 	val := func(c int) []byte {
 		if c < 0 || !fr.got[c] {
 			return nil
 		}
 		return fr.vals[c]
+	}
+	if fr.set != nil && fr.got[fr.keyCol] && fr.emailKey(r.stmt.Table, string(val(fr.keyCol))) {
+		if e, ok := id(val(fr.set.entry)); ok && len(val(fr.valueCol)) > 0 {
+			r.forms.site(fr.set.site).emails[e] = r.forms.digest(val(fr.valueCol))
+		}
 	}
 	for i := range fr.blocks {
 		b := &fr.blocks[i]

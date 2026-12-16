@@ -397,6 +397,9 @@ func formRule(n *yaml.Node) (Rule, error) {
 	if err := checkRule(r); err != nil {
 		return "", withLine(n.Line, err)
 	}
+	if r == EmailSlug {
+		return "", withLine(n.Line, errNotColumn)
+	}
 	return r, nil
 }
 

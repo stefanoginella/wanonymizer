@@ -41,7 +41,10 @@
 //     value below (M-005 D-15). A rule of a column, a key, or a field
 //     can also be the literal rule, the map {value: "<text>"}: a text
 //     of UTF-8, not empty, that takes the place of the value (M-007
-//     D-07); an empty or NULL value stays as it is.
+//     D-07); an empty or NULL value stays as it is. A column's rule,
+//     and no key's or field's, can also be email-slug, the slug of the
+//     email replacement of the one other column that its columns map (a
+//     table's or a when block's) rules email (M-008 D-03).
 //   - keys: a table of keys and values, such as usermeta: the key
 //     column, the value column, customer and address as for a table
 //     (the customer key named exactly, kept; an address names keys
@@ -242,6 +245,15 @@ const (
 	// name or, with none, the payer's email.
 	NameOrEmail Rule = "name-or-email"
 
+	// EmailSlug gives a column the slug that WordPress's sanitize_title
+	// makes of the email rule's replacement of another column of its row,
+	// with its @ written as - (M-008 D-03): a Flamingo contact's
+	// post_name, made from its post_title email. A column rule only: the
+	// columns map that names it (a table's or a when block's) rules
+	// exactly one other column email, the source, which KeyRule.Value
+	// names.
+	EmailSlug Rule = "email-slug"
+
 	// EmptyAll empties every string under a field's path, whatever the
 	// shape there, and keeps its keys, numbers, booleans, nulls, and
 	// structure: a rule of a serialized or JSON field only (report
@@ -264,7 +276,7 @@ var rules = map[Rule]bool{
 	IP: true, Filler: true, PostPassword: true, EmptyList: true,
 	Phone: true, Street: true, Company: true, City: true, Postcode: true,
 	EmailOrID: true, IDEmail: true, EmailList: true, Hash: true,
-	FileURL: true, EmailsInText: true, NameOrEmail: true,
+	FileURL: true, EmailsInText: true, NameOrEmail: true, EmailSlug: true,
 }
 
 // Action is the whole-table choice of a pack table (M-006 D-01), or ""
@@ -711,6 +723,7 @@ var builtinPacks = []builtinPack{
 	{file: "woocommerce-bookings.yaml", name: "Bookings", extension: true},
 	{file: "gravity-forms.yaml", name: "Gravity Forms"},
 	{file: "wpforms.yaml", name: "WPForms"},
+	{file: "contact-form-7.yaml", name: "Contact Form 7"},
 }
 
 // Core returns the core pack, decoded from the embedded core.yaml.
@@ -1914,6 +1927,9 @@ func newTable(tf tableFile) (*Table, error) {
 		}
 		t.rules[key] = rule
 	}
+	if err := slugSources(t.rules); err != nil {
+		return nil, fmt.Errorf("%s: %w", tf.Suffix, err)
+	}
 	if tf.Keys != nil {
 		k, err := t.newKeys(*tf.Keys)
 		if err != nil {
@@ -2048,6 +2064,11 @@ func checkAction(tf tableFile) error {
 	return nil
 }
 
+// errNotColumn is the error of an email-slug rule outside a column's
+// rules: a key, a field, or a field type has no other column of its row
+// to read (M-008 D-03).
+var errNotColumn = fmt.Errorf("%s is a rule of a column only", EmailSlug)
+
 // checkRule reports whether rule is a rule of a column or a field.
 func checkRule(rule Rule) error {
 	if rule == Literal {
@@ -2063,6 +2084,54 @@ func checkRule(rule Rule) error {
 		return fmt.Errorf("unknown rule %q", rule)
 	}
 	return nil
+}
+
+// slugSources sets the source of each email-slug rule of cols, the
+// column rules of a table or of a when block (M-008 D-03): the one
+// other column that cols rules email, by its name in lower case in
+// KeyRule.Value. A map with an email-slug rule and no or several email
+// columns fails, so a slug never depends on the order of the columns.
+func slugSources(cols map[string]KeyRule) error {
+	var emails []string
+	for _, c := range slices.Sorted(maps.Keys(cols)) {
+		if cols[c].Rule == Email {
+			emails = append(emails, c)
+		}
+	}
+	for _, c := range slices.Sorted(maps.Keys(cols)) {
+		r := cols[c]
+		if r.Rule != EmailSlug {
+			continue
+		}
+		if len(emails) != 1 {
+			return fmt.Errorf("column %s: %s needs exactly one column ruled %s beside it, found %d", c, EmailSlug, Email, len(emails))
+		}
+		r.Value = emails[0]
+		cols[c] = r
+	}
+	return nil
+}
+
+// SlugSources returns the columns, in lower case and sorted, whose
+// values an email-slug rule of the table or of its when blocks reads
+// (M-008 D-03): the run holds a row until it has read them.
+func (t *Table) SlugSources() []string {
+	var out []string
+	add := func(r KeyRule) {
+		if r.Rule == EmailSlug && !slices.Contains(out, r.Value) {
+			out = append(out, r.Value)
+		}
+	}
+	for _, r := range t.rules {
+		add(r)
+	}
+	for _, b := range t.whens {
+		for _, r := range b.cols {
+			add(r)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // uses reports whether a rule of the table, of a column, a field, a when
@@ -2140,6 +2209,9 @@ func (t *Table) addWhens(suffix string, blocks []whenFile) error {
 				return fmt.Errorf("%s: %s: column %s is named twice", suffix, label, c)
 			}
 			b.cols[key] = rule
+		}
+		if err := slugSources(b.cols); err != nil {
+			return fmt.Errorf("%s: %s: %w", suffix, label, err)
 		}
 		t.whens = append(t.whens, b)
 	}

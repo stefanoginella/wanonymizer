@@ -631,6 +631,10 @@ type run struct {
 	whenCols []int
 	hasWhen  bool
 	whenVals []string
+	// slugCols: the positions of the columns whose values an email-slug
+	// rule reads (Table.SlugSources), held until the row is decided
+	// (M-008 D-03).
+	slugCols []int
 	// swept: by value position, whether the run may sweep a value of the
 	// column, so that the workers detect in it (ahead.go); anySwept:
 	// whether it may sweep any. A new slice for each INSERT, since the
@@ -775,7 +779,8 @@ type rowState struct {
 	fdefs bool
 	// fperson: the submitter of the form entry whose key set the row is
 	// in, whose new names a name of another key of the entry takes where
-	// it is the user's account name (D-02); nil for none.
+	// it is the user's account name (D-02), or with none, the user whose
+	// original email a key of the set ruled email holds; nil for none.
 	fperson *customer
 	// fentry: the row is of a table of form entries (M-008), whose name
 	// rules give a full name of its own as the entries' parts do
@@ -1054,7 +1059,7 @@ func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column, k ki
 	r.tableStrict = r.strictFor(table)
 	r.cols = r.cols[:0]
 	r.keyCol, r.valueCol, r.hasWhen = -1, -1, false
-	r.whenCols = r.whenCols[:0]
+	r.whenCols, r.slugCols = r.whenCols[:0], r.slugCols[:0]
 	for range table.WhenColumns() {
 		r.whenCols = append(r.whenCols, -1)
 	}
@@ -1078,7 +1083,7 @@ func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column, k ki
 		rule := kr.Rule
 		lower := strings.ToLower(name)
 		c := column{name: name, length: byName[lower].length, unique: byName[lower].unique, rule: rule}
-		if kr.Fields != nil || rule == packs.Literal {
+		if kr.Fields != nil || rule == packs.Literal || rule == packs.EmailSlug {
 			c.fields = kr
 		}
 		r.cols = append(r.cols, c)
@@ -1098,6 +1103,9 @@ func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column, k ki
 		}
 		if w := slices.Index(table.WhenColumns(), lower); w >= 0 && r.whenCols[w] < 0 {
 			r.whenCols[w], r.hasWhen = i, true
+		}
+		if slices.Contains(table.SlugSources(), lower) {
+			r.slugCols = append(r.slugCols, i)
 		}
 		switch rule {
 		case packs.Login:
@@ -1917,6 +1925,11 @@ func (r *run) ready() bool {
 			return false
 		}
 	}
+	for _, c := range r.slugCols {
+		if at[c] < 0 {
+			return false
+		}
+	}
 	for _, cols := range r.addrCols {
 		for _, c := range cols {
 			if c >= 0 && at[c] < 0 {
@@ -2101,6 +2114,11 @@ func (r *run) decide() error {
 			return err
 		}
 		row.fperson = r.frow[r.fcols.setBlock].person
+		if row.fperson == nil && r.keyCol >= 0 {
+			// A key set with no submitter: the user whose original email
+			// its key ruled email holds (M-008 D-02).
+			row.fperson = r.formSetPerson()
+		}
 	} else if withForms && r.fcols.payBlock >= 0 {
 		// A payment's row, with the submitter of its payment's entry
 		// (M-008 D-17).
@@ -2389,6 +2407,9 @@ func (r *run) value(tok dump.Token, c int) error {
 	if rule == packs.EmailsInText {
 		return r.sweptTextColumn(tok, c)
 	}
+	if rule == packs.EmailSlug {
+		return r.emailSlugColumn(c, fields.Value)
+	}
 	if r.row.fperson != nil {
 		// A name of a form entry's row follows the entry's submitter
 		// where it is the user's account name, as in its key (M-008 D-02,
@@ -2424,6 +2445,59 @@ func (r *run) sweptTextColumn(tok dump.Token, c int) error {
 	}
 	s.changed.Add(counts)
 	return r.writeValue(v)
+}
+
+// emailSlugColumn writes the value of column c of a decided row, a
+// string that is not empty, under the email-slug rule (M-008 D-03): the
+// slug of the email rule's replacement of the row's column source, the
+// one that the source gets under the email rule, cut to the column's
+// declared length. A row with no value of the source, which the slug
+// was made from, gets an empty slug.
+func (r *run) emailSlugColumn(c int, source string) error {
+	src := slices.IndexFunc(r.cols, func(col column) bool { return strings.ToLower(col.name) == source })
+	var orig []byte
+	if src >= 0 {
+		orig = r.heldValue(src)
+	}
+	if len(orig) == 0 {
+		return r.writeValue(nil)
+	}
+	email, err := r.email(string(orig), r.cols[src].length)
+	if err != nil {
+		return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", r.cols[c].name, err))
+	}
+	v := emailSlug(email)
+	if limit := r.cols[c].length; limit > 0 && len(v) > limit {
+		v = strings.TrimRight(v[:limit], "-")
+	}
+	return r.writeValue([]byte(v))
+}
+
+// emailSlug returns the slug that Flamingo gives a contact of email
+// (class-contact.php): the email with its @ as -, through WordPress's
+// sanitize_title_with_dashes, which writes it in lower case, turns each
+// . and space into -, drops every other character but a-z, 0-9, _, and
+// -, and folds runs of - into one, with none at either end. A
+// replacement email is ASCII, so no accent or %-escape needs its steps.
+func emailSlug(email string) string {
+	var b strings.Builder
+	dash := false
+	for _, ch := range strings.ToLower(email) {
+		switch {
+		case ch == '@' || ch == '.' || ch == ' ' || ch == '-':
+			dash = true
+			continue
+		case ch >= 'a' && ch <= 'z' || ch >= '0' && ch <= '9' || ch == '_':
+		default:
+			continue
+		}
+		if dash && b.Len() > 0 {
+			b.WriteByte('-')
+		}
+		dash = false
+		b.WriteRune(ch)
+	}
+	return b.String()
 }
 
 // emptyColumn writes, with --strict, the value of column c of a decided

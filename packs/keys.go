@@ -332,6 +332,9 @@ func decodeRule(n *yaml.Node, key bool) (KeyRule, error) {
 				return KeyRule{}, err
 			}
 		}
+		if key && rule == EmailSlug {
+			return KeyRule{}, errNotColumn
+		}
 		return KeyRule{Rule: rule}, nil
 	case yaml.MappingNode:
 		if text, ok, err := literalOf(n); ok {
@@ -393,6 +396,9 @@ func decodeRule(n *yaml.Node, key bool) (KeyRule, error) {
 			if err := checkRule(rule); err != nil {
 				return KeyRule{}, fmt.Errorf("%s: %s: %w", form, path.Value, err)
 			}
+		}
+		if rule == EmailSlug {
+			return KeyRule{}, fmt.Errorf("%s: %s: %w", form, path.Value, errNotColumn)
 		}
 		out = append(out, Field{Path: path.Value, Rule: rule})
 	}
