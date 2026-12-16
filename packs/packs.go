@@ -1319,6 +1319,9 @@ func mergeTable(base, add tableFile, ov *replaced) (tableFile, error) {
 		return tableFile{}, err
 	}
 	out.Forms = mergeForms(base.Forms, add.Forms, ov)
+	if ov != nil && add.Keys != nil {
+		formKeysTaken(out.Forms, add.Keys.Rules, ov)
+	}
 	out.Columns, err = mergeRules(base.Columns, add.Columns, strings.ToLower, func(name, had string, a, b yaml.Node) (yaml.Node, error) {
 		return mergeRule(a, b, false, "", "column", name, had, s, ov)
 	})
@@ -1416,8 +1419,37 @@ func mergeTable(base, add tableFile, ov *replaced) (tableFile, error) {
 		if err != nil {
 			return tableFile{}, err
 		}
+		if ov != nil {
+			emptySlugOrphans(out.When[at].Columns, w.tested()+": column ", ov)
+		}
+	}
+	if ov != nil {
+		emptySlugOrphans(out.Columns, "column ", ov)
 	}
 	return out, nil
+}
+
+// emptySlugOrphans empties, in nodes, the columns of a config's merged
+// table or when block, each column ruled email-slug when no column of
+// nodes is ruled email any more: a config that rules the slug's source
+// otherwise leaves the slug no email to read, so the slug, which holds
+// the original email, is emptied and listed in ov with kind, as an
+// address's city and postcode are when its country is (M-006 D-14;
+// M-008 F-19).
+func emptySlugOrphans(nodes map[string]yaml.Node, kind string, ov *replaced) {
+	var slugs []string
+	for name, n := range nodes {
+		switch {
+		case n.Kind == yaml.ScalarNode && Rule(n.Value) == Email:
+			return
+		case n.Kind == yaml.ScalarNode && Rule(n.Value) == EmailSlug:
+			slugs = append(slugs, name)
+		}
+	}
+	for _, name := range slugs {
+		nodes[name] = *scalarNode(string(Empty))
+		ov.add(kind + name)
+	}
 }
 
 // mergeName returns the column or key that base names, or add when base

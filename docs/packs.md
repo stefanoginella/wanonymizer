@@ -862,7 +862,15 @@ replaces the built-in one:
   meets, the table's rule of each column that the block rules;
 - the `user`, `order`, or `customer` column, and the `customer` key;
 - a `forms` block: the config's block replaces each built-in block that
-  reads one value with it, but one of another reader on keys;
+  reads one value with it, but a built-in entries block of another
+  reader on keys, which stays beside it; a config entries block on keys
+  that can match a built-in definitions block's keys replaces that
+  block too, of any reader, so the definitions that it read no longer
+  type their entries (a config `keys: ["_f*"]` of `ninja-forms` takes
+  Contact Form 7's `_form`, and Flamingo's values become filler of no
+  known type); and a config key rule that can match a key of a built-in
+  forms block takes that key from the block, its rule in place of the
+  block's;
 - an address: the config's address replaces each built-in address that
   shares one of its fields, and a field whose rule the config changes
   leaves its address. An address left without its country, or without
@@ -900,7 +908,11 @@ table's suffix and what it ruled:
 - `address <fields>` for a table's address, `keys address <fields>` for
   one of a keys block, and `field <column or key> address <fields>` for
   one inside a value, the fields joined by `, `;
-- `forms <reader> <role>`, such as `forms gravity-forms entries`;
+- `forms <reader> <role>`, such as `forms gravity-forms entries`, for
+  a block that a config block replaced, and
+  `forms <reader> <role> for key <config key>`, such as
+  `forms ninja-forms entries for key _field_7`, for a block whose keys
+  a config key rule can take;
 - `locations`.
 
 The lines come sorted by the table's suffix, then by what each rule

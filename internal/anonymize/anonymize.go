@@ -2004,7 +2004,9 @@ func (r *run) decide() error {
 		key := r.heldValue(r.keyCol)
 		kr, ok := r.table.Keys().Rule(r.stmt.Table, string(key))
 		fkey, fdefs := -1, false
-		if withForms {
+		if _, cfg := r.table.Keys().ConfigRule(r.stmt.Table, string(key)); withForms && !cfg {
+			// A config key rule takes its keys from the forms blocks of
+			// the packs (M-006 D-02).
 			fkey, fdefs = r.formKey(key)
 		}
 		switch {

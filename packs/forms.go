@@ -566,6 +566,24 @@ func (t *Table) addForms(suffix string, blocks []*Forms) error {
 	return nil
 }
 
+// formKeysTaken lists in ov each forms block of blocks, the merged blocks
+// of a table, whose keys a key rule of rules, the config's, can match:
+// the config's rule takes such a key from the block (M-006 D-02, M-008
+// F-18), listed as forms <reader> <role> for key <name>.
+func formKeysTaken(blocks []formsFile, rules map[string]yaml.Node, ov *replaced) {
+	for name := range rules {
+		for _, b := range blocks {
+			f, err := newForms(b)
+			if err != nil {
+				continue
+			}
+			if slices.ContainsFunc(f.Keys, func(k string) bool { return globsMeet(keyGlob(k), keyGlob(name)) }) {
+				ov.add(f.label() + " for key " + name)
+			}
+		}
+	}
+}
+
 // mergeForms returns the forms blocks of base, a table of an earlier
 // pack, with those of add, a table of a later pack with its suffix: a
 // block of add equal to one of base's once, every other after base's,

@@ -172,6 +172,15 @@ func (k *Keys) Rule(table, key string) (KeyRule, bool) {
 	return KeyRule{}, false
 }
 
+// ConfigRule returns the rule of a key in the dump table named table
+// that a project's config gives (M-006 D-02), as Rule finds it, and
+// false when no rule of the config matches it: a config key rule takes
+// the key from a forms block of the packs too (M-008 F-18).
+func (k *Keys) ConfigRule(table, key string) (KeyRule, bool) {
+	prefix := strings.TrimSuffix(LowerASCII(table), k.suffix)
+	return k.tiers[0].rule(prefix, LowerASCII(key))
+}
+
 // all returns every rule of the keys.
 func (k *Keys) all() []KeyRule {
 	var out []KeyRule
