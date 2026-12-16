@@ -1,0 +1,251 @@
+# The Ninja Forms pack: the rules for the data of Ninja Forms 3.16.3 (M-008, R-011).
+#
+# It loads after the Fluent Forms pack, in the order of the built-in
+# packs in packs/packs.go: a table here whose suffix is the suffix of a
+# core table (postmeta, posts, options) names no match columns, and its
+# rules, keys, and forms blocks merge into that table's; a column or key
+# that two packs rule differently fails the load. The format, the rules,
+# and what happens to a table, a column, or a key without a rule are
+# those of core.yaml; the forms blocks are those of docs/packs.md "Form
+# plugins".
+#
+# Written from the wordpress.org zip of Ninja Forms 3.16.3; its paid
+# add-ons (Stripe, Mailchimp, File Uploads, …) are not read. Ninja Forms
+# stores each submission as an nf_sub post, each saved field under a
+# _field_<id> meta key, and the field's type in nf3_fields, which a
+# mysqldump writes before postmeta; a repeater's value is a serialized
+# array of its children (<repeater id>.<n>_<index>), typed by the
+# repeater's fields setting in nf3_field_meta (D-05). A value of a type
+# that the map below does not name (an add-on's, such as file_upload),
+# of a deleted field, or of a site with no nf3_fields in the dump
+# becomes filler, counted (D-12). Names, emails, and phones get their
+# kinds, a logged-in submitter's name equal to the account's the user's
+# new name (D-02); an address keeps its country and state, its street
+# lines get the fixed street value, its city the fixed city value, and
+# its postcode one drawn again valid for the country, or each digit
+# drawn again when the entry holds no country (D-13); free text becomes
+# filler (D-01); a signature is emptied; choices, numbers, ratings,
+# consents, products, and dates are kept and swept (D-10); card fields,
+# passwords, and captcha responses, which Ninja Forms does not save, are
+# emptied if a value is there (D-08). The form definitions keep every
+# byte but the email actions' literal addresses, which get the run's
+# email replacement, and their sender names, which get a name, their
+# merge tags kept, in nf3_action_meta and in its copies in nf3_chunks
+# and nf3_upgrades. A submission held for a payment (_wp_session_<id>)
+# is emptied (D-09), the captcha secrets, add-on licenses, and the
+# PayPal signing secret are emptied, and the PayPal IDs are kept (D-08).
+format: 1
+
+tables:
+  # wp_nf3_fields: each field of each form, with its type. A row is the
+  # definition that the entries are typed by (the field's ID and its
+  # type), kept byte for byte and not swept, its label, key, and default
+  # value included.
+  - suffix: nf3_fields
+    match: [id, type]
+    columns:
+      id: keep
+    forms:
+      - {role: definitions, reader: ninja-forms, field: id, value: type}
+
+  # wp_nf3_field_meta: each field's settings, a table of keys whose
+  # key and value pair is stored twice (key and value, meta_key and
+  # meta_value). A repeater's fields setting, the type of each of its
+  # children, is a definition, kept byte for byte and not swept; every
+  # other setting (label, default, placeholder, options, …) is kept and
+  # swept.
+  - suffix: nf3_field_meta
+    match: [id, parent_id, meta_key, meta_value]
+    columns:
+      id: keep
+      parent_id: keep
+      key: keep
+      value: keep
+      meta_key: keep
+    keys:
+      key: meta_key
+      value: meta_value
+      rules:
+        "*": keep
+    forms:
+      - {role: definitions, reader: ninja-forms, field: parent_id, keys: [fields]}
+
+  # wp_nf3_action_meta: each action's settings, with the same doubled
+  # pair. An email action's recipients, reply-to, sender, CC, and BCC are
+  # lists of addresses whose merge tags ({wp:admin_email},
+  # {field:email_1}) are kept and each literal address gets the run's
+  # email replacement, in both pairs alike; the sender's name gets a
+  # name. The subject, the message, and every other setting are kept and
+  # swept.
+  - suffix: nf3_action_meta
+    match: [id, parent_id, key, value, meta_key, meta_value]
+    columns:
+      id: keep
+      parent_id: keep
+      key: keep
+      value: keep
+      meta_key: keep
+      meta_value: keep
+    when:
+      - {column: key, value: to, columns: {value: email-list}}
+      - {column: key, value: reply_to, columns: {value: email-list}}
+      - {column: key, value: from_address, columns: {value: email-list}}
+      - {column: key, value: cc, columns: {value: email-list}}
+      - {column: key, value: bcc, columns: {value: email-list}}
+      - {column: key, value: from_name, columns: {value: name}}
+      - {column: meta_key, value: to, columns: {meta_value: email-list}}
+      - {column: meta_key, value: reply_to, columns: {meta_value: email-list}}
+      - {column: meta_key, value: from_address, columns: {meta_value: email-list}}
+      - {column: meta_key, value: cc, columns: {meta_value: email-list}}
+      - {column: meta_key, value: bcc, columns: {meta_value: email-list}}
+      - {column: meta_key, value: from_name, columns: {meta_value: name}}
+
+  # wp_nf3_chunks: the JSON of a form being published, in chunks. The
+  # email actions in it get the rules of nf3_action_meta; the rest is
+  # kept and swept. A chunk that is a part of the JSON, not a whole
+  # value, cannot be read, so it is emptied.
+  - suffix: nf3_chunks
+    match: [id, name, value]
+    columns:
+      id: keep
+      name: keep
+      value:
+        json:
+          "**.to": email-list
+          "**.reply_to": email-list
+          "**.from_address": email-list
+          "**.cc": email-list
+          "**.bcc": email-list
+          "**.from_name": name
+
+  # wp_nf3_upgrades: each form's definition as the 2.9 upgrade cached it,
+  # serialized, each action serialized again inside it. The email actions
+  # get the rules of nf3_action_meta; the rest is kept and swept.
+  - suffix: nf3_upgrades
+    match: [id, cache, stage]
+    columns:
+      id: keep
+      stage: keep
+      maintenance: keep
+      cache:
+        serialized:
+          actions.*.to: email-list
+          actions.*.reply_to: email-list
+          actions.*.from_address: email-list
+          actions.*.cc: email-list
+          actions.*.bcc: email-list
+          actions.*.from_name: name
+
+  # wp_postmeta: the meta of the nf_sub submissions.
+  - suffix: postmeta
+    keys:
+      rules:
+        # The form, the sequence number, the read and export marks, the
+        # totals and calculations, and the PayPal order and transaction
+        # IDs, status, and environment: kept and swept (D-08).
+        _form_id: keep
+        _seq_num: keep
+        is_unread: keep
+        export_timestamp: keep
+        calculations: keep
+        product_fields: keep
+        paypal_order_id: keep
+        paypal_transaction_id: keep
+        paypal_status: keep
+        _total: keep
+        _currency: keep
+        _environment: keep
+        _refunded: keep
+    forms:
+      # A submission's fields, by the type of the field of their ID in
+      # nf3_fields, a repeater's children by its fields setting.
+      - role: entries
+        reader: ninja-forms
+        entry: post_id
+        keys: ["_field_*"]
+        types:
+          firstname: first-name
+          lastname: last-name
+          email: email
+          phone: phone
+          # An address: the street lines the fixed street value, the city
+          # the fixed city value, the postcode drawn again valid for the
+          # entry's country, the country and state kept (D-13).
+          address: street
+          address2: street
+          city: city
+          zip: postcode
+          listcountry: country
+          liststate: state
+          # Free text: filler of its byte length (D-01).
+          textbox: filler
+          textarea: filler
+          hidden: filler
+          # A signature (a typed name or a drawn image): emptied.
+          signature: empty
+          # Card fields, passwords, and captcha responses: emptied
+          # (D-08).
+          creditcard: empty
+          creditcardnumber: empty
+          creditcardcvc: empty
+          creditcardexpiration: empty
+          creditcardfullname: empty
+          creditcardzip: empty
+          password: empty
+          passwordconfirm: empty
+          recaptcha: empty
+          recaptcha_v3: empty
+          hcaptcha: empty
+          turnstile: empty
+          # Choices, numbers, ratings, consents, products, and dates:
+          # kept and swept (D-10).
+          listselect: keep
+          listradio: keep
+          listcheckbox: keep
+          listmultiselect: keep
+          listimage: keep
+          listmodifier: keep
+          checkbox: keep
+          color: keep
+          number: keep
+          starrating: keep
+          terms: keep
+          spam: keep
+          product: keep
+          quantity: keep
+          shipping: keep
+          total: keep
+          date: keep
+
+  # wp_posts: the nf_sub submissions. The submitter of each is the post's
+  # author, a user ID or 0 for a guest (D-02).
+  - suffix: posts
+    forms:
+      - {role: entries, reader: ninja-forms, entry: ID, user: post_author}
+
+  # wp_options: the plugin's settings and a submission halted for a
+  # payment.
+  - suffix: options
+    keys:
+      rules:
+        # The settings, serialized: the reCAPTCHA, hCaptcha, and Turnstile
+        # secrets and the add-on licenses are emptied; the site keys and
+        # every other setting are kept and swept. An add-on license is
+        # <product>_license, its product the add-on's own name: those
+        # that the pack does not list are kept and swept.
+        ninja_forms_settings:
+          serialized:
+            recaptcha_secret_key: empty
+            recaptcha_secret_key_3: empty
+            hcaptcha_secret_key: empty
+            turnstile_secret_key: empty
+            ninja-forms-mail-chimp_license: empty
+        # The PayPal connection: the signing secret is emptied; the
+        # merchant ID and the rest are kept and swept (D-08).
+        nf_paypal_connect:
+          serialized:
+            credential: empty
+        # A submission halted for a payment: the form's data and the
+        # values so far, emptied (D-09); its expiry is kept.
+        _wp_session_*: empty
+        _wp_session_expires_*: keep
