@@ -422,9 +422,11 @@ func formTypes(n *yaml.Node) (map[string]formType, error) {
 		if v.Kind != yaml.MappingNode || len(v.Content) == 0 {
 			return nil, withLine(v.Line, fmt.Errorf("%s: a rule, or a map of its inputs to rules", name.Value))
 		}
-		if len(v.Content) == 2 && v.Content[0].Value == string(Literal) {
+		if len(v.Content) == 2 && v.Content[0].Value == string(Literal) && !isFormRule(v.Content[1]) {
 			// The literal rule's map, {value: <text>}: no type takes it,
-			// and the error quotes no text of it (M-007 D-07).
+			// and the error quotes no text of it (M-007 D-07). A map whose
+			// one input is value, WPForms' input name, with a rule of a
+			// field type, is a map of inputs (F-115).
 			return nil, withLine(v.Line, fmt.Errorf("%s: the literal rule is no rule of a field type", name.Value))
 		}
 		inputs := make(map[string]Rule, len(v.Content)/2)
@@ -449,6 +451,16 @@ func formTypes(n *yaml.Node) (map[string]formType, error) {
 		out[low] = formType{inputs: inputs}
 	}
 	return out, nil
+}
+
+// isFormRule reports whether n is the rule of a field type or input,
+// which formRule decodes.
+func isFormRule(n *yaml.Node) bool {
+	if n.Kind != yaml.ScalarNode {
+		return false
+	}
+	_, err := formRule(n)
+	return err == nil
 }
 
 // formRule decodes the rule of a field type or input: a column rule of
