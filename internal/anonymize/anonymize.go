@@ -2917,12 +2917,12 @@ func (r *run) replace(rule packs.Rule, orig []byte, limit int, cs dump.Charset) 
 
 // nameWithTags returns the sender-name rule's replacement of orig, a
 // form notification's sender name, whose merge tags ({site_name},
-// {wp:site_title}, {Name (First):1.3}, [your-name]) keep their bytes
-// (M-008 AC-03): a value that holds no other letter
+// {wp:site_title}, {Name (First):1.3}, {inputs.email}, {field_id="3"})
+// keep their bytes (M-008 AC-03): a value that holds no other letter
 // stays as it is, and each run of text between the tags that holds a
 // letter gets a name of its own (nameValue), its spaces kept. A tag is
-// a {…} or […] with no bracket of its kind and no @ inside, as a merge
-// tag of email-list is (notAddress).
+// one of mergeTags, so a name in brackets or braces ([Ann Lee], {Ann
+// Lee}) gets a name (F-118).
 func (r *run) nameWithTags(orig string, limit int) (string, error) {
 	tags := mergeTags(orig)
 	if len(tags) == 0 {
@@ -2969,26 +2969,117 @@ func (r *run) nameWithTags(orig string, limit int) (string, error) {
 }
 
 // mergeTags returns the byte spans of the merge tags of s, in order: a
-// {…} or […] with no bracket of its kind and no @ inside.
+// {…} with no brace and no @ inside, whose text is a merge tag of the
+// grammar of one of the four plugins whose sender names the rule takes
+// (mergeTagText). None of them writes a tag in square brackets (F-118).
 func mergeTags(s string) [][2]int {
 	var out [][2]int
 	for i := 0; i < len(s); i++ {
-		open := s[i]
-		if open != '{' && open != '[' {
+		if s[i] != '{' {
 			continue
 		}
-		end := byte('}')
-		if open == '[' {
-			end = ']'
-		}
-		j := strings.IndexAny(s[i+1:], string(open)+string(end)+"@")
-		if j < 0 || s[i+1+j] != end || j == 0 {
+		j := strings.IndexAny(s[i+1:], "{}@")
+		if j < 0 || s[i+1+j] != '}' || !mergeTagText(s[i+1:i+1+j]) {
 			continue
 		}
 		out = append(out, [2]int{i, i + j + 2})
 		i += j + 1
 	}
 	return out
+}
+
+// mergeTagText reports whether t, the text inside a {…}, is a merge tag
+// of Gravity Forms, Fluent Forms, Ninja Forms, or WPForms (F-118):
+//
+//   - a word: {admin_email}, {site_name}, {all_fields};
+//   - words joined by dots, Fluent Forms': {inputs.email},
+//     {wp.admin_email}, {inputs.names.first_name};
+//   - a word, a colon, and a value with no space, Ninja Forms' and
+//     Gravity Forms': {wp:site_title}, {field:email_1},
+//     {user:display_name}, {all_fields:noadmin};
+//   - a field label, a colon, a field or input ID, and maybe a colon and
+//     a modifier, Gravity Forms': {Name (First):1.3}, {Email:2:value};
+//   - a word and attributes word="value", WPForms': {field_id="3"},
+//     {query_var key="ref"}, {date format="m/d/Y"}.
+//
+// A word is ASCII letters, digits, and _, not starting with a digit;
+// a dot-joined part may hold - too. Any other braced text, such as a
+// name with a space ({Ann Lee}), is no tag.
+func mergeTagText(t string) bool {
+	word := func(s string) bool {
+		if s == "" || s[0] >= '0' && s[0] <= '9' {
+			return false
+		}
+		return strings.IndexFunc(s, func(c rune) bool { return !isWordByte(c) }) < 0
+	}
+	if word(t) {
+		return true
+	}
+	if parts := strings.Split(t, "."); len(parts) > 1 && word(parts[0]) {
+		dotted := true
+		for _, p := range parts[1:] {
+			if p == "" || strings.IndexFunc(p, func(c rune) bool { return !isWordByte(c) && c != '-' }) >= 0 {
+				dotted = false
+			}
+		}
+		if dotted {
+			return true
+		}
+	}
+	if head, rest, ok := strings.Cut(t, ":"); ok {
+		if word(head) && rest != "" && !strings.ContainsAny(rest, " \t\r\n") {
+			return true
+		}
+		if strings.TrimSpace(head) != "" && gfFieldRef(rest) {
+			return true
+		}
+	}
+	return wpformsTag(t, word)
+}
+
+// isWordByte reports whether c is an ASCII letter, digit, or _.
+func isWordByte(c rune) bool {
+	return c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+}
+
+// gfFieldRef reports whether s, the text after a Gravity Forms merge
+// tag's label and colon, is a field or input ID (digits, maybe a dot
+// and digits) and maybe a colon and a modifier with no space.
+func gfFieldRef(s string) bool {
+	ref, mod, hasMod := strings.Cut(s, ":")
+	if hasMod && (mod == "" || strings.ContainsAny(mod, " \t\r\n")) {
+		return false
+	}
+	field, input, dotted := strings.Cut(ref, ".")
+	digits := func(d string) bool { return d != "" && strings.Trim(d, "0123456789") == "" }
+	return digits(field) && (!dotted || digits(input))
+}
+
+// wpformsTag reports whether t is a WPForms merge tag with attributes:
+// word="value" pairs, each after a space, the first maybe right at the
+// start ({field_id="3"}) or after a word and a space ({query_var
+// key="ref"}); a value holds no ".
+func wpformsTag(t string, word func(string) bool) bool {
+	rest := t
+	if head, tail, ok := strings.Cut(t, " "); ok && word(head) {
+		rest = tail
+	}
+	attrs := 0
+	for {
+		rest = strings.TrimLeft(rest, " ")
+		if rest == "" {
+			return attrs > 0
+		}
+		name, after, ok := strings.Cut(rest, `="`)
+		if !ok || !word(name) {
+			return false
+		}
+		_, tail, ok := strings.Cut(after, `"`)
+		if !ok || tail != "" && tail[0] != ' ' {
+			return false
+		}
+		rest, attrs = tail, attrs+1
+	}
 }
 
 // nameValue returns the name rule's replacement of orig: in a form
