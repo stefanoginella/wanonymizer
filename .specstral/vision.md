@@ -10,6 +10,6 @@ WordPress developers, agencies, and support teams who receive or produce databas
 
 ## Outcome
 
-- A user pipes a dump through one command and gets a dump with no known personal data and no keys, which imports into a blank site and behaves like the original: logins, orders, and WooCommerce shipping and tax rules work.
+- A user runs one command on a dump file, on their machine or on the server where the dump was made, and gets a dump with no known personal data and no keys, which imports into a blank site and behaves like the original: logins, orders, and WooCommerce shipping and tax rules work.
 - The user knows what the tool did: each run reports what was replaced, removed, and swept, and the risk that stays. The tool promises no legal status ([R-002](research/R-002-gdpr-anonymisation.md)).
 - A site with a custom plugin is covered by a few lines of project config, and a new plugin by a rule pack that anyone can contribute.

@@ -2,7 +2,6 @@
 
 ## Next
 
-- Drop stdin input: the run reads only a regular file, plain or gzip, so the one-pass mode and what serves it go (B-043, B-042).
 - Quick: Report and error leaks (B-029, B-039, B-040, B-041)
 - Quick: WooCommerce pack gaps (B-022, B-023, B-030, B-031, B-032, B-035, B-036)
 - Quick: Replacement fixes (B-038)
@@ -53,8 +52,6 @@
 - B-039: A dump table or column name that holds a never entry reaches stderr and the JSON report as it is, against M-006.AC-07 (M-006 F-56, `internal/anonymize/anonymize.go:300`) (added 2026-12-16)
 - B-040: An error that stops a run names a column or table that holds an always entry, against M-006.AC-07 (M-006 F-57, `internal/anonymize/anonymize.go:2102`, also :1124, :912) (added 2026-12-16)
 - B-041: A name filler in the report next to the identifier that the output keeps maps the filler back to its always entry; mask the occurrence, as the fallback does (M-006 F-58, `internal/always/always.go:186`) (added 2026-12-16)
-- B-042: On stdin, a config users table that takes `users` draws two users per row, so a row with no login and no email gets a display name other than its known user's (M-006 F-87, `internal/anonymize/anonymize.go:885`) (added 2026-12-16)
-- B-043: Drop stdin input: the run reads only a regular file (plain or gzip) and refuses stdin, `-`, a pipe, a FIFO, and a `/dev` path; the one-pass mode goes with its report counts and advice, its tests, and the README section `FILE, stdin, and the names`; the CLI rule of `architecture.md` and the "pipes a dump" line of `vision.md` follow; the README suggests running the tool on the server when the raw dump should not leave it; output to stdout stays (added 2026-12-16)
 
 ## Deferred
 
