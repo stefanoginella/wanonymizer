@@ -1031,7 +1031,7 @@ as a message (a `flamingo_inbound` post) and each sender as a contact
 | `fluentform_submissions.response`, a JSON object keyed by field name | by each field's `element`, as above; the Stripe payer's name, email, phone, and billing address (`__stripe_*`, `__checkout_billing_address_details`) by their kinds, the country and state kept; the captcha responses and the payment method ID (`__stripe_payment_method_id`) emptied; the rest of the plugin's own keys kept, and swept |
 | `fluentform_entry_details`, a row per field and sub-field | by the field's `element` |
 | `fluentform_submissions.ip`, `fluentform_form_analytics.ip` | an address as in the comments |
-| `fluentform_draft_submissions` (Pro) | the resume `hash` emptied; `response` as a submission's, its referrer (`_wp_http_referer`, which can hold the resume link) emptied; `ip` by the IP rule |
+| `fluentform_draft_submissions` (Pro) | the resume `hash` emptied; `response` as a submission's, the Stripe payer's extras and the payment method ID too, its referrer (`_wp_http_referer`, which can hold the resume link) emptied; `ip` by the IP rule |
 | `fluentform_submission_meta` | a staff note (`_notes`) filler, and its author's name a name; `_entry_uid_hash`, which opens the public entry view and the double opt-in link, emptied; the gateways' IDs kept; every other key kept, and swept |
 | `form_fields` of `fluentform_forms`, the form's fields | kept byte for byte, not swept |
 | `fluentform_form_meta`: `notifications`, and the admin approval's `notification_emails` | the literal addresses replaced, merge tags kept; `fromName` a name; the subject and message kept, and swept |

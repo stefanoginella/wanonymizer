@@ -52,3 +52,35 @@ func TestFluentDraftReferrerIsEmptied(t *testing.T) {
 			wooRowByID(t, r.stdout, "wp_fluentform_draft_submissions", "1")[6])
 	}
 }
+
+// M-008 F-27 (D-08): a Fluent Forms draft of a payment form holds the
+// Stripe extras of a submission's response: the payment method ID is
+// emptied, the payer's name, email, and phone get their kinds, and the
+// billing address its street, city, and postcode rules, its country
+// kept.
+func TestFluentDraftRulesItsStripeExtrasAsASubmission(t *testing.T) {
+	const d = "'2026-11-30 09:00:00'"
+	resp := `{\"__stripe_payment_method_id\":\"pm_rcnryDraft01\",\"__stripe_name\":\"Rcnry-Ann Rcnry-Lee\",` +
+		`\"__stripe_email\":\"rcnry.draft@mail.test\",\"__stripe_phone\":\"+1 201-555-0142\",` +
+		`\"__checkout_billing_address_details\":{\"line1\":\"12 Rcnry Road\",\"city\":\"Rcnry-Town\",` +
+		`\"postal_code\":\"CB1 2AB\",\"country\":\"GB\"}}`
+	dump := formsDumpOf(t, [][2]string{
+		{"wp_fluentform_draft_submissions", `(1,1,'kcnryhash','saved_state_data',1,0,'` + resp + `',` +
+			`'https://site.test/contact/','Chrome','desktop','192.0.2.10',` + d + `,` + d + `)`},
+	})
+	r, _, _ := anonymizeDump(t, string(dump))
+	mustExit(t, r, 0)
+	got := jsonStrings(t, wooRowByID(t, r.stdout, "wp_fluentform_draft_submissions", "1")[ffDraftResponse])
+	if strings.Contains(string(r.stdout), "rcnry") || strings.Contains(string(r.stdout), "Rcnry") {
+		t.Errorf("the draft's response keeps a canary: %v", got)
+	}
+	if v := got["__stripe_payment_method_id"]; v != "" {
+		t.Errorf("__stripe_payment_method_id: %q, want it emptied (D-08)", v)
+	}
+	if v := got["__checkout_billing_address_details/line1"]; v != "1 Example Street" {
+		t.Errorf("billing line1: %q, want the fixed street", v)
+	}
+	if v := got["__checkout_billing_address_details/country"]; v != "GB" {
+		t.Errorf("billing country: %q, want it kept", v)
+	}
+}

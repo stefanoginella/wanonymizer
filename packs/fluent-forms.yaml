@@ -237,8 +237,9 @@ tables:
   # wp_fluentform_draft_submissions (Pro): Save and Resume drafts. The
   # resume hash, which opens the draft, is emptied, and so is the
   # referrer in response, which can hold the resume link
-  # (?fluent_state=); the IP gets the IP rule; the page URL is kept and
-  # swept. response holds the values so
+  # (?fluent_state=); the Stripe extras of a payment form's draft get
+  # the rules of a submission's (the payment method ID emptied); the IP
+  # gets the IP rule; the page URL is kept and swept. response holds the values so
   # far, as a submission's, by its fields' elements, a logged-in user's
   # names that user's new names (D-02). The form and user IDs, the type,
   # the step, the browser and device, and the dates are kept.
@@ -254,9 +255,24 @@ tables:
       response:
         json:
           _wp_http_referer: empty
+          __stripe_name: name
+          __stripe_email: email
+          __stripe_phone: phone
+          __stripe_payment_method_id: empty
+          __checkout_billing_address_details.line1: street
+          __checkout_billing_address_details.line2: street
+          __checkout_billing_address_details.city: city
+          __checkout_billing_address_details.state: keep
+          __checkout_billing_address_details.postal_code: postcode
+          __checkout_billing_address_details.country: keep
           g-recaptcha-response: empty
           h-captcha-response: empty
           cf-turnstile-response: empty
+        address:
+          - country: __checkout_billing_address_details.country
+            state: __checkout_billing_address_details.state
+            city: __checkout_billing_address_details.city
+            postcode: __checkout_billing_address_details.postal_code
       source_url: keep
       browser: keep
       device: keep
