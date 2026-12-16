@@ -13,7 +13,7 @@ changelog:
 
 M-006 builds the project config (`--config FILE` and its local `.local` file), the longest-suffix match (B-020 settled), config rules over built-in rules with each replaced rule in the report, whole-table `keep | sweep | empty`, the always list (`internal/always`, own Aho-Corasick, D-13) and the never list, the report keys, and `docs/packs.md`. The user amended the spec twice in review (D-19: a config table takes a built-in table whole and the report lists it; D-20: the filler keeps the entry's shape) and decided D-24 (digits drawn as digits) and D-25 (latin1 statements match both forms). AC tests: 7945060, ce86d27. Two reviews (87 findings, verifiers on every Medium+, two fix rounds each, re-reviewed); verify passed (`make check` in full, both AC-test commits red, DoD after the docs fix 3fcfcf2).
 
-Open blockers for the release (4): F-56, F-57, F-87, all on the edges of AC-07 and the known users; the saved reproduction tests of F-56 and F-87 are in `.specstral/.local/tmp/repro/` and `repro2/`.
+At the v0.0.1 release (2026-12-16) the user listed the four blockers, F-56, F-57, F-58, and F-87, all on the edges of AC-07 and the known users, as backlog rows B-039 to B-042.
 
 ## Checklist
 
@@ -35,13 +35,6 @@ Open blockers for the release (4): F-56, F-57, F-87, all on the edges of AC-07 a
 
 - 7945060: go test -short ./cmd/wanonymizer/ ./packs/ → 12 failing in cmd/wanonymizer (`--config` is not a flag: exit 2; `docs/packs.md` missing), packs_test does not build (no `packs.LoadWithConfig`, `packs.Override`); green by design: the AC-01 contrast that a run without `--config` ignores a `wanonymizer.yaml` in the working directory
 - ce86d27: go test -short -count=1 ./cmd/wanonymizer/ ./packs/ → 10 failing: a config action on a built-in suffix still fails with the D-10 load error, no `table, taken by` override, the always filler of a non-ASCII entry is ASCII only, the latin1 phrase stays, a varchar(24) value comes out at 25 characters (D-19, D-20)
-
-## Blockers
-
-- F-56: a dump name holding a never entry reaches stderr and the JSON report (AC-07); repro saved at `.specstral/.local/tmp/repro/never_name_report_repro_test.go`.
-- F-57: a run stop error names a column or table holding an always entry (AC-07: error messages).
-- F-58: a name filler in the report next to the kept identifier in the output maps the filler back to its entry; masking the occurrence (as the fallback does) would avoid it.
-- F-87: on stdin, a config users table that takes `users` draws two users per row; a row with no login and no email gets a display name other than its known user's; repro saved at `.specstral/.local/tmp/repro2/dup_user_known_repro_test.go`.
 
 ## Findings
 
@@ -87,9 +80,9 @@ Open blockers for the release (4): F-56, F-57, F-87, all on the edges of AC-07 a
 | F-53 | Low | low | no | security | docs/packs.md:685 | sensitive-data-exposure: a table name holding an entry reaches the report | fixed in dee4130 |
 | F-54 | Medium | high | no | correctness | internal/report/report.go:82 | wrong-result: the report says statements without rows were kept while their strings are rewritten | fixed in 4339fca (red: statements_line_always_repro_test.go) |
 | F-55 | Medium | high | no | security | packs/packs.go:1432 | sensitive-data-exposure: an override line names a config key pattern holding an always entry | fixed in dee4130 (red: override_name_repro_test.go) |
-| F-56 | Medium | high | yes | spec/intent | internal/anonymize/anonymize.go:300 | ac-not-met: a name holding a never entry reaches stderr and the JSON report (also security) | blocker |
-| F-57 | Medium | high | yes | spec/intent | internal/anonymize/anonymize.go:2102 | ac-not-met: a run stop error names a column or table holding an always entry (also :1124, :912; also security) | blocker |
-| F-58 | Medium | medium | no | security | internal/always/always.go:186 | sensitive-data-exposure: a name filler in the report next to the kept identifier in the output maps the filler back to its entry | blocker |
+| F-56 | Medium | high | yes | spec/intent | internal/anonymize/anonymize.go:300 | ac-not-met: a name holding a never entry reaches stderr and the JSON report (also security) | listed, B-039 |
+| F-57 | Medium | high | yes | spec/intent | internal/anonymize/anonymize.go:2102 | ac-not-met: a run stop error names a column or table holding an always entry (also :1124, :912; also security) | listed, B-040 |
+| F-58 | Medium | medium | no | security | internal/always/always.go:186 | sensitive-data-exposure: a name filler in the report next to the kept identifier in the output maps the filler back to its entry | listed, B-041 |
 | F-64 | High | high | no | correctness | internal/pseudo/always.go:99 | wrong-result: an always entry with no letter kept itself as its filler in every run, counted as replaced, and could mark the domain as changed (panel: 3 confirmed; also spec/intent, data/API, security, documentation) | fixed in 3490161 (D-24; red: always_letterless_repro_test.go: the entry itself in 256 of 256 draws, always_replaced 4 for 1 change) |
 | F-65 | Medium | high | no | spec/intent | internal/always/always.go:360 | regression: in a latin1 statement, an accented entry in UTF-8 bytes was no longer replaced in plain and serialized values (also data/API, correctness, security) | fixed in 3490161 (D-25; red: always_latin1_utf8_repro_test.go: always_replaced 2, want 6) |
 | F-69 | Medium | high | yes | documentation quality | README.md:694 | doc-wrong: "no password of the dump works" is false when a config takes `users` with `keep` | fixed in a27bffb |
@@ -102,7 +95,7 @@ Open blockers for the release (4): F-56, F-57, F-87, all on the edges of AC-07 a
 | F-84 | High | high | no | security | packs/packs.go:969 | sensitive-data-exposure: a taken users table gave the sweep no known users (panel: 2 confirmed at Medium, 1 refuted citing D-19) | fixed in c30cbcb (D-23; red: taken_users_known_repro_test.go: jdoe and Jane Doe stay) |
 | F-85 | Medium | high | yes | security | internal/anonymize/anonymize.go:867 | sensitive-data-exposure: on stdin, a taken users table gave the sweep no known users | fixed in 12494e6 (red: taken_users_known_stdin_repro_test.go: 6 subtests) |
 | F-86 | Medium | medium | yes | security | internal/always/always.go:209 | sensitive-data-exposure: an entry stored double-encoded (UTF-8 in a latin1 table, dumped over utf8mb4) is not matched | listed, B-027 (outside D-20 and D-25) |
-| F-87 | Medium | high | no | correctness | internal/anonymize/anonymize.go:885 | regression: on stdin, a config users table that takes `users` draws two users per row; a row with no login and no email gets a display name other than its known user's | blocker |
+| F-87 | Medium | high | no | correctness | internal/anonymize/anonymize.go:885 | regression: on stdin, a config users table that takes `users` draws two users per row; a row with no login and no email gets a display name other than its known user's | listed, B-042 |
 | F-59 | Low | medium | no | simplicity | internal/always/always.go:199 | duplicate-logic: toCP1252 copied cp1252.Encode | fixed in 3490161 |
 | F-60 | Low | medium | no | simplicity | internal/always/always.go:117 | unneeded-code: a nil test that could not decide | fixed in 3490161 |
 | F-62 | Low | high | no | performance | internal/always/always.go:316 | target-miss: latin1 values scanned twice | fixed in 3490161 |

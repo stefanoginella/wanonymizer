@@ -1,7 +1,7 @@
 ---
 id: I-001
 title: dump anonymizer
-status: active
+status: released
 ---
 
 ## Summary
