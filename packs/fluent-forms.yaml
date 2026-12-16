@@ -688,10 +688,16 @@ tables:
           serialized:
             misc.geo_provider_token: empty
         # The email summary's own recipients: the run's email
-        # replacement, merge tags kept.
+        # replacement, merge tags kept. Its settings (on or off, the
+        # recipients' kind, and the day) are kept, swept with no name,
+        # so that the email hint of the option's name turns none of them
+        # into an address.
         _fluentform_email_report_summary:
           serialized:
             custom_recipients: email-list
+            status: keep
+            send_to_type: keep
+            sending_day: keep
         # Stripe: the secret keys (encrypted, v2:…) are emptied; the
         # publishable keys, account IDs, and mode are kept and swept.
         fluentform_payment_settings_stripe:
