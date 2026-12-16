@@ -449,11 +449,16 @@ tables:
   # (email), copies (carboncopy), sender address, and reply-to address
   # are lists of addresses whose merge tags ({admin_email},
   # {field_id="2"}) are kept and each literal address gets the run's
-  # email replacement; the sender's name gets a name. Every other byte
-  # of the JSON is a definition, kept and not swept (sweep: false, D-30):
-  # a field's default values and placeholders, a provider's field map,
-  # a subject, and a message keep their bytes. A form's revisions (post
-  # type revision) are kept and swept as every revision is.
+  # email replacement; the sender's name gets a name. Each literal
+  # address in a notification's subject and message and in a
+  # confirmation's message gets the run's email replacement, the rest of
+  # the text kept and swept (emails-in-text, AC-03), as the legacy
+  # notification subject and confirmation message of a form before
+  # WPForms 1.4.3 (class-process.php:1565-1570, :1935-1943). Every other
+  # byte of the JSON is a definition, kept and not swept (sweep: false,
+  # D-30): a field's default values and placeholders and a provider's
+  # field map keep their bytes. A form's revisions (post type revision)
+  # are kept and swept as every revision is.
   - suffix: posts
     when:
       - column: post_type
@@ -466,6 +471,11 @@ tables:
               settings.notifications.*.sender_address: email-list
               settings.notifications.*.replyto: email-list
               settings.notifications.*.sender_name: sender-name
+              settings.notifications.*.subject: emails-in-text
+              settings.notifications.*.message: emails-in-text
+              settings.confirmations.*.message: emails-in-text
+              settings.notification_subject: emails-in-text
+              settings.confirmation_message: emails-in-text
             sweep: false
       - column: post_type
         value: wpforms-template
@@ -477,6 +487,11 @@ tables:
               settings.notifications.*.sender_address: email-list
               settings.notifications.*.replyto: email-list
               settings.notifications.*.sender_name: sender-name
+              settings.notifications.*.subject: emails-in-text
+              settings.notifications.*.message: emails-in-text
+              settings.confirmations.*.message: emails-in-text
+              settings.notification_subject: emails-in-text
+              settings.confirmation_message: emails-in-text
             sweep: false
 
   # wp_options: the license, the crypto key, the settings, the payment

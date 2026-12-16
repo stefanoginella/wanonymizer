@@ -1000,7 +1000,7 @@ their meta. WPForms Pro keeps each entry.
 | `wpforms_logs.message`, and `wpforms_tasks_meta.data` (a queued task's base64 JSON, such as an entry email) | emptied |
 | `wpforms_protected_files`: `file`, the protected upload's file name | a new file name, the one its entry's file gets |
 | `wpforms_protected_files.hash` and `wpforms_file_restrictions.password` | emptied |
-| a form's post (`wpforms` and `wpforms-template`): the notifications' `email`, `carboncopy`, `sender_address`, and `replyto` | the literal addresses replaced, merge tags kept; `sender_name` a name; every other byte kept, not swept: a definition (a field's defaults and placeholders, a provider's field map, a subject, a message) |
+| a form's post (`wpforms` and `wpforms-template`): the notifications' `email`, `carboncopy`, `sender_address`, and `replyto` | the literal addresses replaced, merge tags kept; `sender_name` a name; each literal address in a notification's `subject` and `message` and in a confirmation's `message` (and in the `notification_subject` and `confirmation_message` of a form before WPForms 1.4.3) replaced, the rest of that text kept and swept; every other byte kept, not swept: a definition (a field's defaults and placeholders, a provider's field map) |
 | options: the license key and its hash, the WPForms Connect keys, the crypto key, the captcha, Stripe, and Square secrets and the geolocation keys of `wpforms_settings`, the tokens and secrets of the Stripe, Square, and PayPal connections and of the marketing providers, and Lite Connect's site key, nonce, and token | emptied; the site and publishable keys, account IDs, and modes kept, and swept |
 | `email-summaries-recipients` and `email-summaries-from-email` in `wpforms_settings` | the run's email |
 
