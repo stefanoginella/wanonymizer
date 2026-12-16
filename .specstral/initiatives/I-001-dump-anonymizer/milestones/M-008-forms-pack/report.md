@@ -4,16 +4,9 @@ id: M-008
 
 ## Summary
 
-Five form packs (Gravity Forms, WPForms, Contact Form 7 with Flamingo, Fluent Forms, Ninja Forms), the `forms` block with its five Go readers (`internal/forms`), the run's form state, and the rules `file-url`, `emails-in-text`, `name-or-email`, `name-and-email`, `email-slug` (T-01 to T-09, D-14 to D-21; spec amendments D-19, D-20, D-22). Every AC test but the AC-07 uat checklist passes at 5471912. AC-test commits: 684ae25, d2e6aad, c65e990.
+Five form packs (Gravity Forms, WPForms, Contact Form 7 with Flamingo, Fluent Forms, Ninja Forms), the forms block with its five Go readers (internal/forms), the run's form state, and the rules file-url, emails-in-text, name-or-email, name-and-email, email-slug, sender-name (T-01 to T-09; record D-14 to D-27; spec amendments D-19, D-20, D-22 to D-24). AC-test commits: 684ae25, d2e6aad, c65e990, d6a7e1d. Every AC test but the AC-07 uat checklist passes after fix round 1 (a60c934 to dba45ed; two middle commits of that round, 1c93cc2 and 2c69ed5, do not build or test, and the next commits fix them).
 
-Review round 1 (16 lens reviewers, 62 verifiers): 114 findings, 48 Medium+ of which 42 confirmed and F-31, F-39, F-45 rejected; F-05 and F-36 lowered. Working files: `.specstral/.local/tmp/m008-dedup.md` (F-## to lens findings), `m008-votes.md` (verdicts), `m008-repros/` (reproduction tests with their target paths), `m008-findings-table.md` (the table to write into `## Blockers
-
-- Gate 3: F-02 was fixed with a new rule `sender-name` (merge tags kept, the text beside them a name) on the five packs' sender-name settings, which the fix implementer took as a major HOW choice: keep it, or another form.
-- Gate 3: F-34 was fixed by reading a key set's email in the run, not in the first pass: only the keys after the `email`-ruled key follow that user, so a guest Flamingo message's `_from_name` (written before `_from_email`) gets a name of its own: keep it, or link the whole set (a hold).
-- F-21, F-28: a WPForms form post is swept outside its notification rules (a provider field map's `email` reference and a field's `city_default` change, AC-03): narrowing `**.email` needs an object `*` or a key-name pattern in a middle path part, and stopping the sweep needs a new `json:`/`serialized:` key that leaves unruled strings unswept (a pack-format choice).
-- F-29: the `nf3_field_meta` settings other than `fields` are still swept (AC-03): keeping them needs a definitions block with `keys: ["*"]`, which the format forbids (a pack-format choice).
-
-## Findings`). Five gate-3 questions are open (`## Blockers`); the confirmed findings without a gate go to fix round 1.
+Review round 1: 16 lens reviewers and 62 verifiers; 114 findings, 48 of them Medium or higher: 42 confirmed, F-31, F-39, F-45 rejected, F-05 and F-36 lowered. Fix round 1 fixed all but F-21, F-28, F-29 (a pack-format choice each). Open: the gate-3 blockers below, then the re-review of fix round 1 and verify. Working files are in .specstral/.local/tmp/ (m008-dedup.md, m008-votes.md, m008-repros/, m008-fix1.md).
 
 ## Checklist
 
