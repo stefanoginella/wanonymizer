@@ -245,6 +245,16 @@ const (
 	// name or, with none, the payer's email.
 	NameOrEmail Rule = "name-or-email"
 
+	// NameAndEmail gives each email address inside a text the email
+	// rule's replacement, as EmailsInText does, and each name in it the
+	// name rule's (M-008 D-21): a line of its own, or the text before a
+	// <address>, its spaces, quotes, and brackets kept. A name follows the
+	// user whom the address names where it is that user's account name
+	// (M-005 D-35): Flamingo's "Name <address>" sender and a contact's
+	// "address\nName" content. A blank line and the rest of the text are
+	// kept, so still swept (M-005 F-22).
+	NameAndEmail Rule = "name-and-email"
+
 	// EmailSlug gives a column the slug that WordPress's sanitize_title
 	// makes of the email rule's replacement of another column of its row,
 	// with its @ written as - (M-008 D-03): a Flamingo contact's
@@ -277,6 +287,7 @@ var rules = map[Rule]bool{
 	Phone: true, Street: true, Company: true, City: true, Postcode: true,
 	EmailOrID: true, IDEmail: true, EmailList: true, Hash: true,
 	FileURL: true, EmailsInText: true, NameOrEmail: true, EmailSlug: true,
+	NameAndEmail: true,
 }
 
 // Action is the whole-table choice of a pack table (M-006 D-01), or ""

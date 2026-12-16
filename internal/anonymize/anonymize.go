@@ -59,6 +59,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/stefanoginella/wanonymizer/internal/always"
@@ -2404,9 +2405,6 @@ func (r *run) value(tok dump.Token, c int) error {
 			return r.writeValue(r.password)
 		}
 	}
-	if rule == packs.EmailsInText {
-		return r.sweptTextColumn(tok, c)
-	}
 	if rule == packs.EmailSlug {
 		return r.emailSlugColumn(c, fields.Value)
 	}
@@ -2416,6 +2414,9 @@ func (r *run) value(tok dump.Token, c int) error {
 		// D-17).
 		r.valueUser, r.formNames = r.row.fperson, true
 		defer func() { r.valueUser, r.formNames = nil, false }()
+	}
+	if rule == packs.EmailsInText || rule == packs.NameAndEmail {
+		return r.sweptTextColumn(tok, c, rule)
 	}
 	// WriteValue drops an introducer: the value is read in the
 	// connection charset.
@@ -2427,15 +2428,16 @@ func (r *run) value(tok dump.Token, c int) error {
 }
 
 // sweptTextColumn writes the value of column c of a decided row, a
-// string that is not empty, under the emails-in-text rule: its addresses
-// replaced and the rest swept as a kept column's value is (sweptText),
-// counted as the column's sweep (M-004 D-01).
-func (r *run) sweptTextColumn(tok dump.Token, c int) error {
+// string that is not empty, under rule, emails-in-text or name-and-email:
+// its addresses (and names) replaced and the rest swept as a kept
+// column's value is (sweptText), counted as the column's sweep (M-004
+// D-01).
+func (r *run) sweptTextColumn(tok dump.Token, c int, rule packs.Rule) error {
 	col := r.cols[c]
 	// WriteValue drops an introducer: the value is read in the
 	// connection charset.
 	p := place{limit: col.length, kept: true, unique: col.unique, cs: r.stmt.Charset()}
-	v, counts, err := r.sweptText(tok.Decode(), p, func() { r.rep.UnreadableColumn(r.stmt.Table, col.name) })
+	v, counts, err := r.sweptText(rule, tok.Decode(), p, func() { r.rep.UnreadableColumn(r.stmt.Table, col.name) })
 	if err != nil {
 		return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", col.name, err))
 	}
@@ -2567,12 +2569,16 @@ func (r *run) keyValue(tok dump.Token) error {
 		r.row.sweptInside = true
 		return r.sweepKeyValue(tok)
 	}
-	if kr.Fields == nil && kr.Rule == packs.EmailsInText {
-		// The addresses replaced and the rest swept, as a kept value is,
-		// counted with the key's table.
+	if kr.Fields == nil && (kr.Rule == packs.EmailsInText || kr.Rule == packs.NameAndEmail) {
+		// The addresses (and names) replaced and the rest swept, as a
+		// kept value is, counted with the key's table; a name with no
+		// user of its own address follows the entry's submitter, as a
+		// name key does (M-008 D-02).
 		col := r.cols[r.valueCol]
 		p := place{limit: col.length, kept: true, unique: col.unique, cs: r.stmt.Charset()}
-		v, counts, err := r.sweptText(tok.Decode(), p, func() { r.rep.Unreadable(r.stmt.Table, r.row.keyName) })
+		r.valueUser, r.formNames = r.row.fperson, r.row.fentry
+		v, counts, err := r.sweptText(kr.Rule, tok.Decode(), p, func() { r.rep.Unreadable(r.stmt.Table, r.row.keyName) })
+		r.valueUser, r.formNames = nil, false
 		if err != nil {
 			return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", col.name, err))
 		}
@@ -2734,7 +2740,7 @@ func (r *run) fieldRules(kr packs.KeyRule, cs dump.Charset, addrs *valueAddresse
 		switch {
 		case kr.JSON && cs == dump.CharsetLatin1:
 			rcs, rr.ASCII = dump.CharsetUTF8, true
-		case !kr.JSON && cs == dump.CharsetLatin1 && (nameRule(rule) || rule == packs.Literal):
+		case !kr.JSON && cs == dump.CharsetLatin1 && (nameRule(rule) || rule == packs.Literal || rule == packs.NameAndEmail):
 			rr.Count = cp1252Len[[]byte]
 		}
 		path, text := f.Path, f.Value
@@ -2742,8 +2748,8 @@ func (r *run) fieldRules(kr packs.KeyRule, cs dump.Charset, addrs *valueAddresse
 			if rule == packs.Keep {
 				return kept.sweep(r.sw, old, limit, rcs), nil
 			}
-			if rule == packs.EmailsInText {
-				return r.sweptField(old, limit, rcs, kept)
+			if rule == packs.EmailsInText || rule == packs.NameAndEmail {
+				return r.sweptField(rule, old, limit, rcs, kept)
 			}
 			if rule == packs.City || rule == packs.Postcode {
 				if v, ok := addrs.value(path); ok && (limit == 0 || utf8.RuneCountInString(v) <= limit) {
@@ -2821,6 +2827,8 @@ func (r *run) replace(rule packs.Rule, orig []byte, limit int, cs dump.Charset) 
 		v, err = r.emailList(s, limit)
 	case packs.EmailsInText:
 		v, err = r.emailsInText(s, limit)
+	case packs.NameAndEmail:
+		v, err = r.nameAndEmail(s, limit, cs)
 	case packs.Hash:
 		v, err = r.gen.Hash(s)
 	case packs.URL:
@@ -3045,17 +3053,188 @@ func (r *run) emailsInText(orig string, limit int) (string, error) {
 	return build(room)
 }
 
-// sweptText returns the emails-in-text rule's replacement of orig, a row
-// value that is no serialized or JSON field, swept at p as a kept value
-// is (M-005 F-22): each address replaced, then the rest of the text
-// swept for phones, IPs, tokens, and the other detectors' finds. The
-// replacements sit at example.com, a reserved domain that the sweep
-// keeps (D-10), so no replaced address is swept again. A swept value
-// that starts like a serialized value and cannot be read whole is
-// emptied, and unreadable is called (D-09). It returns what the sweep
-// changed in the value.
-func (r *run) sweptText(orig []byte, p place, unreadable func()) ([]byte, report.Counts, error) {
-	v, err := r.replace(packs.EmailsInText, orig, p.limit, p.cs)
+// nameAndEmail returns the name-and-email rule's replacement of orig, a
+// text of names and email addresses, such as Flamingo's sender "Name
+// <address>" or a contact's "address\nName" (M-008 D-21), whose names
+// are written as cs holds them: each address that sweep.Addresses finds
+// gets the email rule's replacement, as under emails-in-text, and each
+// name (textParts) the name rule's, which follows the user whom its
+// address names where the name is that user's account name (M-005
+// D-35), else the name rule's own link. Every other byte stays: the
+// spaces, quotes, and brackets around a name, a blank line, and the text
+// around an address that no name comes before. When the full
+// replacements take more than limit characters (zero for none), each
+// part gets an even share of the room that the kept text leaves.
+func (r *run) nameAndEmail(orig string, limit int, cs dump.Charset) (string, error) {
+	parts := textParts(orig)
+	if len(parts) == 0 {
+		return orig, nil
+	}
+	around := utf8.RuneCountInString(orig)
+	for _, pt := range parts {
+		around -= utf8.RuneCountInString(orig[pt.start:pt.end])
+	}
+	build := func(room int) (string, error) {
+		var b strings.Builder
+		at := 0
+		for _, pt := range parts {
+			var v string
+			var err error
+			if pt.name {
+				v, err = r.textName(orig[pt.start:pt.end], pt.addr, room, cs)
+			} else {
+				v, err = r.email(orig[pt.start:pt.end], room)
+			}
+			if err != nil {
+				return "", err
+			}
+			b.WriteString(orig[at:pt.start] + v)
+			at = pt.end
+		}
+		b.WriteString(orig[at:])
+		return b.String(), nil
+	}
+	v, err := build(0)
+	if err != nil || limit == 0 || utf8.RuneCountInString(v) <= limit {
+		return v, err
+	}
+	room := (limit - around) / len(parts)
+	if room < 1 {
+		return "", fmt.Errorf("the column declares %d characters, too few for a replacement", limit)
+	}
+	return build(room)
+}
+
+// textName returns the name rule's replacement of orig, a name inside a
+// text under name-and-email, in limit characters (zero for none), as cs
+// holds it: the new display name of the user whose original email is
+// addr where orig is that user's account name (M-008 D-21, M-005 D-35),
+// else what the name rule gives it.
+func (r *run) textName(orig, addr string, limit int, cs dump.Charset) (string, error) {
+	var v string
+	var err error
+	if c := r.emailUser(addr); c != nil {
+		v, err = r.formName(packs.Name, orig, limit, c)
+	} else {
+		v, err = r.nameValue(orig, limit)
+	}
+	if err != nil {
+		return "", err
+	}
+	return nameIn(v, cs, limit), nil
+}
+
+// emailUser returns the user of the users table of the current table's
+// prefix whose original email is email, compared without ASCII case,
+// with the user's account name, or nil: with no first pass, for an empty
+// email, or for no such user.
+func (r *run) emailUser(email string) *customer {
+	if r.users == nil || email == "" {
+		return nil
+	}
+	prefix := r.table.Prefix(r.stmt.Table)
+	p := r.linkOf(prefix)
+	if p == nil {
+		return nil
+	}
+	uid, ok := p.byEmail[packs.LowerASCII(email)]
+	if !ok {
+		return nil
+	}
+	c := &customer{}
+	if c.person, c.hasPerson = p.byID[uid]; !c.hasPerson {
+		return nil
+	}
+	if n, ok := id([]byte(uid)); ok {
+		c.name = r.shop.namesOf(r.segment, prefix)[n]
+	}
+	return c
+}
+
+// textPart is a part of a text that name-and-email replaces, at its byte
+// offsets start and end: an email address, or with name a name, whose
+// user is that of addr, its address ("" for none).
+type textPart struct {
+	start, end int
+	name       bool
+	addr       string
+}
+
+// textParts returns the parts of text that name-and-email replaces, in
+// order (M-008 D-21): each email address that sweep.Addresses finds;
+// before an address in <>, the text from the start of its line or the
+// end of the previous address, without the spaces, commas, semicolons,
+// and double quotes around it, a name of that address; and a line with
+// no address, without the spaces and double quotes around it, a name of
+// the text's one address (the same address wherever the text holds it),
+// else of none. A blank line is no part, nor is the text around an
+// address that no name comes before.
+func textParts(text string) []textPart {
+	spans := sweep.Addresses(text)
+	only := ""
+	for i, sp := range spans {
+		a := text[sp[0]:sp[1]]
+		if i == 0 {
+			only = a
+		} else if packs.LowerASCII(a) != packs.LowerASCII(only) {
+			only = ""
+			break
+		}
+	}
+	// name adds the name in text[s:e], trimmed of the bytes that cut
+	// reports, as a name of addr.
+	var out []textPart
+	name := func(s, e int, cut func(rune) bool, addr string) {
+		left := strings.TrimLeftFunc(text[s:e], cut)
+		core := strings.TrimRightFunc(left, cut)
+		if core == "" {
+			return
+		}
+		s = e - len(left)
+		out = append(out, textPart{start: s, end: s + len(core), name: true, addr: addr})
+	}
+	around := func(r rune) bool { return unicode.IsSpace(r) || r == '"' }
+	listed := func(r rune) bool { return around(r) || r == ',' || r == ';' }
+	next := 0 // the next span
+	for ls := 0; ls <= len(text); {
+		le := strings.IndexByte(text[ls:], '\n')
+		if le < 0 {
+			le = len(text)
+		} else {
+			le += ls
+		}
+		if next >= len(spans) || spans[next][0] >= le {
+			name(ls, le, around, only)
+		}
+		from := ls
+		for ; next < len(spans) && spans[next][0] < le; next++ {
+			s, e := spans[next][0], spans[next][1]
+			bracketed := s > 0 && text[s-1] == '<' && e < len(text) && text[e] == '>'
+			if bracketed && s-1 >= from {
+				name(from, s-1, listed, text[s:e])
+			}
+			out = append(out, textPart{start: s, end: e})
+			from = e
+			if bracketed {
+				from = e + 1
+			}
+		}
+		ls = le + 1
+	}
+	return out
+}
+
+// sweptText returns the replacement of orig under rule, emails-in-text
+// or name-and-email, a row value that is no serialized or JSON field,
+// swept at p as a kept value is (M-005 F-22): each address (and name)
+// replaced, then the rest of the text swept for phones, IPs, tokens, and
+// the other detectors' finds. The replacements sit at example.com, a
+// reserved domain that the sweep keeps (D-10), so no replaced address
+// is swept again. A swept value that starts like a serialized value and
+// cannot be read whole is emptied, and unreadable is called (D-09). It
+// returns what the sweep changed in the value.
+func (r *run) sweptText(rule packs.Rule, orig []byte, p place, unreadable func()) ([]byte, report.Counts, error) {
+	v, err := r.replace(rule, orig, p.limit, p.cs)
 	if err != nil || len(v) == 0 {
 		return v, report.Counts{}, err
 	}
@@ -3074,13 +3253,14 @@ func (r *run) sweptText(orig []byte, p place, unreadable func()) ([]byte, report
 	return out, countsOf(did.counts), nil
 }
 
-// sweptField returns the emails-in-text rule's replacement of old, a
-// string inside a serialized or JSON value, in limit characters (0 for
-// none), swept as a kept field is (keptFields), so that its sweep counts
-// with the value's: each address replaced, then the rest swept; the
-// replacements sit at a reserved domain that the sweep keeps.
-func (r *run) sweptField(old []byte, limit int, cs dump.Charset, kept *keptFields) ([]byte, error) {
-	v, err := r.replace(packs.EmailsInText, old, limit, cs)
+// sweptField returns the replacement of old under rule, emails-in-text
+// or name-and-email, a string inside a serialized or JSON value, in
+// limit characters (0 for none), swept as a kept field is (keptFields),
+// so that its sweep counts with the value's: each address (and name)
+// replaced, then the rest swept; the replacements sit at a reserved
+// domain that the sweep keeps.
+func (r *run) sweptField(rule packs.Rule, old []byte, limit int, cs dump.Charset, kept *keptFields) ([]byte, error) {
+	v, err := r.replace(rule, old, limit, cs)
 	if err != nil || len(v) == 0 {
 		return v, err
 	}

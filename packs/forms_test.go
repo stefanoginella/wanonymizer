@@ -323,6 +323,45 @@ tables:
 	}
 }
 
+// M-008 D-21 (risk: a pack misses a column or a key): name-and-email is
+// a rule of the fixed list, for a column, a when block's column, a key,
+// and a field of a serialized value.
+func TestLoadTakesTheNameAndEmailRule(t *testing.T) {
+	const pack = `format: 1
+tables:
+  - suffix: posts
+    match: [id, post_content, post_type, meta_key, meta_value]
+    columns: {id: keep, post_content: name-and-email, post_type: keep, meta_key: keep}
+    when:
+      - column: post_type
+        value: flamingo_contact
+        columns: {post_content: name-and-email}
+    keys:
+      key: meta_key
+      value: meta_value
+      rules:
+        _from: name-and-email
+        _mail: {serialized: {sender: name-and-email}}
+`
+	p, err := packs.Load([]byte(pack))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	table, _ := p.Match("wp_posts", "", []string{"id", "post_content", "post_type", "meta_key", "meta_value"})
+	if r, _ := table.Rule("post_content"); r != packs.NameAndEmail {
+		t.Errorf("column post_content: %q, want name-and-email", r)
+	}
+	if r, _ := table.RowColumn([]string{"flamingo_contact"}, "post_content"); r.Rule != packs.NameAndEmail {
+		t.Errorf("a contact's post_content: %q, want name-and-email", r.Rule)
+	}
+	if r, _ := table.Keys().Rule("wp_posts", "_from"); r.Rule != packs.NameAndEmail {
+		t.Errorf("key _from: %q, want name-and-email", r.Rule)
+	}
+	if r, _ := table.Keys().Rule("wp_posts", "_mail"); !slices.Equal(r.Fields, []packs.Field{{Path: "sender", Rule: packs.NameAndEmail}}) {
+		t.Errorf("key _mail: fields %v, want sender name-and-email", r.Fields)
+	}
+}
+
 // M-008 D-17, D-18 (risk: a pack misses a column or a key, P×I 9): a
 // forms block names a payment column, in lower case: beside entry in a
 // block that reads no value (the link of each payment to its entry),

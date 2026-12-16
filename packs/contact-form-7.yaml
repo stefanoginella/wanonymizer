@@ -60,10 +60,11 @@ tables:
         # its byte length (D-01); the sender's name and email get a name
         # and the run's email replacement, the name the user's new name
         # where the post's author is the user and it is the account name
-        # (D-02); _from, "Name <address>", keeps its name as it is for
-        # now and gets the email replacement of its address.
+        # (D-02); _from, "Name <address>", gets both, its name the new
+        # name of the user whose email the address is where it is the
+        # account name (D-21).
         _subject: filler
-        _from: emails-in-text
+        _from: name-and-email
         _from_name: name
         _from_email: email
         # The message's meta, serialized: the IP gets the IP rule, the
@@ -150,22 +151,25 @@ tables:
           post_content: emails-in-text
       # A Flamingo message: the title is its subject, the content the
       # text of every posted value and meta line, both filler of their
-      # byte length (D-01). The slug (made from the subject) is kept.
+      # byte length (D-01). The slug, made from the subject, is emptied
+      # (D-22): Flamingo never shows a message's URL.
       - column: post_type
         value: flamingo_inbound
         columns:
           post_title: filler
           post_content: filler
+          post_name: empty
       # A Flamingo contact: the title is its email, which gets the run's
       # email replacement; the content its email and name lines, whose
-      # address gets the same replacement, the name kept as it is for
-      # now; the slug is made again from the new email, as Flamingo
+      # address gets the same replacement and whose name a name, the new
+      # name of the user whose email it is where it is the account name
+      # (D-21); the slug is made again from the new email, as Flamingo
       # makes it (D-03).
       - column: post_type
         value: flamingo_contact
         columns:
           post_title: email
-          post_content: emails-in-text
+          post_content: name-and-email
           post_name: email-slug
 
   # wp_options: the integrations of Contact Form 7, serialized: the

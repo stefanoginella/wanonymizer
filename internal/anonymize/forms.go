@@ -680,11 +680,15 @@ func (r *run) formPlain(tok dump.Token, orig []byte, b *formBlock, fv *formVals,
 		return counts, true, err
 	case packs.Postcode:
 		return report.Counts{}, true, r.formSetPostcode(d.group, string(orig), p.limit)
-	case packs.EmailsInText:
+	case packs.EmailsInText, packs.NameAndEmail:
 		// WriteValue drops an introducer: the value is read in the
-		// connection charset.
+		// connection charset. A name with no user of its own address
+		// follows the entry's submitter (D-02).
 		kept.cs = r.stmt.Charset()
-		v, counts, err := r.sweptText(orig, kept, unreadable)
+		user, names := r.valueUser, r.formNames
+		r.valueUser, r.formNames = fv.person, true
+		v, counts, err := r.sweptText(d.rule, orig, kept, unreadable)
+		r.valueUser, r.formNames = user, names
 		if err != nil {
 			return counts, true, r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", column, err))
 		}
@@ -1139,8 +1143,14 @@ func (r *run) formRule(json bool, cs dump.Charset, kept *keptFields, ferr *error
 			return kept.sweep(r.sw, old, limit, rcs), nil
 		case d.rule == packs.Postcode:
 			return []byte(r.formPostcode(string(old), addrOf(d.group))), nil
-		case d.rule == packs.EmailsInText:
-			return r.sweptField(old, limit, rcs, kept)
+		case d.rule == packs.EmailsInText || d.rule == packs.NameAndEmail:
+			// A name with no user of its own address follows the entry's
+			// submitter (D-02), in cp1252 bytes under latin1 as a name.
+			cp = rr.Count != nil && d.rule == packs.NameAndEmail
+			user, names := r.valueUser, r.formNames
+			r.valueUser, r.formNames = person, true
+			defer func() { r.valueUser, r.formNames = user, names }()
+			return r.sweptField(d.rule, old, limit, rcs, kept)
 		}
 		v, err := r.formReplace(d.rule, old, limit, rcs, person)
 		cp = rr.Count != nil && nameRule(d.rule)
