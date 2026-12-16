@@ -284,10 +284,12 @@ func TestLookupTypesFlamingoEntryValuesByTheTagsOfTheSite(t *testing.T) {
 		{"two types of one name", "", forms.Where{Key: "_field_your-message"}, forms.Field{}, forms.Mixed},
 		{"another plugin's key", "", forms.Where{Key: "_field_kcnry_color"}, forms.Field{}, forms.NoField},
 		{"ninja forms key", "", forms.Where{Key: "_field_7"}, forms.Field{}, forms.NotEntry},
-		{"fields list, whole", "", forms.Where{Key: "_fields"}, forms.Field{}, forms.NoField},
+		{"fields list, whole", "", forms.Where{Key: "_fields"}, forms.Field{Type: "_fields"}, forms.Found},
 		{"fields list, a value by name", "", forms.Where{Key: "_fields", Path: []string{"Your-Name"}},
 			forms.Field{Key: "your-name", Type: "text", Input: "name"}, forms.Found},
-		{"fields list, deeper", "", forms.Where{Key: "_fields", Path: []string{"your-name", "0"}}, forms.Field{}, forms.NotEntry},
+		{"fields list, a list's element", "", forms.Where{Key: "_fields", Path: []string{"your-topic", "0"}},
+			forms.Field{Key: "your-topic", Type: "select"}, forms.Found},
+		{"fields list, a name of no tag", "", forms.Where{Key: "_fields", Path: []string{"kcnry-gone"}}, forms.Field{}, forms.NoField},
 		{"sender name", "", forms.Where{Key: "_from_name"}, forms.Field{}, forms.NotEntry},
 	})
 }

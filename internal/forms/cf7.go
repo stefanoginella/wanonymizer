@@ -133,18 +133,18 @@ const cf7FieldsKey = "_fields"
 // locateCF7 reads a Flamingo inbound message's meta key _field_<name>,
 // its name starting with a letter, as the tag of that name (the
 // sanitize_key form, in ASCII lower case); and a value of its _fields
-// key, at the posted name of its field, as the tag of that name.
+// key, at the posted name of its field (and each string inside it), as
+// the tag of that name.
 func locateCF7(w Where) (ref, bool) {
 	if packs.LowerASCII(w.Key) == cf7FieldsKey {
-		switch len(w.Path) {
-		case 0:
-			// The value whole: an entry value, read by its names (a
-			// value that is no serialized array has no field).
-			return ref{}, true
-		case 1:
-		default:
-			return ref{}, false
+		if len(w.Path) == 0 {
+			// The value whole: an entry value, read by its names; as a
+			// whole it is of the type _fields, which no tag has, so a
+			// value that is no serialized array has no known type.
+			return ref{typ: cf7FieldsKey}, true
 		}
+		// A value by its posted name, a string deeper in it (a
+		// checkbox's list) the same field's.
 		name := sanitizeKey(w.Path[0])
 		if name == "" || !isLetter(name[0]) {
 			return ref{}, false

@@ -129,16 +129,13 @@ type formsState struct {
 	// with the site's other posts. pending: the definitions of the first
 	// pass that wait for the type of their post.
 	types   []string
-	posts   map[postSite]map[uint64]uint8
+	posts   map[postSite]map[uint64]uint32
 	pending []pendingDef
 }
 
 func newFormsState(types []string) *formsState {
-	if len(types) > math.MaxUint8 {
-		types = types[:math.MaxUint8]
-	}
 	return &formsState{sites: map[formSiteKey]*formSite{}, waiting: map[formWait]int{}, types: types,
-		posts: map[postSite]map[uint64]uint8{}}
+		posts: map[postSite]map[uint64]uint32{}}
 }
 
 // notePost records the type of a post of the site, when the forms blocks
@@ -150,10 +147,10 @@ func (s *formsState) notePost(site postSite, post uint64, typ string) {
 	}
 	m := s.posts[site]
 	if m == nil {
-		m = map[uint64]uint8{}
+		m = map[uint64]uint32{}
 		s.posts[site] = m
 	}
-	m[post] = uint8(i) //nolint:gosec // G115: types holds at most MaxUint8
+	m[post] = uint32(i) //nolint:gosec // G115: a pack names far fewer post types
 }
 
 // postType returns the type of a post of the site, if it is one that the
