@@ -21,10 +21,9 @@ version_scheme: semver
 
 # Model and effort per agent role: "<model family alias> <effort>".
 # Efforts: low, medium, high, xhigh, max. The session uses your own model.
-#   lean:        the agents of a lean unit: the reviewers (also the
-#                agent instructions reviewer of a diff of prompts),
-#                and an implementer when the work does not fit the
-#                session.
+#   lean:        the agents of a lean unit: the test writer, the
+#                implementers, and the reviewers (also the agent
+#                instructions reviewer of a diff of prompts).
 #   strict:      the agents of a strict unit: test writer, implementers,
 #                checker, reviewers, and the verifier of a Medium finding.
 #   strict_deep: in a strict unit: the security lens, and the panel
@@ -38,3 +37,10 @@ agents:
   strict: opus high
   strict_deep: opus xhigh
   mechanical: sonnet high
+
+# Workspace mode: the path of one client repo, a nested folder with a git repo of its own
+# that the root ignores. Without this key, workspace mode is off. Turn it on or off with
+# settings text:
+# /specstral:setup set workspace to workspace/
+# /specstral:setup set workspace to none
+# workspace: workspace/
