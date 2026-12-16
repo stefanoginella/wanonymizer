@@ -205,8 +205,9 @@ func (t *Table) Add(form string, fields []Field) {
 //   - gravity-forms: a key N or N.k of gf_entry_meta is field N, input
 //     k; a key of 128 hex digits, a file's {path, url, file_name} row,
 //     is of the type fileupload; in a draft's submission JSON (no Key),
-//     an input ID under submitted_values or partial_entry. The other keys
-//     are the plugin's.
+//     an input ID under submitted_values or partial_entry, or under
+//     submitted_values a field ID whose object holds its inputs by input
+//     ID. The other keys are the plugin's.
 //   - ninja-forms: a key _field_<digits> is that field; inside a
 //     repeater's value, the value of a <child>_<row> element is the
 //     child's (15.1 of 15.1_0), its id the plugin's.

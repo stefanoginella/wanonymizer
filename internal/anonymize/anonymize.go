@@ -65,6 +65,7 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/always"
 	"github.com/stefanoginella/wanonymizer/internal/config"
 	"github.com/stefanoginella/wanonymizer/internal/dump"
+	"github.com/stefanoginella/wanonymizer/internal/forms"
 	"github.com/stefanoginella/wanonymizer/internal/pseudo"
 	"github.com/stefanoginella/wanonymizer/internal/report"
 	"github.com/stefanoginella/wanonymizer/internal/rewrite"
@@ -778,6 +779,9 @@ type rowState struct {
 	// definition, written as it is (M-008).
 	fkey  int
 	fdefs bool
+	// fileKey: the new key of a row whose key is a hash of its file's URL
+	// (forms.FileRowKey), nil for another row (M-008 D-23).
+	fileKey []byte
 	// fperson: the submitter of the form entry whose key set the row is
 	// in, whose new names a name of another key of the entry takes where
 	// it is the user's account name (D-02), or with none, the user whose
@@ -1813,7 +1817,7 @@ func (r *run) rowToken(tok dump.Token) error {
 	case tok.Type == dump.TokRowOpen:
 		row.decided, row.drop, row.values = false, false, 0
 		row.key, row.keyName, row.noRule, row.swept, row.sweptInside = packs.KeyRule{}, nil, false, report.Counts{}, false
-		row.fkey, row.fdefs = -1, false
+		row.fkey, row.fdefs, row.fileKey = -1, false, nil
 		for i := range row.at {
 			row.at[i] = -1
 		}
@@ -2008,6 +2012,13 @@ func (r *run) decide() error {
 			// A form entry value, by its field's type (M-008 D-05).
 			r.rep.KeyRow(r.stmt.Table, report.KeyRewritten)
 			row.fkey = fkey
+			if forms.FileRowKey(r.fcols.blocks[fkey].f.Reader, string(key)) {
+				fk, err := r.fileRowKey(string(key))
+				if err != nil {
+					return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", r.cols[r.keyCol].name, err))
+				}
+				row.fileKey = fk
+			}
 		case !ok && r.tableStrict:
 			// --strict removes the rows of a key without a rule (M-004
 			// D-02), but in a table with sweep (M-006 D-01).
@@ -2352,6 +2363,10 @@ func (row *rowState) userPerson() *pseudo.Person {
 func (r *run) value(tok dump.Token, c int) error {
 	if c == r.valueCol {
 		return r.keyValue(tok)
+	}
+	if c == r.keyCol && r.row.fileKey != nil {
+		// A file row's key, the hash of its new URL (M-008 D-23).
+		return r.writeValue(r.row.fileKey)
 	}
 	if r.fcols.active {
 		if r.fcols.asIs[c] {

@@ -627,7 +627,7 @@ What each reader reads, and what it calls a field's type and input:
 
 | Reader | Definitions | Entries | Type and input |
 |---|---|---|---|
-| `gravity-forms` | `display_meta` of `gf_form_meta`, by `form` | the keys of `gf_entry_meta`, by `form` and `entry`: a key `N` or `N.k` is field N, input k, and a key of 128 hex digits is a file's `{path, url, file_name}` row, of the type `fileupload`; the `submission` JSON of `gf_draft_submissions`; and the submitter of each `gf_entry` | the field's `type`; the input is the part of the input ID after the dot (`3` of `1.3`) |
+| `gravity-forms` | `display_meta` of `gf_form_meta`, by `form` | the keys of `gf_entry_meta`, by `form` and `entry`: a key `N` or `N.k` is field N, input k, and a key of 128 hex digits is a file's `{path, url, file_name}` row, of the type `fileupload`, whose key, the SHA-512 of its URL, becomes the SHA-512 of its new URL; the `submission` JSON of `gf_draft_submissions` (an input ID under `submitted_values` or `partial_entry`, or under `submitted_values` a field ID whose object holds its inputs); and the submitter of each `gf_entry` | the field's `type`; the input is the part of the input ID after the dot (`3` of `1.3`) |
 | `ninja-forms` | a row of `nf3_fields` (`field` its ID, `value` its type), and a repeater's `fields` setting in `nf3_field_meta` (`field` the repeater's ID) | the postmeta keys `_field_<digits>` | the type of `nf3_fields`, of a repeater's child in its repeater's setting; no input |
 | `fluent-forms` | `form_fields` of `fluentform_forms`, by `form` | the `response` JSON of `fluentform_submissions` and of the drafts, and the rows of `fluentform_entry_details` (`field`, `input`), by `form` | the field's `element`; the input is the sub-field name (`first_name`, `address_line_1`) |
 | `contact-form-7` | the form tags of the `_form` key of each contact form in postmeta, one table of tag names per site | Flamingo's postmeta keys `_field_<name>` | the tag's type without its `*` (`text`, `email`, `tel`); the input is the value of its `autocomplete:` option (`name` in `[text* your-name autocomplete:name]`) |
@@ -1397,7 +1397,8 @@ In short:
 
 - Gravity Forms: it reads `display_meta` of `gf_form_meta` and rules
   `gf_entry_meta` by input ID, the drafts' `submission` JSON, and the
-  per-file rows; empties the drafts' resume token, the plain-text
+  per-file rows, each keyed by the SHA-512 of its new URL; draws the
+  drafts' resume token again (`hash`); empties the plain-text
   registration password, the feeds' status messages, the REST API
   secrets, the license key, the site secret, and the add-ons' secrets
   (an encrypted settings value whole); replaces the notifications'

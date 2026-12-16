@@ -334,22 +334,30 @@ tables:
           value: filler
 
   # wp_gf_draft_submissions: Save and Continue drafts. The resume token
-  # (uuid), which opens the draft, is emptied; the email and IP get their
-  # kinds; the page URL is kept and swept. The submission JSON holds the
-  # values by input ID twice (submitted_values and partial_entry), each
-  # by its field's type, and the partial entry's IP and user agent.
+  # (uuid), the table's primary key, which opens the draft, gets the hash
+  # rule: a new token per draft, unique in the run (D-24). The page URL
+  # of a resumed draft ends in the same token (?gf_token=<uuid>), which
+  # gets the same new token there; any other page URL is kept and swept.
+  # The email and IP get their kinds. The submission JSON holds the
+  # values by input ID twice (submitted_values, a multi-input field as an
+  # object of its inputs, and partial_entry), each by its field's type,
+  # the partial entry's IP, user agent, and page URL, and the uploaded
+  # files, whose original file names (uploaded_filename) get new names
+  # (D-04).
   - suffix: gf_draft_submissions
     match: [uuid, form_id, submission]
     columns:
-      uuid: empty
+      uuid: hash
       email: email
       date_created: keep
       ip: ip
-      source_url: keep
+      source_url: hash
       submission:
         json:
           partial_entry.ip: ip
           partial_entry.user_agent: empty
+          partial_entry.source_url: hash
+          "**.uploaded_filename": file-url
     forms:
       - role: entries
         reader: gravity-forms
@@ -387,6 +395,8 @@ tables:
           shipping: keep
           total: keep
           creditcard: {"4": keep, "*": empty}
+          # The Stripe add-on's card field, of the same inputs.
+          stripe_creditcard: {"4": keep, "*": empty}
           password: empty
 
   # wp_gf_addon_feed: the add-ons' feeds (name, field mappings by field
@@ -395,8 +405,6 @@ tables:
   - suffix: gf_addon_feed
     match: [id, form_id, meta, addon_slug]
     columns:
-          # The Stripe add-on's card field, of the same inputs.
-          stripe_creditcard: {"4": keep, "*": empty}
       id: keep
       form_id: keep
       is_active: keep

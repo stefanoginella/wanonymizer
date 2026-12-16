@@ -965,11 +965,12 @@ real recipient from the copy.
 | Data | In the output |
 |---|---|
 | `gf_entry_meta`: a row per field (`5`) or input (`1.3`), and a row per uploaded file, keyed by 128 hex digits | by the field's type, as above |
+| the key of a row per uploaded file, the SHA-512 of the file's URL | the SHA-512 of the file's new URL, so that Gravity Forms still finds the file's row and no kept key confirms a guessed file name |
 | `gf_entry`: `ip` and `user_agent` | an address as in the comments, and emptied |
 | `gf_entry`: `source_url`, the page URL | kept, and swept |
 | `gf_entry`: the form, post, and user IDs, statuses, dates, and the payment amount, status, method, and transaction ID | kept |
 | `gf_entry_notes` | a note of the type `user` (by staff) filler, and its `user_name` a name; a note by Gravity Forms or an add-on kept, and swept |
-| `gf_draft_submissions` (Save and Continue) | the resume token `uuid`, which opens the draft, emptied; `email` and `ip` by their kinds; the `submission` JSON by its fields' types, its `partial_entry` IP by the IP rule and its browser string emptied |
+| `gf_draft_submissions` (Save and Continue) | the resume token `uuid`, the table's primary key, which opens the draft, a new token of the same 32 hex digits, one per draft (the hash rule), and the token at the end of the page URL (`source_url`, `?gf_token=`) the same new token; `email` and `ip` by their kinds; the `submission` JSON by its fields' types (`submitted_values` by input ID, a multi-input field's inputs inside its field ID), its `partial_entry` IP by the IP rule, its browser string emptied, and its page URL as `source_url`; the original file names of its uploads (`uploaded_filename`) new names |
 | `submission_data` and `order_data` in entry meta (the Stripe and PayPal Checkout add-ons) | the payer's names, email, phone, and address by their kinds; the card's number, expiry, security code, and name emptied; the PayPal order, payer, and capture IDs kept, and swept |
 | `userregistration_password` in entry meta, a plain-text password | emptied |
 | `feed_<id>_status` in entry meta | each run's message and data emptied; its time, status, and code kept |
@@ -997,8 +998,8 @@ their meta. WPForms Pro keeps each entry.
 | `wpforms_payment_meta` | the customer's and payer's names (following the payment's entry, as above) and emails, the PayPal email, and the Venmo user name (a login) by their kinds; the card's name, last 4 digits, and expiry emptied; `fields`, the whole entry when no entry row exists (always with Lite), as an entry; IP, browser string, and cookie ID as in an entry; the PayPal account and order IDs kept |
 | the gateway's transaction, customer, and subscription IDs, amounts, statuses, and dates of a payment | kept |
 | `wpforms_logs.message`, and `wpforms_tasks_meta.data` (a queued task's base64 JSON, such as an entry email) | emptied |
-| `wpforms_protected_files.hash` and `wpforms_file_restrictions.password` | emptied |
 | `wpforms_protected_files`: `file`, the protected upload's file name | a new file name, the one its entry's file gets |
+| `wpforms_protected_files.hash` and `wpforms_file_restrictions.password` | emptied |
 | a form's post (`wpforms` and `wpforms-template`): the notifications' `email`, `carboncopy`, `sender_address`, and `replyto` | the literal addresses replaced, merge tags kept; `sender_name` a name; every other byte kept, and swept |
 | options: the license key and its hash, the WPForms Connect keys, the crypto key, the captcha, Stripe, and Square secrets and the geolocation keys of `wpforms_settings`, the tokens and secrets of the Stripe, Square, and PayPal connections and of the marketing providers, and Lite Connect's site key, nonce, and token | emptied; the site and publishable keys, account IDs, and modes kept, and swept |
 | `email-summaries-recipients` and `email-summaries-from-email` in `wpforms_settings` | the run's email |

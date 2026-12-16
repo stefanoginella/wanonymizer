@@ -3,6 +3,8 @@ package forms
 import (
 	"encoding/json"
 	"strings"
+
+	"github.com/stefanoginella/wanonymizer/packs"
 )
 
 // gfFileType is the type of a Gravity Forms file row: an entry meta key
@@ -49,10 +51,22 @@ func locateGravity(w Where) (ref, bool) {
 		}
 		return gfInputID(w.Key)
 	}
-	if len(w.Path) >= 2 && gfDraftKeys[w.Path[0]] {
-		return gfInputID(w.Path[1])
+	if len(w.Path) < 2 || !gfDraftKeys[w.Path[0]] {
+		return ref{}, false
 	}
-	return ref{}, false
+	if len(w.Path) >= 3 {
+		// submitted_values keys a multi-input field's value by its field
+		// ID, an object of its inputs by input ID (forms_model.php:4282,
+		// class-gf-field.php:1273): field/input. A deeper string of a
+		// field's value (a list's rows) is the field's.
+		if in, ok := gfInputID(w.Path[2]); ok && in.input != "" && in.field == w.Path[1] {
+			return in, true
+		}
+		f, ok := gfInputID(w.Path[1])
+		f.input = ""
+		return f, ok
+	}
+	return gfInputID(w.Path[1])
 }
 
 // gfInputID reads a field ID N or an input ID N.k.
@@ -62,6 +76,15 @@ func gfInputID(s string) (ref, bool) {
 		return ref{}, false
 	}
 	return ref{field: field, input: input}, true
+}
+
+// FileRowKey reports whether key, a key whose value an entries block of
+// the reader r reads, is a hash of the URL of the file whose row its
+// value is: a Gravity Forms key of 128 hex digits, the SHA-512 of the
+// url of its {path, url, file_name} value (fileupload.php:1662), which
+// the run gives the SHA-512 of the new URL (M-008 D-23).
+func FileRowKey(r packs.FormReader, key string) bool {
+	return r == packs.GravityForms && isHex128(key)
 }
 
 // isHex128 reports whether s is 128 hex digits.

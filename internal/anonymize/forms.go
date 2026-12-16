@@ -2,6 +2,8 @@ package anonymize
 
 import (
 	"bytes"
+	"crypto/sha512"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"hash/maphash"
@@ -300,6 +302,11 @@ func (r *run) formsInsert(name string, table *packs.Table, names []string) {
 			fc.keyDefs = append(fc.keyDefs, i)
 		case len(f.Keys) > 0:
 			fc.keyEntries = append(fc.keyEntries, i)
+			if f.Reader == packs.GravityForms && r.valueCol >= 0 {
+				// A file row's new key comes from its value (fileRowKey),
+				// so the row waits for it.
+				fc.need = append(fc.need, r.valueCol)
+			}
 		case f.Value != "":
 			b.value = indexOf(names, f.Value)
 			if b.value >= 0 && f.Role == packs.FormDefinitions {
@@ -329,6 +336,37 @@ func indexOf(names []string, column string) int {
 		return -1
 	}
 	return slices.IndexFunc(names, func(n string) bool { return strings.ToLower(n) == column })
+}
+
+// fileRowKey returns the new key of a row whose key, a file row's
+// (forms.FileRowKey), is the SHA-512 of its file's URL (M-008 D-23): the
+// SHA-512, in lower-case hex, of the url of the row's serialized value
+// under the file-url rule, as the value's own url gets it, so that the
+// row stays the file's and no kept key confirms a guessed original
+// name. A row whose value has no such url gets the hash rule's draw of
+// the key, from the run key, never a plain hash of an original.
+func (r *run) fileRowKey(key string) ([]byte, error) {
+	var url []byte
+	if r.valueCol >= 0 {
+		if v := r.heldValue(r.valueCol); rewrite.LooksSerialized(v) {
+			_, _ = rewrite.WalkWith(v, rewrite.Visitor{Leaf: func(path []string, old []byte) []byte {
+				if len(path) == 1 && path[0] == "url" && url == nil {
+					url = bytes.Clone(old)
+				}
+				return old
+			}})
+		}
+	}
+	if len(url) == 0 {
+		v, err := r.gen.Hash(key)
+		return []byte(v), err
+	}
+	v, err := r.gen.FileURL(string(url), 0)
+	if err != nil {
+		return nil, err
+	}
+	sum := sha512.Sum512([]byte(v))
+	return []byte(hex.EncodeToString(sum[:])), nil
 }
 
 // formsClass returns the report's class of a column of the pack table
