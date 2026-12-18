@@ -465,7 +465,7 @@ const (
 	modeDrop              // no token: an INSERT that the first pass does not read, or with --strict one of a table without a rule (M-004 D-02)
 	modeSweep             // the INSERT of a table without a rule: its rows swept (M-004 D-01)
 	modeRules             // the INSERT of a table of the pack: its rows by their rules
-	modeKeep              // the INSERT of a locations table, its rows read (M-005 D-26), or of a table with keep (M-006 D-01): every token as it is
+	modeKeep              // the INSERT of a locations table, whose rows the first pass read (M-005 D-26), or of a table with keep (M-006 D-01): every token as it is
 	modeEmpty             // the INSERT of a table with empty (M-006 D-01): no token
 	modeRead              // in the first pass, an INSERT whose rows give the shop's rules, links, or names: read, not written
 )
@@ -909,12 +909,14 @@ func (r *run) start(st *dump.Statement) error {
 		r.sweepInsert(st, defs)
 		return nil
 	}
-	if tk := table.Taken(st.Table, r.prefix, names); tk != nil && kindOf(tk, names) == kindUsers && r.first {
+	if r.first {
 		// A users table that a config table takes whole (M-006 D-19)
 		// still gives the sweep its known users (D-23): the first pass
 		// reads it by the rules of the users table it takes, and the run
 		// writes it by the config's choice.
-		table = tk
+		if tk := table.Taken(st.Table, r.prefix, names); tk != nil && kindOf(tk, names) == kindUsers {
+			table = tk
+		}
 	}
 	if r.listChoice(st.Table, table, names) {
 		// A whole-table choice (M-006 D-01), also with --strict: keep
@@ -2005,16 +2007,15 @@ func (r *run) decide() error {
 			return r.stop(r.reasonReplace(), err)
 		}
 		row.user = u
-		if r.first && r.kind == kindUsers {
-			// The first pass gives the sweep every user of the dump, before
-			// the run sweeps a value (D-03).
+		if r.first {
+			// The first pass reads only the rows of the users tables, and
+			// gives the sweep every user of the dump, before the run sweeps
+			// a value (D-03).
 			url := ""
 			if r.urlCol >= 0 {
 				url = string(r.heldValue(r.urlCol))
 			}
 			r.knowUser(orig, u, url)
-		}
-		if r.first {
 			r.keepPerson(orig, u)
 		}
 	}

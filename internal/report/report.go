@@ -559,11 +559,11 @@ func (r *Report) FormValues() {
 	r.forms = true
 }
 
-// FormValuesWithoutType counts n entry values, strings, that the run
-// filled as they have no known field type (M-008 D-12).
-func (r *Report) FormValuesWithoutType(n int) {
+// FormValueWithoutType counts an entry value, a string, that the run
+// filled as it has no known field type (M-008 D-12).
+func (r *Report) FormValueWithoutType() {
 	r.forms = true
-	r.formUntyped += n
+	r.formUntyped++
 }
 
 // KeyTable lists a table of keys, once per name.

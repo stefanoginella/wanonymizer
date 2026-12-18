@@ -799,7 +799,7 @@ func (r *run) formPlain(tok dump.Token, orig []byte, b *formBlock, fv *formVals,
 	case fdNotEntry:
 		return report.Counts{}, false, nil
 	case fdUntyped:
-		r.rep.FormValuesWithoutType(1)
+		r.rep.FormValueWithoutType()
 		return report.Counts{}, true, r.writeValue([]byte(r.gen.Filler(string(orig), p.limit)))
 	case fdCountry, fdState:
 		counts, err := r.sweepToken(tok, kept, unreadable)
@@ -1177,7 +1177,7 @@ func (r *run) formStructured(tok dump.Token, orig []byte, b *formBlock, fv *form
 		case fdUntyped:
 			if len(s.old) > 0 {
 				// A non-empty string with no known type (D-12).
-				r.rep.FormValuesWithoutType(1)
+				r.rep.FormValueWithoutType()
 			}
 		case fdCountry, fdState:
 			a := addrs[d.group]
