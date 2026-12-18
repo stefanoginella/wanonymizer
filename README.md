@@ -102,11 +102,16 @@ first.
 
 When the raw dump must not leave the server, make the dump on the
 server and run the tool there, then copy only the output, and delete
-the raw dump file:
+the raw dump file. Write both files to a private folder outside the
+web root, such as one in your home folder: `wp db export` writes to
+the current folder, often the WordPress folder itself, where the web
+server can serve the raw dump to anyone who guesses its name.
 
 ```sh
-wp db export dump.sql
-wanonymizer anonymize dump.sql -o out.sql
+mkdir -p -m 700 ~/wanonymizer
+wp db export ~/wanonymizer/dump.sql
+wanonymizer anonymize ~/wanonymizer/dump.sql -o ~/wanonymizer/out.sql
+rm ~/wanonymizer/dump.sql
 ```
 
 It reads dumps from mysqldump (MySQL 8.4 and 9.x) and mariadb-dump
