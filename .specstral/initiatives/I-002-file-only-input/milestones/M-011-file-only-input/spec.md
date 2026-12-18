@@ -4,7 +4,7 @@ title: file only input
 type: feature
 rigor: strict
 uat: no
-status: building
+status: done
 spec_hash: f54b786dab7106ad3eebe38fd39aaf424eb5c9047cc76ae20b186fb1a5010e19
 ac_test_commits:
   - 6d546aab382c5b64d0ba2dfffceb57559b302ad9 4110b95d63eb
