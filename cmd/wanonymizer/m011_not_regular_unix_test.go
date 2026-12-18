@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -62,8 +63,9 @@ func readAllWithin(t *testing.T, what string, r io.Reader) []byte {
 // with the input as given, reads no byte of the input, leaves no -o or
 // --report file, and ends stdout in the failure line of M-002.AC-04, when
 // FILE names the read end of a pipe as /dev/fd/N (its bytes still unread
-// after the runs), a FIFO with no writer, a FIFO with a writer (its bytes
-// still unread after the runs), /dev/null, /dev/stdin, /dev/fd/N of a
+// after the runs), a FIFO with no writer, a FIFO with a writer that put
+// the dump in it before the runs (its bytes still unread after the
+// runs), /dev/null, /dev/stdin, /dev/fd/N of a
 // regular dump file (its offset still 0 after the runs), a symlink to
 // /dev/null, or a symlink to a FIFO with no writer.
 func TestAnonymizeRefusesAnInputThatIsNotARegularFile(t *testing.T) {
@@ -93,36 +95,30 @@ func TestAnonymizeRefusesAnInputThatIsNotARegularFile(t *testing.T) {
 
 	t.Run("a FIFO with a writer", func(t *testing.T) {
 		fifo := mkfifo(t)
-		wrote := make(chan error, 1)
-		go func() {
-			f, err := os.OpenFile(fifo, os.O_WRONLY, 0) //nolint:gosec // G304: the test's own FIFO
-			if err != nil {
-				wrote <- err
-				return
-			}
-			_, err = f.Write(dump)
-			if cerr := f.Close(); err == nil {
-				err = cerr
-			}
-			wrote <- err
-		}()
-		checkNotRegular(t, fifo)
-		// The writer waits for a reader: this one, which holds what the
-		// writer wrote until it reads it.
-		r, err := os.OpenFile(fifo, os.O_RDONLY|syscall.O_NONBLOCK, 0) //nolint:gosec // G304: the test's own FIFO
+		// The test holds the FIFO open for reading and writing, so the
+		// dump waits in it during the runs, for a run that reads it.
+		fd, err := syscall.Open(fifo, syscall.O_RDWR|syscall.O_NONBLOCK, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer func() { _ = r.Close() }()
-		select {
-		case err := <-wrote:
-			if err != nil {
-				t.Fatalf("the writer: %v", err)
-			}
-		case <-time.After(notRegularLimit):
-			t.Fatalf("the writer did not write within %v", notRegularLimit)
+		defer func() { _ = syscall.Close(fd) }()
+		if n, err := syscall.Write(fd, dump); err != nil || n != len(dump) {
+			t.Fatalf("the dump into the FIFO: %d of %d bytes written (%v)", n, len(dump), err)
 		}
-		if got := readAllWithin(t, "the FIFO", r); !bytes.Equal(got, dump) {
+		checkNotRegular(t, fifo)
+		var got []byte
+		p := make([]byte, len(dump)+1)
+		for {
+			n, err := syscall.Read(fd, p)
+			if errors.Is(err, syscall.EAGAIN) || err == nil && n == 0 {
+				break
+			}
+			if err != nil {
+				t.Fatalf("the FIFO after the runs: %v", err)
+			}
+			got = append(got, p[:n]...)
+		}
+		if !bytes.Equal(got, dump) {
 			t.Errorf("the FIFO gave %d bytes after the runs, want the %d written: the run read from it", len(got), len(dump))
 		}
 	})

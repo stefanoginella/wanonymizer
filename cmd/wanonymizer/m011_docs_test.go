@@ -203,12 +203,21 @@ var reUnpack = regexp.MustCompile(`\b(unxz|xzcat|bunzip2|bzcat|unzstd|zstdcat|un
 // reMakeDump is a command that makes a dump of a WordPress database.
 var reMakeDump = regexp.MustCompile(`\b(wp\s+db\s+export|mysqldump|mariadb-dump)\b`)
 
+// reRunAnonymize is a code line that starts with an anonymize run, so
+// that no pipe feeds it; rePipeToAnonymize is a pipe into one.
+var (
+	reRunAnonymize    = regexp.MustCompile(`^\s*(\S*/)?wanonymizer\s+anonymize\b`)
+	rePipeToAnonymize = regexp.MustCompile(`\|.*\bwanonymizer\s+anonymize\b`)
+)
+
 // M-011.AC-05 (D-05): the README tells a user with an xz, bzip2, zstd,
 // or zip dump to unpack it to a file first, in a section that names the
-// four formats and shows an unpack command; and it tells a user whose
-// raw dump must not leave the server to make the dump and run the tool
-// there, in a section that names the server and shows the command that
-// makes the dump and then an anonymize run.
+// four formats and shows an unpack command, and says "to a file" or runs
+// anonymize on a later code line than the unpack; no code line of the
+// README pipes an unpacked dump into anonymize; and it tells a user
+// whose raw dump must not leave the server to make the dump and run the
+// tool there, in a section that names the server and shows the command
+// that makes the dump and then an anonymize run.
 func TestTheReadmeTellsHowToUnpackADumpAndToRunOnTheServer(t *testing.T) {
 	blocks, _ := mdBlocks(readDoc(t, "README.md"))
 	sections := map[string][]mdBlock{}
@@ -218,6 +227,14 @@ func TestTheReadmeTellsHowToUnpackADumpAndToRunOnTheServer(t *testing.T) {
 			order = append(order, b.section)
 		}
 		sections[b.section] = append(sections[b.section], b)
+		if !b.code {
+			continue
+		}
+		for _, line := range strings.Split(b.text, "\n") {
+			if i := reUnpack.FindStringIndex(line); i != nil && rePipeToAnonymize.MatchString(line[i[1]:]) {
+				t.Errorf("the README pipes an unpacked dump into anonymize, which refuses a pipe: %q", line)
+			}
+		}
 	}
 	has := func(blocks []mdBlock, code bool, ok func(string) bool) bool {
 		return slices.ContainsFunc(blocks, func(b mdBlock) bool { return b.code == code && ok(b.text) })
@@ -245,11 +262,18 @@ func TestTheReadmeTellsHowToUnpackADumpAndToRunOnTheServer(t *testing.T) {
 				return i != nil && strings.Contains(text[i[1]:], "wanonymizer anonymize")
 			})
 		}
-		unpack = unpack || prose("xz", "bzip2", "zstd", "zip") && has(s, true, reUnpack.MatchString)
+		runAfterUnpack := has(s, true, func(text string) bool {
+			lines := strings.Split(text, "\n")
+			i := slices.IndexFunc(lines, reUnpack.MatchString)
+			return i >= 0 && slices.ContainsFunc(lines[i+1:], reRunAnonymize.MatchString)
+		})
+		toFile := regexp.MustCompile(`\bto\s+a\s+file\b`).MatchString(text.String())
+		unpack = unpack || prose("xz", "bzip2", "zstd", "zip") && has(s, true, reUnpack.MatchString) && (toFile || runAfterUnpack)
 		server = server || prose("server") && anonymizeAfter(reMakeDump)
 	}
 	if !unpack {
-		t.Error("no section of the README names xz, bzip2, zstd, and zip and shows an unpack command")
+		t.Error("no section of the README names xz, bzip2, zstd, and zip, shows an unpack command, " +
+			"and says to unpack to a file or runs anonymize after the unpack")
 	}
 	if !server {
 		t.Error("no section of the README names the server and shows the command that makes the dump before an anonymize run")
