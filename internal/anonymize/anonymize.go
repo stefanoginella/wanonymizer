@@ -274,7 +274,13 @@ func Run(opts Options, _ io.Reader, stdout, stderr io.Writer, random io.Reader) 
 	}
 	sh := newShop()
 	fs := newFormsState(pack.FormPostTypes())
-	users, firstErr := firstPass(opts, gen, sw, pack, sh, fs)
+	// The first pass reads the file that the run opened, at an offset of
+	// its own, never the path again (M-011).
+	again, err := in.Again()
+	if err != nil {
+		return o.fail(err)
+	}
+	users, firstErr := firstPass(opts, again, gen, sw, pack, sh, fs)
 	rep := report.New(opts.Version, styleName(opts.Style))
 	rep.Packs(pack.Names()...)
 	if opts.Strict {
@@ -338,10 +344,11 @@ func newRun(opts Options, in *dump.Input, out *dump.Output, gen *pseudo.Generato
 	}
 }
 
-// firstPass reads the input file of opts once before the run (M-003
-// D-09): with the run's reader, table knowledge, and matcher, it asks
-// gen for the replacement of each users row in dump order, as the run
-// will, so that the run gets the same replacements from gen's memo, and
+// firstPass reads in, the run's input file from its first byte, once
+// before the run (M-003 D-09), and closes it: with the run's reader,
+// table knowledge, and matcher, it asks gen for the replacement of each
+// users row in dump order, as the run will, so that the run gets the
+// same replacements from gen's memo, and
 // keeps per users table the new display name and login of each user ID,
 // and gives sw the values of each user (D-03). It also reads into sh the
 // rows of the locations tables, each order's customer, and each user's
@@ -350,17 +357,13 @@ func newRun(opts Options, in *dump.Input, out *dump.Output, gen *pseudo.Generato
 // dropped. On an error it returns the users so far with it: the run,
 // which reads the same statements, stops at that error or before it.
 // The file is only read.
-func firstPass(opts Options, gen *pseudo.Generator, sw *sweep.Sweeper, pack *packs.Pack, sh *shop,
+func firstPass(opts Options, in *dump.Input, gen *pseudo.Generator, sw *sweep.Sweeper, pack *packs.Pack, sh *shop,
 	fs *formsState) (userTables, error) {
-	in, err := dump.OpenInput(opts.Input)
-	if err != nil {
-		return userTables{}, err
-	}
 	defer func() { _ = in.Close() }()
 	r := newRun(opts, in, nil, gen, sw, pack, report.New(opts.Version, styleName(opts.Style)))
 	r.first = true
 	r.users, r.shop, r.forms = userTables{}, sh, fs
-	err = r.stream()
+	err := r.stream()
 	fs.resolvePending()
 	return r.users, err
 }
