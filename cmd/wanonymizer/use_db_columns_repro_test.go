@@ -36,7 +36,7 @@ func TestUseKeepsColumnsOfAnotherDatabaseRepro(t *testing.T) {
 		"INSERT INTO `wp_users` VALUES (7901,'rcnry_alice_login','$P$Brcnry.alice.pass'," +
 		"'rcnry-alice-nice','rcnry.alice@mail.test','plain note','https://rcnry-alice.test','2019-03-04 05:06:07'," +
 		"'1700000000:rcnry-alice-key',0,'Rcnry Alice Display');\n"
-	r := runCLI(t, []string{"anonymize"}, bytes.NewReader([]byte(dump)), testutil.SeededReader("use"))
+	r := runDump(t, []string{"anonymize"}, []byte(dump), testutil.SeededReader("use"))
 	t.Logf("exit %d", r.code)
 	for _, line := range strings.Split(string(r.stdout), "\n") {
 		if strings.HasPrefix(line, "INSERT") {

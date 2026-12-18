@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -16,14 +17,28 @@ import (
 )
 
 // F-08, D-28: SIGINT, SIGTERM, or SIGHUP during a run, here while the
-// run waits in a read of a pipe that stays open, runs the failure path:
-// exit 1 with an error, no temporary file of -o or --report left, and
-// on stdout the failure line after the last whole token, with no value
-// of the held users row.
+// run reads a FILE of users rows, runs the failure path: exit 1 with an
+// error that names the input, no temporary file of -o or --report left,
+// and on stdout the failure line after the last whole token, with no
+// value of a users row. With -o the signal comes in the first pass of
+// signalRows rows; on stdout, of stdoutRows rows, it comes once the run,
+// past its first pass, has written a users row, and the test reads no
+// more of stdout until then, so the run waits in a write with a users
+// row held and cannot end first.
 func TestASignalRunsTheFailurePath(t *testing.T) {
 	bin := buildBinary(t)
-	// The run blocks inside a users row, whose values it holds.
-	head := stopHeader + stopUsersTable + "INSERT INTO `wp_users` VALUES (7901,'rcnry_sig_login','$P$Brcnry.sig.pass',"
+	var b strings.Builder
+	b.WriteString(stopHeader + stopUsersTable)
+	var small string
+	for i := 1; i <= signalRows; i++ {
+		b.WriteString(signalRow(i))
+		if i == stdoutRows {
+			small = b.String()
+		}
+	}
+	dumps := t.TempDir()
+	file := writeFile(t, dumps, "dump.sql", []byte(b.String()))
+	smallFile := writeFile(t, dumps, "small.sql", []byte(small))
 
 	for _, sig := range []syscall.Signal{syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP} {
 		for _, toFile := range []bool{true, false} {
@@ -34,29 +49,46 @@ func TestASignalRunsTheFailurePath(t *testing.T) {
 			t.Run(name, func(t *testing.T) {
 				dir := t.TempDir()
 				args := []string{"anonymize", "--report", filepath.Join(dir, "report.json")}
+				file := file
 				if toFile {
 					args = append(args, "-o", filepath.Join(dir, "out.sql"))
+				} else {
+					file = smallFile
 				}
-				inR, inW, err := os.Pipe()
-				if err != nil {
-					t.Fatal(err)
-				}
-				defer func() { _ = inW.Close() }()
-				cmd := binCommand(bin, args...)
-				cmd.Stdin = inR
+				cmd := binCommand(bin, append(args, file)...)
 				var stdout, stderr bytes.Buffer
 				cmd.Stdout, cmd.Stderr = &stdout, &stderr
+				var pw *os.File
+				wrote, resume, drained := make(chan struct{}), make(chan struct{}), make(chan struct{})
+				if !toFile {
+					var pr *os.File
+					var err error
+					if pr, pw, err = os.Pipe(); err != nil {
+						t.Fatal(err)
+					}
+					cmd.Stdout = pw
+					go readUntilUsersRow(pr, &stdout, wrote, resume, drained)
+				}
 				if err := cmd.Start(); err != nil {
 					t.Fatal(err)
 				}
-				_ = inR.Close()
-				writeUntilStreamed(t, inW, head)
+				if !toFile {
+					_ = pw.Close()
+				}
 				waitForTempFiles(t, dir, map[bool]int{true: 2, false: 1}[toFile])
-				time.Sleep(50 * time.Millisecond) // the run reads the rest of the pipe and waits for more
+				if !toFile {
+					select {
+					case <-wrote:
+					case <-time.After(10 * time.Second):
+						_ = cmd.Process.Kill()
+						t.Fatal("the run wrote no users row to stdout within 10s")
+					}
+				}
 
 				if err := cmd.Process.Signal(sig); err != nil {
 					t.Fatal(err)
 				}
+				close(resume)
 				done := make(chan error, 1)
 				go func() { done <- cmd.Wait() }()
 				select {
@@ -66,6 +98,9 @@ func TestASignalRunsTheFailurePath(t *testing.T) {
 					_ = cmd.Process.Kill()
 					t.Fatalf("the run did not end after %v", sig)
 				}
+				if !toFile {
+					<-drained
+				}
 
 				ws, _ := cmd.ProcessState.Sys().(syscall.WaitStatus)
 				if ws.Signaled() {
@@ -74,8 +109,8 @@ func TestASignalRunsTheFailurePath(t *testing.T) {
 				if code := cmd.ProcessState.ExitCode(); code != 1 {
 					t.Errorf("exit code %d, want 1; stderr:\n%s", code, stderr.Bytes())
 				}
-				if !hasLinePrefix(stderr.Bytes(), "wanonymizer: stdin: ") {
-					t.Errorf("stderr has no error line that names stdin; stderr:\n%s", stderr.Bytes())
+				if !hasLinePrefix(stderr.Bytes(), "wanonymizer: "+file+": ") {
+					t.Errorf("stderr has no error line that names the input %s; stderr:\n%s", file, stderr.Bytes())
 				}
 				assertNoCanary(t, "stderr", stderr.Bytes(), ruledCanary)
 				assertEmptyDir(t, dir)
@@ -90,40 +125,63 @@ func TestASignalRunsTheFailurePath(t *testing.T) {
 				if open := testutil.OpenAtEnd(stdout.Bytes()); open != "" {
 					t.Errorf("stdout ends inside %s", open)
 				}
-				// Before the failure lines: whole tokens of the input only.
+				// Before the failure lines: whole tokens of the input, its
+				// first users row at least, each quoted value in its place
+				// (a replaced one differs from the input's).
 				kept, _, _ := strings.Cut(stdout.String(), "-- wanonymizer: ")
-				if !strings.HasPrefix(head, strings.TrimSuffix(kept, "\n")) {
-					t.Errorf("stdout before the failure lines is not a prefix of the input:\n%.300s", kept)
+				got := reQuotedValue.ReplaceAllString(strings.TrimSuffix(kept, "\n"), "''")
+				want := reQuotedValue.ReplaceAllString(small, "''")
+				first := reQuotedValue.ReplaceAllString(stopHeader+stopUsersTable+signalRow(1), "''")
+				if !strings.HasPrefix(want, got) || len(got) < len(first) {
+					t.Errorf("stdout before the failure lines is not a prefix of the input with its first users row, "+
+						"quoted values aside:\n%.300s", got)
 				}
 			})
 		}
 	}
 }
 
-// heldPadding is the length of the open value after head: more than a
-// pipe holds (64 KiB on macOS and by default on Linux, at most 1 MiB)
-// plus the 64 KiB that the run peeks at before it loads its packs.
-const heldPadding = 4 << 20
+// signalRows is the number of users rows of the FILE of
+// TestASignalRunsTheFailurePath: enough that the run takes seconds, so
+// that the signal comes while it reads.
+const signalRows = 200000
 
-// writeUntilStreamed writes head and then an open value of heldPadding
-// bytes, and returns once the pipe took them all: the run then streams
-// the row of head, past the packs that it loads before it reads on (a
-// sleep alone let a signal on a slow runner come while it loaded them,
-// before any token was written).
-func writeUntilStreamed(t *testing.T, w *os.File, head string) {
-	t.Helper()
-	done := make(chan error, 1)
-	go func() {
-		_, err := w.WriteString(head + "'" + strings.Repeat("x", heldPadding))
-		done <- err
-	}()
-	select {
-	case err := <-done:
-		if err != nil {
-			t.Fatal(err)
+// stdoutRows is the number of users rows of the FILE of the runs on
+// stdout of TestASignalRunsTheFailurePath: an output many times what
+// the run's 64 KiB write buffer, a pipe, and the test's one read hold,
+// so that the run waits in a write.
+const stdoutRows = 5000
+
+// signalRow is users row i of the FILE of TestASignalRunsTheFailurePath.
+func signalRow(i int) string {
+	return fmt.Sprintf("INSERT INTO `wp_users` VALUES (%d,'rcnry_sig_login%d','$P$Brcnry.sig.pass','rcnry-sig-nice%d',"+
+		"'rcnry.sig%d@mail.test','https://rcnry-sig.test','2019-03-04 05:06:07','1700000000:rcnry-sig-key',0,'Rcnry Sig %d');\n",
+		i, i, i, i, i)
+}
+
+// reQuotedValue is a single-quoted SQL string, with its backslash
+// escapes.
+var reQuotedValue = regexp.MustCompile(`'(?:[^'\\]|\\.)*'`)
+
+// readUntilUsersRow reads r into buf. Once buf holds a users INSERT, it
+// closes wrote and reads no more until resume is closed; it closes
+// drained at the end of r.
+func readUntilUsersRow(r *os.File, buf *bytes.Buffer, wrote, resume, drained chan struct{}) {
+	defer close(drained)
+	defer func() { _ = r.Close() }()
+	row := []byte("\nINSERT INTO `wp_users` VALUES (")
+	p := make([]byte, 64<<10)
+	for {
+		n, err := r.Read(p)
+		buf.Write(p[:n])
+		if wrote != nil && bytes.Contains(buf.Bytes(), row) {
+			close(wrote)
+			wrote = nil
+			<-resume
 		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("the run did not read its input within 10s")
+		if err != nil {
+			return
+		}
 	}
 }
 

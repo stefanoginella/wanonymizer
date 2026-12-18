@@ -29,7 +29,7 @@ func TestReproSetNamesDefaultLetsAUTF8NbspEndAWord(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			dump := []byte(dumpLine + stopUsersTable + stopUsersRow + c.set + body)
-			r := runCLI(t, []string{"anonymize"}, bytes.NewReader(dump), testutil.SeededReader("repro"))
+			r := runDump(t, []string{"anonymize"}, dump, testutil.SeededReader("repro"))
 			leaked := bytes.Contains(r.stdout, []byte("cnrya.hidden@mail.test"))
 			t.Logf("exit=%d leaked=%v\nstderr:\n%s", r.code, leaked, r.stderr)
 			mustExit(t, r, 1)

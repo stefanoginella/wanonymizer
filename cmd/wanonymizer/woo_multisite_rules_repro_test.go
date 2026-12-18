@@ -8,11 +8,12 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
 )
 
-// F-08 repro: a multisite dump on stdin in mysqldump order, where site 2
-// (wp_2_) runs WooCommerce with its own rules, written before the main
-// site's tables. The main site's 34 addresses are read before the main
-// site's rule tables, so they are drawn before their own rules: the
-// report must count them as replaced before the rules and advise a FILE.
+// F-08 repro, M-011.AC-04: a multisite dump in mysqldump order, where
+// site 2 (wp_2_) runs WooCommerce with its own rules, written before the
+// main site's tables. From a FILE, the first pass reads the main site's
+// rule tables before its 34 addresses: they keep the postcodes and
+// cities that its rules name, as in the fixture alone, and the report
+// counts no address replaced before the rules.
 func TestReproF08MultisiteRulesBeforeMainSite(t *testing.T) {
 	in := readTestdata(t, wooFixture+".sql")
 	site2 := strings.Join([]string{
@@ -54,16 +55,16 @@ func TestReproF08MultisiteRulesBeforeMainSite(t *testing.T) {
 	}
 	dump := append(append(append([]byte{}, in[:first]...), site2...), in[first:]...)
 
-	r, raw := wooRun(t, dump, testutil.Realistic, testutil.StdinInput, "f08")
+	r, raw := wooRun(t, dump, testutil.Realistic, testutil.FileInput, "f08")
 	mustExit(t, r, 0)
 	rep := decodeReport(t, raw)
-	got := derefInt(rep.AddressesReplacedBeforeRules)
-	t.Logf("addresses_replaced_before_rules = %d", got)
-	if got != 34 {
-		t.Errorf("addresses_replaced_before_rules = %d, want 34: the main site's addresses come before its own rules", got)
+	if got := derefInt(rep.AddressesKeptByRule); got != len(wooKeptAddresses) {
+		t.Errorf("addresses_kept_by_rule = %d, want the main site's %d", got, len(wooKeptAddresses))
 	}
-	if lines := reportLines(r.stderr, "addresses replaced before the tax and shipping rules were read: 34;",
-		"Give the dump as a FILE so that they keep the tax rates and shipping zones that they match."); len(lines) != 1 {
-		t.Errorf("no line of the text report counts the 34 addresses before the rules and advises a FILE:\n%s", r.stderr)
+	if rep.AddressesReplacedBeforeRules != nil {
+		t.Errorf("addresses_replaced_before_rules = %d, want no such key", *rep.AddressesReplacedBeforeRules)
+	}
+	if lines := reportLines(r.stderr, "addresses replaced before"); len(lines) > 0 {
+		t.Errorf("the text report counts addresses replaced before the rules: %q", lines)
 	}
 }

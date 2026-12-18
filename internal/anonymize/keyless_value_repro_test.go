@@ -16,7 +16,7 @@ func TestKeylessUsermetaValueDoesNotLeak(t *testing.T) {
 		"INSERT INTO `wp_usermeta` VALUES (1,1,'rich_editing','true');\n" +
 		"INSERT INTO `wp_usermeta` (`umeta_id`,`user_id`,`meta_value`) VALUES (2,1,'CANARY-SESSION-SECRET1');\n"
 	var out, errb bytes.Buffer
-	err := anonymize.Run(anonymize.Options{Version: "test"}, strings.NewReader(in), &out, &errb, testutil.SeededReader("x"))
+	err := runDump(t, anonymize.Options{Version: "test"}, in, &out, &errb, testutil.SeededReader("x"))
 	t.Logf("err=%v\nstdout:\n%s\nstderr:\n%s", err, out.String(), errb.String())
 	if err == nil && strings.Contains(out.String(), "CANARY-SESSION-SECRET1") {
 		t.Fatalf("run exited 0 and the output holds the canary")

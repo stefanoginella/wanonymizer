@@ -2,12 +2,12 @@ package main
 
 import (
 	"archive/tar"
-	"bytes"
 	"compress/gzip"
 	"errors"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
@@ -17,7 +17,8 @@ import (
 // (commit f9d5840) for each case of baseCases, recorded once and never
 // re-recorded (M-009 D-04): a gzip-compressed tar with the entries
 // <fixture>/<mode>/<input>/dump.sql (stdout), stderr.txt (the text
-// report), and report.json (the --report file).
+// report), and report.json (the --report file). Only the entries of the
+// file input are read (M-011 D-01).
 var baseOutputsFile = filepath.Join("testdata", "m009-base.tar.gz")
 
 // baseFixtures are the input dumps of the golden fixtures of testdata/.
@@ -32,22 +33,22 @@ const (
 	strictMode  = "strict"
 )
 
-// baseCase is one run of AC-01 on a golden fixture.
+// baseCase is one run of AC-01 on a golden fixture, as a FILE.
 type baseCase struct {
-	fixture, mode, input string
+	fixture, mode string
 }
 
-func (c baseCase) name() string { return c.fixture + "/" + c.mode + "/" + c.input }
+// name is the folder of the case's entries in the base archive: the
+// entries of the file input.
+func (c baseCase) name() string { return c.fixture + "/" + c.mode + "/" + testutil.FileInput }
 
 // baseCases are every fixture of baseFixtures, in the default mode and
-// with --strict, as a FILE and on stdin.
+// with --strict.
 func baseCases() []baseCase {
 	var out []baseCase
 	for _, fx := range baseFixtures {
 		for _, mode := range []string{defaultMode, strictMode} {
-			for _, input := range []string{testutil.FileInput, testutil.StdinInput} {
-				out = append(out, baseCase{fx, mode, input})
-			}
+			out = append(out, baseCase{fx, mode})
 		}
 	}
 	return out
@@ -70,19 +71,14 @@ func runBaseCase(t *testing.T, c baseCase) baseOutputs {
 	if c.mode == strictMode {
 		args = append(args, "--strict")
 	}
-	var stdin []byte
-	if c.input == testutil.FileInput {
-		args = append(args, writeFile(t, dir, "dump.sql", in))
-	} else {
-		stdin = in
-	}
-	r := runCLI(t, args, bytes.NewReader(stdin), testutil.SeededReader("m009 base "+c.fixture+" "+c.mode))
+	args = append(args, writeFile(t, dir, "dump.sql", in))
+	r := runCLI(t, args, nil, testutil.SeededReader("m009 base "+c.fixture+" "+c.mode))
 	mustExit(t, r, 0)
 	return baseOutputs{dump: r.stdout, stderr: r.stderr, report: readFile(t, reportFile)}
 }
 
-// readBaseOutputs reads baseOutputsFile into a map from entry name to
-// its bytes.
+// readBaseOutputs reads the entries of the file input of
+// baseOutputsFile into a map from entry name to its bytes.
 func readBaseOutputs(t *testing.T) map[string][]byte {
 	t.Helper()
 	f, err := os.Open(baseOutputsFile) //nolint:gosec // G304: a file of testdata/
@@ -104,6 +100,9 @@ func readBaseOutputs(t *testing.T) map[string][]byte {
 		if err != nil {
 			t.Fatalf("%s: %v", baseOutputsFile, err)
 		}
+		if !isFileInputEntry(h.Name) {
+			continue
+		}
 		b, err := io.ReadAll(tr)
 		if err != nil {
 			t.Fatalf("%s: %s: %v", baseOutputsFile, h.Name, err)
@@ -113,12 +112,12 @@ func readBaseOutputs(t *testing.T) map[string][]byte {
 	return out
 }
 
-// M-008.AC-06, M-007.AC-06 (supersedes M-005.AC-09, which superseded
-// M-010.AC-06; M-005 D-28, M-010 D-04, M-009
-// D-04; risk: the patched phone library, the cache, or the parallel
-// sweep finds other numbers, P×I 6; risk: the sweep misses personal
-// data, 9): for each golden fixture of testdata/, with the built-in
-// packs, in the default mode and with --strict, as a FILE and on stdin,
+// M-011.AC-03 (supersedes M-008.AC-06, M-010.AC-06), M-007.AC-06
+// (supersedes M-005.AC-09, which superseded M-010.AC-06; M-005 D-28,
+// M-010 D-04, M-009 D-04; risk: the patched phone library, the cache, or
+// the parallel sweep finds other numbers, P×I 6; risk: the sweep misses
+// personal data, 9): for each golden fixture of testdata/, with the
+// built-in packs, in the default mode and with --strict, as a FILE,
 // the output dump is that of the tree before M-009 under the same seeded
 // run key, value by value, but for realistic names with the logins,
 // slugs, emails, URLs, and serialized lengths built from them, for IPv4
@@ -169,4 +168,12 @@ func TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGoldenFixture(t *testing.T) 
 			t.Errorf("%s holds %s, which no case of the test runs", baseOutputsFile, entry)
 		}
 	}
+}
+
+// isFileInputEntry reports whether name, an entry of an M-009 base
+// archive <case>/<mode>/<input>/<part>, holds the output of the file
+// input: the tests read no entry of the stdin input (M-011 D-01).
+func isFileInputEntry(name string) bool {
+	parts := strings.Split(name, "/")
+	return len(parts) >= 2 && parts[len(parts)-2] == testutil.FileInput
 }

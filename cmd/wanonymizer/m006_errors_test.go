@@ -125,7 +125,7 @@ func TestAKeepOrEmptyTableWithRulesFailsToLoad(t *testing.T) {
 			configLoadFails(t, cfg, cfg, anyLine, 0)
 
 			without := writeFile(t, t.TempDir(), "wanonymizer.yaml", []byte(strings.Replace(c.committed, "ACTION", "", 1)))
-			r := runCLI(t, []string{"anonymize", "--config", without}, bytes.NewReader(readTestdata(t, configFixture)), testutil.SeededReader("no action"))
+			r := runDump(t, []string{"anonymize", "--config", without}, readTestdata(t, configFixture), testutil.SeededReader("no action"))
 			mustExit(t, r, 0)
 		})
 	}
@@ -152,18 +152,13 @@ func TestAConfigWithoutALocalFileLoads(t *testing.T) {
 
 // M-006.AC-07 (risk: an original in a log or error): a run with both
 // lists, whose stdout keeps the never entries by design, writes no entry
-// of the local file on stderr or in the --report JSON, as a FILE and on
-// stdin.
+// of the local file on stderr or in the --report JSON.
 func TestNoListEntryReachesStderrOrTheReport(t *testing.T) {
 	entries := append(append([]string(nil), alwaysEntries...), neverEntries...)
-	for _, input := range []string{testutil.FileInput, testutil.StdinInput} {
-		t.Run(input, func(t *testing.T) {
-			r, rep := wooRun(t, readTestdata(t, configFixture), testutil.Realistic, input, "lists "+input, "--config", fixtureConfig)
-			mustExit(t, r, 0)
-			assertNoListWord(t, "stderr", r.stderr, entries)
-			assertNoListWord(t, "the --report JSON", rep, entries)
-		})
-	}
+	r, rep := wooRun(t, readTestdata(t, configFixture), testutil.Realistic, testutil.FileInput, "lists file", "--config", fixtureConfig)
+	mustExit(t, r, 0)
+	assertNoListWord(t, "stderr", r.stderr, entries)
+	assertNoListWord(t, "the --report JSON", rep, entries)
 }
 
 // M-006.AC-07, M-002 D-02: -o naming the committed file or --report

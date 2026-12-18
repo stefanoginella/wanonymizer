@@ -39,7 +39,7 @@ func runJSONNames(t *testing.T, charset string, locale pseudo.Locale) []string {
 	b.WriteString(";\n")
 	var out, errb bytes.Buffer
 	opts := anonymize.Options{Version: "test", Locale: locale}
-	if err := anonymize.Run(opts, strings.NewReader(b.String()), &out, &errb, testutil.SeededReader("json leaf latin1")); err != nil {
+	if err := runDump(t, opts, b.String(), &out, &errb, testutil.SeededReader("json leaf latin1")); err != nil {
 		t.Fatalf("run failed: %v\nstderr:\n%s", err, errb.String())
 	}
 	var names []string

@@ -127,7 +127,7 @@ func TestSerializedNameUnderLatin1CountsItsUTF8Bytes(t *testing.T) {
 	b.WriteString(";\n")
 	var out, errb bytes.Buffer
 	opts := anonymize.Options{Version: "test", Locale: pseudo.LocaleFR}
-	if err := anonymize.Run(opts, strings.NewReader(b.String()), &out, &errb, testutil.SeededReader("serialized latin1 names")); err != nil {
+	if err := runDump(t, opts, b.String(), &out, &errb, testutil.SeededReader("serialized latin1 names")); err != nil {
 		t.Fatalf("run failed: %v\nstderr:\n%s", err, errb.String())
 	}
 	ms := serialPayloadOut.FindAllSubmatch(out.Bytes(), -1)

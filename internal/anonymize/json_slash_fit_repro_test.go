@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"regexp"
 	"strconv"
-	"strings"
 	"testing"
 	"unicode/utf8"
 
@@ -28,7 +27,7 @@ func TestKnownURLInSlashEscapedJSONStringFitsColumn(t *testing.T) {
 		"CREATE TABLE `wp_plugin` (`id` bigint NOT NULL, `payload` varchar(" + strconv.Itoa(limit) + ") NOT NULL, PRIMARY KEY (`id`));\n" +
 		"INSERT INTO `wp_plugin` VALUES (1,'" + sqlQuote.Replace(payload) + "');\n"
 	var out, errb bytes.Buffer
-	if err := anonymize.Run(anonymize.Options{Version: "test"}, strings.NewReader(in), &out, &errb, testutil.SeededReader("f50")); err != nil {
+	if err := runDump(t, anonymize.Options{Version: "test"}, in, &out, &errb, testutil.SeededReader("f50")); err != nil {
 		t.Fatalf("run failed: %v\nstderr:\n%s", err, errb.String())
 	}
 	m := regexp.MustCompile("INSERT INTO `wp_plugin` VALUES \\(1,'((?:[^'\\\\]|\\\\.)*)'\\)").FindStringSubmatch(out.String())

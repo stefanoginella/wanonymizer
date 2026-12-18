@@ -28,7 +28,7 @@ func TestRunStopsOnAHandlerConditionFollowedByNoStatement(t *testing.T) {
 				"DECLARE CONTINUE HANDLER FOR " + c.cond + " CASE 1 WHEN 1 THEN SET @x = 1; END CASE; END; " +
 				row + c.tail
 			dump := []byte(stopBase + "DELIMITER ;;\n" + chunk + "\nDELIMITER ;\n")
-			r := runCLI(t, []string{"anonymize"}, bytes.NewReader(dump), testutil.SeededReader("repro"))
+			r := runDump(t, []string{"anonymize"}, dump, testutil.SeededReader("repro"))
 			leaked := bytes.Contains(r.stdout, []byte("cnryd.hidden@mail.test"))
 			t.Logf("exit=%d leaked=%v\nstderr:\n%s", r.code, leaked, r.stderr)
 			if r.code == 0 && leaked {
@@ -49,7 +49,7 @@ func TestRunPassesAHandlerActionThatStartsWithAQuotedLabelOrParenthesis(t *testi
 		t.Run(action, func(t *testing.T) {
 			chunk := "CREATE PROCEDURE `p`() BEGIN DECLARE CONTINUE HANDLER FOR SQLEXCEPTION " + action + " SELECT 1; END;;"
 			dump := []byte(stopBase + "DELIMITER ;;\n" + chunk + "\nDELIMITER ;\n")
-			r := runCLI(t, []string{"anonymize"}, bytes.NewReader(dump), testutil.SeededReader("repro"))
+			r := runDump(t, []string{"anonymize"}, dump, testutil.SeededReader("repro"))
 			if r.code != 0 {
 				t.Errorf("exit %d, want 0\nstderr:\n%s", r.code, r.stderr)
 			}

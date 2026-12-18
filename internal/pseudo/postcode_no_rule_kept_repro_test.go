@@ -12,8 +12,9 @@ import (
 // F-02 reproduction (M-005 D-09, D-12, D-36, AC-04, AC-05): a postcode
 // that no postcode rule matches is drawn again and never kept, also when
 // its country pattern needs literal letters or a narrow fixed prefix.
-// Each country runs 50 valid postcodes, once with nil rules (stdin, D-02)
-// and once in a shop whose tax rate and zone name only the country.
+// Each country runs 50 valid postcodes, once with nil rules (a site with
+// no location rows, D-02) and once in a shop whose tax rate and zone
+// name only the country.
 func TestPostcodeWithNoRuleIsDrawnAgainInEveryCountry(t *testing.T) {
 	g := newGenerator(t, "postcode fixed prefix repro", pseudo.Realistic)
 	cases := []struct {

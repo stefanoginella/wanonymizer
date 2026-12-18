@@ -26,14 +26,14 @@ func TestWriteErrorNamesTheInput(t *testing.T) {
 		}
 	})
 
-	t.Run("--report in a missing folder, input on stdin", func(t *testing.T) {
+	t.Run("--report in a missing folder", func(t *testing.T) {
 		rep := filepath.Join(dir, "missing", "report.json")
-		r := runCLI(t, []string{"anonymize", "--report", rep}, bytes.NewReader([]byte(stopBase)), testutil.SeededReader("--report"))
+		r := runCLI(t, []string{"anonymize", "--report", rep, file}, nil, testutil.SeededReader("--report"))
 		if r.code != 1 {
 			t.Errorf("exit code %d, want 1", r.code)
 		}
-		if !hasLineWith(r.stderr, "wanonymizer: stdin: "+rep+": ", "") {
-			t.Errorf("no error line names stdin and the report %s; stderr: %q", rep, r.stderr)
+		if !hasLineWith(r.stderr, "wanonymizer: "+file+": "+rep+": ", "") {
+			t.Errorf("no error line names the input %s and the report %s; stderr: %q", file, rep, r.stderr)
 		}
 	})
 

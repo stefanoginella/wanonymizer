@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.0] - 2026-12-18
+
+wanonymizer now reads only a dump file, plain or gzip, never stdin, so every run makes its first pass and every value gets its full rules. Output to stdout stays.
+
+### Changed
+
+- **Breaking:** a FILE that is no regular file (a pipe, FIFO, directory, device, `/dev` path, `/proc` descriptor, or a link to one) is refused with exit 1, before any read.
+- Every run reads the dump twice, so profile and comment names, known users, shop addresses, and form values always get their full rules.
+- The README says to unpack an xz, bzip2, zstd, or zip dump to a file first, and how to keep a raw dump on the server in a private folder.
+
+### Removed
+
+- **Breaking:** `wanonymizer anonymize` no longer reads stdin. Give the dump as a FILE, plain or gzip; no FILE, `-`, or an empty FILE is a usage error (exit 2).
+- **Breaking:** the JSON report keys `addresses_replaced_before_rules` and `form_values_filled_before_definition` and their text lines, which only stdin runs made non-zero; the report stays at `format: 1`.
+
 ## [0.0.1] - 2026-12-16
 
 The first release of wanonymizer: a command-line filter that reads a WordPress SQL dump and writes one without known personal data or keys, which still imports into a blank site.
@@ -26,4 +41,5 @@ It ships rule packs for WordPress core, WooCommerce and its extensions, and five
 - Release archives for macOS, Linux, and Windows on amd64 and arm64, .deb and .rpm packages, and a Homebrew cask, with checksums, attestations, and third-party notices.
 - Building from source or with `go install` needs Go 1.27.5 or later.
 
+[0.1.0]: https://github.com/stefanoginella/wanonymizer/releases/tag/v0.1.0
 [0.0.1]: https://github.com/stefanoginella/wanonymizer/releases/tag/v0.0.1

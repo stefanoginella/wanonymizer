@@ -38,7 +38,7 @@ func TestReproDashControlByteBackslashHidesUsersRow(t *testing.T) {
 		t.Run(fmt.Sprintf("0x%02X %s", c.b, c.charset), func(t *testing.T) {
 			smuggle := "SET @c = 1 --" + string([]byte{c.b}) + " \\C " + c.charset + "\n;\n"
 			dump := []byte(stopBase + smuggle + c.tail)
-			r := runCLI(t, []string{"anonymize"}, bytes.NewReader(dump), testutil.SeededReader("repro"))
+			r := runDump(t, []string{"anonymize"}, dump, testutil.SeededReader("repro"))
 			leaked := bytes.Contains(r.stdout, []byte("c0ctl.hidden@mail.test"))
 			t.Logf("exit=%d leaked=%v\nstderr:\n%s", r.code, leaked, r.stderr)
 			if leaked {
@@ -59,7 +59,7 @@ func TestDashBeforeAControlByteStops(t *testing.T) {
 		}
 		t.Run(fmt.Sprintf("0x%02X", b), func(t *testing.T) {
 			dump := stopBase + "SET @c = 1 --" + string([]byte{b}) + " 'note\n;\n"
-			r := runCLI(t, []string{"anonymize"}, bytes.NewReader([]byte(dump)), testutil.SeededReader("repro"))
+			r := runDump(t, []string{"anonymize"}, []byte(dump), testutil.SeededReader("repro"))
 			mustExit(t, r, 1)
 			if !bytes.Contains(r.stderr, []byte("SET: a -- before a control byte other than a space")) {
 				t.Errorf("stderr lacks the stop:\n%s", r.stderr)
@@ -76,7 +76,7 @@ func TestDashBeforeASpaceByteOrTheEndPasses(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			dump := stopBase + "SET @c = 1 --" + after + "note\n;\n"
-			r := runCLI(t, []string{"anonymize"}, bytes.NewReader([]byte(dump)), testutil.SeededReader("repro"))
+			r := runDump(t, []string{"anonymize"}, []byte(dump), testutil.SeededReader("repro"))
 			mustExit(t, r, 0)
 			if !bytes.Contains(r.stdout, []byte("SET @c = 1 --"+after+"note\n;")) {
 				t.Errorf("the output lacks the comment:\n%s", r.stdout)
@@ -85,7 +85,7 @@ func TestDashBeforeASpaceByteOrTheEndPasses(t *testing.T) {
 	}
 	t.Run("end of input", func(t *testing.T) {
 		dump := stopBase + "SET @c = 1;\n--"
-		r := runCLI(t, []string{"anonymize"}, bytes.NewReader([]byte(dump)), testutil.SeededReader("repro"))
+		r := runDump(t, []string{"anonymize"}, []byte(dump), testutil.SeededReader("repro"))
 		mustExit(t, r, 0)
 		if !bytes.HasSuffix(r.stdout, []byte("SET @c = 1;\n--")) {
 			t.Errorf("the output lacks the comment:\n%s", r.stdout)

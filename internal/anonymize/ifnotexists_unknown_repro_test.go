@@ -18,7 +18,7 @@ const reproSecret = "secret.alice@corp.test"
 func reproRun(t *testing.T, in string) {
 	t.Helper()
 	var out, errb bytes.Buffer
-	err := anonymize.Run(anonymize.Options{Version: "test"}, strings.NewReader(in), &out, &errb, testutil.SeededReader("x"))
+	err := runDump(t, anonymize.Options{Version: "test"}, in, &out, &errb, testutil.SeededReader("x"))
 	if err == nil && strings.Contains(out.String(), reproSecret) {
 		t.Fatalf("run exited 0 and the output holds the original email:\n%s\nstderr:\n%s", out.String(), errb.String())
 	}

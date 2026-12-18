@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -105,10 +104,6 @@ func TestAnonymizeStopsOnAStatementItCannotRewrite(t *testing.T) {
 			checkFailedRun(t, r, c.delim)
 			checkStatementError(t, r.stderr, file, c.line(), c.kind)
 
-			r = runCLI(t, []string{"anonymize"}, bytes.NewReader(dump), testutil.SeededReader(c.name))
-			checkFailedRun(t, r, c.delim)
-			checkStatementError(t, r.stderr, "stdin", c.line(), c.kind)
-
 			outDir := t.TempDir()
 			r = runCLI(t, []string{"anonymize", file, "-o", filepath.Join(outDir, "out.sql")}, nil, testutil.SeededReader(c.name))
 			if r.code != 1 {
@@ -121,9 +116,9 @@ func TestAnonymizeStopsOnAStatementItCannotRewrite(t *testing.T) {
 	}
 }
 
-// M-002.AC-04: an input that cannot be read (a missing file, a read
-// error, a cut gzip stream) gives exit 1, an error that names the input,
-// no -o file, and the failure line as the last line of stdout.
+// M-002.AC-04: an input that cannot be read (a missing file, a cut gzip
+// stream) gives exit 1, an error that names the input, no -o file, and
+// the failure line as the last line of stdout.
 func TestAnonymizeFailsWhenTheInputCannotBeRead(t *testing.T) {
 	dir := t.TempDir()
 	missing := filepath.Join(dir, "missing.sql")
@@ -133,17 +128,14 @@ func TestAnonymizeFailsWhenTheInputCannotBeRead(t *testing.T) {
 	cases := []struct {
 		name   string
 		args   []string
-		stdin  io.Reader
 		prefix string // the start of the error line: wanonymizer: <input>:
 	}{
-		{"missing file", []string{"anonymize", missing}, nil, "wanonymizer: " + missing + ": "},
-		{"read error", []string{"anonymize"},
-			io.MultiReader(strings.NewReader(stopBase), errReader{}), "wanonymizer: stdin:"},
-		{"cut gzip stream", []string{"anonymize", cut}, nil, "wanonymizer: " + cut + ":"},
+		{"missing file", []string{"anonymize", missing}, "wanonymizer: " + missing + ": "},
+		{"cut gzip stream", []string{"anonymize", cut}, "wanonymizer: " + cut + ":"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			r := runCLI(t, c.args, c.stdin, testutil.SeededReader(c.name))
+			r := runCLI(t, c.args, nil, testutil.SeededReader(c.name))
 			checkFailedRun(t, r, ";")
 			if !hasLinePrefix(r.stderr, c.prefix) {
 				t.Errorf("stderr has no line that starts with %q; stderr:\n%s", c.prefix, r.stderr)
@@ -152,9 +144,6 @@ func TestAnonymizeFailsWhenTheInputCannotBeRead(t *testing.T) {
 	}
 
 	for _, c := range cases {
-		if c.stdin != nil {
-			continue
-		}
 		t.Run(c.name+" with -o", func(t *testing.T) {
 			outDir := t.TempDir()
 			r := runCLI(t, append(c.args, "-o", filepath.Join(outDir, "out.sql")), nil, testutil.SeededReader(c.name))
@@ -269,11 +258,6 @@ func assertEmptyDir(t *testing.T, dir string) {
 		t.Errorf("a failed run left %s in the -o folder", e.Name())
 	}
 }
-
-// errReader fails every read, as a broken disk or pipe does.
-type errReader struct{}
-
-func (errReader) Read([]byte) (int, error) { return 0, errors.New("injected read failure") }
 
 // failingWriter takes room bytes, then fails every write.
 type failingWriter struct{ room int }

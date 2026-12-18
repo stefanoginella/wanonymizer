@@ -18,7 +18,7 @@ func TestReproSandboxLineBangFormPasses(t *testing.T) {
 		t.Fatal("the fixture has no line end")
 	}
 	dump := append([]byte(line), fixture[i+1:]...)
-	r := runCLI(t, []string{"anonymize"}, bytes.NewReader(dump), testutil.SeededReader("bang"))
+	r := runDump(t, []string{"anonymize"}, dump, testutil.SeededReader("bang"))
 	mustExit(t, r, 0)
 	if !bytes.HasPrefix(r.stdout, []byte(line)) {
 		t.Errorf("the output lacks the sandbox line:\n%.200s", r.stdout)
@@ -31,7 +31,7 @@ func TestReproSandboxLineBangFormPasses(t *testing.T) {
 
 func TestSandboxLineBangFormWithACommandStops(t *testing.T) {
 	dump := []byte("/*!999999\\- enable the sandbox mode \\C big5 */\n" + stopBase)
-	r := runCLI(t, []string{"anonymize"}, bytes.NewReader(dump), testutil.SeededReader("bang"))
+	r := runDump(t, []string{"anonymize"}, dump, testutil.SeededReader("bang"))
 	mustExit(t, r, 1)
 	if !bytes.Contains(r.stderr, []byte("a backslash inside a /*!")) {
 		t.Errorf("the stop names another reason:\n%s", r.stderr)

@@ -12,10 +12,9 @@
 # mirrors of its add-ons. An entry's values sit in gf_entry_meta under a
 # field ID (5) or an input ID (1.3), and the form's display_meta in
 # gf_form_meta, which a mysqldump writes after the entries, gives each
-# field its type: on a FILE the run reads the definitions first, so each
-# entry value takes the rule of its field's type (D-05); on stdin a value
-# before its form's definition becomes filler, counted (D-06). A value of
-# a type that the map below does not name, of a deleted field, or of a
+# field its type: the run reads the definitions first, in its first
+# pass, so each entry value takes the rule of its field's type (D-05).
+# A value of a type that the map below does not name, of a deleted field, or of a
 # form with no definition in the dump becomes filler, counted (D-12).
 # Names, emails, and phones get their kinds, a logged-in submitter's name
 # equal to the account's the user's new name (D-02); an address keeps its

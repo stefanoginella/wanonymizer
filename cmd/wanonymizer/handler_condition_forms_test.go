@@ -22,7 +22,7 @@ func TestRunStopsOnAStatementAfterAHandlerWithACodeCondition(t *testing.T) {
 				"DECLARE CONTINUE HANDLER FOR " + cond + " CASE 1 WHEN 1 THEN SET @x = 1; END CASE; END; " +
 				row + ";;"
 			dump := []byte(stopBase + "DELIMITER ;;\n" + chunk + "\nDELIMITER ;\n")
-			r := runCLI(t, []string{"anonymize"}, bytes.NewReader(dump), testutil.SeededReader("repro"))
+			r := runDump(t, []string{"anonymize"}, dump, testutil.SeededReader("repro"))
 			if r.code == 0 && bytes.Contains(r.stdout, []byte("cnryh.hidden@mail.test")) {
 				t.Errorf("exit 0 with the raw users row in the output\nstderr:\n%s", r.stderr)
 			}

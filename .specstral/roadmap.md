@@ -2,18 +2,24 @@
 
 ## Next
 
+- Quick: Report and error leaks (B-029, B-039, B-040, B-041)
+- Quick: WooCommerce pack gaps (B-022, B-023, B-030, B-031, B-032, B-035, B-036)
+- Quick: Replacement fixes (B-038)
+- Reader and encoding hardening: the dump reader accepts only the statement forms that the dump tools write, and the rewriter, the sweep, and the always lists handle every charset and escape style without losing, leaking, or overflowing a value (B-003, B-004, B-015, B-016, B-017, B-018, B-027).
 - Reversible pseudonymization: a mode that keeps an encrypted map of original and replacement values, and a command that restores them. The output of this mode stays personal data (R-002).
 - Companion logs and files: debug.log, WooCommerce logs, Nginx and Apache access and error logs, and any text or CSV file, rewritten with the same replacements as the dump and packed with it.
-- More name locales for `--locale`: `it`, `de`, `nl`, `pt-BR`, `en-GB`, `en-IE`, `en-AU`, `en-CA`, and others, each once a source with a licence that allows shipping is found for both its given names and its surnames ([R-005](research/R-005-name-sources.md) lists the gaps).
-- More plugin packs: email, security, and log plugins (MailPoet, WP Mail SMTP, Wordfence, Redirection, activity logs); Easy Digital Downloads, Goose Commerce, LearnDash, MemberPress, BuddyPress, bbPress; the forms of Elementor, Divi, Oxygen builder, and Bricks.
 
 ## Later
 
+- More plugin packs: email, security, and log plugins (MailPoet, WP Mail SMTP, Wordfence, Redirection, activity logs); Easy Digital Downloads, Goose Commerce, LearnDash, MemberPress, BuddyPress, bbPress; the forms of Elementor, Divi, Oxygen builder, and Bricks; also Teams for WooCommerce Memberships and Gravity Forms' legacy tables (B-028, B-037).
+- More name locales for `--locale`: `it`, `de`, `nl`, `pt-BR`, `en-GB`, `en-IE`, `en-AU`, `en-CA`, and others, each once a source with a licence that allows shipping is found for both its given names and its surnames ([R-005](research/R-005-name-sources.md) lists the gaps).
 - A WP-CLI command or a WordPress plugin that wraps the tool on a live site.
 - winget and Scoop packages for Windows.
 
 ## Backlog
 
+- B-045: Check that the Windows-only test `TestRootedPathWithNoDriveReadsTheDump/\dev\site.sql` (fe66966) runs and is not skipped: run the Windows CI job once with `-run` and read its log (M-011 F-13, closed in text, not proven) (added 2026-12-18)
+- B-044: A users table that a config sweeps whole (`action: sweep`), where the first pass stops partway through a row: the run still writes that row's earlier values before the stop, with the user unknown to the sweep; pre-existing before M-011 (M-011 fix round 1) (added 2026-12-18)
 - B-038: Gravity Forms 2.9.15+ rejects an email at `@example.com` (and `@domain.com`) as spam on a front-end submission, and the run's email replacements end in `@example.com`, so on the copy a user whose replaced email is prefilled in a Gravity Forms email field cannot submit; a replacement domain that Gravity Forms accepts, or a note in the README (M-008 uat, 2026-12-16) (added 2026-12-16)
 - B-016: An email, phone, or token that the sweep's fit pass replaces in a JSON string written in mixed style (a raw é beside a `\u` escape, or a bare `/` beside `\/`) makes the walk write the whole string again, and that growth is not counted against the column; names go through `place()` since M-010's uat (F-50, F-51), the other kinds do not; also for names: a short name in a mixed-style string whose restyle costs more than emptying it frees is emptied unchecked (M-010 F-52), and a charset other than utf8 or latin1, or none declared, skips `place()`, so a known user's URL in a `\/` string goes over (M-010 F-53) (`internal/anonymize/sweep.go`, M-004 code) (added 2026-12-09)
 - B-015: A latin1 dump of a site whose WordPress reads latin1 tables over a UTF-8 connection holds serialized values whose `s:N` counts UTF-8 bytes against fewer cp1252 bytes in the dump; the rewriter reads them as unreadable and empties them (`internal/rewrite/parse.go`; a lead of M-010 F-06's verifier, older than M-010) (added 2026-12-08)
@@ -48,7 +54,6 @@
 - B-039: A dump table or column name that holds a never entry reaches stderr and the JSON report as it is, against M-006.AC-07 (M-006 F-56, `internal/anonymize/anonymize.go:300`) (added 2026-12-16)
 - B-040: An error that stops a run names a column or table that holds an always entry, against M-006.AC-07 (M-006 F-57, `internal/anonymize/anonymize.go:2102`, also :1124, :912) (added 2026-12-16)
 - B-041: A name filler in the report next to the identifier that the output keeps maps the filler back to its always entry; mask the occurrence, as the fallback does (M-006 F-58, `internal/always/always.go:186`) (added 2026-12-16)
-- B-042: On stdin, a config users table that takes `users` draws two users per row, so a row with no login and no email gets a display name other than its known user's (M-006 F-87, `internal/anonymize/anonymize.go:885`) (added 2026-12-16)
 
 ## Deferred
 

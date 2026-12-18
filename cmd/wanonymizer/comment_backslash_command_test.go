@@ -30,7 +30,7 @@ func TestReproBackslashCommandInAnExecutableComment(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			dump := []byte(stopBase + smuggle + big5)
-			r := runCLI(t, []string{"anonymize"}, bytes.NewReader(dump), testutil.SeededReader("repro"))
+			r := runDump(t, []string{"anonymize"}, dump, testutil.SeededReader("repro"))
 			leaked := bytes.Contains(r.stdout, []byte("cmtbs.hidden@mail.test"))
 			t.Logf("exit=%d leaked=%v\nstderr:\n%s", r.code, leaked, r.stderr)
 			if leaked {
@@ -50,7 +50,7 @@ func TestSandboxLineAndPlainCommentBackslashPass(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			dump := []byte(line + stopBase)
-			r := runCLI(t, []string{"anonymize"}, bytes.NewReader(dump), testutil.SeededReader("repro"))
+			r := runDump(t, []string{"anonymize"}, dump, testutil.SeededReader("repro"))
 			mustExit(t, r, 0)
 			if !bytes.HasPrefix(r.stdout, []byte(line)) {
 				t.Errorf("the output lacks the line:\n%s", r.stdout)

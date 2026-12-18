@@ -21,7 +21,7 @@ func TestAlterTableIfExistsMoveDoesNotLeakTheEmail(t *testing.T) {
 		"INSERT INTO `wp_users` VALUES (1,'alice','$P$hash','alice','https://alice.test','2020-01-01 00:00:00'," +
 		"'secret.alice@corp.test','',0,'Alice Real');\n"
 	var out, errb bytes.Buffer
-	err := anonymize.Run(anonymize.Options{Version: "test"}, strings.NewReader(in), &out, &errb, testutil.SeededReader("x"))
+	err := runDump(t, anonymize.Options{Version: "test"}, in, &out, &errb, testutil.SeededReader("x"))
 	if err == nil && strings.Contains(out.String(), "secret.alice@corp.test") {
 		t.Fatalf("run exited 0 and the output holds the original email:\n%s", out.String())
 	}

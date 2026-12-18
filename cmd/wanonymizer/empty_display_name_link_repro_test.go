@@ -12,7 +12,8 @@ import (
 // A users row whose display_name is empty keeps it empty, so the first
 // and last names of that user's profile and the author of the user's
 // comments have no display name to follow: they are drawn on their own,
-// as on stdin, never from a display name that is not in the output.
+// as for a user ID with no users row, never from a display name that is
+// not in the output.
 func TestEmptyDisplayNameLinksNoNames(t *testing.T) {
 	usermeta := "CREATE TABLE `wp_usermeta` (`umeta_id` bigint, `user_id` bigint, `meta_key` varchar(255), `meta_value` longtext);\n" +
 		"INSERT INTO `wp_usermeta` VALUES (1,7,'first_name','Jane'),(2,7,'last_name','Roe');\n"
@@ -22,12 +23,14 @@ func TestEmptyDisplayNameLinksNoNames(t *testing.T) {
 	path := writeFile(t, dir, "in.sql", []byte(dump))
 	file := runCLI(t, []string{"anonymize", "--report", filepath.Join(dir, "r.json"), path}, nil, testutil.SeededReader("empty display"))
 	mustExit(t, file, 0)
-	stdin := runCLI(t, []string{"anonymize"}, bytes.NewReader([]byte(dump)), testutil.SeededReader("empty display"))
-	mustExit(t, stdin, 0)
+	// The same profile with no users row, under the same seed: names drawn
+	// on their own.
+	noUser := runDump(t, []string{"anonymize"}, []byte(stopHeader+usermeta+stopUsersTable), testutil.SeededReader("empty display"))
+	mustExit(t, noUser, 0)
 	// A name may hold an apostrophe (O'Brien, M-010 D-06), which the
 	// output escapes.
 	meta := regexp.MustCompile(`\(1,7,'first_name','((?:[^'\\]|\\.)*)'\),\(2,7,'last_name','((?:[^'\\]|\\.)*)'\)`)
-	f, s := meta.FindSubmatch(file.stdout), meta.FindSubmatch(stdin.stdout)
+	f, s := meta.FindSubmatch(file.stdout), meta.FindSubmatch(noUser.stdout)
 	if f == nil || s == nil {
 		t.Fatalf("usermeta rows not found:\n%s", file.stdout)
 	}

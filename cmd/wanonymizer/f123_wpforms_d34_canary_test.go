@@ -15,7 +15,7 @@ import (
 // receiver address, and each key of WPForms' redaction list at any
 // depth. Addresses get the run's email replacement, the sender's name a
 // name, secrets are emptied, and an unread add-on's other key keeps its
-// bytes (sweep: false), on a file, on stdin, and with --strict.
+// bytes (sweep: false), on a file and with --strict.
 func TestF123WPFormsD34Canaries(t *testing.T) {
 	const (
 		wantEmail = "email" // a new address, not the canary
@@ -78,7 +78,6 @@ func TestF123WPFormsD34Canaries(t *testing.T) {
 		extra []string
 	}{
 		{"file", testutil.FileInput, nil},
-		{"stdin", testutil.StdinInput, nil},
 		{"file-strict", testutil.FileInput, []string{"--strict"}},
 	} {
 		r, _ := wooRun(t, in, testutil.Realistic, mode.input, "f123", mode.extra...)

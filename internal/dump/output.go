@@ -49,28 +49,10 @@ func SamePath(a, b string) bool {
 	return errA == nil && errB == nil && strings.EqualFold(absA, absB)
 }
 
-// IsStdinFile reports whether stdin is a file, such as the file of
-// "< in.sql", and path names that existing file.
-func IsStdinFile(stdin io.Reader, path string) bool {
-	st, ok := stdin.(interface{ Stat() (os.FileInfo, error) })
-	if !ok {
-		return false
-	}
-	fs, err := st.Stat()
-	if err != nil {
-		return false
-	}
-	fp, err := os.Stat(path)
-	if err != nil {
-		return false
-	}
-	return os.SameFile(fs, fp)
-}
-
 // WriteError is a failure to create or write an output: the dump or
-// the report. It names the input of the run, the FILE as given or
-// "stdin", and the output, "stdout" or the path as given, and holds no
-// byte of the dump (D-15).
+// the report. It names the input of the run, the FILE as given, and the
+// output, "stdout" or the path as given, and holds no byte of the dump
+// (D-15).
 type WriteError struct {
 	Input  string
 	Output string
@@ -106,7 +88,7 @@ type File struct {
 
 // CreateFile creates the temporary file of the output at path, in the
 // folder of path. It creates no folder. input is how errors name the
-// input of the run: the FILE as given, or "stdin".
+// input of the run: the FILE as given.
 func CreateFile(path, input string) (*File, error) {
 	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.tmp")
 	if err != nil {
@@ -244,8 +226,7 @@ type Output struct {
 
 // CreateOutput returns the output of a run: stdout when path is "",
 // else the File of path, a temporary file in its folder (D-02). input
-// is how errors name the input of the run: the FILE as given, or
-// "stdin".
+// is how errors name the input of the run: the FILE as given.
 func CreateOutput(path, input string, stdout io.Writer) (*Output, error) {
 	o := &Output{Name: "stdout", input: input, delim: []byte(";")}
 	w := stdout

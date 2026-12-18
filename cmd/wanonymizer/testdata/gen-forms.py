@@ -1,6 +1,5 @@
 """Writes forms.sql, the synthetic site of the M-008 golden tests, and
-its templates forms.want.sql (a run from a FILE) and
-forms.stdin.want.sql (a run on stdin), with the placeholders of
+its template forms.want.sql, with the placeholders of
 internal/testutil.
 
 The site runs the five form plugins of R-011 and R-012, each at the
@@ -25,24 +24,16 @@ scnry in values that the sweep replaces. The values without a marker
 (phones, IPs, postcodes, card digits, a base64 payload) are listed in
 formValues of m008_helpers_test.go.
 
-The stdin template differs from the FILE one in the entry values whose
-form definition comes later in the dump (D-06): the Gravity Forms entry
-meta and drafts of both sites and the Fluent Forms entry details and
-draft become filler there, each string inside a serialized or JSON
-value on its own; and the page's _field_ value of another plugin, whose
-post type a stdin run does not know yet, becomes filler with no known
-type (D-32). The script prints how many such strings there are, and how
-many entry values have no known type on stdin and from a FILE (D-12),
-for the counts of m008_helpers_test.go.
+The script prints how many entry values have no known type (D-12), for
+the counts of m008_helpers_test.go.
 
-Each cell is built once with its input and its templates, so the files
+Each cell is built once with its input and its template, so the files
 never drift apart; a change to the fixture is a change here. With
-SIM_FILE, it also writes an output that meets the FILE template, and
-with STDIN_SIM_FILE one that meets the stdin template (match them with
-testutil.MatchGoldenInput). A rerun writes the same bytes. Synthetic
-values only: every secret is a short fake canary.
+SIM_FILE, it also writes an output that meets the template (match it
+with testutil.MatchGoldenInput). A rerun writes the same bytes.
+Synthetic values only: every secret is a short fake canary.
 
-Run in this folder: python3 -I gen-forms.py . [SIM_FILE [STDIN_SIM_FILE]]
+Run in this folder: python3 -I gen-forms.py . [SIM_FILE]
 """
 import base64
 import hashlib
@@ -98,28 +89,9 @@ def sim(ph):
 
 w.SIM = sim  # Part looks it up at each call
 
-# --- the mode: the FILE template, or the stdin one ---------------------------
+# --- entry values with no known field type ------------------------------------
 
-MODE = "file"
-COUNT = {"before": 0, "untyped": 0}
-
-
-def pre(parts):
-    """An entry value whose form definition comes later in the dump: on
-    stdin, filler of its byte length (D-06), counted."""
-    s = inp_of(parts)
-    if MODE == "stdin" and s:
-        COUNT["before"] += 1
-        return w.filler_span(s)
-    return parts
-
-
-def pre_cell(s, mx, cell):
-    """pre for a whole SQL value."""
-    if MODE == "stdin" and s:
-        COUNT["before"] += 1
-        return w.filler(s, mx)
-    return cell
+COUNT = {"untyped": 0}
 
 
 def untyped(s):
@@ -131,23 +103,6 @@ def untyped(s):
 def untyped_cell(s, mx):
     COUNT["untyped"] += 1
     return w.filler(s, mx)
-
-
-def stdin_untyped_cell(s, mx):
-    """A _field_ value of a post whose type the run does not know yet:
-    on stdin, where postmeta comes before posts, read as a form entry
-    value with no known type, filler, counted (D-32); kept from a FILE."""
-    if MODE == "stdin":
-        return untyped_cell(s, mx)
-    return K(s)
-
-
-def stdin_any(parts):
-    """A part whose stdin result is no concern of M-008 (a login before
-    its users row): any value on stdin."""
-    if MODE == "stdin":
-        return P(inp_of(parts), "{{~any}}")
-    return parts
 
 
 # --- values by kind -------------------------------------------------------------
@@ -450,7 +405,7 @@ TASK_PAYLOAD = base64.b64encode(b'{"to":"rcnry.ada@mail.test","subject":"Your en
 
 
 def build():
-    COUNT["before"], COUNT["untyped"] = 0, 0
+    COUNT["untyped"] = 0
     T = {}
 
     def table(name, cols, keys, rows):
@@ -503,34 +458,34 @@ def build():
         gm_rows.append([N(len(gm_rows) + 1), N(form), N(entry), key_cell or K(key), cell, K("")])
 
     msg = "Rcnry: please call me back\nbefore Friday"
-    gm(1, 1, "1.3", pre_cell(ADA.first, LONG, ADA.first_cell(LONG)))
-    gm(1, 1, "1.6", pre_cell(ADA.last, LONG, ADA.last_cell(LONG)))
-    gm(1, 1, "2.1", pre_cell("12 Rcnry Road", LONG, X("12 Rcnry Road", STREET)))
-    gm(1, 1, "2.2", pre_cell("Flat Rcnry 3", LONG, X("Flat Rcnry 3", STREET)))
-    gm(1, 1, "2.3", pre_cell("Rcnry-Cambridge", LONG, X("Rcnry-Cambridge", CITY)))
+    gm(1, 1, "1.3", ADA.first_cell(LONG))
+    gm(1, 1, "1.6", ADA.last_cell(LONG))
+    gm(1, 1, "2.1", X("12 Rcnry Road", STREET))
+    gm(1, 1, "2.2", X("Flat Rcnry 3", STREET))
+    gm(1, 1, "2.3", X("Rcnry-Cambridge", CITY))
     # The postcode row comes before the country row of its entry (M-005's
     # key-set hold, D-13); Gravity Forms stores the country's name.
-    gm(1, 1, "2.5", pre_cell("CB1 2AB", LONG, pc_cell("GB", "CB1 2AB", LONG)))
-    gm(1, 1, "2.6", pre_cell("United Kingdom", LONG, K("United Kingdom")))
-    gm(1, 1, "3", pre_cell(ADA_EMAIL, LONG, w.email(ADA_EMAIL, LONG)))
-    gm(1, 1, "4", pre_cell(ADA_PHONE, LONG, w.phone(ADA_PHONE, LONG)))
-    gm(1, 1, "5", pre_cell(msg, LONG, w.filler(msg, LONG)))
-    gm(1, 1, "6", pre_cell(GF_CV_URL, LONG, file_cell(GF_CV_URL, "adacv", LONG)))
+    gm(1, 1, "2.5", pc_cell("GB", "CB1 2AB", LONG))
+    gm(1, 1, "2.6", K("United Kingdom"))
+    gm(1, 1, "3", w.email(ADA_EMAIL, LONG))
+    gm(1, 1, "4", w.phone(ADA_PHONE, LONG))
+    gm(1, 1, "5", w.filler(msg, LONG))
+    gm(1, 1, "6", file_cell(GF_CV_URL, "adacv", LONG))
     # A list field: a serialized array of rows, its cells free text.
-    gm(1, 1, "7", C(ser([{"Child": SS(pre(fl("Rcnry-Kid Lovelace"))),
-                          "Note": SS(pre(fl("Rcnry is allergic to nuts")))}])))
-    gm(1, 1, "8", pre_cell("2026-12-01", LONG, K("2026-12-01")))
-    gm(1, 1, "9", pre_cell("Kcnry Gold", LONG, K("Kcnry Gold")))
-    gm(1, 1, "10.1", pre_cell("1", LONG, K("1")))
-    gm(1, 1, "10.2", pre_cell("I agree to the kcnry terms", LONG, K("I agree to the kcnry terms")))
-    gm(1, 1, "10.3", pre_cell("1", LONG, K("1")))
-    gm(1, 1, "11", pre_cell("Rcnry hidden campaign ref", LONG, w.filler("Rcnry hidden campaign ref", LONG)))
-    gm(1, 1, "12.1", pre_cell("XXXXXXXXXXXX9271", LONG, E("XXXXXXXXXXXX9271")))
-    gm(1, 1, "12.4", pre_cell("Visa", LONG, K("Visa")))
-    gm(1, 1, "13", pre_cell("rcnry-sig-5f2a.png", LONG, file_cell("rcnry-sig-5f2a.png", "adasig", LONG)))
-    gm(1, 1, "14", C(J([S(pre(file_span(GF_FOLDER + "rcnry-photo-1.jpg", "adaph1"))),
-                        S(pre(file_span(GF_FOLDER + "rcnry-photo-2.jpg", "adaph2")))])))
-    gm(1, 1, "15", pre_cell("2", LONG, K("2")))
+    gm(1, 1, "7", C(ser([{"Child": SS(fl("Rcnry-Kid Lovelace")),
+                          "Note": SS(fl("Rcnry is allergic to nuts"))}])))
+    gm(1, 1, "8", K("2026-12-01"))
+    gm(1, 1, "9", K("Kcnry Gold"))
+    gm(1, 1, "10.1", K("1"))
+    gm(1, 1, "10.2", K("I agree to the kcnry terms"))
+    gm(1, 1, "10.3", K("1"))
+    gm(1, 1, "11", w.filler("Rcnry hidden campaign ref", LONG))
+    gm(1, 1, "12.1", E("XXXXXXXXXXXX9271"))
+    gm(1, 1, "12.4", K("Visa"))
+    gm(1, 1, "13", file_cell("rcnry-sig-5f2a.png", "adasig", LONG))
+    gm(1, 1, "14", C(J([S(file_span(GF_FOLDER + "rcnry-photo-1.jpg", "adaph1")),
+                        S(file_span(GF_FOLDER + "rcnry-photo-2.jpg", "adaph2"))])))
+    gm(1, 1, "15", K("2"))
     # The keys of the add-ons and the plugin: by their names (R-011).
     gm(1, 1, "userregistration_password", E("rcnry-reg-pass-0001"))
     gm(1, 1, "submission_data", C(ser({
@@ -573,16 +528,16 @@ def build():
        R(GF_FILE_KEY, "{{any 255}}"))
     # Bea, a guest, with a US address whose state stays.
     bea_msg = "Rcnry: is the Gold plan open to guests"
-    gm(1, 2, "1.3", pre_cell(BEA.first, LONG, BEA.first_cell(LONG)))
-    gm(1, 2, "1.6", pre_cell(BEA.last, LONG, BEA.last_cell(LONG)))
-    gm(1, 2, "2.1", pre_cell("350 Rcnry Avenue", LONG, X("350 Rcnry Avenue", STREET)))
-    gm(1, 2, "2.3", pre_cell("Rcnry-New York", LONG, X("Rcnry-New York", CITY)))
-    gm(1, 2, "2.4", pre_cell("New York", LONG, K("New York")))
-    gm(1, 2, "2.5", pre_cell("10001", LONG, pc_cell("US", "10001", LONG)))
-    gm(1, 2, "2.6", pre_cell("United States", LONG, K("United States")))
-    gm(1, 2, "3", pre_cell(BEA_EMAIL, LONG, w.email(BEA_EMAIL, LONG)))
-    gm(1, 2, "4", pre_cell(BEA_PHONE, LONG, w.phone(BEA_PHONE, LONG)))
-    gm(1, 2, "5", pre_cell(bea_msg, LONG, w.filler(bea_msg, LONG)))
+    gm(1, 2, "1.3", BEA.first_cell(LONG))
+    gm(1, 2, "1.6", BEA.last_cell(LONG))
+    gm(1, 2, "2.1", X("350 Rcnry Avenue", STREET))
+    gm(1, 2, "2.3", X("Rcnry-New York", CITY))
+    gm(1, 2, "2.4", K("New York"))
+    gm(1, 2, "2.5", pc_cell("US", "10001", LONG))
+    gm(1, 2, "2.6", K("United States"))
+    gm(1, 2, "3", w.email(BEA_EMAIL, LONG))
+    gm(1, 2, "4", w.phone(BEA_PHONE, LONG))
+    gm(1, 2, "5", w.filler(bea_msg, LONG))
 
     GF_ENTRY_COLS = [
         c("id", "int unsigned NOT NULL AUTO_INCREMENT"), c("form_id", "mediumint unsigned NOT NULL"),
@@ -635,26 +590,26 @@ def build():
     # a phone, street and city lines, a country, free text, and a card
     # number (T-04, Scope: by the field kinds).
     draft = J({
-        "submitted_values": {"1.3": S(pre(ADA.first_span())), "1.6": S(pre(ADA.last_span())),
-                             "3": S(pre(em(ADA_EMAIL))), "4": S(pre(ph(ADA_PHONE))),
-                             "2.1": S(pre(street("12 Rcnry Road"))), "2.3": S(pre(city("Rcnry-Cambridge"))),
-                             "2.6": S(pre(L("United Kingdom"))), "5": S(pre(fl("Rcnry: a draft message"))),
-                             "11": S(pre(fl("Rcnry draft campaign"))), "12.1": S(pre(Z("XXXXXXXXXXXX9271")))},
+        "submitted_values": {"1.3": S(ADA.first_span()), "1.6": S(ADA.last_span()),
+                             "3": S(em(ADA_EMAIL)), "4": S(ph(ADA_PHONE)),
+                             "2.1": S(street("12 Rcnry Road")), "2.3": S(city("Rcnry-Cambridge")),
+                             "2.6": S(L("United Kingdom")), "5": S(fl("Rcnry: a draft message")),
+                             "11": S(fl("Rcnry draft campaign")), "12.1": S(Z("XXXXXXXXXXXX9271"))},
         "partial_entry": {"id": None, "form_id": 1, "post_id": None, "date_created": "2026-11-30 09:00:00",
                           "ip": S(ip_span("192.0.2.10")), "source_url": SITE + "/contact/",
                           "user_agent": S(Z("Mozilla/5.0 rcnry-draft-ua")), "created_by": "23", "currency": "GBP",
-                          "1.3": S(pre(ADA.first_span())), "1.6": S(pre(ADA.last_span())),
-                          "3": S(pre(em(ADA_EMAIL)))},
+                          "1.3": S(ADA.first_span()), "1.6": S(ADA.last_span()),
+                          "3": S(em(ADA_EMAIL))},
         "field_values": "", "page_number": 1, "files": [], "gform_unique_id": "kcnry5f2a",
     })
     # Bea's draft, a guest's: a second row, so the new resume tokens must
     # differ (D-24).
     bea_draft = J({
-        "submitted_values": {"3": S(pre(em(BEA_EMAIL)))},
+        "submitted_values": {"3": S(em(BEA_EMAIL))},
         "partial_entry": {"id": None, "form_id": 1, "post_id": None, "date_created": "2026-11-30 11:00:00",
                           "ip": S(ip_span("198.51.100.7")), "source_url": SITE + "/contact/",
                           "user_agent": S(Z("Mozilla/5.0 rcnry-draft-ua-2")), "created_by": None, "currency": "GBP",
-                          "3": S(pre(em(BEA_EMAIL)))},
+                          "3": S(em(BEA_EMAIL))},
         "field_values": "", "page_number": 1, "files": [], "gform_unique_id": "kcnry5f2b",
     })
     table("wp_gf_draft_submissions", [
@@ -750,8 +705,8 @@ def build():
          E("Mozilla/5.0 rcnry-gf2-ua"), NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, K("active"), NULL],
     ])
     table("wp_2_gf_entry_meta", GF_META_COLS, [pk("id")], [
-        [N(1), N(1), N(1), K("1"), pre_cell(s2_title, LONG, w.filler(s2_title, LONG)), K("")],
-        [N(2), N(1), N(1), K("3"), pre_cell(s2_msg, LONG, w.filler(s2_msg, LONG)), K("")],
+        [N(1), N(1), N(1), K("1"), w.filler(s2_title, LONG), K("")],
+        [N(2), N(1), N(1), K("3"), w.filler(s2_msg, LONG), K("")],
     ])
     table("wp_2_gf_form", GF_FORM_COLS, [pk("id")], [[N(1), K("Kcnry site two"), K(DATE), K(DATE), N(1), N(0)]])
     table("wp_2_gf_form_meta", GF_FORM_META_COLS, [pk("form_id")], [[N(1), C(S2_DISPLAY), NULL, K("{}"), K("{}")]])
@@ -1091,7 +1046,7 @@ def build():
         "post_author": SS(own_name_span("Rcnry Admin Display", "pageauthor")),
         "post_author_email": SS(em("rcnry.admin@mail.test")), "site_title": "Kcnry Forms",
         "site_url": SITE, "site_admin_email": SS(em("rcnry.siteadmin@mail.test")),
-        "user_login": SS(stdin_any(P("rcnry_ada", "{{~login ada}}"))), "user_email": SS(em(ADA_EMAIL)),
+        "user_login": SS(P("rcnry_ada", "{{~login ada}}")), "user_email": SS(em(ADA_EMAIL)),
         "user_display_name": SS(own_name_span("Rcnry Ada Display", "adadisplay")),
     })))
     akismet = ser({"comment_author": ADA_FULL, "comment_author_email": ADA_EMAIL, "comment_content": inbound_msg,
@@ -1155,10 +1110,9 @@ def build():
     meta(400, "paypal_order_id", K("KCNRYNFPP01"))
     meta(400, "paypal_transaction_id", K("KCNRYNFTX01"))
     meta(400, "paypal_status", K("COMPLETED"))
-    # A _field_ key of another plugin, on a page: a key without a rule
-    # from a FILE; on stdin the page is not known yet, so the value is
-    # filler with no known type (D-32).
-    meta(12, "_field_kcnry_color", stdin_untyped_cell("kcnry blue", LONG))
+    # A _field_ key of another plugin, on a page: a key without a rule,
+    # as the first pass knows the page (D-32).
+    meta(12, "_field_kcnry_color", K("kcnry blue"))
 
     # --- WordPress: posts, users, options ---------------------------------
     POSTS = [
@@ -1411,18 +1365,18 @@ def build():
         c("device", "varchar(45) DEFAULT NULL"), c("ip", "varchar(45) DEFAULT NULL"),
         c("created_at", "timestamp NULL DEFAULT NULL"), c("updated_at", "timestamp NULL DEFAULT NULL"),
     ], [pk("id")], [[N(1), N(1), E("rcnryffdrafthash0001"), K("step_data"), N(1), N(23),
-                     C(J({"names": {"first_name": S(pre(ADA.first_span())), "last_name": S(pre(ADA.last_span()))},
-                          "email": S(pre(em(ADA_EMAIL))), "phone": S(pre(ph(ADA_PHONE))),
-                          "address_1": {"address_line_1": S(pre(street("12 Rcnry Road"))),
-                                        "city": S(pre(city("Rcnry-Cambridge"))), "country": S(pre(L("GB")))},
-                          "description": S(pre(fl(ff_desc))), "hidden": S(pre(fl("Rcnry draft ref"))),
-                          "input_text": S(pre(fl("Rcnry draft answer"))),
-                          "password": S(pre(Z("rcnry-ff-draft-pass")))})),
+                     C(J({"names": {"first_name": S(ADA.first_span()), "last_name": S(ADA.last_span())},
+                          "email": S(em(ADA_EMAIL)), "phone": S(ph(ADA_PHONE)),
+                          "address_1": {"address_line_1": S(street("12 Rcnry Road")),
+                                        "city": S(city("Rcnry-Cambridge")), "country": S(L("GB"))},
+                          "description": S(fl(ff_desc)), "hidden": S(fl("Rcnry draft ref")),
+                          "input_text": S(fl("Rcnry draft answer")),
+                          "password": S(Z("rcnry-ff-draft-pass"))})),
                      K(SITE + "/kcnry-contact/"), K("Chrome"), K("desktop"), w.ip("192.0.2.10", 45), K(DATE), K(DATE)]])
     det = []
 
     def detail(name, sub, s, cell):
-        det.append([N(len(det) + 1), N(1), N(1), K(name), K(sub), pre_cell(s, LONG, cell)])
+        det.append([N(len(det) + 1), N(1), N(1), K(name), K(sub), cell])
 
     detail("names", "first_name", ADA.first, ADA.first_cell(LONG))
     detail("names", "last_name", ADA.last, ADA.last_cell(LONG))
@@ -1436,7 +1390,7 @@ def build():
     detail("description", "", ff_desc, w.filler(ff_desc, LONG))
     detail("file-upload", "0", FF_CV_URL, file_cell(FF_CV_URL, "ffcv", LONG))
     det.append([N(len(det) + 1), N(1), N(1), K("repeater_field"), K("0"),
-                C(ser([SS(pre(fl(ff_kid))), SS(pre(L("7")))]))])
+                C(ser([SS(fl(ff_kid)), SS(L("7"))]))])
     detail("dropdown", "", "Kcnry Gold", K("Kcnry Gold"))
     detail("datetime", "", "2026-12-01", K("2026-12-01"))
     detail("hidden", "", ff_hidden, w.filler(ff_hidden, LONG))
@@ -1721,20 +1675,9 @@ def write(path, data):
 
 if __name__ == "__main__":
     out = sys.argv[1]
-    MODE = "file"
-    file_tables = build()
-    untyped_file = COUNT["untyped"]
-    MODE = "stdin"
-    stdin_tables = build()
-    inp = text(file_tables, "inp")
-    if text(stdin_tables, "inp") != inp:
-        raise SystemExit("the stdin build changed the input")
-    write(os.path.join(out, "forms.sql"), inp)
-    write(os.path.join(out, "forms.want.sql"), text(file_tables, "tmpl"))
-    write(os.path.join(out, "forms.stdin.want.sql"), text(stdin_tables, "tmpl"))
+    tables = build()
+    write(os.path.join(out, "forms.sql"), text(tables, "inp"))
+    write(os.path.join(out, "forms.want.sql"), text(tables, "tmpl"))
     if len(sys.argv) > 2:
-        write(sys.argv[2], text(file_tables, "sim"))
-    if len(sys.argv) > 3:
-        write(sys.argv[3], text(stdin_tables, "sim"))
-    print("entry values filled before their definition on stdin: %d; with no known type: %d on stdin, %d from a FILE"
-          % (COUNT["before"], COUNT["untyped"], untyped_file))
+        write(sys.argv[2], text(tables, "sim"))
+    print("entry values with no known type: %d" % COUNT["untyped"])

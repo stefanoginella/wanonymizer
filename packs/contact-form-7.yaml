@@ -19,7 +19,7 @@
 # the messages (postmeta by meta_id). Only the keys of Flamingo's posts
 # are its entries (post_types, D-25): a _field_ key of another post is
 # another plugin's and has no rule here, but one of a post whose type the
-# run does not know (stdin, or no posts row of the post) is read as a
+# run does not know (no posts row of the post) is read as a
 # message's (D-32); a message's key whose name no tag of the site has (a
 # deleted tag) has no known type (D-12). Names,
 # emails, and phones get their kinds, a logged-in submitter's name equal

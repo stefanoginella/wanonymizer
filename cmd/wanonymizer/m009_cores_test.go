@@ -123,8 +123,9 @@ type coresRun struct {
 	dump, stderr, report []byte
 }
 
-// M-009.AC-02 (D-01; risk: the output changes with the number of cores,
-// P×I 6): the dump of coresDump, as a FILE and on stdin, gives the same
+// M-011.AC-03 (supersedes M-009.AC-02; M-009 D-01; risk: the output
+// changes with the number of cores, P×I 6): the dump of coresDump, as a
+// FILE, gives the same
 // output dump, text report, and --report JSON, byte for byte, with
 // GOMAXPROCS at 1, 2, and 16 or more, under one seeded run key; the
 // input holds phone numbers in swept values, one email in many rows, a
@@ -137,48 +138,38 @@ func TestAnonymizeWritesTheSameBytesWithAnyNumberOfCores(t *testing.T) {
 	if large < coresLargeStatementMin {
 		t.Fatalf("the large INSERT has %d bytes, want at least %d", large, coresLargeStatementMin)
 	}
-	for _, input := range []string{testutil.FileInput, testutil.StdinInput} {
-		t.Run(input, func(t *testing.T) {
-			runs := map[int]coresRun{}
-			eachCoreCount(t, []int{1, 2, manyCores()}, func(t *testing.T, cores int) {
-				dir := t.TempDir()
-				reportFile := filepath.Join(dir, "report.json")
-				args := []string{"anonymize", "--report", reportFile}
-				var stdin []byte
-				if input == testutil.FileInput {
-					args = append(args, writeFile(t, dir, "dump.sql", in))
-				} else {
-					stdin = in
-				}
-				r := runCLI(t, args, bytes.NewReader(stdin), testutil.SeededReader("m009 cores"))
-				mustExit(t, r, 0)
-				runs[cores] = coresRun{dump: r.stdout, stderr: r.stderr, report: readFile(t, reportFile)}
-			})
-			one, ok := runs[1]
-			if !ok {
-				t.Fatal("the run on 1 core did not finish")
-			}
-			checkCoresInputIsSwept(t, decodeReport(t, one.report), input)
-			for _, cores := range []int{2, manyCores()} {
-				r, ok := runs[cores]
-				if !ok {
-					t.Errorf("the run on %d cores did not finish", cores)
-					continue
-				}
-				what := fmt.Sprintf("%s on %d cores against 1 core", input, cores)
-				assertSameBytes(t, what+": the dump", one.dump, r.dump)
-				assertSameBytes(t, what+": the text report", one.stderr, r.stderr)
-				assertSameBytes(t, what+": the --report JSON", one.report, r.report)
-			}
-		})
+	runs := map[int]coresRun{}
+	eachCoreCount(t, []int{1, 2, manyCores()}, func(t *testing.T, cores int) {
+		dir := t.TempDir()
+		reportFile := filepath.Join(dir, "report.json")
+		args := []string{"anonymize", "--report", reportFile, writeFile(t, dir, "dump.sql", in)}
+		r := runCLI(t, args, nil, testutil.SeededReader("m009 cores"))
+		mustExit(t, r, 0)
+		runs[cores] = coresRun{dump: r.stdout, stderr: r.stderr, report: readFile(t, reportFile)}
+	})
+	one, ok := runs[1]
+	if !ok {
+		t.Fatal("the run on 1 core did not finish")
+	}
+	checkCoresInputIsSwept(t, decodeReport(t, one.report))
+	for _, cores := range []int{2, manyCores()} {
+		r, ok := runs[cores]
+		if !ok {
+			t.Errorf("the run on %d cores did not finish", cores)
+			continue
+		}
+		what := fmt.Sprintf("FILE on %d cores against 1 core", cores)
+		assertSameBytes(t, what+": the dump", one.dump, r.dump)
+		assertSameBytes(t, what+": the text report", one.stderr, r.stderr)
+		assertSameBytes(t, what+": the --report JSON", one.report, r.report)
 	}
 }
 
 // checkCoresInputIsSwept fails the test when the run on 1 core did not
 // replace what M-009.AC-02 names in the swept tables: the phone numbers,
-// the email, and the values of known users after the users table, and
-// from a FILE also those before it.
-func checkCoresInputIsSwept(t *testing.T, rep jsonReport, input string) {
+// the email, and the values of known users before and after the users
+// table.
+func checkCoresInputIsSwept(t *testing.T, rep jsonReport) {
 	t.Helper()
 	of := func(name string) jsonCounts {
 		i := slices.IndexFunc(rep.SweptTables, func(s jsonSweptTable) bool { return s.Name == name })
@@ -188,13 +179,13 @@ func checkCoresInputIsSwept(t *testing.T, rep jsonReport, input string) {
 		return rep.SweptTables[i].ValuesChanged
 	}
 	entries, notes, audit := of("wp_acme_entries"), of("wp_acme_notes"), of("wp_acme_audit")
-	if entries.Phone == 0 || entries.Email == 0 || entries.KnownUser == 0 && input == testutil.FileInput {
-		t.Errorf("wp_acme_entries changed %+v; want phones, the email, and, from a FILE, known users", entries)
+	if entries.Phone == 0 || entries.Email == 0 || entries.KnownUser == 0 {
+		t.Errorf("wp_acme_entries changed %+v; want phones, the email, and known users", entries)
 	}
 	if notes.Phone == 0 || notes.Email == 0 || notes.KnownUser == 0 {
 		t.Errorf("wp_acme_notes changed %+v; want phones, the email, and known users", notes)
 	}
-	if input == testutil.FileInput && audit.KnownUser != coresUsers {
-		t.Errorf("wp_acme_audit changed %+v; want %d known users from a FILE", audit, coresUsers)
+	if audit.KnownUser != coresUsers {
+		t.Errorf("wp_acme_audit changed %+v; want %d known users", audit, coresUsers)
 	}
 }

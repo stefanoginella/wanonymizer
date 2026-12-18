@@ -12,6 +12,8 @@ import (
 // or without a Contact Form 7 _form; on post 50, which has no wp_posts
 // row, the run does not know the post's type, so the key fails closed:
 // filler, counted as having no known type.
+// M-011.AC-04: neither report counts values filled before their
+// definition.
 func TestF37OtherPluginFieldKeyWithNoCF7Form(t *testing.T) {
 	for _, c := range []struct {
 		name string
@@ -32,6 +34,6 @@ func TestF37OtherPluginFieldKeyWithNoCF7Form(t *testing.T) {
 		if v := meta["50"]["_field_color"]; !isFillerOf(v, "kcnry blue") {
 			t.Errorf("%s: post 50 (no posts row) _field_color: %q, want filler (D-32)", c.name, v)
 		}
-		checkFormCounts(t, c.name, r.stderr, raw, 0, 1)
+		checkFormCounts(t, c.name, r.stderr, raw, 1)
 	}
 }

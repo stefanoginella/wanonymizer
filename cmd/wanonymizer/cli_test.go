@@ -71,7 +71,7 @@ func TestUsageErrorsExit2WithTheUsageOnStderr(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			r := runCLI(t, c.args, bytes.NewReader(dump), testutil.SeededReader(c.name))
+			r := runCLI(t, c.args, nil, testutil.SeededReader(c.name))
 			if r.code != 2 {
 				t.Errorf("%s: exit code %d, want 2; stderr:\n%s", describe(c.args), r.code, r.stderr)
 			}

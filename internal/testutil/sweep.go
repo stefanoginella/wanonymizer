@@ -91,7 +91,7 @@ func matchSpan(s segment, rest []byte, style string, names *localeNames) (string
 var countryCodes = []string{"353", "44", "49", "33", "39", "34", "31", "32", "41", "43", "61", "55", "91", "1"}
 
 // checkSweepValues checks the placeholders of the sweep (M-004) that
-// checkValues and checkCoreValues leave: phone, cut, and orig.
+// checkValues and checkCoreValues leave: phone and cut.
 func checkSweepValues(t testing.TB, segs []segment, vals []Value, style string) {
 	t.Helper()
 	var holders []segment
@@ -118,10 +118,6 @@ func checkSweepValues(t testing.TB, segs []segment, vals []Value, style string) 
 				t.Errorf("%s: %q differs from %q of the same original", where, v.Value, prev)
 			}
 			cuts[s.group] = v.Value
-		case KindOrig:
-			if v.Value != s.orig {
-				t.Errorf("%s: %q, want the original %q as it is (its user comes later on stdin)", where, v.Value, s.orig)
-			}
 		}
 	}
 }

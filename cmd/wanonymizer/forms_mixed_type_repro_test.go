@@ -10,6 +10,8 @@ import (
 // of the site type differently (forms.Mixed) has no known type: it is
 // filler of its byte length, counted as having no known type, not kept
 // and swept.
+// M-011.AC-04: neither report counts values filled before their
+// definition.
 func TestAFlamingoValueOfATagTypedTwoWaysIsFillerCounted(t *testing.T) {
 	const orig = "Rcnry Ann Lee, 12 Rcnry Road"
 	dump := formsDumpOf(t, [][2]string{
@@ -21,7 +23,7 @@ func TestAFlamingoValueOfATagTypedTwoWaysIsFillerCounted(t *testing.T) {
 				"(3,400,'_field_your-message','" + orig + "')"}})
 	r, raw := wooRun(t, dump, testutil.Realistic, testutil.FileInput, "forms mixed type")
 	mustExit(t, r, 0)
-	checkFormCounts(t, "FILE", r.stderr, raw, 0, 1)
+	checkFormCounts(t, "FILE", r.stderr, raw, 1)
 	if v := wooMeta(t, r.stdout, "wp_postmeta")["400"]["_field_your-message"]; !isFillerOf(v, orig) {
 		t.Errorf("_field_your-message: %q, want filler of %d bytes", v, len(orig))
 	}
@@ -31,6 +33,8 @@ func TestAFlamingoValueOfATagTypedTwoWaysIsFillerCounted(t *testing.T) {
 // of its form type differently (an email in one, a paragraph in the
 // other: forms.Mixed) has no known type: filler of its byte length,
 // counted; each entry's own field takes its own type.
+// M-011.AC-04: neither report counts values filled before their
+// definition.
 func TestAWPFormsEntryFieldOfAFieldTypedTwoWaysIsFillerCounted(t *testing.T) {
 	const d = "'2026-12-01 10:00:00'"
 	const orig = "Rcnry Ann Lee, 12 Rcnry Road"
@@ -44,7 +48,7 @@ func TestAWPFormsEntryFieldOfAFieldTypedTwoWaysIsFillerCounted(t *testing.T) {
 	})
 	r, raw := wooRun(t, dump, testutil.Realistic, testutil.FileInput, "forms mixed wpforms")
 	mustExit(t, r, 0)
-	checkFormCounts(t, "FILE", r.stderr, raw, 0, 1)
+	checkFormCounts(t, "FILE", r.stderr, raw, 1)
 	if v := wpEntryFields(t, r.stdout)["1"]; !isFillerOf(v, orig) {
 		t.Errorf("wpforms_entry_fields field 1: %q, want filler of %d bytes", v, len(orig))
 	}

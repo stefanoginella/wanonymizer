@@ -32,34 +32,22 @@ var knownSiteOptions = optionsDDL("wp_options") + insert("wp_options",
 // administrator's URL and display name.
 var knownSitePosts = postsDDL + insert("wp_posts", postRow(1, "'https://kcnry-site.test'", "'Kcnry Site Owner'"))
 
-// M-004.AC-03 as M-004 D-27 amends it: a value that a rule keeps
-// (siteurl, home, and blogname in wp_options, post content and title)
-// stays as it is when it equals, as a whole, the URL or the display name
-// of a user, as the WordPress installer makes the first admin's URL;
-// the plugin keys with the same values, which no rule names, get the
-// user's new URL and display name. From a FILE with the users table
-// before or after the options, and on stdin with the users table first;
-// on stdin with the users table last, the plugin keys stay too (AC-03).
+// M-011.AC-03 (supersedes M-004.AC-03 as M-004 D-27 amends it): a value
+// that a rule keeps (siteurl, home, and blogname in wp_options, post
+// content and title) stays as it is when it equals, as a whole, the URL
+// or the display name of a user, as the WordPress installer makes the
+// first admin's URL; the plugin keys with the same values, which no rule
+// names, get the user's new URL and display name. From a FILE with the
+// users table before or after the options.
 func TestAnonymizeKeepsAKeptValueEqualToAKnownUsersValue(t *testing.T) {
 	for _, c := range []struct {
 		name, dump string
-		input      string
-		matched    bool // the plugin keys get the user's replacements
 	}{
-		{"users first, file", stopHeader + knownSiteUsers + knownSiteOptions + knownSitePosts, testutil.FileInput, true},
-		{"users first, stdin", stopHeader + knownSiteUsers + knownSiteOptions + knownSitePosts, testutil.StdinInput, true},
-		{"users last, file", stopHeader + knownSiteOptions + knownSitePosts + knownSiteUsers, testutil.FileInput, true},
-		{"users last, stdin", stopHeader + knownSiteOptions + knownSitePosts + knownSiteUsers, testutil.StdinInput, false},
+		{"users first", stopHeader + knownSiteUsers + knownSiteOptions + knownSitePosts},
+		{"users last", stopHeader + knownSiteOptions + knownSitePosts + knownSiteUsers},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			args := []string{"anonymize"}
-			var stdin []byte
-			if c.input == testutil.FileInput {
-				args = append(args, writeFile(t, t.TempDir(), "dump.sql", []byte(c.dump)))
-			} else {
-				stdin = []byte(c.dump)
-			}
-			r := runCLI(t, args, bytes.NewReader(stdin), testutil.SeededReader("kept site url"))
+			r := runDump(t, []string{"anonymize"}, []byte(c.dump), testutil.SeededReader("kept site url"))
 			mustExit(t, r, 0)
 			users := rowCells(t, r.stdout, "wp_users")
 			if len(users) != 1 || len(users[0]) != 10 {
@@ -77,10 +65,7 @@ func TestAnonymizeKeepsAKeptValueEqualToAKnownUsersValue(t *testing.T) {
 					t.Errorf("the kept option %s = %q, want %q as it is", key, opts[key], want)
 				}
 			}
-			wantLink, wantOwner := "https://kcnry-site.test", "Kcnry Site Owner"
-			if c.matched {
-				wantLink, wantOwner = newURL, newName
-			}
+			wantLink, wantOwner := newURL, newName
 			if opts["acme_site_link"] != wantLink || opts["acme_owner"] != wantOwner {
 				t.Errorf("plugin keys acme_site_link = %q, acme_owner = %q; want %q and %q",
 					opts["acme_site_link"], opts["acme_owner"], wantLink, wantOwner)

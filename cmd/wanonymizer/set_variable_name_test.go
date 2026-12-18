@@ -48,7 +48,7 @@ func TestRunStopsOnAVariableNameThatTheServerFoldsToAnother(t *testing.T) {
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			dump := stopBase + c.tail
-			r := runCLI(t, []string{"anonymize"}, strings.NewReader(dump), testutil.SeededReader("collname"))
+			r := runDump(t, []string{"anonymize"}, []byte(dump), testutil.SeededReader("collname"))
 			raw := bytes.Contains(r.stdout, []byte("rcnry.hide@mail.test"))
 			t.Logf("exit %d, raw hidden row on stdout: %v", r.code, raw)
 			if r.code != 1 {

@@ -33,11 +33,8 @@ import (
 //
 // Any of them can hold the country and the state in one value, as the
 // store's options do (country-state).
-// Each address with a postcode or a city is counted once in the report:
-// as kept when a rule kept its postcode or city, and, on stdin, as
-// replaced before the rules when location rows of its site come later
-// in the dump (D-02, D-44): an address whose site gets no more location
-// rows, none at all or only empty tables, is not.
+// Each address with a postcode or a city is counted once in the report,
+// as kept when a rule kept its postcode or city.
 
 // The roles of an address's fields.
 const (
@@ -118,7 +115,6 @@ func (r *run) count(a *addressRead) {
 	}
 	a.counted = true
 	r.rep.Address(a.kept)
-	r.shop.wait(r.siteKey)
 }
 
 // rowAddresses draws the addresses of a decided row of a table: the city

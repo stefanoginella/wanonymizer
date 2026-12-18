@@ -28,7 +28,7 @@ func TestRunStopsOnAVersionGatedStatementThatMariaDBSkips(t *testing.T) {
 			"/*!80000 SET @m = @@SESSION.sql_mode */;\nSET sql_mode = @m;\n" + row,
 	} {
 		t.Run(name, func(t *testing.T) {
-			r := runCLI(t, []string{"anonymize"}, strings.NewReader(dump), testutil.SeededReader("gate"))
+			r := runDump(t, []string{"anonymize"}, []byte(dump), testutil.SeededReader("gate"))
 			if r.code != 1 {
 				t.Errorf("exit %d, want 1; stderr:\n%s", r.code, r.stderr)
 			}
@@ -53,7 +53,7 @@ func TestRunPassesTheCreateDatabaseLineOfMysqldumpDatabases(t *testing.T) {
 		"COLLATE utf8mb4_0900_ai_ci */ /*!80016 DEFAULT ENCRYPTION='N' */;\n"
 	head := "--\n-- Current Database: `wordpress`\n--\n\n" + create + "\nUSE `wordpress`;\n\n"
 	dump := append(append(append([]byte(nil), in[:i]...), head...), in[i:]...)
-	r := runCLI(t, []string{"anonymize"}, bytes.NewReader(dump), testutil.SeededReader("gate"))
+	r := runDump(t, []string{"anonymize"}, dump, testutil.SeededReader("gate"))
 	if r.code != 0 {
 		t.Fatalf("exit %d, want 0; stderr:\n%s", r.code, r.stderr)
 	}

@@ -33,9 +33,9 @@ func (r *repeatReader) Read(p []byte) (int, error) {
 
 func repeated(n int, c byte) io.Reader { return &repeatReader{n: n, c: c} }
 
-// peakHeapRun runs anonymize on in and returns its result and the peak
-// heap of objects above the heap before it.
-func peakHeapRun(t *testing.T, in io.Reader) (result, uint64) {
+// peakHeapRun runs anonymize on the FILE in and returns its result and
+// the peak heap of objects above the heap before it.
+func peakHeapRun(t *testing.T, in string) (result, uint64) {
 	t.Helper()
 	runtime.GC()
 	base := heapBytes()
@@ -60,7 +60,7 @@ func peakHeapRun(t *testing.T, in io.Reader) (result, uint64) {
 	}()
 	var out countingWriter
 	var stderr bytes.Buffer
-	code := run([]string{"anonymize"}, in, &out, &stderr, testutil.SeededReader("memory bound"))
+	code := run([]string{"anonymize", in}, bytes.NewReader(nil), &out, &stderr, testutil.SeededReader("memory bound"))
 	close(done)
 	wg.Wait()
 	return result{code: code, stderr: stderr.Bytes()}, peak.Load() - min(base, peak.Load())
@@ -126,8 +126,9 @@ func TestAUsersRowHeadPastTheCapStopsTheRun(t *testing.T) {
 		parts = append(parts, strings.NewReader(",'"), repeated(pastCap/plugins, 'x'), strings.NewReader("'"))
 	}
 	parts = append(parts, strings.NewReader(","+userValues+");\n"))
-	r, peak := peakHeapRun(t, io.MultiReader(parts...))
-	checkCapStop(t, r, peak, "wanonymizer: stdin:", "INSERT: a users row whose values before its login, email, and display name take more than 64 MiB")
+	in := readerFile(t, io.MultiReader(parts...))
+	r, peak := peakHeapRun(t, in)
+	checkCapStop(t, r, peak, "wanonymizer: "+in+":", "INSERT: a users row whose values before its login, email, and display name take more than 64 MiB")
 }
 
 // F-16 (c), D-24: a token that is not a value, here a comment, is
@@ -136,7 +137,7 @@ func TestACommentPastTheCapStopsTheRun(t *testing.T) {
 	if testing.Short() {
 		t.Skip("streams up to 256 MiB; runs without -short")
 	}
-	in := io.MultiReader(strings.NewReader("/*!40101 SET NAMES utf8mb4 */;\n/* "), repeated(pastCap, 'x'), strings.NewReader(" */\n"))
+	in := readerFile(t, io.MultiReader(strings.NewReader("/*!40101 SET NAMES utf8mb4 */;\n/* "), repeated(pastCap, 'x'), strings.NewReader(" */\n")))
 	r, peak := peakHeapRun(t, in)
-	checkCapStop(t, r, peak, "wanonymizer: stdin:2: comment: ", "longer than 64 MiB")
+	checkCapStop(t, r, peak, "wanonymizer: "+in+":2: comment: ", "longer than 64 MiB")
 }

@@ -22,7 +22,7 @@ func TestReproQuotedLiteralRightAfterAtStops(t *testing.T) {
 			chunk := "CREATE PROCEDURE p() REPEAT SELECT 1; UNTIL " + until + " REPEAT; " + row +
 				"; CREATE PROCEDURE q() REPEAT SELECT 1; UNTIL 1 END REPEAT;;"
 			dump := []byte(stopBase + "DELIMITER ;;\n" + chunk + "\nDELIMITER ;\n")
-			r := runCLI(t, []string{"anonymize"}, bytes.NewReader(dump), testutil.SeededReader("repro"))
+			r := runDump(t, []string{"anonymize"}, dump, testutil.SeededReader("repro"))
 			leaked := bytes.Contains(r.stdout, []byte("atlit.hidden@mail.test"))
 			t.Logf("exit=%d leaked=%v\nstderr:\n%s", r.code, leaked, r.stderr)
 			mustExit(t, r, 1)
@@ -40,7 +40,7 @@ func TestReproQuotedLiteralRightAfterAtStops(t *testing.T) {
 		"SET @a = @b.x'41';\n",
 	} {
 		t.Run(stmt, func(t *testing.T) {
-			r := runCLI(t, []string{"anonymize"}, bytes.NewReader([]byte(stopBase+stmt)), testutil.SeededReader("repro"))
+			r := runDump(t, []string{"anonymize"}, []byte(stopBase+stmt), testutil.SeededReader("repro"))
 			mustExit(t, r, 1)
 			if !bytes.Contains(r.stderr, []byte(reason)) {
 				t.Errorf("stderr lacks %q:\n%s", reason, r.stderr)
@@ -51,7 +51,7 @@ func TestReproQuotedLiteralRightAfterAtStops(t *testing.T) {
 	t.Run("passes a hex literal after a dot", func(t *testing.T) {
 		chunk := "CREATE PROCEDURE p() BEGIN SELECT t.x'41' FROM t; END;;"
 		dump := []byte(stopBase + "DELIMITER ;;\n" + chunk + "\nDELIMITER ;\n")
-		r := runCLI(t, []string{"anonymize"}, bytes.NewReader(dump), testutil.SeededReader("repro"))
+		r := runDump(t, []string{"anonymize"}, dump, testutil.SeededReader("repro"))
 		mustExit(t, r, 0)
 		if !bytes.Contains(r.stdout, []byte(chunk)) {
 			t.Errorf("the output lacks the body:\n%s", r.stdout)

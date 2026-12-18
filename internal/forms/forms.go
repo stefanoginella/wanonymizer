@@ -107,7 +107,7 @@ const (
 	// gateway's extra), or a key of another plugin.
 	NotEntry Status = iota
 	// NoForm: an entry value of a form whose definition the table has
-	// not read (on stdin, not yet; or none in the dump).
+	// not read (none in the dump).
 	NoForm
 	// NoField: an entry value of a field that its form's definition
 	// lacks (a deleted field; for Contact Form 7, also a _field_ key of

@@ -3,7 +3,6 @@ package anonymize_test
 import (
 	"bytes"
 	"regexp"
-	"strings"
 	"testing"
 
 	"github.com/stefanoginella/wanonymizer/internal/anonymize"
@@ -29,7 +28,7 @@ func TestModifyShortenKeepsOldLength(t *testing.T) {
 		"ALTER TABLE `wp2_users` MODIFY `user_login` varchar(8) NOT NULL DEFAULT '';\n" +
 		"INSERT INTO `wp2_users` VALUES (1,'alice','$P$hash','alice','secret.alice@corp.test','https://alice.test','2020-01-01 00:00:00','',0,'Alice Real');\n"
 	var out, errb bytes.Buffer
-	err := anonymize.Run(anonymize.Options{Version: "test"}, strings.NewReader(in), &out, &errb, testutil.SeededReader("x"))
+	err := runDump(t, anonymize.Options{Version: "test"}, in, &out, &errb, testutil.SeededReader("x"))
 	if err != nil {
 		t.Logf("run stopped: %v", err)
 		return

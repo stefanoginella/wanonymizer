@@ -24,7 +24,7 @@ func TestReproCzechCollationSpaceByteEndsABody(t *testing.T) {
 			tail := "DELIMITER ;;\nCREATE PROCEDURE p() BEGIN SELECT 1; END" + sep + "; " +
 				hidden + "; END;;\nDELIMITER ;\n"
 			dump := []byte(dumpLine + header + stopUsersTable + stopUsersRow + tail)
-			r := runCLI(t, []string{"anonymize"}, bytes.NewReader(dump), testutil.SeededReader("repro"))
+			r := runDump(t, []string{"anonymize"}, dump, testutil.SeededReader("repro"))
 			leaked := bytes.Contains(r.stdout, []byte("czx.hidden@mail.test"))
 			t.Logf("exit=%d leaked=%v\nstderr:\n%s", r.code, leaked, r.stderr)
 			if r.code == 0 && leaked {
@@ -52,7 +52,7 @@ func TestHighByteInAWordStopsOutsideUTF8(t *testing.T) {
 			strings.ReplaceAll(names, "\xc3\xa9", "\x80"), true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			r := runCLI(t, []string{"anonymize"}, strings.NewReader(c.dump), testutil.SeededReader("repro"))
+			r := runDump(t, []string{"anonymize"}, []byte(c.dump), testutil.SeededReader("repro"))
 			if c.stop {
 				mustExit(t, r, 1)
 				if !bytes.Contains(r.stderr, []byte("CREATE TABLE: a byte of 0x80 or more outside a string")) {

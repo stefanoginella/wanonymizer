@@ -31,7 +31,7 @@ func TestRewrittenSerializedValueKeepsItsTokenForm(t *testing.T) {
 	} {
 		in := head + "INSERT INTO `wp_postmeta` VALUES (1,1,'_wp_attachment_metadata'," + c.literal + ");\n"
 		var out, errb bytes.Buffer
-		if err := anonymize.Run(anonymize.Options{Version: "test"}, strings.NewReader(in), &out, &errb, testutil.SeededReader("x")); err != nil {
+		if err := runDump(t, anonymize.Options{Version: "test"}, in, &out, &errb, testutil.SeededReader("x")); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 		if !strings.Contains(out.String(), "(1,1,'_wp_attachment_metadata',"+c.want+")") {

@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"strings"
 	"testing"
 
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
@@ -35,7 +34,7 @@ func TestReproCharsetNameWithAHighByteStops(t *testing.T) {
 		{"character_set_connection", "SET character_set_connection = 'big5\xff';\n" + tail("\xa4")},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			r := runCLI(t, []string{"anonymize"}, strings.NewReader(stopBase+c.dump), testutil.SeededReader("repro"))
+			r := runDump(t, []string{"anonymize"}, []byte(stopBase+c.dump), testutil.SeededReader("repro"))
 			leaked := bytes.Contains(r.stdout, []byte("chn.hidden@mail.test"))
 			t.Logf("exit=%d leaked=%v\nstderr:\n%s", r.code, leaked, r.stderr)
 			mustExit(t, r, 1)
@@ -48,7 +47,7 @@ func TestReproCharsetNameWithAHighByteStops(t *testing.T) {
 	// under utf8mb4: no server reads it as part of the word.
 	for name, word := range map[string]string{"0xA0": "x\xa0y", "0xFF": "x\xffy"} {
 		t.Run("lone "+name+" in a word", func(t *testing.T) {
-			r := runCLI(t, []string{"anonymize"}, strings.NewReader(stopBase+"SET @z = "+word+";\n"), testutil.SeededReader("repro"))
+			r := runDump(t, []string{"anonymize"}, []byte(stopBase+"SET @z = "+word+";\n"), testutil.SeededReader("repro"))
 			mustExit(t, r, 1)
 			if !bytes.Contains(r.stderr, []byte("SET: a byte 0xA0 or 0xFF outside a string")) {
 				t.Errorf("stderr lacks the stop:\n%s", r.stderr)

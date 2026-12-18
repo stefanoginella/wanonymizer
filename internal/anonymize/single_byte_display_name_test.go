@@ -32,7 +32,7 @@ func runDisplayName(t *testing.T, charset, own string, row int) string {
 		"'','2020-01-01 00:00:00','',0,'" + sqlEscape.Replace(own) + "');\n"
 	var out, errb bytes.Buffer
 	opts := anonymize.Options{Version: "test"}
-	if err := anonymize.Run(opts, strings.NewReader(in), &out, &errb, testutil.SeededReader("single-byte display name")); err != nil {
+	if err := runDump(t, opts, in, &out, &errb, testutil.SeededReader("single-byte display name")); err != nil {
 		t.Fatalf("run failed: %v\nstderr:\n%s", err, errb.String())
 	}
 	m := displayNameOut.FindStringSubmatch(out.String())

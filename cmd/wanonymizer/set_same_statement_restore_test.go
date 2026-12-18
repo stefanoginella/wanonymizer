@@ -26,7 +26,7 @@ func TestSameSetUserVariableRestoreRepro(t *testing.T) {
 	}
 	for name, tail := range cases {
 		t.Run(name, func(t *testing.T) {
-			r := runCLI(t, []string{"anonymize"}, strings.NewReader(stopBase+tail), testutil.SeededReader("sameset"))
+			r := runDump(t, []string{"anonymize"}, []byte(stopBase+tail), testutil.SeededReader("sameset"))
 			raw := bytes.Contains(r.stdout, []byte("rcnry.hide@mail.test"))
 			t.Logf("exit %d, raw hidden row on stdout: %v; stderr: %q", r.code, raw, r.stderr)
 			if r.code != 1 {
@@ -45,7 +45,7 @@ func TestSameSetUserVariableRestoreRepro(t *testing.T) {
 func TestSameSetSaveReadsTheCharsetFromBeforeTheSet(t *testing.T) {
 	tail := "SET NAMES latin1, @c = @@character_set_client;\nSET character_set_client = @c;\n" +
 		"SET @z = x\xc2\xa0y;\n"
-	r := runCLI(t, []string{"anonymize"}, strings.NewReader(stopBase+tail), testutil.SeededReader("sameset"))
+	r := runDump(t, []string{"anonymize"}, []byte(stopBase+tail), testutil.SeededReader("sameset"))
 	mustExit(t, r, 0)
 	if !bytes.Contains(r.stdout, []byte(tail)) {
 		t.Errorf("the output lacks the SETs:\n%s", r.stdout)

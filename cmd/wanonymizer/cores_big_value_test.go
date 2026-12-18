@@ -29,7 +29,7 @@ const (
 // its middle, in two rows one after the other, each holding phone
 // numbers, the email coresEmail, and the email of a user; the users
 // table comes first, so that the rows also hold whole values of known
-// users, from a FILE and on stdin.
+// users.
 func bigValueDump() []byte {
 	var b bytes.Buffer
 	b.WriteString(stopHeader)
@@ -87,58 +87,48 @@ func bigValue(i int) string {
 	return b.String()
 }
 
-// M-009.AC-02 (D-01; risk: the output changes with the number of cores,
-// P×I 6): an INSERT that spans several batches of the read-ahead with
-// two values of 256 KiB or more in its middle, which the read-ahead
-// holds outside its batches, gives the same output dump, text report,
-// and --report JSON, byte for byte, as a FILE and on stdin, with
+// M-011.AC-03 (supersedes M-009.AC-02; M-009 D-01; risk: the output
+// changes with the number of cores, P×I 6): an INSERT that spans several
+// batches of the read-ahead with two values of 256 KiB or more in its
+// middle, which the read-ahead holds outside its batches, gives the same
+// output dump, text report, and --report JSON, byte for byte, as a FILE, with
 // GOMAXPROCS at 1, 2, and 16 or more, under one seeded run key; and the
 // phone numbers and emails of the large values are swept.
 func TestAnonymizeWritesTheSameBytesWithAnyNumberOfCoresAroundALargeValue(t *testing.T) {
 	in := bigValueDump()
-	for _, input := range []string{testutil.FileInput, testutil.StdinInput} {
-		t.Run(input, func(t *testing.T) {
-			runs := map[int]coresRun{}
-			eachCoreCount(t, []int{1, 2, manyCores()}, func(t *testing.T, cores int) {
-				dir := t.TempDir()
-				reportFile := filepath.Join(dir, "report.json")
-				args := []string{"anonymize", "--report", reportFile}
-				var stdin []byte
-				if input == testutil.FileInput {
-					args = append(args, writeFile(t, dir, "dump.sql", in))
-				} else {
-					stdin = in
-				}
-				r := runCLI(t, args, bytes.NewReader(stdin), testutil.SeededReader("m009 cores big value"))
-				mustExit(t, r, 0)
-				runs[cores] = coresRun{dump: r.stdout, stderr: r.stderr, report: readFile(t, reportFile)}
-			})
-			one, ok := runs[1]
-			if !ok {
-				t.Fatal("the run on 1 core did not finish")
-			}
-			if bytes.Contains(one.dump, []byte(bigValuePhone)) || bytes.Contains(one.dump, []byte(coresEmail)) {
-				t.Errorf("the output on 1 core holds %s or %s of the large values", bigValuePhone, coresEmail)
-			}
-			rep := decodeReport(t, one.report)
-			i := slices.IndexFunc(rep.SweptTables, func(s jsonSweptTable) bool { return s.Name == "wp_acme_entries" })
-			if i < 0 || rep.SweptTables[i].Rows != bigValueRows {
-				t.Fatalf("swept_tables = %+v, want wp_acme_entries with %d rows", rep.SweptTables, bigValueRows)
-			}
-			if c := rep.SweptTables[i].ValuesChanged; c.Phone == 0 || c.Email == 0 || c.KnownUser == 0 {
-				t.Errorf("wp_acme_entries changed %+v; want phones, emails, and known users", c)
-			}
-			for _, cores := range []int{2, manyCores()} {
-				r, ok := runs[cores]
-				if !ok {
-					t.Errorf("the run on %d cores did not finish", cores)
-					continue
-				}
-				what := fmt.Sprintf("%s on %d cores against 1 core", input, cores)
-				assertSameBytes(t, what+": the dump", one.dump, r.dump)
-				assertSameBytes(t, what+": the text report", one.stderr, r.stderr)
-				assertSameBytes(t, what+": the --report JSON", one.report, r.report)
-			}
-		})
+	runs := map[int]coresRun{}
+	eachCoreCount(t, []int{1, 2, manyCores()}, func(t *testing.T, cores int) {
+		dir := t.TempDir()
+		reportFile := filepath.Join(dir, "report.json")
+		args := []string{"anonymize", "--report", reportFile, writeFile(t, dir, "dump.sql", in)}
+		r := runCLI(t, args, nil, testutil.SeededReader("m009 cores big value"))
+		mustExit(t, r, 0)
+		runs[cores] = coresRun{dump: r.stdout, stderr: r.stderr, report: readFile(t, reportFile)}
+	})
+	one, ok := runs[1]
+	if !ok {
+		t.Fatal("the run on 1 core did not finish")
+	}
+	if bytes.Contains(one.dump, []byte(bigValuePhone)) || bytes.Contains(one.dump, []byte(coresEmail)) {
+		t.Errorf("the output on 1 core holds %s or %s of the large values", bigValuePhone, coresEmail)
+	}
+	rep := decodeReport(t, one.report)
+	i := slices.IndexFunc(rep.SweptTables, func(s jsonSweptTable) bool { return s.Name == "wp_acme_entries" })
+	if i < 0 || rep.SweptTables[i].Rows != bigValueRows {
+		t.Fatalf("swept_tables = %+v, want wp_acme_entries with %d rows", rep.SweptTables, bigValueRows)
+	}
+	if c := rep.SweptTables[i].ValuesChanged; c.Phone == 0 || c.Email == 0 || c.KnownUser == 0 {
+		t.Errorf("wp_acme_entries changed %+v; want phones, emails, and known users", c)
+	}
+	for _, cores := range []int{2, manyCores()} {
+		r, ok := runs[cores]
+		if !ok {
+			t.Errorf("the run on %d cores did not finish", cores)
+			continue
+		}
+		what := fmt.Sprintf("FILE on %d cores against 1 core", cores)
+		assertSameBytes(t, what+": the dump", one.dump, r.dump)
+		assertSameBytes(t, what+": the text report", one.stderr, r.stderr)
+		assertSameBytes(t, what+": the --report JSON", one.report, r.report)
 	}
 }

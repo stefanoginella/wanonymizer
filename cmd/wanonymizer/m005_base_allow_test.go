@@ -38,7 +38,8 @@ import (
 // fixtures and mixes hold no Flamingo contact, so no slug value may
 // change); the line of
 // the addresses kept by a rule (AC-05; the base dumps hold no tax or
-// shipping table, so no stdin advice, D-44); and the not-checked line
+// shipping table, D-44), with no count of the addresses replaced before
+// the rules (M-011.AC-04); and the not-checked line
 // that names the packs with rules (wooBaseReport), which M-007.AC-06
 // (superseding M-005.AC-09) changes: the line of the run, the one line
 // that names every built-in pack, the five extension packs among them
@@ -83,11 +84,7 @@ func gotPacksLine(t *testing.T, what string, got []byte, text bool) string {
 }
 
 // wooLineAddrKept is the address line of the report on the addresses
-// whose postcode or city a tax or shipping rule kept (AC-05; D-12). The
-// line of the addresses replaced before the rules were read, with the
-// advice of a FILE (AC-07), is only for a dump whose location rows come
-// after its addresses; the base dumps hold no tax or shipping table, so
-// it is not in their reports, on stdin too (D-44, F-09).
+// whose postcode or city a tax or shipping rule kept (AC-05; D-12).
 const wooLineAddrKept = "addresses whose postcode or city a tax or shipping rule kept: "
 
 // wooFixedCity is the fixed city of D-11 and report D-17: Example City,
@@ -393,12 +390,10 @@ func wooPhoneError(got, orig string) string {
 // (movePostsClasses); the keys of
 // wooUserMetaKinds out of each usermeta table's keys without a rule,
 // their rows rewritten, and their sweep counts out of the table's; and,
-// when the dump holds addresses (a billing_city
-// row each), the address counters: none kept by a rule and none replaced
-// before the rules were read, as a FILE and on stdin alike, since the
-// base dumps hold no tax or shipping table (D-44, F-09): the text report
-// holds no line on the addresses replaced before the rules and no advice
-// of a FILE.
+// when the dump holds addresses (a billing_city row each), the counter
+// of the addresses kept by a rule: none, since the base dumps hold no
+// tax or shipping table (D-44, F-09); and no counter of the addresses
+// replaced before the rules (M-011.AC-04).
 func wooBaseReport(t *testing.T, what string, base, got []byte, text, strict bool) []byte {
 	t.Helper()
 	line := gotPacksLine(t, what, got, text)
@@ -811,8 +806,8 @@ func wooBaseJSON(t *testing.T, what string, base []byte, packsLine string, stric
 		}
 	}
 	if addresses > 0 {
-		root.keys = append(root.keys, "addresses_kept_by_rule", "addresses_replaced_before_rules")
-		root.vals = append(root.vals, numNode(0), numNode(0))
+		root.keys = append(root.keys, "addresses_kept_by_rule")
+		root.vals = append(root.vals, numNode(0))
 	}
 	b, err := json.MarshalIndent(root, "", "  ")
 	if err != nil {

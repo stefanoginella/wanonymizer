@@ -25,8 +25,9 @@ const (
 
 // M-009.AC-04 (D-02; supersedes the memory part of M-004.AC-01; risk:
 // memory growth on a multi-GB dump, P×I 4): with GOMAXPROCS at 1 and at
-// 16 or more, a generated 512 MB INSERT of a table without a rule and an
-// INSERT of 50,000 distinct users stream through run with the heap under
+// 16 or more, a generated FILE of a 512 MB INSERT of a table without a
+// rule and an INSERT of 50,000 distinct users streams through run, its
+// first pass included, with the heap under
 // 256 MB at its peak; the rows of the table without a rule are kept and
 // swept, and no detector matches them, so the output starts with every
 // byte of the dump up to the end of those rows; the report shows that
@@ -43,12 +44,12 @@ func TestAnonymizeStreamsALargeDumpInBoundedMemory(t *testing.T) {
 	eachCoreCount(t, []int{1, manyCores()}, func(t *testing.T, _ int) {
 		reportFile := filepath.Join(t.TempDir(), "report.json")
 		gen := newDumpGenerator()
+		in := readerFile(t, gen)
 		out := prefixHashWriter{limit: blobBytes, h: sha256.New()}
 		var stderr bytes.Buffer
 
 		hp := startHeapPeak()
-		gen.sample = hp.sample
-		code := run([]string{"anonymize", "--report", reportFile}, gen, &out, &stderr, testutil.SeededReader("memory"))
+		code := run([]string{"anonymize", "--report", reportFile, in}, bytes.NewReader(nil), &out, &stderr, testutil.SeededReader("memory"))
 		peakHeap := hp.stop()
 
 		if code != 0 {
@@ -63,7 +64,7 @@ func TestAnonymizeStreamsALargeDumpInBoundedMemory(t *testing.T) {
 			t.Errorf("users_tables = %+v, want wp_users with %d rows", rep.UsersTables, memoryUsers)
 		}
 		if gen.bigRows != blobRows {
-			t.Fatalf("the run read %d rows of wp_acme_blob, want %d", gen.bigRows, blobRows)
+			t.Fatalf("the FILE holds %d rows of wp_acme_blob, want %d", gen.bigRows, blobRows)
 		}
 		if len(rep.TablesWithoutRule) != 1 || rep.TablesWithoutRule[0].Name != "wp_acme_blob" ||
 			rep.TablesWithoutRule[0].RowsRemoved != 0 {
@@ -84,8 +85,7 @@ func TestAnonymizeStreamsALargeDumpInBoundedMemory(t *testing.T) {
 }
 
 // heapPeak is the peak of heapBytes during a run: sampled every 2 ms
-// from startHeapPeak to stop, and on each call of sample, which an input
-// generator makes after each MB that it gives.
+// from startHeapPeak to stop.
 type heapPeak struct {
 	peak atomic.Uint64
 	done chan struct{}
@@ -194,8 +194,7 @@ const (
 
 // dumpGenerator reads as a dump of one INSERT of bigInsertBytes into a
 // table without a rule, then one INSERT of memoryUsers distinct users.
-// It builds each row in one reused buffer, so its own heap stays flat,
-// and calls sample after each MB it gives.
+// It builds each row in one reused buffer, so its own heap stays flat.
 type dumpGenerator struct {
 	stage   int
 	row     int
@@ -204,8 +203,6 @@ type dumpGenerator struct {
 	pending []byte
 	buf     []byte
 	pad     []byte
-	sinceMB int
-	sample  func()
 }
 
 func newDumpGenerator() *dumpGenerator {
@@ -224,11 +221,6 @@ func (g *dumpGenerator) Read(p []byte) (int, error) {
 		k := copy(p[n:], g.pending)
 		g.pending = g.pending[k:]
 		n += k
-	}
-	g.sinceMB += n
-	if g.sinceMB >= 1<<20 && g.sample != nil {
-		g.sinceMB = 0
-		g.sample()
 	}
 	return n, nil
 }

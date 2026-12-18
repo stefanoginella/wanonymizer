@@ -40,7 +40,7 @@ func TestUsersTableNamedWithCapitalsIsAnonymized(t *testing.T) {
 			var out, errb bytes.Buffer
 			in := caseCreate(c.create) + caseRow(c.insert)
 			opts := anonymize.Options{Version: "test", Prefix: c.prefix}
-			if err := anonymize.Run(opts, strings.NewReader(in), &out, &errb, testutil.SeededReader("table case")); err != nil {
+			if err := runDump(t, opts, in, &out, &errb, testutil.SeededReader("table case")); err != nil {
 				t.Fatalf("run failed: %v\nstderr:\n%s", err, errb.String())
 			}
 			if !strings.Contains(out.String(), "INSERT INTO `"+c.insert+"` VALUES (1,'") ||

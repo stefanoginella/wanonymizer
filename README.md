@@ -12,8 +12,8 @@
 > it can recognise: the rest of that data stays as it is. Do not use it
 > on real data before the first release.
 
-wanonymizer is meant to be a command-line filter for WordPress SQL
-dumps: it will read a dump from a file or stdin and write a dump in
+wanonymizer is meant to be a command-line tool for WordPress SQL
+dumps: it will read a dump file, plain or gzip, and write a dump in
 which the personal data and keys that its rules know about (users,
 customers, orders, form entries, password hashes, API keys) are
 replaced or removed, so that the copy still imports into a blank site
@@ -75,18 +75,43 @@ Both exit 0. `wanonymizer anonymize --help` prints the flags of
 ### anonymize
 
 ```text
-wanonymizer anonymize [FILE] [-o FILE] [--style realistic|synthetic]
+wanonymizer anonymize FILE [-o FILE] [--style realistic|synthetic]
                       [--locale en|fr|es] [--prefix PREFIX]
                       [--report FILE] [--config FILE] [--strict]
 ```
 
-It reads FILE, or stdin when FILE is absent or `-`. It writes the dump
-to stdout, and the run report to stderr:
+It reads the dump FILE, which must be a regular file. It writes the
+dump to stdout, and the run report to stderr:
 
 ```sh
 wanonymizer anonymize dump.sql > out.sql
 wanonymizer anonymize dump.sql -o out.sql --report report.json
-wp db export - | wanonymizer anonymize > out.sql
+```
+
+The run reads FILE twice, so that the profile and comment names and
+the values of known users match their users (see
+[The first pass and the names](#the-first-pass-and-the-names)). So it
+does not read stdin: no FILE, or `-` as FILE, is a usage error (exit
+2). It also refuses a FILE that is not a regular file, with exit 1
+before it reads a byte: a pipe, a FIFO, a directory, a device, any
+path under `/dev` (`/dev/stdin`, `/dev/fd/3`, also with a file behind
+it, and a file under `/dev/shm`), and a descriptor path under `/proc`
+(`/proc/self/fd/0`). A symlink is read as the file that it points to,
+so a symlink to one of these is refused too. Save the dump to a file
+first.
+
+When the raw dump must not leave the server, make the dump on the
+server and run the tool there, then copy only the output, and delete
+the raw dump file. Write both files to a private folder outside the
+web root, such as one in your home folder: `wp db export` writes to
+the current folder, often the WordPress folder itself, where the web
+server can serve the raw dump to anyone who guesses its name.
+
+```sh
+mkdir -p -m 700 ~/wanonymizer
+wp db export ~/wanonymizer/dump.sql
+wanonymizer anonymize ~/wanonymizer/dump.sql -o ~/wanonymizer/out.sql
+rm ~/wanonymizer/dump.sql
 ```
 
 It reads dumps from mysqldump (MySQL 8.4 and 9.x) and mariadb-dump
@@ -100,14 +125,22 @@ Pipe the output through gzip instead:
 wanonymizer anonymize dump.sql.gz | gzip > out.sql.gz
 ```
 
+It does not read an xz, bzip2, zstd, or zip dump: unpack it to a file
+first (`unxz -k`, `bunzip2 -k`, `unzstd`, or `unzip`), then give the
+tool that file:
+
+```sh
+unxz -k dump.sql.xz
+wanonymizer anonymize dump.sql -o out.sql
+```
+
 Flags:
 
 - `-o FILE`, `--output FILE`: write the dump to FILE instead of stdout.
   The run writes a temporary file in the same folder and renames it to
   FILE only when it succeeds, so a failed run leaves no file. The file
   gets mode 0600 (read and write by you only). An `-o` path that names
-  the input file is refused, also when the input comes on stdin from
-  that file (`< dump.sql`).
+  the input file is refused.
 - `--style realistic|synthetic`: the look of the replacements, with
   every email at `example.com`. `realistic`, the default, uses names
   from published lists of the language that `--locale` picks:
@@ -144,7 +177,7 @@ Flags:
   and salts of WordPress, such as `nonce_key` and `auth_salt`, stay.
   Add `--strict` to remove those rows. The comment authors of
   `wp_2_comments` get names of their own (see
-  [FILE, stdin, and the names](#file-stdin-and-the-names)), and only
+  [The first pass and the names](#the-first-pass-and-the-names)), and only
   the users tables of PREFIX give known users to the sweep.
 - `--report FILE`: also write the run report to FILE as JSON. The file
   is written like `-o`, with mode 0600, and a path that names the input
@@ -171,13 +204,14 @@ Flags:
 
 - 0: the run succeeded.
 - 1: the run failed: the input holds a statement that the tool stops
-  on, or the input cannot be read, or a `--config` file or its local
-  file fails to load, or the output cannot be written (a closed pipe
-  included), or SIGINT, SIGTERM, or SIGHUP stopped it.
+  on, or the input cannot be read or is not a regular file, or a
+  `--config` file or its local file fails to load, or the output
+  cannot be written (a closed pipe included), or SIGINT, SIGTERM, or
+  SIGHUP stopped it.
 - 2: a usage error: no command, an unknown command or flag, a flag
   without its value, a `--style` other than `realistic` or
-  `synthetic`, a `--locale` other than `en`, `fr`, or `es`, a second
-  FILE, an `-o` or `--report` path that names the
+  `synthetic`, a `--locale` other than `en`, `fr`, or `es`, no FILE or
+  `-` as FILE, a second FILE, an `-o` or `--report` path that names the
   input file, the config file, or its local file, or `-o` and
   `--report` that name the same file. The usage goes to stderr.
 
@@ -383,7 +417,7 @@ of usermeta (see
 
 | Key | In the output |
 |---|---|
-| `first_name`, `last_name` | the first word and the rest of the user's new `display_name` (see [FILE, stdin, and the names](#file-stdin-and-the-names)) |
+| `first_name`, `last_name` | the first word and the rest of the user's new `display_name` (see [The first pass and the names](#the-first-pass-and-the-names)) |
 | `nickname` | the user's new login |
 | `description` (the biography), `wporg_favorites` | emptied |
 | `session_tokens`, `_application_passwords`, `_new_email`, `community-events-location` | the row is removed |
@@ -394,7 +428,7 @@ of usermeta (see
 
 | Column | In the output |
 |---|---|
-| `comment_author` | the new `display_name` of the user that `user_id` names (see [FILE, stdin, and the names](#file-stdin-and-the-names)); for a guest, a name of its own in the style of `--style` and the language of `--locale`, the same for the same original |
+| `comment_author` | the new `display_name` of the user that `user_id` names (see [The first pass and the names](#the-first-pass-and-the-names)); for a guest, a name of its own in the style of `--style` and the language of `--locale`, the same for the same original |
 | `comment_author_email` | the new address that the same address gets everywhere in the run, in the users tables too, compared without case |
 | `comment_author_url` | `https://example.com` |
 | `comment_author_IP` | an IPv4 address of `240.0.0.0/4` or an IPv6 one of `2001:db8::/32`, the same for the same original (see below) |
@@ -593,9 +627,10 @@ it toward a match, so a few more postcodes stay than WooCommerce needs.
   any country's postcode can.
 
 The report counts the addresses whose postcode or city a rule kept
-(see [The report](#the-report)). On stdin, the addresses that come
-before the rows of the tax and shipping tables are drawn as if the
-shop had no rule (see [FILE, stdin, and the names](#file-stdin-and-the-names)).
+(see [The report](#the-report)). The first pass reads the tax and
+shipping rules before any address, also when the dump writes them
+after the addresses (see
+[The first pass and the names](#the-first-pass-and-the-names)).
 
 #### Orders, notes, sessions, and emails
 
@@ -913,9 +948,9 @@ each entry value takes the rule of its field's type: Gravity Forms'
 Form 7 form (`_form`), whose names type the fields of Flamingo's
 messages on the same site, a `text` tag by its `autocomplete:` option
 (`autocomplete:name` is a name). A WPForms entry needs no definition:
-each field of the entry carries its own type. On a FILE, the run reads
+each field of the entry carries its own type. The run reads
 the definitions first, also those that a dump writes after their
-entries (see [FILE, stdin, and the names](#file-stdin-and-the-names)).
+entries (see [The first pass and the names](#the-first-pass-and-the-names)).
 
 | A field of the kind | In the output |
 |---|---|
@@ -1015,7 +1050,7 @@ as a message (a `flamingo_inbound` post) and each sender as a contact
 | a contact form's `_form`, its form tags | kept byte for byte, not swept; another post's `_form` (another plugin's key) has no rule |
 | a contact form's `_mail` and `_mail_2` (the autoresponder), and the copy of every property in its `post_content` | the literal addresses of `recipient` replaced, merge tags kept; the `sender` (`[_site_title] <address>`) and the `Cc:`, `Bcc:`, and `Reply-To:` headers keep every byte but their addresses; the subject and body kept, and swept |
 | the `wpcf7` option | the reCAPTCHA and Turnstile secrets, the Brevo API key, the Stripe secret key, and the Constant Contact client and tokens emptied; the site keys and the publishable key kept, and swept |
-| a message's `_field_<name>`, and the values by name in its `_fields`, which an older Flamingo kept | by the type of the form tag of that name, as above; a name that no form tag of the site has (a deleted tag) filler, counted as of no known type; another post's `_field_` key (another plugin's) has no rule; a `_field_` key of a post whose type the run does not know (on stdin, or with no row of the post in the dump) is read as a message's, so another plugin's key there becomes filler, counted |
+| a message's `_field_<name>`, and the values by name in its `_fields`, which an older Flamingo kept | by the type of the form tag of that name, as above; a name that no form tag of the site has (a deleted tag) filler, counted as of no known type; another post's `_field_` key (another plugin's) has no rule; a `_field_` key of a post whose type the run does not know (with no row of the post in the dump) is read as a message's, so another plugin's key there becomes filler, counted |
 | a message's `_from_name`, `_from_email`, and `_from` (`Name <address>`) | a name and the run's email; a name that is the account name of the message's author, or of the user whose email `_from` holds, that user's new name |
 | a message's `_subject`, `post_title` (its subject), and `post_content` (the text of every posted value) | ASCII filler words of the original's length in bytes |
 | a message's `post_name`, a slug of its subject | emptied; Flamingo never shows a message's URL |
@@ -1047,7 +1082,7 @@ as a message (a `flamingo_inbound` post) and each sender as a contact
 
 | Data | In the output |
 |---|---|
-| a submission's (`nf_sub` post) `_field_<id>` | by the type of field `<id>` in `nf3_fields`, as above; a repeater's cells by their child's type in the repeater's `fields` setting, the structure kept; another post's `_field_<id>` (another plugin's key) has no rule; a `_field_<id>` of a post whose type the run does not know (on stdin, or with no row of the post in the dump) is read as a submission's |
+| a submission's (`nf_sub` post) `_field_<id>` | by the type of field `<id>` in `nf3_fields`, as above; a repeater's cells by their child's type in the repeater's `fields` setting, the structure kept; another post's `_field_<id>` (another plugin's key) has no rule; a `_field_<id>` of a post whose type the run does not know (with no row of the post in the dump) is read as a submission's |
 | `nf3_fields` and every field setting in `nf3_field_meta`, the repeaters' `fields` setting included | kept byte for byte, not swept, in both of its key and value pairs |
 | the email actions in `nf3_action_meta` (both key pairs, `key` and `value`, `meta_key` and `meta_value`), and their copies in `nf3_chunks` and in the 2.9 upgrade cache `nf3_upgrades` | the literal addresses of `to`, `reply_to`, `from_address`, `cc`, and `bcc` replaced, merge tags kept; `from_name` a name; the rest kept, and swept. A chunk that holds part of a JSON value, not a whole one, cannot be read: emptied, and counted as unreadable |
 | a submission held for a payment (`_wp_session_<id>` in options) | emptied |
@@ -1107,14 +1142,12 @@ and can still point to a person together with other records:
   that is not serialized is emptied and counted as unreadable.
 - A `_field_` key of a post whose type the run does not know is read
   as a Flamingo message's or a Ninja Forms submission's, so that no
-  entry value stays: on stdin, where a dump writes `postmeta` before
-  `posts`, and on a FILE that holds no `wp_posts` row of the post, or a
-  `USE` between the tables. Another plugin's `_field_` key of such a
-  post becomes filler too, and is counted as of no known type. Give
-  the whole dump as a FILE to keep it. A post whose `wp_posts` row the
-  run has read (on a FILE, every row; on stdin, a `posts` table that
-  comes before `postmeta`) is known: another plugin's `_field_` key of
-  a post of another type keeps no form rule.
+  entry value stays: in a FILE that holds no `wp_posts` row of the
+  post, or a `USE` between the tables. Another plugin's `_field_` key
+  of such a post becomes filler too, and is counted as of no known
+  type. Give the whole dump to keep it. A post whose `wp_posts` row is
+  in the FILE is known, as the first pass reads every row: another
+  plugin's `_field_` key of a post of another type keeps no form rule.
 - Paid add-ons whose code was not read: Ninja Forms' Stripe,
   Mailchimp, and File Uploads; WPForms' Form Abandonment, User
   Journey, Signature, Geolocation, and provider add-ons; and the
@@ -1188,7 +1221,7 @@ Then log in to wp-admin with that user's new login or email and the new
 password. With the built-in users rules, neither the output nor the
 report holds a working login password.
 
-### FILE, stdin, and the names
+### The first pass and the names
 
 The profile names of a user match the user's new names: in usermeta,
 `first_name` and `last_name` are the two parts of the new
@@ -1197,7 +1230,7 @@ The profile names of a user match the user's new names: in usermeta,
 synthetic style), and `nickname` is the new login; the `comment_author`
 of a comment with a `user_id` is the new `display_name`. mysqldump
 writes usermeta and comments before users, so to find these names the
-run reads a FILE twice: a first pass reads only the users tables and
+run reads the FILE twice: a first pass reads only the users tables and
 keeps each user's new display name and login (some tens of bytes per
 user, not per row of usermeta or comments), then the run reads the
 whole dump. A gzip-compressed FILE is read twice too. A table takes the
@@ -1207,80 +1240,41 @@ A user ID without a users row gets names of its own. The first pass
 also gives the sweep its known users: the login, email, display name,
 and URL of every user of every users table, also of one that a project
 config takes whole, whose rows then follow the config's choice (see
-[What the sweep finds](#what-the-sweep-finds)).
+[What the sweep finds](#what-the-sweep-finds)), so a user's login,
+display name, or URL in a plugin table that the dump holds before its
+users table, as mysqldump writes `wp_actionscheduler_logs` before
+`wp_users`, is found too. A pipe or stdin cannot be read twice, so the
+tool refuses them (see [anonymize](#anonymize)).
 
-On stdin, from a pipe, or from another input that is not a regular
-file, such as a path under `/dev` (`/dev/stdin` or `/dev/fd/3`, also
-with a file behind it), the dump is read once. Then these names are drawn on their own,
-like a guest's: in the style of `--style` (realistic, in the language
-of `--locale`, or synthetic with `--style synthetic`), and the same for
-the same original, but they
-do not match the new names of their users, and the report says so. The
-sweep then knows only the users whose rows came earlier in the dump,
-also those of a users table that a project config takes whole, as the
-run reads each of its rows before it writes the row by the config's
-choice: in a plugin table that the dump holds before its users table, as
-mysqldump writes `wp_actionscheduler_logs` before `wp_users`, a user's
-login, display name, or URL stays as it is, unless a name hint covers
-its field (an email is still found as an email). To match them, save
-the dump to a file first:
-
-```sh
-wp db export dump.sql
-wanonymizer anonymize dump.sql -o out.sql
-```
-
-A shop's dump needs the first pass too. In a FILE, the first pass
-also reads the shop's tax and shipping rules (the rows of
-`woocommerce_tax_rates`, `woocommerce_tax_rate_locations`, and
+A shop's dump needs the first pass too. The first pass also reads the
+shop's tax and shipping rules (the rows of `woocommerce_tax_rates`,
+`woocommerce_tax_rate_locations`, and
 `woocommerce_shipping_zone_locations`), the customer of each order
 (`wc_orders.customer_id`, the legacy `_customer_user`), and each
 user's original `first_name` and `last_name`, so that each postcode
 and city keeps the rules that it matches, and an order's billing and
-shipping names follow its customer. On stdin, the run reads the rules
-when their rows come, and no order's customer: mysqldump writes the
+shipping names follow its customer, also where mysqldump writes the
 orders and the addresses (`wp_postmeta`, `wp_usermeta`, `wp_wc_*`)
-before the `wp_woocommerce_*` tables, so each address before their
-rows gets a postcode and a city drawn as if the shop had no tax or
-shipping rule, and can lose its tax rate or shipping zone on the copy,
-and the names of an order get names of their own. The report counts
-an address as replaced before the rules only when rows of its site's
-tax or shipping tables come later in the dump than the address: a
-`CREATE TABLE` alone reads no rule, so in a dump that writes every
-table's structure first, every address before the rows counts; an
-address whose site has no such rows after it, none at all or only
-empty tables, is not counted, as a FILE would not change it. Each site
-of a network has its own rules: an address matches only the rules of
-its own site's tables (`wp_2_` for `wp_2_postmeta`, `wp_` for the
-shared `wp_usermeta`), never another site's, also when its own site
-has none. The run still succeeds; the report counts these addresses
-and advises a FILE. For a shop, give the dump as a FILE.
+before the `wp_woocommerce_*` tables. Each site of a network has its
+own rules: an address matches only the rules of its own site's tables
+(`wp_2_` for `wp_2_postmeta`, `wp_` for the shared `wp_usermeta`),
+never another site's, also when its own site has none.
 
-A site with a form plugin needs the first pass too. In a FILE, the
-first pass also reads the form definitions of the form packs, the
+A site with a form plugin needs the first pass too. The first pass
+also reads the form definitions of the form packs, the
 submitter of each entry (the user of `gf_entry`, `wpforms_entries`,
 and `fluentform_submissions`, and the author of a Flamingo message or
 a Ninja Forms submission), the entry of each WPForms payment, and the
 user whose original email each Flamingo contact holds, so that each
 entry value takes the rule of its field's type, and its names follow
-its submitter (see
+its submitter, also where mysqldump writes the entry values of Gravity
+Forms (`wp_gf_entry_meta`, `wp_gf_draft_submissions`) and some of
+Fluent Forms (`wp_fluentform_entry_details`,
+`wp_fluentform_draft_submissions`) before their form definitions
+(`wp_gf_form_meta`, `wp_fluentform_forms`) (see
 [What a run changes with the form plugins](#what-a-run-changes-with-the-form-plugins)).
 These take some bytes per form field and per entry or post with a
-user, not per row of entry values. On stdin, the run reads each
-definition when it comes, and mysqldump writes the entry values of
-Gravity Forms (`wp_gf_entry_meta`, `wp_gf_draft_submissions`) and some
-of Fluent Forms (`wp_fluentform_entry_details`,
-`wp_fluentform_draft_submissions`) before their form definitions
-(`wp_gf_form_meta`, `wp_fluentform_forms`): each such value becomes
-filler, whatever its type, so an email becomes words. WPForms entries,
-which carry their types, and the entries of Ninja Forms, Flamingo,
-and Fluent Forms' `wp_fluentform_submissions`, which come after their
-definitions (a Flamingo message comes after the tags of its contact
-form in postmeta when the form is older than the message, as it
-usually is), keep their rules. An entry's names follow its
-submitter only where the rows that link them came earlier in the
-dump. The run still succeeds; the report counts the values filled
-before their definition and advises a FILE.
+user, not per row of entry values.
 
 ### What a run stops on
 
@@ -1459,15 +1453,16 @@ value from the dump:
 ```text
 wanonymizer: dump.sql:1: UPDATE: a statement of a kind that the run does not read
 wanonymizer: dump.sql: cannot open the input: no such file or directory
-wanonymizer: stdin: out/out.sql: cannot create the output: no such file or directory
+wanonymizer: /dev/stdin: cannot open the input: not a regular file; save the dump to a file first
+wanonymizer: dump.sql: out/out.sql: cannot create the output: no such file or directory
 wanonymizer: dump.sql: stdout: cannot write the output: broken pipe
 ```
 
 A failed run never leaves output that looks complete. With `-o`, it
 leaves no file, and with `--report`, no report file. On stdout, while
 stdout is still writable, the output ends with these lines, so an
-import of it fails. SIGINT, SIGTERM, and SIGHUP end a run the same way,
-also while it waits for input; while a write to stdout is blocked (a
+import of it fails. SIGINT, SIGTERM, and SIGHUP end a run the same
+way; while a write to stdout is blocked (a
 pipe that its reader does not read), the run removes its files and
 exits 1 within about a second, and stdout cannot take these lines:
 
@@ -1627,10 +1622,9 @@ what an earlier one found:
   at `example.com`. A value that a rule keeps is not
   matched, so `siteurl` and `home` stay as they are when the first
   administrator's URL is the site's, as the WordPress installer sets
-  it. With a FILE, every user of the
-  dump is known, as the first pass reads every users table; on stdin,
-  only the users whose rows came earlier in the dump (see
-  [FILE, stdin, and the names](#file-stdin-and-the-names)). With
+  it. Every user of the dump is known, as the first pass reads every
+  users table (see
+  [The first pass and the names](#the-first-pass-and-the-names)). With
   `--prefix`, only the users tables of PREFIX count. A login or a name
   inside longer text is not matched: in `Hi Jane Doe`, it stays.
 
@@ -1857,7 +1851,7 @@ mix.
 
 The run streams the dump, so its memory does not grow with the dump's
 size, but with two things: the users (see
-[FILE, stdin, and the names](#file-stdin-and-the-names)), and each
+[The first pass and the names](#the-first-pass-and-the-names)), and each
 distinct email address that the sweep replaces, about 600 B to 800 B
 each, which the run keeps so that equal addresses get equal
 replacements and no two get the same one. So a dump with a million
@@ -1973,15 +1967,10 @@ failed run prints only its error. The report lists:
 - in a run that met a WooCommerce address with a postcode or a city,
   the addresses whose postcode or city a tax or shipping rule kept,
   each stored copy of an address counted once (an order's address in
-  HPOS and in its legacy post meta counts twice), and, on stdin, the addresses replaced
-  before the tax and shipping rules were read (those whose site's rule
-  rows come later in the dump), with the advice to give
-  the dump as a FILE (see
+  HPOS and in its legacy post meta counts twice) (see
   [What a run changes in a WooCommerce shop](#what-a-run-changes-in-a-woocommerce-shop));
 - in a run that met an entry value of a form pack, the entry values
-  filled before their form definition (on stdin; 0 on a FILE), with the
-  advice to give the dump as a FILE, and the entry values filled with no
-  known field type (a field deleted from its form, a form with no
+  filled with no known field type (a field deleted from its form, a form with no
   definition in the dump, or a type that the pack does not map); each
   value counts once, and each string inside a serialized or JSON entry
   value once (see
@@ -2004,10 +1993,7 @@ failed run prints only its error. The report lists:
   gateway customer, intent, charge, order, and refund IDs and
   subscription, membership, and booking dates were kept (see
   [What a run changes with the WooCommerce extensions](#what-a-run-changes-with-the-woocommerce-extensions));
-  on stdin, that the profile and comment names do not match
-  the users, and that the sweep knew only the users whose rows came
-  before a value; and, last, how to set a password with
-  `wp user update`.
+  and, last, how to set a password with `wp user update`.
 
 The detectors are email, phone, IP, token, known user, and name hint.
 A value counts once per detector that changed it, however many times
@@ -2048,19 +2034,11 @@ not checked by this run:
   - ...
 ```
 
-On stdin, the run of a shop's dump also prints a line such as this
-one before `not checked by this run:`:
+A run that met an entry value of a form pack prints a line such as
+this one before `not checked by this run:`, with no reason when the
+count is 0:
 
 ```text
-addresses replaced before the tax and shipping rules were read: 12; their postcodes and cities were drawn as if the shop had no tax or shipping rule. Give the dump as a FILE so that they keep the tax rates and shipping zones that they match.
-```
-
-A run that met an entry value of a form pack prints two lines there,
-such as these on stdin; from a FILE, the first count is 0, with no
-advice:
-
-```text
-form entry values filled before their form definition: 64; they were read on stdin before their form definition. Give the dump as a FILE so that they take the rules of their fields.
 form entry values filled with no known field type: 4; their field was deleted from its form, its form has no definition in the dump, or the form pack does not map its type.
 ```
 
@@ -2122,14 +2100,11 @@ table and its choice). The keys:
   `values_changed`: the columns that no rule names and those whose rule
   keeps their values;
 - `not_checked`: the lines on what the run did not check;
-- `addresses_kept_by_rule` and `addresses_replaced_before_rules`: the
-  two address counts of the text report, only in a run that met a
-  WooCommerce address with a postcode or a city, and then both, the
-  second 0 on a FILE;
-- `form_values_filled_before_definition` and
-  `form_values_without_type`: the two form counts of the text report,
-  only in a run that met an entry value of a form pack, and then both,
-  the first 0 on a FILE;
+- `addresses_kept_by_rule`: the address count of the text report,
+  only in a run that met a WooCommerce address with a postcode or a
+  city;
+- `form_values_without_type`: the form count of the text report, only
+  in a run that met an entry value of a form pack;
 - `config_files`, `table_actions` (each with `name` and `action`),
   `config_overrides` (each with `suffix` and `what`), `always_replaced`,
   and `never_kept`: the facts of the project config, only in a run with

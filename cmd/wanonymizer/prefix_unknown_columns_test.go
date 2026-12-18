@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"testing"
 
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
@@ -15,10 +14,10 @@ func TestPrefixStillStopsOnAUsersTableWithUnknownColumns(t *testing.T) {
 		"INSERT INTO `blog_users` VALUES (7905,'rcnry_nocols_login','$P$Brcnry.nocols.pass');\n",
 	} {
 		t.Run(stmt, func(t *testing.T) {
-			dump := []byte(stopHeader + stmt)
-			r := runCLI(t, []string{"anonymize", "--prefix", "wp2_"}, bytes.NewReader(dump), testutil.SeededReader("prefix"))
+			file := dumpFile(t, []byte(stopHeader+stmt))
+			r := runCLI(t, []string{"anonymize", "--prefix", "wp2_", file}, nil, testutil.SeededReader("prefix"))
 			checkFailedRun(t, r, ";")
-			checkStatementError(t, r.stderr, "stdin", 3, "INSERT")
+			checkStatementError(t, r.stderr, file, 3, "INSERT")
 		})
 	}
 }

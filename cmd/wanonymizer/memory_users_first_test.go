@@ -16,14 +16,11 @@ const setNamesLine = "/*!40101 SET NAMES utf8mb4 */;\n"
 // usersFirstReader reads as the dump of dumpGenerator with its two
 // INSERTs the other way round: the INSERT of memoryUsers users first,
 // then the INSERT of bigInsertBytes into the table without a rule. It
-// records where each INSERT starts, and calls sample after each MB it
-// gives.
+// records where each INSERT starts.
 type usersFirstReader struct {
 	g               *dumpGenerator
 	phase           int
 	pending         []byte
-	sinceMB         int
-	sample          func()
 	n               int64
 	usersAt, blobAt int64
 }
@@ -76,11 +73,6 @@ func (r *usersFirstReader) Read(p []byte) (int, error) {
 		n += k
 		r.n += int64(k)
 	}
-	r.sinceMB += n
-	if r.sinceMB >= 1<<20 && r.sample != nil {
-		r.sinceMB = 0
-		r.sample()
-	}
 	return n, nil
 }
 
@@ -104,12 +96,12 @@ func TestAnonymizeSweepsALargeTableAfter50000UsersInBoundedMemory(t *testing.T) 
 	eachCoreCount(t, []int{1, manyCores()}, func(t *testing.T, _ int) {
 		reportFile := filepath.Join(t.TempDir(), "report.json")
 		r := &usersFirstReader{g: newDumpGenerator(), usersAt: -1, blobAt: -1}
+		in := readerFile(t, r)
 		var out countingWriter
 		var stderr bytes.Buffer
 
 		hp := startHeapPeak()
-		r.sample = hp.sample
-		code := run([]string{"anonymize", "--report", reportFile}, r, &out, &stderr, testutil.SeededReader("memory"))
+		code := run([]string{"anonymize", "--report", reportFile, in}, bytes.NewReader(nil), &out, &stderr, testutil.SeededReader("memory"))
 		peakHeap := hp.stop()
 
 		if code != 0 {
@@ -129,7 +121,7 @@ func TestAnonymizeSweepsALargeTableAfter50000UsersInBoundedMemory(t *testing.T) 
 			t.Errorf("users_tables = %+v, want wp_users with %d rows", rep.UsersTables, memoryUsers)
 		}
 		if r.g.bigRows != blobRows {
-			t.Errorf("the run read %d rows of wp_acme_blob, want %d", r.g.bigRows, blobRows)
+			t.Errorf("the FILE holds %d rows of wp_acme_blob, want %d", r.g.bigRows, blobRows)
 		}
 		if len(rep.SweptTables) != 1 || rep.SweptTables[0].Name != "wp_acme_blob" || rep.SweptTables[0].Rows != blobRows {
 			t.Errorf("swept_tables = %+v, want wp_acme_blob with %d rows", rep.SweptTables, blobRows)

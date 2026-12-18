@@ -31,7 +31,7 @@ func TestReproDashDashBeforeAControlByteOfACharsetStops(t *testing.T) {
 			t.Run(fmt.Sprintf("%s 0x%02X", c.charset, b), func(t *testing.T) {
 				tail := "SET NAMES " + c.charset + ";\nSET @a = 1 --" + string([]byte{b}) + "'\n;\n" +
 					hidden + "SELECT 1 /* ' */;\n"
-				r := runCLI(t, []string{"anonymize"}, bytes.NewReader([]byte(stopBase+tail)), testutil.SeededReader("repro"))
+				r := runDump(t, []string{"anonymize"}, []byte(stopBase+tail), testutil.SeededReader("repro"))
 				leaked := bytes.Contains(r.stdout, []byte("dctl.hidden@mail.test"))
 				t.Logf("exit=%d leaked=%v\nstderr:\n%s", r.code, leaked, r.stderr)
 				mustExit(t, r, 1)

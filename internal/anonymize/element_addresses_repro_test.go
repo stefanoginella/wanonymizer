@@ -46,7 +46,7 @@ func TestAnAddressUnderAStarIsOneElementsFields(t *testing.T) {
 		"INSERT INTO `wp_stores` VALUES (1,'" + places + "');\n" +
 		rateRows("wp_", "(1,'GB','')") + rateLocationRows("wp_", "(1,'SW1A1AA',1,'postcode')") +
 		zoneLocationRows("wp_", "(1,1,'GB','country')")
-	out, _, rep := packRun(t, elementsPack, dump, true)
+	out, _, rep := packRun(t, elementsPack, dump)
 	if strings.Contains(out, "SW1A 1AA") {
 		t.Errorf("the first element's postcode was kept by the GB rate, with the second element's country:\n%s", out)
 	}

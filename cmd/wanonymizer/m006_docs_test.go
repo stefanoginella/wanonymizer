@@ -70,7 +70,7 @@ func TestThePackDocsDocumentEveryKeyAndTheirExamplesLoad(t *testing.T) {
 			configs++
 			writeFile(t, dir, "wanonymizer.yaml", []byte(body))
 		}
-		r := runCLI(t, []string{"anonymize", "--config", cfg}, bytes.NewReader(dump), testutil.SeededReader("docs example"))
+		r := runDump(t, []string{"anonymize", "--config", cfg}, dump, testutil.SeededReader("docs example"))
 		if r.code != 0 {
 			t.Errorf("the example %s of docs/packs.md does not load with --config: exit %d, stderr %s\n%s", name, r.code, r.stderr, body)
 		}

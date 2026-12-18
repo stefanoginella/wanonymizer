@@ -21,7 +21,7 @@ const (
 // M-004 D-26): with GOMAXPROCS at 1 and at 16 or more, a generated
 // INSERT of 320 MB into a plugin table without a rule and without a hint
 // name, each row with an email and a valid phone number in free text,
-// streams through run on stdin with the heap under 256 MB at its peak.
+// streams through run as a FILE with the heap under 256 MB at its peak.
 // Each swept email is stored so that equal addresses get equal
 // replacements (M-004 D-26), so the emails come from a fixed pool of
 // 10,000; the phone numbers differ in every row. The report counts every
@@ -48,7 +48,7 @@ func TestAnonymizeSweepsALargePluginTableInBoundedMemory(t *testing.T) {
 	})
 }
 
-// runSweptInBoundedMemory runs anonymize on gen with stdin, checks that
+// runSweptInBoundedMemory runs anonymize on gen as a FILE, checks that
 // the heap stays under heapLimit at its peak, that out read every row of
 // gen, and that the report names gen's table as swept with all its rows
 // and each detector of perRow changed in every row.
@@ -57,9 +57,9 @@ func runSweptInBoundedMemory(t *testing.T, gen *sweptDumpGenerator, out *sweptRo
 	reportFile := filepath.Join(t.TempDir(), "report.json")
 	var stderr bytes.Buffer
 
+	in := readerFile(t, gen)
 	hp := startHeapPeak()
-	gen.sample = hp.sample
-	code := run([]string{"anonymize", "--report", reportFile}, gen, out, &stderr, testutil.SeededReader(seed))
+	code := run([]string{"anonymize", "--report", reportFile, in}, bytes.NewReader(nil), out, &stderr, testutil.SeededReader(seed))
 	peakHeap := hp.stop()
 
 	if code != 0 {
@@ -118,8 +118,7 @@ func sweptPhone(b []byte, id int) []byte {
 // sweptDumpGenerator reads as a dump of one INSERT into table, of at
 // least size bytes or of maxRows rows when maxRows is not 0, then end.
 // row appends row id, "(id,...)". It builds each row in one reused
-// buffer, so its own heap stays flat, and calls sample after each MB it
-// gives.
+// buffer, so its own heap stays flat.
 type sweptDumpGenerator struct {
 	table   string
 	size    int
@@ -131,8 +130,6 @@ type sweptDumpGenerator struct {
 	written int // the bytes of the INSERT so far
 	pending []byte
 	buf     []byte
-	sinceMB int
-	sample  func()
 }
 
 // newSweptDumpGenerator returns the generator of wp_acme_form_entries:
@@ -172,11 +169,6 @@ func (g *sweptDumpGenerator) Read(p []byte) (int, error) {
 		k := copy(p[n:], g.pending)
 		g.pending = g.pending[k:]
 		n += k
-	}
-	g.sinceMB += n
-	if g.sinceMB >= 1<<20 && g.sample != nil {
-		g.sinceMB = 0
-		g.sample()
 	}
 	return n, nil
 }

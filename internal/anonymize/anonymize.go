@@ -13,24 +13,21 @@
 // it when WordPress reads it as serialized or it reads as JSON. A value
 // that looks serialized and cannot be read whole is emptied (D-09). The
 // sweep knows the login, email, display name, and URL of each user of a
-// users table, and their replacements (D-03): from the first pass when
-// there is one, else from the users rows so far.
+// users table, and their replacements (D-03), from the first pass.
 //
-// When the input is a regular file, a first pass reads it before the
-// run with the same reader and stops at nothing but the rows of the
-// users tables (M-003 D-09). It asks internal/pseudo for each users row
-// in dump order, as the run will, and keeps per users table the new
-// display name and login of each user ID, so that the first and last
-// names, nicknames, and names of a row whose table names its user column
-// follow that user's new names, also when the dump writes them before
-// the users table. It also reads the shop's location rules (the rows of
+// The input is a regular file (M-011: internal/dump refuses any other),
+// and a first pass reads it before the run with the same reader and
+// stops at nothing but the rows of the users tables (M-003 D-09). It
+// asks internal/pseudo for each users row in dump order, as the run
+// will, and keeps per users table the new display name and login of
+// each user ID, so that the first and last names, nicknames, and names
+// of a row whose table names its user column follow that user's new
+// names, also when the dump writes them before the users table. It also reads the shop's location rules (the rows of
 // the tables with a locations key), each order's customer, and each
 // user's original account name (M-005, shop.go), so that the city and
 // postcode rules match the shop's tax and shipping rules (address.go)
 // and a billing or shipping name equal to the customer's account name
-// takes the customer's new name. On stdin, a pipe, or a FIFO there is no
-// first pass: those names are drawn on their own, the location rules are
-// read as they come, and the report says so.
+// takes the customer's new name.
 //
 // It holds in memory the head of the current row (up to the values that
 // its rules need: its when columns, its key, its user ID, and the login,
@@ -52,7 +49,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -77,7 +73,7 @@ import (
 
 // Options are the settings of one run.
 type Options struct {
-	Input   string // the FILE, or "" for stdin
+	Input   string // the FILE, a regular file
 	Output  string // the -o FILE, or "" for stdout
 	Report  string // the --report FILE, or "" for none
 	Prefix  string // the --prefix PREFIX, or "" for every prefix
@@ -226,9 +222,12 @@ func (o *outputs) watch(input string, stop <-chan os.Signal, stopped func(error)
 // the --report file, if any, then the output, and then writes the text
 // report to stderr. On failure it returns the error, ends the output as
 // D-02 says, and leaves no -o or --report file. The error's text names
-// the input or the output, and holds no value of the dump.
-func Run(opts Options, stdin io.Reader, stdout, stderr io.Writer, random io.Reader) error {
-	input := dump.InputName(opts.Input)
+// the input or the output, and holds no value of the dump. It reads no
+// stdin: the input is the FILE of opts, a regular file, and an input
+// that is not one fails as an open error (M-011); the reader in the
+// second place is not used.
+func Run(opts Options, _ io.Reader, stdout, stderr io.Writer, random io.Reader) error {
+	input := opts.Input
 	out, err := dump.CreateOutput(opts.Output, input, stdout)
 	if err != nil {
 		return err
@@ -246,7 +245,7 @@ func Run(opts Options, stdin io.Reader, stdout, stderr io.Writer, random io.Read
 		defer close(done)
 		go o.watch(input, opts.Stop, opts.Stopped, done)
 	}
-	in, err := dump.OpenInput(opts.Input, stdin)
+	in, err := dump.OpenInput(opts.Input)
 	if err != nil {
 		return o.fail(err)
 	}
@@ -273,13 +272,15 @@ func Run(opts Options, stdin io.Reader, stdout, stderr io.Writer, random io.Read
 	if opts.Config != nil {
 		sw.Never(opts.Config.Never)
 	}
-	var users userTables
-	var firstErr error
 	sh := newShop()
 	fs := newFormsState(pack.FormPostTypes())
-	if regularFile(opts.Input) {
-		users, firstErr = firstPass(opts, gen, sw, pack, sh, fs)
+	// The first pass reads the file that the run opened, at an offset of
+	// its own, never the path again (M-011).
+	again, err := in.Again()
+	if err != nil {
+		return o.fail(err)
 	}
+	users, firstStop, firstErr := firstPass(opts, again, gen, sw, pack, sh, fs)
 	rep := report.New(opts.Version, styleName(opts.Style))
 	rep.Packs(pack.Names()...)
 	if opts.Strict {
@@ -291,11 +292,9 @@ func Run(opts Options, stdin io.Reader, stdout, stderr io.Writer, random io.Read
 			rep.ConfigOverride(o.Suffix, o.What)
 		}
 	}
-	if users == nil {
-		rep.OnePass()
-	}
 	r := newRun(opts, in, out, gen, sw, pack, rep)
 	r.users, r.shop, r.forms = users, sh, fs
+	r.firstErr, r.firstStop = firstErr, firstStop
 	if opts.Config != nil {
 		r.always = always.New(opts.Config.Always, gen.Always)
 	}
@@ -312,9 +311,10 @@ func Run(opts Options, stdin io.Reader, stdout, stderr io.Writer, random io.Read
 		r.rep.NeverKept(r.neverN)
 	}
 	if firstErr != nil {
-		// The run reads what the first pass read, so it stops at the
-		// first pass's error or before it, with the output of M-002 up to
-		// there; it fails here only if the file changed in between.
+		// The run reads what the first pass read, and stops at the first
+		// pass's error or before it (stream), with the output of M-002 up
+		// to there; it fails here on an error of the first pass at the end
+		// of the input, or on a file that changed in between.
 		return o.fail(firstErr)
 	}
 	if err := o.commit(r.rep); err != nil {
@@ -330,83 +330,46 @@ func Run(opts Options, stdin io.Reader, stdout, stderr io.Writer, random io.Read
 func newRun(opts Options, in *dump.Input, out *dump.Output, gen *pseudo.Generator, sw *sweep.Sweeper,
 	pack *packs.Pack, rep *report.Report) *run {
 	return &run{
-		input:   in.Name,
-		prefix:  opts.Prefix,
-		strict:  opts.Strict,
-		rd:      dump.NewReader(in, in.Name),
-		out:     out,
-		gen:     gen,
-		sw:      sw,
-		pack:    pack,
-		rep:     rep,
-		tables:  map[string][]column{},
-		present: map[string]bool{},
-		absent:  map[string]bool{},
-		forms:   newFormsState(pack.FormPostTypes()),
+		input:     in.Name,
+		prefix:    opts.Prefix,
+		strict:    opts.Strict,
+		rd:        dump.NewReader(in, in.Name),
+		out:       out,
+		gen:       gen,
+		sw:        sw,
+		pack:      pack,
+		rep:       rep,
+		tables:    map[string][]column{},
+		present:   map[string]bool{},
+		absent:    map[string]bool{},
+		forms:     newFormsState(pack.FormPostTypes()),
+		firstStop: -1,
 	}
 }
 
-// regularFile reports whether path names a regular file, which the run
-// can read twice (M-003 D-09); stdin, a pipe, a FIFO, and a device are
-// read once. So is a path that names an open descriptor, such as
-// /dev/stdin or /dev/fd/3 with a regular file behind it: an open of it
-// can share the read offset with every other one, so a first pass would
-// take the run's bytes.
-func regularFile(path string) bool {
-	if path == "" || descriptorPath(path) {
-		return false
-	}
-	fi, err := os.Stat(path)
-	return err == nil && fi.Mode().IsRegular()
-}
-
-// descriptorPath reports whether path, as given, made absolute, or with
-// its links followed, is under /dev, or under /proc and names a
-// descriptor (/proc/self/fd/0).
-func descriptorPath(path string) bool {
-	paths := []string{path}
-	if abs, err := filepath.Abs(path); err == nil {
-		paths = append(paths, abs)
-	}
-	if real, err := filepath.EvalSymlinks(path); err == nil {
-		paths = append(paths, real)
-	}
-	for _, p := range paths {
-		p = filepath.ToSlash(filepath.Clean(p))
-		if p == "/dev" || strings.HasPrefix(p, "/dev/") ||
-			strings.HasPrefix(p, "/proc/") && strings.Contains(p, "/fd/") {
-			return true
-		}
-	}
-	return false
-}
-
-// firstPass reads the input file of opts once before the run (M-003
-// D-09): with the run's reader, table knowledge, and matcher, it asks
-// gen for the replacement of each users row in dump order, as the run
-// will, so that the run gets the same replacements from gen's memo, and
+// firstPass reads in, the run's input file from its first byte, once
+// before the run (M-003 D-09), and closes it: with the run's reader,
+// table knowledge, and matcher, it asks gen for the replacement of each
+// users row in dump order, as the run will, so that the run gets the
+// same replacements from gen's memo, and
 // keeps per users table the new display name and login of each user ID,
 // and gives sw the values of each user (D-03). It also reads into sh the
 // rows of the locations tables, each order's customer, and each user's
-// account name (M-005), and marks sh complete; and into fs the form
-// definitions and the entries' submitters (M-008), and marks fs
-// complete. It writes nothing and its report is dropped. On an error it
-// returns the users so far with it: the run, which reads the same
-// statements, stops at that error or before it. The file is only read.
-func firstPass(opts Options, gen *pseudo.Generator, sw *sweep.Sweeper, pack *packs.Pack, sh *shop,
-	fs *formsState) (userTables, error) {
-	in, err := dump.OpenInput(opts.Input, nil)
-	if err != nil {
-		return userTables{}, err
-	}
+// account name (M-005); and into fs the form definitions and the
+// entries' submitters (M-008). It writes nothing and its report is
+// dropped. On an error it returns the users so far with it, and the
+// count of tokens read when it stopped, -1 when it stopped at the end of
+// the input: the run, which reads the same tokens, stops at that count
+// or before it. The file is only read.
+func firstPass(opts Options, in *dump.Input, gen *pseudo.Generator, sw *sweep.Sweeper, pack *packs.Pack, sh *shop,
+	fs *formsState) (userTables, int, error) {
 	defer func() { _ = in.Close() }()
 	r := newRun(opts, in, nil, gen, sw, pack, report.New(opts.Version, styleName(opts.Style)))
 	r.first = true
 	r.users, r.shop, r.forms = userTables{}, sh, fs
-	err = r.stream()
-	sh.complete, fs.complete = true, true
+	err := r.stream()
 	fs.resolvePending()
-	return r.users, err
+	return r.users, r.firstStop, err
 }
 
 // people are the users of one users table of the dump, from the first
@@ -502,7 +465,7 @@ const (
 	modeDrop              // no token: an INSERT that the first pass does not read, or with --strict one of a table without a rule (M-004 D-02)
 	modeSweep             // the INSERT of a table without a rule: its rows swept (M-004 D-01)
 	modeRules             // the INSERT of a table of the pack: its rows by their rules
-	modeKeep              // the INSERT of a locations table, its rows read (M-005 D-26), or of a table with keep (M-006 D-01): every token as it is
+	modeKeep              // the INSERT of a locations table, whose rows the first pass read (M-005 D-26), or of a table with keep (M-006 D-01): every token as it is
 	modeEmpty             // the INSERT of a table with empty (M-006 D-01): no token
 	modeRead              // in the first pass, an INSERT whose rows give the shop's rules, links, or names: read, not written
 )
@@ -562,29 +525,38 @@ type run struct {
 	// first: the run is the first pass (M-003 D-09), which reads only the
 	// rows of the users tables and writes nothing. users are the users
 	// tables of the first pass: those it fills, or in the run those it
-	// filled; nil when there was no first pass. segment counts the USE
-	// statements so far, which both passes read alike.
+	// filled. segment counts the USE statements so far, which both passes
+	// read alike.
 	first   bool
 	users   userTables
 	segment int
+	// tokens counts the tokens read so far, in the order that both
+	// passes read them. In the run, firstErr is the first pass's error,
+	// nil for none, and firstStop the count of tokens at which the first
+	// pass stopped on it, -1 for its end: the run stops there too, so
+	// that it writes no token after the one that the first pass stopped
+	// on. By default a users row is held until its login, email, display
+	// name, and url are read (ready, urlCol), as the first pass reads
+	// them, so the run writes no value of a row before the first pass
+	// knows its user. A users table that a config sweeps whole (action:
+	// sweep) is not held: where the first pass stops partway through a
+	// row of it, the run still writes that row's values before the stop
+	// token, with its user unknown to the sweep (B-044).
+	tokens    int
+	firstErr  error
+	firstStop int
 	// shop is what the run knows of the shop's location rules, orders,
-	// and account names (M-005): the first pass fills it from a FILE, the
-	// run reads the location rows on stdin.
+	// and account names (M-005), which the first pass fills.
 	shop *shop
-	// reading is what the run reads from the rows of the current INSERT,
-	// in modeRead and modeKeep; nil for nothing.
+	// reading is what the first pass reads from the rows of the current
+	// INSERT, in modeRead; nil for nothing.
 	reading *reading
-	// learn reads, with no first pass, the users of the rows of the
-	// current INSERT, of a users table that a config table takes whole
-	// (M-006 D-23); nil for none.
-	learn *learner
-	// forms is what the run knows of the form plugins (M-008, forms.go):
-	// the first pass fills it from a FILE, the run reads it on stdin
-	// through flearn, the reading of the definitions and submitters of
-	// the current INSERT (nil for none). fcols are the forms blocks of
-	// the current INSERT of a pack table, frow the values of the current
-	// row that they read, and fset the entry whose rows or keys the run
-	// reads, for its addresses.
+	// forms is what the run knows of the form plugins (M-008, forms.go),
+	// which the first pass fills through flearn, the reading of the
+	// definitions and submitters of the current INSERT (nil for none).
+	// fcols are the forms blocks of the current INSERT of a pack table,
+	// frow the values of the current row that they read, and fset the
+	// entry whose rows or keys the run reads, for its addresses.
 	forms  *formsState
 	flearn *formReading
 	fcols  formCols
@@ -652,7 +624,9 @@ type run struct {
 	identity bool
 	idCols   []int
 	// urlCol: the position of the url column of a users table, whose
-	// value the sweep's known users take (D-03), or -1.
+	// value the sweep's known users take (D-03), or -1. The run holds a
+	// users row until it, as the first pass does, so that both stop at
+	// the same row (D-24).
 	urlCol   int
 	lengths  pseudo.Lengths
 	password []byte
@@ -686,10 +660,8 @@ type run struct {
 	addrCols [][roles]int
 	colAddr  []bool
 	// site is the site whose location rules the addresses of the current
-	// INSERT match (shop.siteOf), nil for none read, and siteKey names
-	// it.
-	site    *site
-	siteKey siteKey
+	// INSERT match (shop.siteOf), nil for none read.
+	site *site
 	// keyAddr are the fields of the addresses of a table of keys, by key
 	// name in ASCII lower case; setCol is the position of the column of
 	// its key sets, the order column, else the user column, -1 for none
@@ -828,21 +800,22 @@ func (r *run) stream() error {
 	if !r.first {
 		r.ahead = newReadAhead(r.rd, r.sw)
 		defer r.ahead.close()
+		if r.firstErr != nil && r.firstStop == 0 {
+			return r.firstErr // the first pass read no token
+		}
 	}
 	for {
 		tok, err := r.next()
 		if errors.Is(err, io.EOF) {
-			// The end of the input ends the last key set and entry set; a
-			// form value that still waits for its definition has none
-			// (M-008 D-12).
+			// The end of the input ends the last key set and entry set.
+			if r.first {
+				r.firstStop = -1 // an error from here stops at the end
+			}
 			if err := r.endSet(); err != nil {
 				return err
 			}
 			if err := r.endFormSet(); err != nil {
 				return err
-			}
-			if !r.first {
-				r.finishForms()
 			}
 			for _, name := range r.unlisted {
 				if !r.rep.Listed(name) {
@@ -854,6 +827,11 @@ func (r *run) stream() error {
 		if err != nil {
 			return err
 		}
+		r.tokens++
+		if r.first {
+			// Where the first pass stops on an error of this token.
+			r.firstStop = r.tokens
+		}
 		if tok.Stmt != r.stmt {
 			if err := r.start(tok.Stmt); err != nil {
 				return err
@@ -864,6 +842,12 @@ func (r *run) stream() error {
 		}
 		if tok.Type == dump.TokDelimiter && tok.Stmt != nil {
 			r.end(tok.Stmt)
+		}
+		if !r.first && r.firstErr != nil && r.tokens == r.firstStop {
+			// The first pass stopped on this token, and so does the run,
+			// which handled it as the first pass could not: it writes no
+			// value after it, of a user that the first pass did not read.
+			return r.firstErr
 		}
 	}
 }
@@ -907,7 +891,7 @@ func (r *run) start(st *dump.Statement) error {
 			return err
 		}
 	}
-	r.stmt, r.mode, r.rows, r.reading, r.learn, r.flearn = st, modeCopy, 0, nil, nil, nil
+	r.stmt, r.mode, r.rows, r.reading, r.flearn = st, modeCopy, 0, nil, nil
 	r.fcols.active = false
 	if st == nil || st.Class != dump.ClassInsert {
 		return nil
@@ -932,21 +916,13 @@ func (r *run) start(st *dump.Statement) error {
 		r.sweepInsert(st, defs)
 		return nil
 	}
-	if tk := table.Taken(st.Table, r.prefix, names); tk != nil && kindOf(tk, names) == kindUsers {
+	if r.first {
 		// A users table that a config table takes whole (M-006 D-19)
 		// still gives the sweep its known users (D-23): the first pass
-		// reads it by the rules of the users table it takes; with no
-		// first pass, the run reads each row by them as it comes, and
+		// reads it by the rules of the users table it takes, and the run
 		// writes it by the config's choice.
-		switch {
-		case r.first:
+		if tk := table.Taken(st.Table, r.prefix, names); tk != nil && kindOf(tk, names) == kindUsers {
 			table = tk
-		case r.users == nil:
-			values := st.Columns
-			if values == nil {
-				values = namesOf(defs)
-			}
-			r.learn = newLearner(tk, values, defs)
 		}
 	}
 	if r.listChoice(st.Table, table, names) {
@@ -989,9 +965,9 @@ func (r *run) start(st *dump.Statement) error {
 	}
 	if l := table.Locations(); l != nil {
 		// The rows of a shop's location rules stay as they are (M-005
-		// D-26); on stdin the run reads them as they come (D-02). A row
-		// without a column that the rules read cannot be linked to its
-		// rate or zone, which would then fit every address (D-42).
+		// D-26); the first pass read them. A row without a column that the
+		// rules read cannot be linked to its rate or zone, which would then
+		// fit every address (D-42).
 		for _, c := range []string{l.ID, l.Country, l.State, l.Code, l.Type} {
 			if c != "" && !slices.ContainsFunc(values, func(n string) bool { return strings.EqualFold(n, c) }) {
 				return r.stop(reasonLocationColumn, fmt.Errorf("table %s: column %s", st.Table, c))
@@ -999,12 +975,6 @@ func (r *run) start(st *dump.Statement) error {
 		}
 		if !r.first {
 			r.mode = modeKeep
-			if !r.shop.complete {
-				// On stdin, the addresses of the site read so far come
-				// before these rows of its rules (D-44).
-				r.rep.AddressesBeforeRules(r.shop.rowsCome(siteKey{r.segment, table.Prefix(st.Table)}))
-				r.reading = newReading(table, st.Table, values, false)
-			}
 			return nil
 		}
 	}
@@ -1014,16 +984,12 @@ func (r *run) start(st *dump.Statement) error {
 		// users' account names (M-005), and the form definitions and the
 		// entries' submitters (M-008).
 		r.mode = modeDrop
-		if r.reading = newReading(table, st.Table, values, true); r.reading != nil {
+		if r.reading = newReading(table, st.Table, values); r.reading != nil {
 			r.mode = modeRead
 		}
 		if r.flearn = r.newFormReading(st.Table, table, values); r.flearn != nil {
 			r.mode = modeRead
 		}
-	}
-	if !r.first && !r.forms.complete {
-		// On stdin the run reads them as they come (M-008 D-06).
-		r.flearn = r.newFormReading(st.Table, table, values)
 	}
 	return nil
 }
@@ -1158,8 +1124,7 @@ func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column, k ki
 	r.linkUsers(st.Table, table, names)
 	r.linkOrders(st.Table, table, names)
 	r.setAddresses(table, names)
-	r.siteKey = siteKey{r.segment, table.Prefix(st.Table)}
-	r.site = r.shop.siteOf(r.siteKey.seg, r.siteKey.prefix)
+	r.site = r.shop.siteOf(r.segment, table.Prefix(st.Table))
 	if cap(r.row.at) < len(r.cols) {
 		r.row.at = make([]int, len(r.cols))
 	}
@@ -1233,9 +1198,7 @@ func (r *run) hashValue(tok dump.Token, column string, limit int) error {
 // (M-003 D-09). In the first pass, a users table's user column is its
 // ID column, and its rows fill its people. In the run, a table whose
 // rows name their user takes the people of the users table of the
-// longest prefix that its own starts with, in the same database; with
-// no first pass, its names are drawn on their own, and the report says
-// so.
+// longest prefix that its own starts with, in the same database.
 func (r *run) linkUsers(name string, table *packs.Table, names []string) {
 	r.link, r.userCol = nil, -1
 	user := table.User()
@@ -1251,8 +1214,6 @@ func (r *run) linkUsers(name string, table *packs.Table, names []string) {
 	case r.first || r.kind == kindUsers:
 		// Another table of the first pass, or a users table of the run:
 		// no names to link.
-	case r.users == nil:
-		r.rep.OwnNames()
 	case at >= 0:
 		r.link = r.linkOf(table.Prefix(name))
 	}
@@ -1305,15 +1266,10 @@ func (r *run) linkOf(prefix string) *people {
 // a first or last name equal to the account name of their order's
 // customer from that customer's new names. The links and account names
 // are those the first pass read for the table's prefix, and the people
-// those of its users table (linkUsers); with no first pass, the names are
-// drawn on their own, and the report says so.
+// those of its users table (linkUsers).
 func (r *run) linkOrders(name string, table *packs.Table, names []string) {
 	r.orderCol, r.order = -1, nil
 	if table.Order() == "" || r.first {
-		return
-	}
-	if r.users == nil {
-		r.rep.OwnNames()
 		return
 	}
 	at := slices.IndexFunc(names, func(n string) bool { return strings.ToLower(n) == table.Order() })
@@ -1711,14 +1667,6 @@ func (r *run) token(tok dump.Token) error {
 		}
 		return nil
 	}
-	if r.flearn != nil && tok.Row >= 0 {
-		// On stdin, the form definitions and submitters as they come
-		// (M-008).
-		r.flearn.token(tok, r)
-	}
-	if r.learn != nil && tok.Row >= 0 {
-		return r.learnToken(tok)
-	}
 	return r.modeToken(tok)
 }
 
@@ -1748,9 +1696,6 @@ func (r *run) modeToken(tok dump.Token) error {
 	case modeKeep:
 		if tok.Type == dump.TokRowClose {
 			r.rows++
-		}
-		if r.reading != nil && tok.Row >= 0 {
-			r.reading.token(tok, r.shop, r.segment)
 		}
 	}
 	return r.writeToken(tok)
@@ -2069,14 +2014,15 @@ func (r *run) decide() error {
 			return r.stop(r.reasonReplace(), err)
 		}
 		row.user = u
-		if r.kind == kindUsers {
+		if r.first {
+			// The first pass reads only the rows of the users tables, and
+			// gives the sweep every user of the dump, before the run sweeps
+			// a value (D-03).
 			url := ""
 			if r.urlCol >= 0 {
 				url = string(r.heldValue(r.urlCol))
 			}
 			r.knowUser(orig, u, url)
-		}
-		if r.first {
 			r.keepPerson(orig, u)
 		}
 	}
@@ -2196,127 +2142,6 @@ func (r *run) knowUser(orig pseudo.Original, u pseudo.User, url string) {
 	r.sw.Know(url, u.URL)
 }
 
-// learner reads, in a run with no first pass, the rows of an INSERT of a
-// users table that a config table takes whole (M-006 D-19) by the rules
-// of the users table that it takes, so that the sweep knows their users
-// (D-23), as the rows of a users table on stdin give the sweep their
-// users for the values after them (D-03). When the run may sweep the
-// row's values, it holds the row's tokens until its login, email,
-// display name, and URL are read, so that those are swept with its user
-// known; the run writes the row by the config's choice.
-type learner struct {
-	// rules: by value position, the login, email, display-name, or URL
-	// rule of the column, "" for another; url is the position of the URL
-	// that knowUser reads, or -1; need counts the positions of a rule.
-	rules   []packs.Rule
-	url     int
-	need    int
-	lengths pseudo.Lengths
-	// The current row: its values of the positions of a rule, the
-	// positions still to read, whether its user is known, and its tokens
-	// held until then.
-	vals    []string
-	left    int
-	learned bool
-	toks    held
-}
-
-// newLearner returns the learner of an INSERT whose values are of the
-// columns values, of a dump table with the columns defs (nil when
-// unknown), that the users table tk would rule, or nil when its rows take
-// no users-row replacement there, as insert says: no column of the
-// INSERT has a login, slug, or display-name rule.
-func newLearner(tk *packs.Table, values []string, defs []column) *learner {
-	byName := make(map[string]int, len(defs))
-	for _, d := range defs {
-		byName[strings.ToLower(d.name)] = d.length
-	}
-	l := &learner{rules: make([]packs.Rule, len(values)), url: -1, vals: make([]string, len(values))}
-	identity := false
-	for i, name := range values {
-		kr, _ := tk.Column(name)
-		length := byName[strings.ToLower(name)]
-		switch kr.Rule {
-		case packs.Login:
-			l.lengths.Login, identity = length, true
-		case packs.Email:
-			l.lengths.Email = length
-		case packs.DisplayName:
-			l.lengths.DisplayName, identity = length, true
-		case packs.Slug:
-			l.lengths.Slug, identity = length, true
-			continue
-		case packs.URL:
-			l.lengths.URL = length
-			if l.url >= 0 {
-				continue
-			}
-			l.url = i
-		default:
-			continue
-		}
-		l.rules[i] = kr.Rule
-		l.need++
-	}
-	if !identity {
-		return nil
-	}
-	return l
-}
-
-// learnToken handles a token of a row of the current INSERT, whose users
-// the run learns: it reads the row's values of a rule, gives the sweep
-// the row's user once they are read, or at the row's end, and then
-// handles the row's tokens held so far and the rest by the mode.
-func (r *run) learnToken(tok dump.Token) error {
-	l := r.learn
-	if tok.Type == dump.TokRowOpen {
-		l.left, l.learned = l.need, false
-		clear(l.vals)
-		l.toks.reset()
-	}
-	if l.learned {
-		return r.modeToken(tok)
-	}
-	if tok.Column >= 0 && tok.Column < len(l.rules) && l.rules[tok.Column] != "" {
-		l.vals[tok.Column] = string(tok.Decode())
-		l.left--
-	}
-	if l.left > 0 && tok.Type != dump.TokRowClose {
-		if r.mode != modeSweep && r.mode != modeRules {
-			// keep writes the row as it is, empty writes none of it: no
-			// value of it is swept.
-			return r.modeToken(tok)
-		}
-		if len(l.toks.arena)+len(tok.Raw) > maxHeld {
-			return r.stop(reasonHeld, nil)
-		}
-		l.toks.add(tok)
-		return nil
-	}
-	l.learned = true
-	var orig pseudo.Original
-	for i, rule := range l.rules {
-		setOriginal(&orig, rule, l.vals[i])
-	}
-	u, err := r.gen.User(orig, l.lengths)
-	if err != nil {
-		return r.stop(reasonReplace, err)
-	}
-	url := ""
-	if l.url >= 0 {
-		url = l.vals[l.url]
-	}
-	r.knowUser(orig, u, url)
-	for i := range l.toks.toks {
-		if err := r.modeToken(l.toks.token(i)); err != nil {
-			return err
-		}
-	}
-	l.toks.reset()
-	return r.modeToken(tok)
-}
-
 // keepPerson keeps, in the first pass, the new display name and login
 // of the current users row by its ID. A row with neither a login nor an
 // email has no memo in gen, so the run gives it other replacements: its
@@ -2352,8 +2177,7 @@ func (r *run) keepPerson(orig pseudo.Original, u pseudo.User) {
 }
 
 // userPerson returns the new names of the row's user, or nil when the
-// row has none: no first pass, no user column, or a user ID with no
-// users row.
+// row has none: no user column, or a user ID with no users row.
 func (row *rowState) userPerson() *pseudo.Person {
 	if !row.hasPerson {
 		return nil
@@ -3415,10 +3239,10 @@ func (r *run) textName(orig, addr string, limit int, cs dump.Charset) (string, e
 
 // emailUser returns the user of the users table of the current table's
 // prefix whose original email is email, compared without ASCII case,
-// with the user's account name, or nil: with no first pass, for an empty
-// email, or for no such user.
+// with the user's account name, or nil: for an empty email, or for no
+// such user.
 func (r *run) emailUser(email string) *customer {
-	if r.users == nil || email == "" {
+	if email == "" {
 		return nil
 	}
 	prefix := r.table.Prefix(r.stmt.Table)

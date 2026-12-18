@@ -11,9 +11,11 @@ import (
 // packs map like their kin. A Gravity Forms Stripe card field
 // (stripe_creditcard, Stripe add-on 5.7.0) stores the masked number (.1)
 // and the brand (.4) as a card field does: the masked number is emptied,
-// the brand kept (from a FILE; on stdin the entry comes before its form).
+// the brand kept (from a FILE, whose first pass reads the form after the
+// entry).
 // A WPForms consent (gdpr-checkbox) is kept and swept as a choice.
-// Neither counts as a value with no known type.
+// Neither counts as a value with no known type, and no value counts as
+// filled before its definition (M-011.AC-04).
 func TestFormsRuleTheStripeCardAndTheConsentByTheirKin(t *testing.T) {
 	const d = "'2026-12-01 10:00:00'"
 	dump := formsDumpOf(t, [][2]string{
@@ -24,28 +26,21 @@ func TestFormsRuleTheStripeCardAndTheConsentByTheirKin(t *testing.T) {
 			`{\"5\":{\"name\":\"Consent\",\"value\":\"Kcnry I agree\",\"id\":5,\"type\":\"gdpr-checkbox\"}}` +
 			"',''," + d + "," + d + ",'192.0.2.1','UA','uuid',0)"},
 	})
-	for _, in := range []string{testutil.FileInput, testutil.StdinInput} {
-		r, raw := wooRun(t, dump, testutil.Realistic, in, "forms kin types "+in)
-		mustExit(t, r, 0)
-		if gf := gfMeta(t, r.stdout, "wp_gf_entry_meta")["1"]; in == testutil.FileInput {
-			// On stdin the entry comes before its form: filler (D-06).
-			if gf["7.1"] != "" {
-				t.Errorf("%s: gf stripe_creditcard 7.1 (masked number): %q, want it emptied", in, gf["7.1"])
-			}
-			if gf["7.4"] != "Visa" {
-				t.Errorf("%s: gf stripe_creditcard 7.4 (brand): %q, want it kept", in, gf["7.4"])
-			}
-		}
-		wp := jsonStrings(t, wooRowByID(t, r.stdout, "wp_wpforms_entries", "1")[wpEntryFieldsJSON])
-		if wp["5/value"] != "Kcnry I agree" {
-			t.Errorf("%s: wpforms gdpr-checkbox value: %q, want it kept", in, wp["5/value"])
-		}
-		before := 0
-		if in == testutil.StdinInput {
-			before = 2 // the Gravity Forms entry comes before its form
-		}
-		checkFormCounts(t, in, r.stderr, raw, before, 0)
+	in := "FILE"
+	r, raw := wooRun(t, dump, testutil.Realistic, testutil.FileInput, "forms kin types file")
+	mustExit(t, r, 0)
+	gf := gfMeta(t, r.stdout, "wp_gf_entry_meta")["1"]
+	if gf["7.1"] != "" {
+		t.Errorf("%s: gf stripe_creditcard 7.1 (masked number): %q, want it emptied", in, gf["7.1"])
 	}
+	if gf["7.4"] != "Visa" {
+		t.Errorf("%s: gf stripe_creditcard 7.4 (brand): %q, want it kept", in, gf["7.4"])
+	}
+	wp := jsonStrings(t, wooRowByID(t, r.stdout, "wp_wpforms_entries", "1")[wpEntryFieldsJSON])
+	if wp["5/value"] != "Kcnry I agree" {
+		t.Errorf("%s: wpforms gdpr-checkbox value: %q, want it kept", in, wp["5/value"])
+	}
+	checkFormCounts(t, in, r.stderr, raw, 0)
 }
 
 // M-008 F-43 (D-04): a modern WPForms file upload keeps each file's

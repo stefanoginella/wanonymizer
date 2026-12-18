@@ -7,7 +7,8 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
 )
 
-// M-008.AC-06 (Scope; plan: the packs line built through Pack.Names): the
+// M-011.AC-03 (supersedes M-008.AC-06; M-008 Scope; plan: the packs line
+// built through Pack.Names): the
 // text report and the --report JSON of a run of the forms fixture hold
 // one not-checked line that names the packs with rules, between the
 // words of M-005's line: the core and WooCommerce packs, the five

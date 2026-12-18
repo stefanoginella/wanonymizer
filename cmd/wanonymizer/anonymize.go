@@ -13,7 +13,7 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/pseudo"
 )
 
-const anonymizeHelp = `Usage: wanonymizer anonymize [FILE] [flags]
+const anonymizeHelp = `Usage: wanonymizer anonymize FILE [flags]
 
 It applies the rules of every core table of WordPress 7.1 to a SQL
 dump, single site or multisite: it replaces the logins, emails, names,
@@ -26,10 +26,12 @@ that a rule keeps, such as post content; --config can give such a
 table rules, or keep or empty it whole. The sweep replaces the
 emails, phone numbers, public IP addresses, and values of known users
 that it finds, cuts out keys and tokens, and keeps every other byte.
-It reads FILE, or stdin when FILE is absent or -, plain or
-gzip-compressed, and writes the dump to stdout. The run report goes to
-stderr. Give the dump as a FILE, so that profile and comment names and
-the values of known users match their users.
+It reads the dump FILE, plain or gzip-compressed, and writes the dump
+to stdout. The run report goes to stderr. FILE must be a regular file,
+which the tool reads twice so that profile and comment names and the
+values of known users match their users: it does not read stdin, and
+it refuses - as FILE, a pipe, a FIFO, a directory, a device, and any
+path under /dev, so save the dump to a file first.
 
 What stays: names, addresses, and other text that the sweep finds no
 pattern in; the site domain, but for the words of a --config always
@@ -75,7 +77,7 @@ var locales = []pseudo.Locale{pseudo.LocaleEN, pseudo.LocaleFR, pseudo.LocaleES}
 
 // anonymizeOptions are the parsed arguments of anonymize.
 type anonymizeOptions struct {
-	input  string // the FILE, or "" for stdin
+	input  string // the FILE
 	output string // the -o FILE, or "" for stdout
 	style  string
 	locale string // --locale (M-010)
@@ -89,12 +91,12 @@ type anonymizeOptions struct {
 // the exit code.
 // random is the source of the run key. An error names the input or the
 // output itself (D-15).
-func runAnonymize(args []string, stdin io.Reader, stdout, stderr io.Writer, random io.Reader, stop *stopper) int {
+func runAnonymize(args []string, stdout, stderr io.Writer, random io.Reader, stop *stopper) int {
 	opts, err := parseAnonymize(args)
 	if err != nil {
 		return parseFailed(err, anonymizeHelp, stdout, stderr)
 	}
-	if reason := sameOutputs(opts, stdin); reason != "" {
+	if reason := sameOutputs(opts); reason != "" {
 		return usageError(stderr, anonymizeHelp, reason)
 	}
 	// The config loads before any output is created: a file that fails to
@@ -125,7 +127,7 @@ func runAnonymize(args []string, stdin io.Reader, stdout, stderr io.Writer, rand
 	if stop != nil {
 		ao.Stop, ao.Stopped = stop.signals, stop.stopped
 	}
-	err = anonymize.Run(ao, stdin, stdout, stderr, random)
+	err = anonymize.Run(ao, nil, stdout, stderr, random)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "wanonymizer: %v\n", err)
 		return exitFail
@@ -170,15 +172,16 @@ func parseAnonymize(args []string) (anonymizeOptions, error) {
 		return opts, errors.New("--config needs a FILE, not an empty value")
 	}
 
-	switch len(files) {
-	case 0:
-	case 1:
-		if files[0] != "-" {
-			opts.input = files[0]
-		}
-	default:
+	// No FILE, or - as FILE, would read stdin, which the tool never
+	// reads (I-002 D-01, M-011 D-03); an empty FILE names no file, as an
+	// unset "$DUMP" gives, and is no FILE.
+	switch {
+	case len(files) > 1:
 		return opts, fmt.Errorf("more than one FILE given: %q", files[1])
+	case len(files) == 0 || files[0] == "-" || files[0] == "":
+		return opts, errors.New("anonymize needs a dump FILE; it does not read stdin")
 	}
+	opts.input = files[0]
 	if opts.style != styleRealistic && opts.style != styleSynthetic {
 		return opts, fmt.Errorf("--style must be %s or %s, not %q", styleRealistic, styleSynthetic, opts.style)
 	}
@@ -186,13 +189,11 @@ func parseAnonymize(args []string) (anonymizeOptions, error) {
 		return opts, fmt.Errorf("--locale must be %s, %s, or %s, not %q", locales[0], locales[1], locales[2], opts.locale)
 	}
 	// D-02: neither output may be the input, however it is spelled.
-	if opts.input != "" {
-		if opts.output != "" && dump.SameFile(opts.input, opts.output) {
-			return opts, fmt.Errorf("-o names the input file %s", opts.input)
-		}
-		if opts.report != "" && dump.SameFile(opts.input, opts.report) {
-			return opts, fmt.Errorf("--report names the input file %s", opts.input)
-		}
+	if opts.output != "" && dump.SameFile(opts.input, opts.output) {
+		return opts, fmt.Errorf("-o names the input file %s", opts.input)
+	}
+	if opts.report != "" && dump.SameFile(opts.input, opts.report) {
+		return opts, fmt.Errorf("--report names the input file %s", opts.input)
 	}
 	// Neither output may be a config file that the run reads (M-006), the
 	// local file included when it does not exist yet.
@@ -211,18 +212,9 @@ func parseAnonymize(args []string) (anonymizeOptions, error) {
 	return opts, nil
 }
 
-// sameOutputs returns the reason of a usage error when an output names
-// the file on stdin (D-02) or -o and --report name one file (D-27), and
-// "" otherwise.
-func sameOutputs(opts anonymizeOptions, stdin io.Reader) string {
-	if opts.input == "" {
-		if opts.output != "" && dump.IsStdinFile(stdin, opts.output) {
-			return "-o names the input file on stdin, " + opts.output
-		}
-		if opts.report != "" && dump.IsStdinFile(stdin, opts.report) {
-			return "--report names the input file on stdin, " + opts.report
-		}
-	}
+// sameOutputs returns the reason of a usage error when -o and --report
+// name one file (D-27), and "" otherwise.
+func sameOutputs(opts anonymizeOptions) string {
 	if opts.output != "" && opts.report != "" && dump.SamePath(opts.output, opts.report) {
 		return "-o and --report name the same file " + opts.output
 	}

@@ -34,26 +34,26 @@ var mixInputs = []mixInput{
 // change) for each case of mixCases, recorded once and never
 // re-recorded (M-009 D-04): a gzip-compressed tar with the entries
 // <mix>/<mode>/<input>/dump.sql (stdout), stderr.txt (the text report),
-// and report.json (the --report file).
+// and report.json (the --report file). Only the entries of the file
+// input are read (M-011 D-01).
 var mixOutputsFile = filepath.Join("testdata", "m009-base-mixes.tar.gz")
 
-// mixCase is one run of AC-01 on a mix of the generator.
+// mixCase is one run of AC-01 on a mix of the generator, as a FILE.
 type mixCase struct {
-	in          mixInput
-	mode, input string
+	in   mixInput
+	mode string
 }
 
-func (c mixCase) name() string { return c.in.mix + "/" + c.mode + "/" + c.input }
+// name is the folder of the case's entries in the base archive: the
+// entries of the file input.
+func (c mixCase) name() string { return c.in.mix + "/" + c.mode + "/" + testutil.FileInput }
 
-// mixCases are each mix, in the default mode and with --strict, as a
-// FILE and on stdin.
+// mixCases are each mix, in the default mode and with --strict.
 func mixCases() []mixCase {
 	var out []mixCase
 	for _, in := range mixInputs {
 		for _, mode := range []string{defaultMode, strictMode} {
-			for _, input := range []string{testutil.FileInput, testutil.StdinInput} {
-				out = append(out, mixCase{in, mode, input})
-			}
+			out = append(out, mixCase{in, mode})
 		}
 	}
 	return out
@@ -90,19 +90,14 @@ func runMixCase(t *testing.T, c mixCase, dump []byte) baseOutputs {
 	if c.mode == strictMode {
 		args = append(args, "--strict")
 	}
-	var stdin []byte
-	if c.input == testutil.FileInput {
-		args = append(args, writeFile(t, dir, "dump.sql", dump))
-	} else {
-		stdin = dump
-	}
-	r := runCLI(t, args, bytes.NewReader(stdin), testutil.SeededReader("m009 base mix "+c.in.mix+" "+c.mode))
+	args = append(args, writeFile(t, dir, "dump.sql", dump))
+	r := runCLI(t, args, nil, testutil.SeededReader("m009 base mix "+c.in.mix+" "+c.mode))
 	mustExit(t, r, 0)
 	return baseOutputs{dump: r.stdout, stderr: r.stderr, report: readFile(t, reportFile)}
 }
 
-// readMixOutputs reads mixOutputsFile into a map from entry name to its
-// bytes.
+// readMixOutputs reads the entries of the file input of mixOutputsFile
+// into a map from entry name to its bytes.
 func readMixOutputs(t *testing.T) map[string][]byte {
 	t.Helper()
 	f, err := os.Open(mixOutputsFile) //nolint:gosec // G304: a file of testdata/
@@ -124,6 +119,9 @@ func readMixOutputs(t *testing.T) map[string][]byte {
 		if err != nil {
 			t.Fatalf("%s: %v", mixOutputsFile, err)
 		}
+		if !isFileInputEntry(h.Name) {
+			continue
+		}
 		b, err := io.ReadAll(tr)
 		if err != nil {
 			t.Fatalf("%s: %s: %v", mixOutputsFile, h.Name, err)
@@ -132,13 +130,14 @@ func readMixOutputs(t *testing.T) map[string][]byte {
 	}
 }
 
-// M-008.AC-06, M-007.AC-06 (supersedes M-005.AC-09, which superseded
-// M-010.AC-06; M-005 D-28, D-44, M-010 D-04,
-// M-009 D-04; risk: the patched phone library, the cache, or the
-// parallel sweep finds other numbers, P×I 6; risk: the sweep misses
-// personal data, 9): for each mix of the generator (M-009.AC-07), a 1 MiB
-// dump of seed 9, with the built-in packs, in the default mode and with
-// --strict, as a FILE and on stdin, gives the output dump of the tree
+// M-011.AC-03 (supersedes M-008.AC-06, M-010.AC-06), M-011.AC-04,
+// M-007.AC-06 (supersedes M-005.AC-09, which superseded M-010.AC-06;
+// M-005 D-28, D-44, M-010 D-04, M-009 D-04; risk: the patched phone
+// library, the cache, or the parallel sweep finds other numbers, P×I 6;
+// risk: the sweep misses personal data, 9): for each mix of the
+// generator (M-009.AC-07), a 1 MiB dump of seed 9, with the built-in
+// packs, in the default mode and with --strict, as a FILE, gives the
+// output dump of the tree
 // before M-009's anonymizer changes under the same seeded run key, value
 // by value, but for realistic names with the logins, slugs, emails,
 // URLs, and serialized lengths built from them, for IPv4 replacements,
@@ -153,9 +152,9 @@ func readMixOutputs(t *testing.T) map[string][]byte {
 // differences of the WooCommerce pack that AC-09 allows (wooBaseReport):
 // post_excerpt replaced in the posts table, the billing_* keys out of
 // the keys without a rule with their rows rewritten and their sweep
-// counts, the address counts (none kept by a rule, and none replaced
-// before the rules, on stdin too: the mixes hold no tax or shipping
-// table, so no advice of a FILE, D-44), and the not-checked line that
+// counts, the count of the addresses kept by a rule (none: the mixes
+// hold no tax or shipping table, D-44) and no count of addresses
+// replaced before the rules (M-011.AC-04), and the not-checked line that
 // names the packs with rules: the core and WooCommerce packs, the five
 // extension packs of M-007, and the five form packs of M-008.
 func TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGeneratorMix(t *testing.T) {

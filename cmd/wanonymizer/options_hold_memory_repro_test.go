@@ -6,7 +6,8 @@ import (
 	"testing"
 )
 
-// Uses peakHeapRun (cmd/wanonymizer/memory_bound_repro_test.go) and heapLimit
+// Uses dumpFile (cmd/wanonymizer/helpers_test.go), peakHeapRun
+// (cmd/wanonymizer/memory_bound_repro_test.go) and heapLimit
 // (cmd/wanonymizer/memory_test.go). Red at 6bca2b2: cityFirst=true peak 1719 MB.
 
 const optionsCreate = "/*!40101 SET NAMES utf8mb4 */;\n" +
@@ -58,7 +59,7 @@ func TestOptionsHeldOutputStaysUnderTheHeapLimit(t *testing.T) {
 	const n = 400000
 	for _, cityFirst := range []bool{false, true} {
 		in := optionsDump(n, cityFirst)
-		r, peak := peakHeapRun(t, bytes.NewReader(in))
+		r, peak := peakHeapRun(t, dumpFile(t, in))
 		if r.code != 0 {
 			t.Fatalf("exit %d: %s", r.code, r.stderr)
 		}

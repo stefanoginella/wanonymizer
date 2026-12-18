@@ -26,7 +26,7 @@ func TestRunReadsABlockWordAfterAnAtOrADotAsAName(t *testing.T) {
 		t.Run("hidden row after "+c.name, func(t *testing.T) {
 			chunk := "CREATE PROCEDURE p() BEGIN " + c.body + " END; " + row + ";;"
 			dump := []byte(stopBase + "DELIMITER ;;\n" + chunk + "\nDELIMITER ;\n")
-			r := runCLI(t, []string{"anonymize"}, bytes.NewReader(dump), testutil.SeededReader("repro"))
+			r := runDump(t, []string{"anonymize"}, dump, testutil.SeededReader("repro"))
 			leaked := bytes.Contains(r.stdout, []byte("cnrya.hidden@mail.test"))
 			t.Logf("exit=%d leaked=%v\nstderr:\n%s", r.code, leaked, r.stderr)
 			if r.code == 0 && leaked {
@@ -38,7 +38,7 @@ func TestRunReadsABlockWordAfterAnAtOrADotAsAName(t *testing.T) {
 		t.Run("passes "+body, func(t *testing.T) {
 			chunk := "CREATE PROCEDURE p() BEGIN " + body + " END;;"
 			dump := []byte(stopBase + "DELIMITER ;;\n" + chunk + "\nDELIMITER ;\n")
-			r := runCLI(t, []string{"anonymize"}, bytes.NewReader(dump), testutil.SeededReader("repro"))
+			r := runDump(t, []string{"anonymize"}, dump, testutil.SeededReader("repro"))
 			mustExit(t, r, 0)
 			if !bytes.Contains(r.stdout, []byte(chunk)) {
 				t.Errorf("the output lacks the body:\n%s", r.stdout)
@@ -58,7 +58,7 @@ func TestRunStopsOnAChunkThatEndsWithABlockOpen(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			dump := []byte(stopBase + "DELIMITER ;;\n" + chunk + "\nDELIMITER ;\n")
-			r := runCLI(t, []string{"anonymize"}, bytes.NewReader(dump), testutil.SeededReader("repro"))
+			r := runDump(t, []string{"anonymize"}, dump, testutil.SeededReader("repro"))
 			mustExit(t, r, 1)
 			if !bytes.Contains(r.stderr, []byte("CREATE PROCEDURE: a body that ends at the delimiter with a compound block still open")) {
 				t.Errorf("stderr lacks the stop:\n%s", r.stderr)

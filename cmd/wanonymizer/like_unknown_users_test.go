@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"path/filepath"
 	"testing"
 
@@ -14,7 +13,7 @@ func TestCreateTableLikeOfUnknownSourceUsersNamedIsReported(t *testing.T) {
 	dump := stopHeader + stopUsersTable +
 		"CREATE TABLE `wpcopy_users` LIKE `otherdb`.`wp_users`;\n"
 	reportFile := filepath.Join(t.TempDir(), "report.json")
-	r := runCLI(t, []string{"anonymize", "--report", reportFile}, bytes.NewReader([]byte(dump)), testutil.SeededReader("likeunknown"))
+	r := runDump(t, []string{"anonymize", "--report", reportFile}, []byte(dump), testutil.SeededReader("likeunknown"))
 	mustExit(t, r, 0)
 	rep := decodeReport(t, readFile(t, reportFile))
 	found := false
