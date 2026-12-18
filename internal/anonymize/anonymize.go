@@ -280,7 +280,7 @@ func Run(opts Options, _ io.Reader, stdout, stderr io.Writer, random io.Reader) 
 	if err != nil {
 		return o.fail(err)
 	}
-	users, firstErr := firstPass(opts, again, gen, sw, pack, sh, fs)
+	users, firstStop, firstErr := firstPass(opts, again, gen, sw, pack, sh, fs)
 	rep := report.New(opts.Version, styleName(opts.Style))
 	rep.Packs(pack.Names()...)
 	if opts.Strict {
@@ -294,6 +294,7 @@ func Run(opts Options, _ io.Reader, stdout, stderr io.Writer, random io.Reader) 
 	}
 	r := newRun(opts, in, out, gen, sw, pack, rep)
 	r.users, r.shop, r.forms = users, sh, fs
+	r.firstErr, r.firstStop = firstErr, firstStop
 	if opts.Config != nil {
 		r.always = always.New(opts.Config.Always, gen.Always)
 	}
@@ -310,9 +311,10 @@ func Run(opts Options, _ io.Reader, stdout, stderr io.Writer, random io.Reader) 
 		r.rep.NeverKept(r.neverN)
 	}
 	if firstErr != nil {
-		// The run reads what the first pass read, so it stops at the
-		// first pass's error or before it, with the output of M-002 up to
-		// there; it fails here only if the file changed in between.
+		// The run reads what the first pass read, and stops at the first
+		// pass's error or before it (stream), with the output of M-002 up
+		// to there; it fails here on an error of the first pass at the end
+		// of the input, or on a file that changed in between.
 		return o.fail(firstErr)
 	}
 	if err := o.commit(r.rep); err != nil {
@@ -328,19 +330,20 @@ func Run(opts Options, _ io.Reader, stdout, stderr io.Writer, random io.Reader) 
 func newRun(opts Options, in *dump.Input, out *dump.Output, gen *pseudo.Generator, sw *sweep.Sweeper,
 	pack *packs.Pack, rep *report.Report) *run {
 	return &run{
-		input:   in.Name,
-		prefix:  opts.Prefix,
-		strict:  opts.Strict,
-		rd:      dump.NewReader(in, in.Name),
-		out:     out,
-		gen:     gen,
-		sw:      sw,
-		pack:    pack,
-		rep:     rep,
-		tables:  map[string][]column{},
-		present: map[string]bool{},
-		absent:  map[string]bool{},
-		forms:   newFormsState(pack.FormPostTypes()),
+		input:     in.Name,
+		prefix:    opts.Prefix,
+		strict:    opts.Strict,
+		rd:        dump.NewReader(in, in.Name),
+		out:       out,
+		gen:       gen,
+		sw:        sw,
+		pack:      pack,
+		rep:       rep,
+		tables:    map[string][]column{},
+		present:   map[string]bool{},
+		absent:    map[string]bool{},
+		forms:     newFormsState(pack.FormPostTypes()),
+		firstStop: -1,
 	}
 }
 
@@ -354,18 +357,19 @@ func newRun(opts Options, in *dump.Input, out *dump.Output, gen *pseudo.Generato
 // rows of the locations tables, each order's customer, and each user's
 // account name (M-005); and into fs the form definitions and the
 // entries' submitters (M-008). It writes nothing and its report is
-// dropped. On an error it returns the users so far with it: the run,
-// which reads the same statements, stops at that error or before it.
-// The file is only read.
+// dropped. On an error it returns the users so far with it, and the
+// count of tokens read when it stopped, -1 when it stopped at the end of
+// the input: the run, which reads the same tokens, stops at that count
+// or before it. The file is only read.
 func firstPass(opts Options, in *dump.Input, gen *pseudo.Generator, sw *sweep.Sweeper, pack *packs.Pack, sh *shop,
-	fs *formsState) (userTables, error) {
+	fs *formsState) (userTables, int, error) {
 	defer func() { _ = in.Close() }()
 	r := newRun(opts, in, nil, gen, sw, pack, report.New(opts.Version, styleName(opts.Style)))
 	r.first = true
 	r.users, r.shop, r.forms = userTables{}, sh, fs
 	err := r.stream()
 	fs.resolvePending()
-	return r.users, err
+	return r.users, r.firstStop, err
 }
 
 // people are the users of one users table of the dump, from the first
@@ -526,6 +530,14 @@ type run struct {
 	first   bool
 	users   userTables
 	segment int
+	// tokens counts the tokens read so far, in the order that both
+	// passes read them. In the run, firstErr is the first pass's error,
+	// nil for none, and firstStop the count of tokens at which the first
+	// pass stopped on it, -1 for its end: the run stops there too, so
+	// that it never writes a value that the first pass did not read.
+	tokens    int
+	firstErr  error
+	firstStop int
 	// shop is what the run knows of the shop's location rules, orders,
 	// and account names (M-005), which the first pass fills.
 	shop *shop
@@ -604,9 +616,10 @@ type run struct {
 	// it is made from.
 	identity bool
 	idCols   []int
-	// urlCol: in the first pass, the position of the url column of a
-	// users table, whose value the sweep's known users take (D-03), or
-	// -1.
+	// urlCol: the position of the url column of a users table, whose
+	// value the sweep's known users take (D-03), or -1. The run holds a
+	// users row until it, as the first pass does, so that both stop at
+	// the same row (D-24).
 	urlCol   int
 	lengths  pseudo.Lengths
 	password []byte
@@ -780,11 +793,17 @@ func (r *run) stream() error {
 	if !r.first {
 		r.ahead = newReadAhead(r.rd, r.sw)
 		defer r.ahead.close()
+		if r.firstErr != nil && r.firstStop == 0 {
+			return r.firstErr // the first pass read no token
+		}
 	}
 	for {
 		tok, err := r.next()
 		if errors.Is(err, io.EOF) {
 			// The end of the input ends the last key set and entry set.
+			if r.first {
+				r.firstStop = -1 // an error from here stops at the end
+			}
 			if err := r.endSet(); err != nil {
 				return err
 			}
@@ -801,6 +820,11 @@ func (r *run) stream() error {
 		if err != nil {
 			return err
 		}
+		r.tokens++
+		if r.first {
+			// Where the first pass stops on an error of this token.
+			r.firstStop = r.tokens
+		}
 		if tok.Stmt != r.stmt {
 			if err := r.start(tok.Stmt); err != nil {
 				return err
@@ -811,6 +835,12 @@ func (r *run) stream() error {
 		}
 		if tok.Type == dump.TokDelimiter && tok.Stmt != nil {
 			r.end(tok.Stmt)
+		}
+		if !r.first && r.firstErr != nil && r.tokens == r.firstStop {
+			// The first pass stopped on this token, and so does the run,
+			// which handled it as the first pass could not: it writes no
+			// value after it, of a user that the first pass did not read.
+			return r.firstErr
 		}
 	}
 }
@@ -1055,7 +1085,7 @@ func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column, k ki
 			r.lengths.Slug = c.length
 		case packs.URL:
 			r.lengths.URL = c.length
-			if r.first && r.kind == kindUsers && r.urlCol < 0 {
+			if r.kind == kindUsers && r.urlCol < 0 {
 				r.urlCol = i
 			}
 		case packs.DisplayName:
