@@ -55,8 +55,8 @@ func Company(orig string, limit int) string {
 // SecondCity, ThirdCity, then FixedCity and 2, 3, and so on ("Example
 // City 2"), that no tax rate of the shop names (D-37), each cut to limit
 // characters (zero is no limit), so that no replaced city matches a rate.
-// An empty city stays empty. nil rules hold no row, as on stdin before
-// the rule tables (D-02).
+// An empty city stays empty. nil rules hold no row, as for a site with
+// no location rows (D-02).
 func City(a wcloc.Address, rules *wcloc.Rules, limit int) (string, bool) {
 	if a.City == "" {
 		return "", false
@@ -119,8 +119,8 @@ var countryPrefixes = map[string]bool{"LV": true, "DK": true, "CZ": true, "SK": 
 // leave no character free or no other postcode inside a range, and one
 // whose country's pattern allows no other value of its shape (STHL 1ZZ,
 // GIR 0AA), stay as they are, kept. So does one with no letter or digit
-// to draw. An empty postcode stays empty. nil rules hold no row, as on
-// stdin before the rule tables (D-02).
+// to draw. An empty postcode stays empty. nil rules hold no row, as for
+// a site with no location rows (D-02).
 //
 // Every other postcode is drawn again in its shape: the letters and
 // digits that a matched wildcard (or the 5-digit ZIP of a ZIP+4) needs at

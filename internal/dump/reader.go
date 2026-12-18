@@ -156,7 +156,7 @@ type Token struct {
 // Error is an error of the input. It holds no byte of the dump: its
 // kind and reason are fixed text (D-15).
 type Error struct {
-	Input  string // the input as errors name it: the FILE as given, or "stdin"
+	Input  string // the input as errors name it: the FILE as given
 	Line   int    // the line on which the statement starts; 0 outside a statement
 	Kind   string // the statement's leading keywords; "" outside a statement
 	Reason string
@@ -375,7 +375,7 @@ type Reader struct {
 }
 
 // NewReader returns a Reader of the dump in r. name is how errors name
-// the input: the FILE as given, or "stdin".
+// the input: the FILE as given.
 func NewReader(r io.Reader, name string) *Reader {
 	return &Reader{lx: newLexer(r), name: name, delim: ";"}
 }

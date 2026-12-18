@@ -13,21 +13,11 @@ import (
 
 // Input is the dump file to read, with gzip undone.
 type Input struct {
-	// Name is how errors name the input (D-15): the path as given, or
-	// "stdin".
+	// Name is how errors name the input (D-15): the path as given.
 	Name string
 	r    io.Reader
 	gz   *gzip.Reader
 	file *os.File
-}
-
-// InputName returns how errors name the input at path (D-15): the path
-// as given, or "stdin" when path is "".
-func InputName(path string) string {
-	if path == "" {
-		return "stdin"
-	}
-	return path
 }
 
 // reasonOpen is the reason of an error that opens no input.
@@ -47,7 +37,7 @@ var errNotRegular = errors.New("not a regular file; save the dump to a file firs
 // detects gzip by the input's first two bytes (1f 8b), and then reads
 // every gzip member in turn, as UpdraftPlus writes several.
 func OpenInput(path string) (*Input, error) {
-	in := &Input{Name: InputName(path)}
+	in := &Input{Name: path}
 	if descriptorPath(path) {
 		return nil, &Error{Input: in.Name, Reason: reasonOpen, Err: errNotRegular}
 	}

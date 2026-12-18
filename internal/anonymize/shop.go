@@ -18,9 +18,7 @@ import (
 // key (D-20); and each user's original account name, from the first_name
 // and last_name keys of a table of keys with a user column, so that a
 // billing or shipping name equal to it takes the customer's new name
-// (D-05). On a FILE the first pass reads all of it before the run; on
-// stdin the run reads the location rows as they come, and no order or
-// name (D-02).
+// (D-05). The first pass reads all of it before the run.
 //
 // It holds the location rows, about 16 B per order, and the two names of
 // each user: the IDs are numbers, which the run keeps as they are, and a
@@ -31,9 +29,6 @@ type shop struct {
 	// (report D-27): the rows of two sites or databases never join, and
 	// an address matches only its own site's rules.
 	sites map[int]map[string]*site
-	// complete: the first pass read every location row of the dump, so
-	// no address of the run comes before them.
-	complete bool
 	// links: per database and per table prefix, the customer user ID of
 	// each order ID.
 	links map[int]map[string]map[uint64]uint64
@@ -203,11 +198,10 @@ type customer struct {
 // email of a created customer, and a full name equal to the account's
 // first and last name joined by a space takes the user's new display
 // name, as in a Stripe event's billing name (M-007). It returns nil when
-// kr rules no first, last, or full name, or no login or email, when
-// there was no first pass, or when no user of the table's users table
-// has that login or email.
+// kr rules no first, last, or full name, or no login or email, or when
+// no user of the table's users table has that login or email.
 func (r *run) readValueUser(v []byte, kr packs.KeyRule) *customer {
-	if r.users == nil || !slices.ContainsFunc(kr.Fields, func(f packs.Field) bool {
+	if !slices.ContainsFunc(kr.Fields, func(f packs.Field) bool {
 		return f.Rule == packs.FirstName || f.Rule == packs.LastName || f.Rule == packs.Name || f.Rule == packs.NameOrEmail || f.Rule == packs.SenderName ||
 			f.Rule == packs.NameAndEmail
 	}) {
@@ -294,11 +288,9 @@ func (l *orderLink) customerOf(order []byte) *customer {
 	return out
 }
 
-// reading is what the run reads from the rows of the current INSERT
-// without rewriting them: in the first pass, the rows of a locations
-// table, of a table with a customer column or key, and of a table of
-// keys with a user's account name; in the run on stdin, the rows of a
-// locations table, which it keeps as they are (D-26).
+// reading is what the first pass reads from the rows of the current
+// INSERT: the rows of a locations table, of a table with a customer
+// column or key, and of a table of keys with a user's account name.
 type reading struct {
 	table  *packs.Table
 	prefix string
@@ -312,9 +304,9 @@ type reading struct {
 
 // newReading returns what the run reads from the rows of an INSERT of
 // table into the dump table name with the value columns names, or nil
-// when it reads nothing: locations rows always, the links and the
-// account names only when withLinks.
-func newReading(table *packs.Table, name string, names []string, withLinks bool) *reading {
+// when it reads nothing: the locations rows, the links, and the account
+// names.
+func newReading(table *packs.Table, name string, names []string) *reading {
 	at := func(column string) int {
 		if column == "" {
 			return -1
@@ -337,19 +329,17 @@ func newReading(table *packs.Table, name string, names []string, withLinks bool)
 		}
 		want = true
 	}
-	if withLinks {
-		keys := table.Keys()
-		switch {
-		case table.Customer() != "":
-			rd.orderCol, rd.customerCol = at(table.Order()), at(table.Customer())
-			want = rd.orderCol >= 0 && rd.customerCol >= 0
-		case keys != nil && keys.Customer() != "" && table.Order() != "":
-			rd.orderCol, rd.keyCol, rd.valueCol = at(table.Order()), at(keys.Key()), at(keys.Value())
-			want = rd.orderCol >= 0 && rd.keyCol >= 0 && rd.valueCol >= 0
-		case keys != nil && table.User() != "" && accountKeys(table):
-			rd.userCol, rd.keyCol, rd.valueCol = at(table.User()), at(keys.Key()), at(keys.Value())
-			want = rd.userCol >= 0 && rd.keyCol >= 0 && rd.valueCol >= 0
-		}
+	keys := table.Keys()
+	switch {
+	case table.Customer() != "":
+		rd.orderCol, rd.customerCol = at(table.Order()), at(table.Customer())
+		want = rd.orderCol >= 0 && rd.customerCol >= 0
+	case keys != nil && keys.Customer() != "" && table.Order() != "":
+		rd.orderCol, rd.keyCol, rd.valueCol = at(table.Order()), at(keys.Key()), at(keys.Value())
+		want = rd.orderCol >= 0 && rd.keyCol >= 0 && rd.valueCol >= 0
+	case keys != nil && table.User() != "" && accountKeys(table):
+		rd.userCol, rd.keyCol, rd.valueCol = at(table.User()), at(keys.Key()), at(keys.Value())
+		want = rd.userCol >= 0 && rd.keyCol >= 0 && rd.valueCol >= 0
 	}
 	if !want {
 		return nil

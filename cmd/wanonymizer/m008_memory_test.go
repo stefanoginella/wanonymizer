@@ -91,8 +91,9 @@ func writeFormsMemoryDump(t *testing.T, path string) {
 // grow with forms and fields, not entries, and the address rows held for
 // their country stay within M-005's bound; entry 1 holds its rules' values
 // (a name, an email replacement, filler of its paragraph's bytes, a
-// postcode drawn again for GB), and the report counts no value as filled
-// before its definition or without a type, so the run typed every entry.
+// postcode drawn again for GB), and the report counts no value without a
+// type, so the run typed every entry, and has no key of a one-pass read
+// (M-011.AC-04).
 // Skipped under -short, and under the race detector, as the shop's first
 // pass test; make check runs it without -race.
 func TestAnonymizeFirstPassReadsTheFormDefinitionsInBoundedMemory(t *testing.T) {
@@ -134,10 +135,14 @@ func TestAnonymizeFirstPassReadsTheFormDefinitionsInBoundedMemory(t *testing.T) 
 		}
 
 		rep := decodeReport(t, readFile(t, reportFile))
-		if rep.FormValuesFilledBeforeDefinition == nil || *rep.FormValuesFilledBeforeDefinition != 0 ||
-			rep.FormValuesWithoutType == nil || *rep.FormValuesWithoutType != 0 {
-			t.Errorf("form_values_filled_before_definition %v and form_values_without_type %v, want 0 and 0",
-				rep.FormValuesFilledBeforeDefinition, rep.FormValuesWithoutType)
+		if rep.FormValuesFilledBeforeDefinition != nil {
+			t.Errorf("form_values_filled_before_definition %d, want no such key (M-011.AC-04)",
+				*rep.FormValuesFilledBeforeDefinition)
+		}
+		if rep.FormValuesWithoutType == nil {
+			t.Error("the report has no form_values_without_type, want 0")
+		} else if *rep.FormValuesWithoutType != 0 {
+			t.Errorf("form_values_without_type %d, want 0", *rep.FormValuesWithoutType)
 		}
 		out, err := os.Open(outFile) //nolint:gosec // G304: a file in the test's own temporary folder
 		if err != nil {

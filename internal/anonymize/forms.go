@@ -36,15 +36,11 @@ import (
 //     of each post of a type that a block names (D-25), about as much
 //     per such post (form entries, never the site's other posts), and
 //     the IDs of the posts read, 16 B per gap between them (D-32).
-//   - On a FILE the first pass reads the definitions and submitters, so
-//     that every entry finds its definition, also where the dump writes
-//     it after the entries (Gravity Forms, Fluent Forms). On stdin they
-//     are learned as they come, and an entry value before its form's
-//     definition is filler (D-06), counted: as filled before its
-//     definition once the definition comes, else, at the end, as having
-//     no known type. WPForms' entry fields take their types from the
-//     field objects of the entries of their form, which the dump writes
-//     first (forms times fields, not entries).
+//   - The first pass reads the definitions and submitters, so that every
+//     entry finds its definition, also where the dump writes it after the
+//     entries (Gravity Forms, Fluent Forms). WPForms' entry fields take
+//     their types from the field objects of the entries of their form,
+//     which the dump writes first (forms times fields, not entries).
 //   - An entry value is a row's value (a column per row: a field's row
 //     or a whole entry's JSON), a key's value, or, inside a serialized
 //     or JSON value, each string by its keys (rewrite.Rule with the
@@ -106,32 +102,20 @@ type pendingDef struct {
 	fields []forms.Field
 }
 
-// formWait is a form of a site whose entry values were filled on stdin
-// before any definition of it was read (D-06): the form ID, "" for a
-// reader with one table per site.
-type formWait struct {
-	site formSiteKey
-	form string
-}
-
-// formsState is what the run knows of the form plugins of the dump.
+// formsState is what the run knows of the form plugins of the dump,
+// from the first pass, which reads every definition and submitter of
+// the dump before the run, so no definition comes after an entry.
 type formsState struct {
 	sites map[formSiteKey]*formSite
-	// complete: the first pass read every definition and submitter of
-	// the dump (a FILE), so no definition comes after an entry.
-	complete bool
-	// waiting: on stdin, the strings filled per form before any
-	// definition of it was read.
-	waiting map[formWait]int
 	// types are the post types that the forms blocks name (D-25), and
 	// posts, per site, the type of each post of one of them, as its
-	// index in types: from the first pass of a FILE, else as the posts
-	// come; it grows with the posts of those types (form entries), never
-	// with the site's other posts. read: per site, the ID of every post
-	// that the run has read, as runs of consecutive IDs, so that a post
-	// of another type is known as one (D-32); it grows with the gaps
-	// between the IDs, not with the posts (idRuns). pending: the
-	// definitions of the first pass that wait for the type of their post.
+	// index in types, from the first pass; it grows with the posts of
+	// those types (form entries), never with the site's other posts.
+	// read: per site, the ID of every post that the first pass read, as
+	// runs of consecutive IDs, so that a post of another type is known as
+	// one (D-32); it grows with the gaps between the IDs, not with the
+	// posts (idRuns). pending: the definitions of the first pass that
+	// wait for the type of their post.
 	types   []string
 	posts   map[postSite]map[uint64]uint32
 	read    map[postSite]*idRuns
@@ -139,7 +123,7 @@ type formsState struct {
 }
 
 func newFormsState(types []string) *formsState {
-	return &formsState{sites: map[formSiteKey]*formSite{}, waiting: map[formWait]int{}, types: types,
+	return &formsState{sites: map[formSiteKey]*formSite{}, types: types,
 		posts: map[postSite]map[uint64]uint32{}, read: map[postSite]*idRuns{}}
 }
 
@@ -263,34 +247,6 @@ func perSite(r packs.FormReader) bool {
 	return r == packs.NinjaForms || r == packs.ContactForm7
 }
 
-// waitOf returns the key of the form of the site in waiting.
-func waitOf(k formSiteKey, form string) formWait {
-	if perSite(k.reader) {
-		form = ""
-	}
-	return formWait{site: k, form: form}
-}
-
-// formLearned records that a definition of the form of the site was
-// read: the values of it that wait no longer count as values with no
-// known field type.
-func (r *run) formLearned(k formSiteKey, form string) {
-	delete(r.forms.waiting, waitOf(k, form))
-}
-
-// finishForms counts, at the end of the run, the values that still wait
-// for a definition: none came, so they have no known type.
-func (r *run) finishForms() {
-	n := 0
-	for _, c := range r.forms.waiting {
-		n += c
-	}
-	clear(r.forms.waiting)
-	if n > 0 {
-		r.rep.FormValuesWithoutType(n)
-	}
-}
-
 // formBlock is a forms block of the current INSERT, with the positions
 // of the columns that it names, -1 for one that it does not name or the
 // INSERT leaves out; value is -1 for a block on keys, which reads the
@@ -315,12 +271,11 @@ func (r *run) newFormBlock(f packs.Forms, prefix string, names []string) formBlo
 // holds post (D-25): every row of a block with no post types; else a
 // row of a post of one of its types, and typed tells that the run knows
 // the post's type. A post known to be of another type (its posts row
-// read before, in the first pass of a FILE or earlier on stdin) is not
-// read. An entries block that reads values reads a post whose type the
-// run does not know (on stdin, where postmeta comes before the posts; on
-// a FILE without the post's row, or with a USE between the tables): its
-// keys fail closed, read as the plugin's entry values (D-32). Any other
-// block reads such a post on stdin only, as with no post types.
+// read in the first pass) is not read. An entries block that reads
+// values reads a post whose type the run does not know (a FILE without
+// the post's row, or with a USE between the tables): its keys fail
+// closed, read as the plugin's entry values (D-32). Any other block
+// does not read such a post.
 func (r *run) postApplies(b *formBlock, post string) (applies, typed bool) {
 	if len(b.f.PostTypes) == 0 {
 		return true, false
@@ -332,10 +287,7 @@ func (r *run) postApplies(b *formBlock, post string) (applies, typed bool) {
 	if t, ok := r.forms.postType(postSite{b.site.seg, b.site.prefix}, p); ok {
 		return b.f.ReadsPostType(t), true
 	}
-	if b.f.Role == packs.FormEntries && !b.submitter() {
-		return true, false
-	}
-	return !r.forms.complete, false
+	return b.f.Role == packs.FormEntries && !b.submitter(), false
 }
 
 // submitter reports whether the block reads no value: it gives the
@@ -396,8 +348,7 @@ type formCols struct {
 	// entries: a block reads entry values of the current row.
 	entries bool
 	// people and names: the users and account names of the table's site
-	// from the first pass, for the submitters' names (D-02); nil on
-	// stdin.
+	// from the first pass, for the submitters' names (D-02).
 	people *people
 	names  map[uint64]accountName
 }
@@ -469,9 +420,7 @@ func (r *run) formsInsert(name string, table *packs.Table, names []string) {
 		}
 		fc.blocks = append(fc.blocks, b)
 	}
-	if r.users != nil {
-		fc.people, fc.names = r.linkOf(prefix), r.shop.namesOf(r.segment, prefix)
-	}
+	fc.people, fc.names = r.linkOf(prefix), r.shop.namesOf(r.segment, prefix)
 }
 
 // indexOf returns the position of column in names, compared in lower
@@ -633,7 +582,6 @@ const (
 	fdCountry         // the country of its address: kept and swept
 	fdState           // the state of its address: kept and swept
 	fdUntyped         // no known type: filler, counted (D-12)
-	fdWait            // on stdin, before its form's definition: filler, counted (D-06)
 )
 
 // formDecision is what an entry value takes: its kind, the rule of its
@@ -659,22 +607,9 @@ func (r *run) formLookup(b *formBlock, fv *formVals, w forms.Where, table *forms
 	switch st {
 	case forms.NotEntry:
 		return formDecision{kind: fdNotEntry}
-	case forms.NoForm:
-		if r.forms.complete {
-			// No definition of its form in the dump, or none that its
-			// reader could read: filler, counted (D-12).
-			return formDecision{kind: fdUntyped}
-		}
-		return formDecision{kind: fdWait}
-	case forms.NoField:
-		if b.f.Reader == packs.ContactForm7 && !r.forms.complete {
-			// A Flamingo message's, or a _field_ key of a post whose type
-			// the run does not know (D-32): a contact form whose _form
-			// comes later may have its tag (D-06).
-			return formDecision{kind: fdWait}
-		}
-		return formDecision{kind: fdUntyped}
-	case forms.Mixed:
+	case forms.NoForm, forms.NoField, forms.Mixed:
+		// No definition of its form in the dump, or none that its reader
+		// could read, or no field of it: filler, counted (D-12).
 		return formDecision{kind: fdUntyped}
 	}
 	rule, ok := b.f.Type(f.Type, f.Input)
@@ -718,7 +653,7 @@ func (r *run) formKey(key []byte) (int, bool) {
 		}
 		switch d := r.formLookup(b, &r.frow[i], forms.Where{Key: k}, nil); {
 		case d.kind == fdNotEntry:
-		case r.frow[i].typed || d.kind != fdUntyped && d.kind != fdWait:
+		case r.frow[i].typed || d.kind != fdUntyped:
 			return i, false
 		case closed < 0:
 			closed = i
@@ -826,7 +761,6 @@ func (r *run) formValue(tok dump.Token, b *formBlock, fv *formVals, key string, 
 		table.Add("", fields)
 		if b.form >= 0 {
 			r.forms.site(b.site).table.Add(fv.form, fields)
-			r.formLearned(b.site, fv.form)
 		}
 	}
 	if table == nil {
@@ -864,8 +798,8 @@ func (r *run) formPlain(tok dump.Token, orig []byte, b *formBlock, fv *formVals,
 	switch d.kind {
 	case fdNotEntry:
 		return report.Counts{}, false, nil
-	case fdUntyped, fdWait:
-		r.countFilled(d, b, fv)
+	case fdUntyped:
+		r.rep.FormValuesWithoutType(1)
 		return report.Counts{}, true, r.writeValue([]byte(r.gen.Filler(string(orig), p.limit)))
 	case fdCountry, fdState:
 		counts, err := r.sweepToken(tok, kept, unreadable)
@@ -901,17 +835,6 @@ func (r *run) formPlain(tok dump.Token, orig []byte, b *formBlock, fv *formVals,
 		return report.Counts{}, true, r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", column, err))
 	}
 	return report.Counts{}, true, r.writeValue(v)
-}
-
-// countFilled counts a non-empty string that the decision d fills: with
-// no known type (D-12), or, on stdin, before its form's definition
-// (D-06), which waits for the definition to tell.
-func (r *run) countFilled(d formDecision, b *formBlock, fv *formVals) {
-	if d.kind == fdUntyped {
-		r.rep.FormValuesWithoutType(1)
-		return
-	}
-	r.forms.waiting[waitOf(b.site, fv.form)]++
 }
 
 // formReplace returns the replacement of a decoded entry value under the
@@ -1251,9 +1174,10 @@ func (r *run) formStructured(tok dump.Token, orig []byte, b *formBlock, fv *form
 		d := r.formLookup(b, fv, forms.Where{Key: key, Field: fv.field, Input: fv.input, Path: s.path}, table)
 		decisions[pathKey(s.path)] = d
 		switch d.kind {
-		case fdUntyped, fdWait:
+		case fdUntyped:
 			if len(s.old) > 0 {
-				r.countFilled(d, b, fv)
+				// A non-empty string with no known type (D-12).
+				r.rep.FormValuesWithoutType(1)
 			}
 		case fdCountry, fdState:
 			a := addrs[d.group]
@@ -1359,7 +1283,7 @@ func (r *run) formRule(json bool, cs dump.Charset, kept *keptFields, ferr *error
 		cp = false
 		d := decide(path)
 		switch {
-		case d.kind == fdUntyped || d.kind == fdWait:
+		case d.kind == fdUntyped:
 			return []byte(r.gen.Filler(string(old), limit)), nil
 		case d.kind != fdRule || d.rule == packs.Keep:
 			return kept.sweep(r.sw, old, limit, rcs), nil
@@ -1393,10 +1317,9 @@ func (r *run) formRule(json bool, cs dump.Charset, kept *keptFields, ferr *error
 
 // formReading reads, from the rows of an INSERT, the form definitions,
 // the submitters of the entries, and the entries of the payments that
-// the table's forms blocks name: in the first pass of a FILE, and in the
-// run on stdin as the rows come. In a posts table (suffix posts) it also
-// reads the type of each post of a type that the forms blocks name
-// (D-25), and the ID of every post (D-32).
+// the table's forms blocks name, in the first pass. In a posts table
+// (suffix posts) it also reads the type of each post of a type that the
+// forms blocks name (D-25), and the ID of every post (D-32).
 type formReading struct {
 	blocks           []formBlock
 	keyCol, valueCol int // of a table of keys, -1 for none
@@ -1508,10 +1431,9 @@ func (fr *formReading) row(r *run) {
 			if t, typed = r.forms.postType(fr.posts, post); typed && !b.f.ReadsPostType(t) {
 				continue
 			}
-			if !typed && r.first && b.submitter() {
+			if !typed && b.submitter() {
 				// A post of no type that the blocks name: no submitter. A
-				// definition waits for its post's type (pendingDef); on
-				// stdin, the block reads the row as with no post types.
+				// definition waits for its post's type (pendingDef).
 				continue
 			}
 		}
@@ -1545,7 +1467,7 @@ func (fr *formReading) row(r *run) {
 			continue
 		}
 		form := string(val(b.form))
-		if len(b.f.PostTypes) > 0 && !typed && r.first {
+		if len(b.f.PostTypes) > 0 && !typed {
 			if len(fields) > 0 {
 				r.forms.pending = append(r.forms.pending, pendingDef{site: b.site, types: b.f.PostTypes, post: post,
 					form: form, fields: fields})
@@ -1553,6 +1475,5 @@ func (fr *formReading) row(r *run) {
 			continue
 		}
 		site.table.Add(form, fields)
-		r.formLearned(b.site, form)
 	}
 }

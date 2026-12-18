@@ -43,9 +43,6 @@ const (
 	KindAny   = "any"   // any value: a cell whose result no AC pins
 	KindCut   = "cut"   // an email replacement cut to its column's declared length
 	KindKnown = "known" // a whole value equal to a known user's (D-03)
-	// KindOrig is the value of a {{known}} placeholder on a run whose
-	// users row came later on stdin: the original, unchanged.
-	KindOrig = "orig"
 	// KindN is a decimal number inside a value, such as the s: length of
 	// a changed serialized string; CheckSerializedValues checks it.
 	KindN = "n"
@@ -64,12 +61,10 @@ const (
 // literal, not for a whole literal (M-004): {{~email G}} and the like.
 const spanPrefix = "~"
 
-// The inputs of a run, which D-09 tells apart: a FILE gets a first pass
-// that links profile and comment names to their user; stdin does not.
-const (
-	FileInput  = "file"
-	StdinInput = "stdin"
-)
+// FileInput is the input of a run: a FILE, whose first pass links
+// profile and comment names to their user (D-09), the one input that
+// the tool reads (M-011).
+const FileInput = "file"
 
 // Value is one replaced value of a golden output, at one placeholder of
 // its template.
@@ -134,10 +129,9 @@ func MatchGolden(t testing.TB, want, got []byte, style string) Replacements {
 	return MatchGoldenInput(t, want, got, style, FileInput)
 }
 
-// MatchGoldenInput is MatchGolden for a run on the given input,
-// FileInput or StdinInput, which decides how the placeholders of the
-// names of D-09 are checked. Besides those of MatchGolden, a template
-// can hold these placeholders (M-003):
+// MatchGoldenInput is MatchGolden for a run on the given input, which
+// must be FileInput. Besides those of MatchGolden, a template can hold
+// these placeholders (M-003):
 //
 //	{{first U O max}}   first_name of the user whose login group is U,
 //	{{last U O max}}    last_name, nickname, or comment_author; U is "-"
@@ -155,10 +149,8 @@ func MatchGolden(t testing.TB, want, got []byte, style string) Replacements {
 //
 //	{{phone G max ORIG}}     a phone number of D-06 for the original ORIG
 //	{{url max G}}            a url, one value per group G (a user's url)
-//	{{known K G max ORIG}}   a whole value equal to a user's (D-03): on a
-//	                         FileInput run the K (login, email, name, or
-//	                         url) of group G; on a StdinInput run, whose
-//	                         users row comes later, ORIG as it is
+//	{{known K G max ORIG}}   a whole value equal to a user's (D-03): the
+//	                         K (login, email, name, or url) of group G
 //	{{cut email G max}}      the email replacement of the original group
 //	                         G cut to fit max (M-002 D-31)
 //	{{any max}}              any value, empty included: a cell whose result
@@ -203,15 +195,14 @@ func MatchGolden(t testing.TB, want, got []byte, style string) Replacements {
 // The checks, beyond each value being non-empty, of its charset as
 // MatchGolden says, and fitting max characters:
 //
-//   - On a FileInput run, with U a login group: first is the display
-//     name of U up to its first space and last what follows that space,
-//     nick is the login of U, and author is the display name of U
-//     (D-09). Else (U is "-", or a StdinInput run): equal O groups give
-//     equal values of a kind; first is a given name and last a last
-//     name of the locale (realistic: one surname, two for es, M-010
-//     D-09) or "User" and a tag (synthetic), nick has the login form of
-//     the style, built from names of the locale, and author the
-//     display-name form.
+//   - With U a login group: first is the display name of U up to its
+//     first space and last what follows that space, nick is the login of
+//     U, and author is the display name of U (D-09). Else (U is "-"):
+//     equal O groups give equal values of a kind; first is a given name
+//     and last a last name of the locale (realistic: one surname, two
+//     for es, M-010 D-09) or "User" and a tag (synthetic), nick has the
+//     login form of the style, built from names of the locale, and
+//     author the display-name form.
 //   - ip4 is in 240.0.0.0/4 (M-010 D-01), and ip6 is an IPv6 address in
 //     2001:db8::/32 (D-07); one group gives one value of a kind.
 //   - filler has exactly min(N, max) bytes of ASCII letters, spaces,
@@ -257,7 +248,7 @@ func MatchGoldenInput(t testing.TB, want, got []byte, style, input string) Repla
 // lists (M-010.AC-01).
 func MatchGoldenLocale(t testing.TB, want, got []byte, style, input, locale string) Replacements {
 	t.Helper()
-	if input != FileInput && input != StdinInput {
+	if input != FileInput {
 		t.Fatalf("MatchGoldenInput: unknown input %q", input)
 	}
 	if style != Realistic && style != Synthetic {
@@ -269,13 +260,8 @@ func MatchGoldenLocale(t testing.TB, want, got []byte, style, input, locale stri
 	}
 	segs := parseTemplate(t, want)
 	for i := range segs {
-		if segs[i].kind != KindKnown {
-			continue
-		}
-		if input == FileInput {
+		if segs[i].kind == KindKnown {
 			segs[i].kind = segs[i].known
-		} else {
-			segs[i].kind = KindOrig
 		}
 	}
 	var vals []Value
@@ -337,7 +323,7 @@ func MatchGoldenLocale(t testing.TB, want, got []byte, style, input, locale stri
 		return nil
 	}
 	checkValues(t, segs, vals, maxes, style, names)
-	checkCoreValues(t, segs, vals, maxes, style, input, names)
+	checkCoreValues(t, segs, vals, maxes, style, names)
 	checkSweepValues(t, segs, vals, style)
 	checkWooValues(t, segs, vals)
 	checkFormValues(t, segs, vals)
@@ -692,7 +678,7 @@ func checkValues(t testing.TB, segs []segment, vals []Value, maxes []int, style 
 		s := holders[i]
 		where := fmt.Sprintf("template line %d, {{%s}}", v.Line, s.raw)
 		switch v.Kind {
-		case KindAny, KindN, KindOrig:
+		case KindAny, KindN:
 			continue // checkSweepValues
 		}
 		if v.Value == "" {

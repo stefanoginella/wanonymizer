@@ -26,7 +26,7 @@ var IP4Pool = ip4Pool
 // checkCoreValues checks the placeholders of the core pack (M-003), as
 // MatchGoldenInput says. The values of every kind are already known to
 // be non-empty printable ASCII that fits max.
-func checkCoreValues(t testing.TB, segs []segment, vals []Value, maxes []int, style, input string, lists *localeNames) {
+func checkCoreValues(t testing.TB, segs []segment, vals []Value, maxes []int, style string, lists *localeNames) {
 	t.Helper()
 	var holders []segment
 	for _, s := range segs {
@@ -61,7 +61,7 @@ func checkCoreValues(t testing.TB, segs []segment, vals []Value, maxes []int, st
 		}
 		switch v.Kind {
 		case KindFirst, KindLast, KindNick, KindAuthor:
-			if input == FileInput && s.user != "-" {
+			if s.user != "-" {
 				checkLinked(t, where, v, s.user, logins, names)
 				continue
 			}
