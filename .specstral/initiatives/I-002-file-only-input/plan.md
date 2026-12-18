@@ -1,7 +1,7 @@
 ---
 id: I-002
 title: file only input
-status: active
+status: released
 ---
 
 ## Summary

@@ -10,7 +10,7 @@ changelog:
 
 ## Summary
 
-M-011 makes wanonymizer read only a regular dump file, plain or gzip: no FILE, `-`, or an empty FILE is a usage error (exit 2), and a pipe, FIFO, directory, device, any path under /dev (by identity, every link hop), or a /proc descriptor path is an open error (exit 1). The input is opened once; the first pass and the run each read it through their own section reader. The one-pass mode, its report lines, the JSON keys `addresses_replaced_before_rules` and `form_values_filled_before_definition`, the stdin tests and fixtures, and the M-009 archives' stdin entries are gone; FILE outputs match the M-011 base byte for byte. Tasks T-01 to T-04 are done; review round 1 fixed F-01 to F-06 and seven Lows. The user approved three AC-test fixes at gate 3 (spec D-06, AC-test commit 68edb45). Verify and CI on draft PR #5 are green. Open: F-13, a Windows rooted-path test whose run CI does not show (check the Windows job once with `-run`); B-044 on the backlog.
+M-011 makes wanonymizer read only a regular dump file, plain or gzip: no FILE, `-`, or an empty FILE is a usage error (exit 2), and a pipe, FIFO, directory, device, any path under /dev (by identity, every link hop), or a /proc descriptor path is an open error (exit 1). The input is opened once; the first pass and the run each read it through their own section reader. The one-pass mode, its report lines, the JSON keys `addresses_replaced_before_rules` and `form_values_filled_before_definition`, the stdin tests and fixtures, and the M-009 archives' stdin entries are gone; FILE outputs match the M-011 base byte for byte. Tasks T-01 to T-04 are done; review round 1 fixed F-01 to F-06 and seven Lows. The user approved three AC-test fixes at gate 3 (spec D-06, AC-test commit 68edb45). Verify and CI on draft PR #5 are green. F-13, a Windows rooted-path test whose run CI does not show, went to the backlog at release (B-045); B-044 on the backlog.
 
 ## Checklist
 
@@ -25,10 +25,6 @@ M-011 makes wanonymizer read only a regular dump file, plain or gzip: no FILE, `
 
 - 6d546aa: go test -short -count=1 -timeout 25m ./cmd/wanonymizer/ ./internal/... → 28 failing, all M-011 AC tests: no FILE and `-` still read stdin (AC-01); non-regular inputs are read, FIFOs block to the 10 s limit, a directory gets the old read error (AC-02); the forms, WooCommerce, extensions, and mix reports still hold the AC-04 keys and lines (AC-03, AC-04); help, README, and docs/packs.md unchanged (AC-05)
 - 68edb45: go test -count=1 -race -run 'TestASignalRunsTheFailurePath|TestAnonymizeRefusesAnInputThatIsNotARegularFile|TestTheReadmeTellsHowToUnpackADumpAndToRunOnTheServer|TestTheDocsSayThatTheToolReadsOnlyAFileAndLinkToLiveHeadings' ./cmd/wanonymizer/, then go test -short ./... → green: the code already meets the fixed tests of D-06 (F-07, F-09, F-10), which only strengthen them; each failed its mutant when proposed
-
-## Blockers
-
-- F-13: closed in text, not proven: `TestRootedPathWithNoDriveReadsTheDump/\dev\site.sql` (fe66966, Windows only) did not run; CI runs it without `-v`, so check the Windows job's log once with `-run` to see it ran and was not skipped.
 
 ## Findings
 
@@ -46,7 +42,7 @@ M-011 makes wanonymizer read only a regular dump file, plain or gzip: no FILE, `
 | F-10 | Medium | medium | no | test quality | cmd/wanonymizer/m011_docs_test.go:248 | missing-ac-test: a README that pipes `xz -dc` into anonymize passes the AC-05 docs tests | fixed in 68edb45 (AC-test fix, D-06) |
 | F-11 | Low | low | no | correctness | internal/dump/input.go:51 | edge-path: a path swapped to a FIFO with no writer between the stat and the open blocks the open (also security) | listed |
 | F-12 | Low | medium | no | security | internal/dump/input.go:41 | broken-access: on macOS a link swapped to /dev/fd/N after the check passes the kind checks | listed (the one open of aabc1b5 keeps both passes on their own offsets) |
-| F-13 | Low | medium | no | data/API contract | internal/dump/input.go:99 | contract-undocumented: on Windows a rooted `\dev\site.sql` was refused as a /dev path | blocker |
+| F-13 | Low | medium | no | data/API contract | internal/dump/input.go:99 | contract-undocumented: on Windows a rooted `\dev\site.sql` was refused as a /dev path | listed, B-045 |
 | F-14 | Low | high | yes | data/API contract | .specstral/architecture/pack-format.md:20 | contract-undocumented: the pack format was said not frozen | fixed in 63c6c1b |
 | F-15 | Low | high | yes | documentation quality | .specstral/architecture/pack-format.md:21 | doc-wrong: known users "on a FILE input" | fixed in 63c6c1b |
 | F-16 | Low | high | yes | documentation quality | .specstral/architecture/structure.md:6 | doc-wrong: the first pass "on a regular file" | fixed in 63c6c1b |
@@ -59,6 +55,12 @@ M-011 makes wanonymizer read only a regular dump file, plain or gzip: no FILE, `
 | F-30 | Low | medium | yes | security | cmd/wanonymizer/anonymize.go:191 | insecure-default: `>> dump.sql` on stdout appends to the run's own input | listed |
 | F-32 | Medium | high | yes | correctness | internal/anonymize/anonymize.go:839 | edge-path: a users table that a config sweeps whole (`action: sweep`) writes the stopping row's earlier values when the first pass stops partway through it | listed, B-044 (its comment corrected in 6e7831f) |
 | F-31 | Low | high | no | test quality | cmd/wanonymizer/cli_test.go:67 | assertion-cannot-fail: "second FILE after -" now passes on the `-` refusal alone | listed (+7 more Low: F-17, F-18, F-19, F-25, F-27, F-28, F-29, unused stdin parameters, frozen tests, or pre-existing) |
+
+## Decisions
+
+| ID | Decision | Why | Rejected alternative |
+|---|---|---|---|
+| D-07 | live write after the merge: `git push origin v0.1.0` (the Release workflow: GitHub release, packages, Homebrew cask) | The user's yes at the release gate | Keep the tag local and push it by hand |
 
 ## Learnings
 
