@@ -2,13 +2,17 @@
 id: M-011
 ---
 
+## Summary
+
+M-011 makes wanonymizer read only a regular dump file, plain or gzip: no FILE, `-`, or an empty FILE is a usage error (exit 2), and a pipe, FIFO, directory, device, any path under /dev (by identity, every link hop), or a /proc descriptor path is an open error (exit 1). The input is opened once; the first pass and the run each read it through their own section reader. The one-pass mode, its report lines, the JSON keys `addresses_replaced_before_rules` and `form_values_filled_before_definition`, the stdin tests and fixtures, and the M-009 archives' stdin entries are gone; FILE outputs match the M-011 base byte for byte. Tasks T-01 to T-04 are done; review round 1 fixed F-01 to F-06 and seven Lows. Open: the Gate 3 blocker on three AC-test fixes (F-07, F-09, F-10), proposed in `.specstral/.local/tmp/m011-ac-test-fixes.patch`; then the re-review, verify, push, and CI.
+
 ## Checklist
 
 - [x] T-01: Refuse every input but a regular file (AC-01, AC-02): 1ac28ef; AC-01, AC-02, and the help test of AC-05 pass; the Linux-only and Windows AC-02 cases wait for CI
 - [x] T-02: Remove the one-pass report lines and JSON keys (AC-04): 7269c25; AC-03 and AC-04 pass
 - [x] T-03: Remove the one-pass branches, the stdin tests and fixtures, and the M-009 archives' stdin entries (AC-03): f03be50; the AC-03 base compare green throughout, memory tests pass; D-01 proof: `m009-base.tar.gz` 60 of 120 entries kept, `m009-base-mixes.tar.gz` 12 of 24, each kept entry equal to the archive at 56f70a9 (header fields and bytes), no stdin entry left
 - [x] T-04: The README and `docs/packs.md` (AC-05): d70e178, with the stdin comments of five pack files (comments only); all tests pass (`go test -short ./...`)
-- [ ] review
+- [x] review: 8 lenses (spec/intent, correctness, security, simplicity, test quality, performance, data/API contract, documentation quality) plus a second test-quality reviewer for the moved tests; 13 verifiers; fix round 1 (aabc1b5..1f563b9, 63c6c1b) and round 2 (fe66966, 6e7831f), each re-reviewed (combined, plus security for round 1); F-07, F-09, F-10 wait on the Gate 3 blocker, F-13 on a Windows run (skipped: UI/a11y: no UI; agent instructions: no prompts, skills, or agent files)
 - [ ] verify
 
 ## AC tests
@@ -17,6 +21,7 @@ id: M-011
 
 ## Blockers
 
+- F-13: closed in text, not proven: `TestRootedPathWithNoDriveReadsTheDump/\dev\site.sql` (fe66966, Windows only) did not run; CI runs it without `-v`, so check the Windows job's log once with `-run` to see it ran and was not skipped.
 - Gate 3: Three review findings ask to change test files that the AC-test commit 6d546aa froze; the test writer's proposal is `.specstral/.local/tmp/m011-ac-test-fixes.patch` (each passes on the code and fails its mutant). F-07 `cmd/wanonymizer/signal_test.go` (the M-002 F-08/D-28 test, moved to FILE input: the signal now lands in the first pass, stdout holds no token, and its asserts pass on empty output): signal once stdout holds the first users row, on a 5,000-row FILE, with the regex that needs output and the prefix check back. F-09 `m011_not_regular_unix_test.go` "a FIFO with a writer" (M-011.AC-02: the FIFO never held data during the runs): write the dump into the FIFO through an O_RDWR end before the runs and read all of it back after. F-10 `m011_docs_test.go` (M-011.AC-05: a README that pipes `xz -dc` into anonymize passed): refuse an unpack piped into anonymize, and require "to a file" or a later `wanonymizer anonymize` run on the unpacked file. Apply all three (a new AC-test commit, the ACs unchanged)?
 
 ## Findings
@@ -35,7 +40,7 @@ id: M-011
 | F-10 | Medium | medium | no | test quality | cmd/wanonymizer/m011_docs_test.go:248 | missing-ac-test: a README that pipes `xz -dc` into anonymize passes the AC-05 docs tests | blocker |
 | F-11 | Low | low | no | correctness | internal/dump/input.go:51 | edge-path: a path swapped to a FIFO with no writer between the stat and the open blocks the open (also security) | listed |
 | F-12 | Low | medium | no | security | internal/dump/input.go:41 | broken-access: on macOS a link swapped to /dev/fd/N after the check passes the kind checks | listed (the one open of aabc1b5 keeps both passes on their own offsets) |
-| F-13 | Low | medium | no | data/API contract | internal/dump/input.go:99 | contract-undocumented: on Windows a rooted `\dev\site.sql` was refused as a /dev path | fixed in aabc1b5 |
+| F-13 | Low | medium | no | data/API contract | internal/dump/input.go:99 | contract-undocumented: on Windows a rooted `\dev\site.sql` was refused as a /dev path | blocker |
 | F-14 | Low | high | yes | data/API contract | .specstral/architecture/pack-format.md:20 | contract-undocumented: the pack format was said not frozen | fixed in 63c6c1b |
 | F-15 | Low | high | yes | documentation quality | .specstral/architecture/pack-format.md:21 | doc-wrong: known users "on a FILE input" | fixed in 63c6c1b |
 | F-16 | Low | high | yes | documentation quality | .specstral/architecture/structure.md:6 | doc-wrong: the first pass "on a regular file" | fixed in 63c6c1b |
@@ -46,6 +51,7 @@ id: M-011
 | F-24 | Low | high | no | simplicity | internal/report/report.go:564 | unneeded-code: `FormValuesWithoutType(n)` always got 1 | fixed in 1f563b9 |
 | F-26 | Low | medium | no | performance | cmd/wanonymizer/display_name_heap_test.go:92 | target-miss: the bound doubled to 10x for a wrong reason; the measured FILE peak is 7.2x (also test quality) | listed |
 | F-30 | Low | medium | yes | security | cmd/wanonymizer/anonymize.go:191 | insecure-default: `>> dump.sql` on stdout appends to the run's own input | listed |
+| F-32 | Medium | high | yes | correctness | internal/anonymize/anonymize.go:839 | edge-path: a users table that a config sweeps whole (`action: sweep`) writes the stopping row's earlier values when the first pass stops partway through it | listed, B-044 (its comment corrected in 6e7831f) |
 | F-31 | Low | high | no | test quality | cmd/wanonymizer/cli_test.go:67 | assertion-cannot-fail: "second FILE after -" now passes on the `-` refusal alone | listed (+7 more Low: F-17, F-18, F-19, F-25, F-27, F-28, F-29, unused stdin parameters, frozen tests, or pre-existing) |
 
 ## Learnings
