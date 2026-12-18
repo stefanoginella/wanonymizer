@@ -534,7 +534,14 @@ type run struct {
 	// passes read them. In the run, firstErr is the first pass's error,
 	// nil for none, and firstStop the count of tokens at which the first
 	// pass stopped on it, -1 for its end: the run stops there too, so
-	// that it never writes a value that the first pass did not read.
+	// that it writes no token after the one that the first pass stopped
+	// on. By default a users row is held until its login, email, display
+	// name, and url are read (ready, urlCol), as the first pass reads
+	// them, so the run writes no value of a row before the first pass
+	// knows its user. A users table that a config sweeps whole (action:
+	// sweep) is not held: where the first pass stops partway through a
+	// row of it, the run still writes that row's values before the stop
+	// token, with its user unknown to the sweep (B-044).
 	tokens    int
 	firstErr  error
 	firstStop int
