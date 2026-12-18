@@ -5,7 +5,7 @@ type: feature
 rigor: strict
 uat: no
 status: building
-spec_hash: 4110b95d63eb9314f14e75d182de66443ec31ef4cc792618f72653cba499ab5b
+spec_hash: f54b786dab7106ad3eebe38fd39aaf424eb5c9047cc76ae20b186fb1a5010e19
 ac_test_commits:
   - 6d546aab382c5b64d0ba2dfffceb57559b302ad9 4110b95d63eb
 ---
@@ -46,3 +46,7 @@ wanonymizer reads a dump from a FILE or from stdin, and on stdin, a pipe, a FIFO
 | D-03 | The refusal wordings: `wanonymizer: anonymize needs a dump FILE; it does not read stdin` (exit 2, then the usage) and `wanonymizer: <input>: cannot open the input: not a regular file; save the dump to a file first` (exit 1) | A user who piped a dump learns the fix from the error, without the README | Short forms: `no FILE given` and `not a regular file` |
 | D-04 | Every path under `/dev` is refused, a regular file under `/dev/shm` too | One rule that is easy to state: `/dev/fd/N` with a file behind it shares its read offset, and a `/dev/shm` user can copy the dump elsewhere | Read a regular file under `/dev/shm`: a longer rule in code, help, and README |
 | D-05 | The README tells a user with an xz, bzip2, zstd, or zip dump to unpack it to a file first, with one example | Piping was their only way in, and the refusal names no format | Say nothing: the user meets the refusal with no next step |
+
+## Amendments
+
+- D-06: AC-test fixes from the review (gate 3, user's yes 2026-12-18), the ACs unchanged: F-07, `signal_test.go` signals once stdout holds the first users row and checks the stdout prefix again; F-09, the AC-02 "FIFO with a writer" case writes the dump into the FIFO before the runs and reads all of it back after; F-10, the AC-05 docs test refuses an unpack piped into anonymize and requires "to a file" or a later run on the unpacked file.

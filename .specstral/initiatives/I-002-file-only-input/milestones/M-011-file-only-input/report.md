@@ -22,7 +22,6 @@ M-011 makes wanonymizer read only a regular dump file, plain or gzip: no FILE, `
 ## Blockers
 
 - F-13: closed in text, not proven: `TestRootedPathWithNoDriveReadsTheDump/\dev\site.sql` (fe66966, Windows only) did not run; CI runs it without `-v`, so check the Windows job's log once with `-run` to see it ran and was not skipped.
-- Gate 3: Three review findings ask to change test files that the AC-test commit 6d546aa froze; the test writer's proposal is `.specstral/.local/tmp/m011-ac-test-fixes.patch` (each passes on the code and fails its mutant). F-07 `cmd/wanonymizer/signal_test.go` (the M-002 F-08/D-28 test, moved to FILE input: the signal now lands in the first pass, stdout holds no token, and its asserts pass on empty output): signal once stdout holds the first users row, on a 5,000-row FILE, with the regex that needs output and the prefix check back. F-09 `m011_not_regular_unix_test.go` "a FIFO with a writer" (M-011.AC-02: the FIFO never held data during the runs): write the dump into the FIFO through an O_RDWR end before the runs and read all of it back after. F-10 `m011_docs_test.go` (M-011.AC-05: a README that pipes `xz -dc` into anonymize passed): refuse an unpack piped into anonymize, and require "to a file" or a later `wanonymizer anonymize` run on the unpacked file. Apply all three (a new AC-test commit, the ACs unchanged)?
 
 ## Findings
 
