@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"path/filepath"
 	"testing"
 
@@ -21,7 +20,7 @@ func TestCreateTableLikeIsReportedAndKeepsTheSourceColumns(t *testing.T) {
 		"'rcnry-like-nice','rcnry.like@mail.test','https://rcnry-like.test','2019-03-04 05:06:07'," +
 		"'1700000000:rcnry-like-key',0,'Rcnry Like Display');\n"
 	reportFile := filepath.Join(t.TempDir(), "report.json")
-	r := runCLI(t, []string{"anonymize", "--report", reportFile}, bytes.NewReader([]byte(dump)), testutil.SeededReader("like"))
+	r := runDump(t, []string{"anonymize", "--report", reportFile}, []byte(dump), testutil.SeededReader("like"))
 	mustExit(t, r, 0)
 	assertNoCanary(t, "stdout", r.stdout, ruledCanary)
 	rep := decodeReport(t, readFile(t, reportFile))

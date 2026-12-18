@@ -69,7 +69,7 @@ func TestTheLiteralRuleWritesItsTextInAColumnAKeyAndAField(t *testing.T) {
 		"INSERT INTO `wp_acme_meta` VALUES (1,'lock','https://orig-shop.test'),(2,'lock','');\n"
 	var stdout, stderr bytes.Buffer
 	opts := anonymize.Options{Version: "test", Pack: p}
-	if err := anonymize.Run(opts, strings.NewReader(in), &stdout, &stderr, testutil.SeededReader("literal")); err != nil {
+	if err := runDump(t, opts, in, &stdout, &stderr, testutil.SeededReader("literal")); err != nil {
 		t.Fatalf("run: %v\n%s", err, stderr.String())
 	}
 	out := stdout.String()

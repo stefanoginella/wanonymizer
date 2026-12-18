@@ -26,7 +26,7 @@ func TestReproDashDashBeforeASpaceByteStops(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			tail := "SET @a = 1 --" + sep + "'\n;\n" + hidden + "SELECT 1 /* ' */;\n"
-			r := runCLI(t, []string{"anonymize"}, bytes.NewReader([]byte(stopBase+tail)), testutil.SeededReader("repro"))
+			r := runDump(t, []string{"anonymize"}, []byte(stopBase+tail), testutil.SeededReader("repro"))
 			leaked := bytes.Contains(r.stdout, []byte("dash.hidden@mail.test"))
 			t.Logf("exit=%d leaked=%v\nstderr:\n%s", r.code, leaked, r.stderr)
 			mustExit(t, r, 1)
@@ -37,7 +37,7 @@ func TestReproDashDashBeforeASpaceByteStops(t *testing.T) {
 	}
 	t.Run("passes -- and a space", func(t *testing.T) {
 		tail := "SET @a = 1 -- '\n;\n" + hidden
-		r := runCLI(t, []string{"anonymize"}, bytes.NewReader([]byte(stopBase+tail)), testutil.SeededReader("repro"))
+		r := runDump(t, []string{"anonymize"}, []byte(stopBase+tail), testutil.SeededReader("repro"))
 		mustExit(t, r, 0)
 		if bytes.Contains(r.stdout, []byte("dash.hidden@mail.test")) {
 			t.Errorf("the raw users row is in the output")

@@ -32,7 +32,7 @@ func TestRunStopsOnAStatementAfterABodyWithANonASCIIKeywordLookalike(t *testing.
 		t.Run(c.name, func(t *testing.T) {
 			chunk := "CREATE PROCEDURE p() BEGIN " + c.body + " END; " + row + ";;"
 			dump := []byte(stopBase + "DELIMITER ;;\n" + chunk + "\nDELIMITER ;\n")
-			r := runCLI(t, []string{"anonymize"}, bytes.NewReader(dump), testutil.SeededReader("repro"))
+			r := runDump(t, []string{"anonymize"}, dump, testutil.SeededReader("repro"))
 			leaked := bytes.Contains(r.stdout, []byte("cnryl.hidden@mail.test"))
 			t.Logf("exit=%d leaked=%v\nstderr:\n%s", r.code, leaked, r.stderr)
 			if r.code == 0 && leaked {
@@ -56,7 +56,7 @@ func TestRunReadsANonASCIIKeywordLookalikeAsAName(t *testing.T) {
 			strings.Replace(stopUsersRow, "VALUES (", "VALUES (5,", 1)},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			r := runCLI(t, []string{"anonymize"}, strings.NewReader(c.dump), testutil.SeededReader("repro"))
+			r := runDump(t, []string{"anonymize"}, []byte(c.dump), testutil.SeededReader("repro"))
 			if r.code != 0 {
 				t.Fatalf("exit %d, want 0\nstderr:\n%s", r.code, r.stderr)
 			}
@@ -73,7 +73,7 @@ func TestRunReadsANonASCIIKeywordLookalikeAsAName(t *testing.T) {
 func TestRunStopsOnAnIntroducerWithANonASCIILetter(t *testing.T) {
 	dump := stopBase + "INSERT INTO `wp_users` VALUES (7902,_bİnary 'cnryi_login','p','n'," +
 		"'cnryi.hidden@mail.test','u','2019-03-04 05:06:07','k',0,'d');\n"
-	r := runCLI(t, []string{"anonymize"}, strings.NewReader(dump), testutil.SeededReader("repro"))
+	r := runDump(t, []string{"anonymize"}, []byte(dump), testutil.SeededReader("repro"))
 	if r.code == 0 {
 		t.Errorf("exit 0, want a stop on the introducer\nstderr:\n%s", r.stderr)
 	}

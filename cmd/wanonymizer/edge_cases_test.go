@@ -39,12 +39,12 @@ func rowValues(t *testing.T, out []byte, table string) [][]string {
 	}
 }
 
-// anonymizeDump runs anonymize on dump from stdin with --report, and
+// anonymizeDump runs anonymize on dump as a FILE with --report, and
 // returns the result and the decoded report.
 func anonymizeDump(t *testing.T, dump string, args ...string) (result, jsonReport, []byte) {
 	t.Helper()
 	reportFile := filepath.Join(t.TempDir(), "report.json")
-	r := runCLI(t, append([]string{"anonymize", "--report", reportFile}, args...), bytes.NewReader([]byte(dump)), testutil.SeededReader(t.Name()))
+	r := runDump(t, append([]string{"anonymize", "--report", reportFile}, args...), []byte(dump), testutil.SeededReader(t.Name()))
 	mustExit(t, r, 0)
 	raw := readFile(t, reportFile)
 	return r, decodeReport(t, raw), raw
@@ -170,10 +170,10 @@ func TestAUsersRowWithAnotherValueCountStops(t *testing.T) {
 		"one value fewer": strings.Replace(stopUsersRow, ",'Rcnry Stop Display')", ")", 1),
 	} {
 		t.Run(name, func(t *testing.T) {
-			dump := []byte(stopHeader + stopUsersTable + row)
-			r := runCLI(t, []string{"anonymize"}, bytes.NewReader(dump), testutil.SeededReader(name))
+			file := dumpFile(t, []byte(stopHeader+stopUsersTable+row))
+			r := runCLI(t, []string{"anonymize", file}, nil, testutil.SeededReader(name))
 			checkFailedRun(t, r, ";")
-			checkStatementError(t, r.stderr, "stdin", 16, "INSERT")
+			checkStatementError(t, r.stderr, file, 16, "INSERT")
 			if !bytes.Contains(r.stderr, []byte("a row whose number of values differs from its CREATE TABLE")) {
 				t.Errorf("stderr does not give the reason; stderr:\n%s", r.stderr)
 			}
@@ -275,7 +275,7 @@ func TestAFailedRunWithReportLeavesNoReportFile(t *testing.T) {
 				if withO {
 					args = append(args, "-o", filepath.Join(dir, "out.sql"))
 				}
-				r := runCLI(t, args, bytes.NewReader(dump), testutil.SeededReader(c.name))
+				r := runDump(t, args, dump, testutil.SeededReader(c.name))
 				if r.code != 1 {
 					t.Errorf("exit code %d, want 1", r.code)
 				}
@@ -290,9 +290,11 @@ func TestAFailedRunWithReportLeavesNoReportFile(t *testing.T) {
 // "wanonymizer: <input>: <reason>", and the failure output ends with the
 // comment line of D-14 and the line that makes an import fail.
 func TestTheErrorWithoutALineAndTheFailureLinesHaveTheirForm(t *testing.T) {
-	r := runCLI(t, []string{"anonymize"}, io.MultiReader(strings.NewReader(stopBase), errReader{}), testutil.SeededReader("read"))
-	if !hasLinePrefix(r.stderr, "wanonymizer: stdin: cannot read the input: ") {
-		t.Errorf("the read error is not \"wanonymizer: stdin: <reason>\"; stderr:\n%s", r.stderr)
+	gz := gzipMembers(t, []byte(stopBase+strings.Repeat(stopUsersRow, 50)), "")
+	cut := writeFile(t, t.TempDir(), "cut.sql.gz", gz[:len(gz)/2])
+	r := runCLI(t, []string{"anonymize", cut}, nil, testutil.SeededReader("read"))
+	if !hasLinePrefix(r.stderr, "wanonymizer: "+cut+": cannot read the input: ") {
+		t.Errorf("the read error is not \"wanonymizer: <input>: <reason>\"; stderr:\n%s", r.stderr)
 	}
 	const tail = "\n-- wanonymizer: the run failed; this dump is incomplete\nwanonymizer: run failed, dump incomplete;\n"
 	if !bytes.HasSuffix(r.stdout, []byte(tail)) {

@@ -1,14 +1,14 @@
 package main
 
 import (
-	"bytes"
 	"path/filepath"
 	"testing"
 
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
 )
 
-// M-004.AC-01 (supersedes M-003.AC-08 and M-002.AC-03), M-004.AC-04:
+// M-004.AC-01 (supersedes M-003.AC-08 and M-002.AC-03), M-004.AC-04,
+// M-011.AC-03 (supersedes M-003.AC-08):
 // each input of M-002 D-06, in each style, comes out as its expected
 // template: every byte that no rule of the core pack and no detector
 // changes as it is, each users value replaced in its style and fitting
@@ -16,9 +16,8 @@ import (
 // email column by its name hint, an ip column a documentation address)
 // with every other statement of those tables kept, and the users
 // columns that the pack does not name swept (acme_token and acme_city
-// emptied by their name hints); and a file, stdin, gzip, and -o FILE
-// give the same bytes, since these dumps hold no name of M-003 D-09 and
-// no value of a user before its users table.
+// emptied by their name hints); and a file, a gzip file, and -o FILE
+// give the same bytes.
 func TestAnonymizeWritesTheGoldenDumpOfEachInput(t *testing.T) {
 	for _, fx := range fixtures {
 		for _, style := range []string{testutil.Realistic, testutil.Synthetic} {
@@ -41,25 +40,20 @@ func TestAnonymizeWritesTheGoldenDumpOfEachInput(t *testing.T) {
 				assertNoCanary(t, "stdout", first.stdout, ruledCanary)
 
 				variants := []struct {
-					name  string
-					args  []string
-					stdin []byte
+					name string
+					args []string
 				}{
-					{"stdin", anonymize(), in},
-					{"stdin as -", anonymize("-"), in},
-					{"gzip file", anonymize(gzFile), nil},
-					{"gzip on stdin", anonymize(), gz},
-					{"-o FILE", anonymize(file, "-o", outFile), nil},
+					{"gzip file", anonymize(gzFile)},
+					{"-o FILE", anonymize(file, "-o", outFile)},
 				}
 				if style == testutil.Realistic {
 					variants = append(variants, struct {
-						name  string
-						args  []string
-						stdin []byte
-					}{"--style realistic", []string{"anonymize", "--style", "realistic", file}, nil})
+						name string
+						args []string
+					}{"--style realistic", []string{"anonymize", "--style", "realistic", file}})
 				}
 				for _, v := range variants {
-					r := runCLI(t, v.args, bytes.NewReader(v.stdin), testutil.SeededReader(seed))
+					r := runCLI(t, v.args, nil, testutil.SeededReader(seed))
 					if r.code != 0 {
 						t.Errorf("%s: exit code %d, want 0; stderr:\n%s", v.name, r.code, r.stderr)
 						continue

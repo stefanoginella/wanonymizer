@@ -12,8 +12,7 @@ import (
 // and a confirmation of the WPForms form template (post 110, post type
 // wpforms-template): the subject and the message of a notification, and
 // the message of a confirmation. Each keeps its text and gets the run's
-// email replacement for its address, on a file, on stdin, and with
-// --strict.
+// email replacement for its address, on a file and with --strict.
 func TestF125WPFormsTemplateTextCanaries(t *testing.T) {
 	type canary struct{ path, orig string }
 	cs := []canary{
@@ -40,7 +39,6 @@ func TestF125WPFormsTemplateTextCanaries(t *testing.T) {
 		extra []string
 	}{
 		{"file", testutil.FileInput, nil},
-		{"stdin", testutil.StdinInput, nil},
 		{"file-strict", testutil.FileInput, []string{"--strict"}},
 	} {
 		r, _ := wooRun(t, in, testutil.Realistic, mode.input, "f125", mode.extra...)

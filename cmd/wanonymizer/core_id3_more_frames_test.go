@@ -91,37 +91,26 @@ func id3MoreDump(want bool) string {
 func TestAnonymizeEmptiesTheOtherID3FrameFieldsOfAttachmentMetadata(t *testing.T) {
 	in := id3MoreDump(false)
 	want := id3MoreDump(true)
-	for _, input := range []string{testutil.FileInput, testutil.StdinInput} {
-		t.Run(input, func(t *testing.T) {
-			args := []string{"anonymize"}
-			var stdin []byte
-			if input == testutil.FileInput {
-				args = append(args, writeFile(t, t.TempDir(), "dump.sql", []byte(in)))
-			} else {
-				stdin = []byte(in)
-			}
-			r := runCLI(t, args, bytes.NewReader(stdin), testutil.SeededReader("id3 more frames "+input))
-			mustExit(t, r, 0)
-			lower := bytes.ToLower(r.stdout)
-			for _, row := range id3Rows {
-				for _, keys := range [][]string{id3FieldsD42, id3FieldsD41, id3FieldsD38} {
-					for _, k := range keys {
-						if bytes.Contains(lower, []byte(id3Marker(row, k))) {
-							t.Errorf("row %s: the field %s keeps its value, want s:0:\"\"", row, k)
-						}
-					}
+	r := runDump(t, []string{"anonymize"}, []byte(in), testutil.SeededReader("id3 more frames file"))
+	mustExit(t, r, 0)
+	lower := bytes.ToLower(r.stdout)
+	for _, row := range id3Rows {
+		for _, keys := range [][]string{id3FieldsD42, id3FieldsD41, id3FieldsD38} {
+			for _, k := range keys {
+				if bytes.Contains(lower, []byte(id3Marker(row, k))) {
+					t.Errorf("row %s: the field %s keeps its value, want s:0:\"\"", row, k)
 				}
 			}
-			if got := string(r.stdout); got != want {
-				i := 0
-				for i < len(got) && i < len(want) && got[i] == want[i] {
-					i++
-				}
-				t.Errorf("output differs from the expected dump at byte %d:\ngot  %q\nwant %q",
-					i, got[i:min(len(got), i+120)], want[i:min(len(want), i+120)])
-			}
-			assertNoCanary(t, "stdout", r.stdout, ruledCanary)
-			assertNoCanary(t, "stderr", r.stderr, ruledCanary)
-		})
+		}
 	}
+	if got := string(r.stdout); got != want {
+		i := 0
+		for i < len(got) && i < len(want) && got[i] == want[i] {
+			i++
+		}
+		t.Errorf("output differs from the expected dump at byte %d:\ngot  %q\nwant %q",
+			i, got[i:min(len(got), i+120)], want[i:min(len(want), i+120)])
+	}
+	assertNoCanary(t, "stdout", r.stdout, ruledCanary)
+	assertNoCanary(t, "stderr", r.stderr, ruledCanary)
 }

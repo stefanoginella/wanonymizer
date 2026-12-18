@@ -48,7 +48,7 @@ const cacheInsert = "INSERT INTO `wp_acme_messages` VALUES "
 // distinct texts, each written twice and each with two phone numbers
 // that no other text holds, so that the matches of their 1,000,000
 // distinct phone windows would fill the cache of phone matches past its
-// bound of about 64 MB, streams through run on stdin, an INSERT larger
+// bound of about 64 MB, streams through run as a FILE, an INSERT larger
 // than 256 MB, with the heap under 256 MB at its peak; the report counts
 // every row with a phone changed in each, and no row of the output holds
 // one of its original phone numbers.

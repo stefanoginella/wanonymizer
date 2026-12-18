@@ -29,7 +29,7 @@ func TestF116EmailSummaryKeepsItsSettings(t *testing.T) {
 		"custom_recipients", "rcnry.ffreport@mail.test", "sending_day", "Mon")
 	in := stopHeader + optionsTable + "INSERT INTO " + bt + "wp_options" + bt + " VALUES (34," +
 		q + "_fluentform_email_report_summary" + q + "," + q + v + q + "," + q + "on" + q + ");\n"
-	r := runCLI(t, []string{"anonymize"}, strings.NewReader(in), testutil.SeededReader("f116"))
+	r := runDump(t, []string{"anonymize"}, []byte(in), testutil.SeededReader("f116"))
 	mustExit(t, r, 0)
 	out := strings.ReplaceAll(string(r.stdout), "\\\"", "\"")
 	t.Logf("row: %s", out[strings.Index(out, "(34,"):])

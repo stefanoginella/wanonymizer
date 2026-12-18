@@ -29,7 +29,6 @@ func TestF121WPFormsMessageAddressReplaced(t *testing.T) {
 		extra []string
 	}{
 		{"file", testutil.FileInput, nil},
-		{"stdin", testutil.StdinInput, nil},
 		{"file-strict", testutil.FileInput, []string{"--strict"}},
 	} {
 		r, _ := wooRun(t, in, testutil.Realistic, mode.input, "f121", mode.extra...)

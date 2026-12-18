@@ -85,7 +85,8 @@ func gfEngineDump(t *testing.T) []byte {
 	return b.Bytes()
 }
 
-// M-008.AC-04 and AC-02 (D-02, D-05, D-06, D-12, D-13): from a FILE, the
+// M-011.AC-04 (supersedes M-008.AC-04), M-008.AC-02 (D-02, D-05, D-06,
+// D-12, D-13): from a FILE, the
 // first pass reads a form definition that the dump writes after its
 // entries, so each entry value takes the rule of its field's type: a
 // logged-in submitter's first, last, and full name equal to her account
@@ -96,16 +97,14 @@ func gfEngineDump(t *testing.T) []byte {
 // (GB, US, and GB written UK), a postcode with no country its digits
 // drawn again, and the country kept; a deleted field and a form with no
 // definition are filler, and both reports count those 2 with no known
-// type. On stdin the same
-// values before the definition are filler, counted as filled before it
-// once it comes, and the form with no definition as having no type.
+// type and no value filled before its definition.
 func TestAFormsBlockTypesEntryValuesBeforeTheirDefinitionFromAFile(t *testing.T) {
 	cfg := writeFile(t, t.TempDir(), "wanonymizer.yaml", []byte(gfEngineConfig))
 	dump := gfEngineDump(t)
 
 	r, raw := wooRun(t, dump, testutil.Realistic, testutil.FileInput, "forms engine file", "--config", cfg)
 	mustExit(t, r, 0)
-	checkFormCounts(t, "FILE", r.stderr, raw, 0, 2)
+	checkFormCounts(t, "FILE", r.stderr, raw, 2)
 	testutil.CheckSerializedValues(t, r.stdout)
 	user := wooRowByID(t, r.stdout, "wp_users", "23")
 	display, email := user[9], user[4]
@@ -142,21 +141,6 @@ func TestAFormsBlockTypesEntryValuesBeforeTheirDefinitionFromAFile(t *testing.T)
 	} {
 		if why := testutil.PostcodeRedrawError(c.cc, c.orig, c.got); why != "" {
 			t.Errorf("%s, 2.5: %q: %s", c.at, c.got, why)
-		}
-	}
-
-	r, raw = wooRun(t, dump, testutil.Realistic, testutil.StdinInput, "forms engine stdin", "--config", cfg)
-	mustExit(t, r, 0)
-	// Before the definition: entry 1's 9 values (the list's 2 cells) and
-	// 10 strings, entry 2's 3, entry 4's 1, entry 5's 2.
-	checkFormCounts(t, "stdin", r.stderr, raw, 16, 1)
-	gf = gfMeta(t, r.stdout, "wp_gf_entry_meta")
-	for _, c := range []struct{ entry, key, orig string }{
-		{"1", "1.3", "Rcnry-Ann"}, {"1", "2.5", "CB1 2AB"}, {"1", "2.6", "United Kingdom"},
-		{"1", "3", "rcnry.ann@mail.test"}, {"2", "2.5", "10001"}, {"3", "1", "Rcnry orphan"},
-	} {
-		if v := gf[c.entry][c.key]; !isFillerOf(v, c.orig) {
-			t.Errorf("stdin, entry %s, %s: %q, want filler of %d bytes", c.entry, c.key, v, len(c.orig))
 		}
 	}
 }
@@ -203,6 +187,8 @@ tables:
 // captcha response emptied) or stay and are swept (the referer); a field
 // that the form lacks is filler, counted. The definition keeps every
 // byte.
+// M-011.AC-04: neither report counts values filled before their
+// definition.
 func TestAFormsBlockRewritesAJSONEntryByItsFieldsAndKeepsItsStructure(t *testing.T) {
 	golden := readTestdata(t, formsFixture+".sql")
 	var b bytes.Buffer
@@ -229,7 +215,7 @@ func TestAFormsBlockRewritesAJSONEntryByItsFieldsAndKeepsItsStructure(t *testing
 	cfg := writeFile(t, t.TempDir(), "wanonymizer.yaml", []byte(ffEngineConfig))
 	r, raw := wooRun(t, dump, testutil.Realistic, testutil.FileInput, "forms engine json", "--config", cfg)
 	mustExit(t, r, 0)
-	checkFormCounts(t, "FILE", r.stderr, raw, 0, 1)
+	checkFormCounts(t, "FILE", r.stderr, raw, 1)
 	if !bytes.Contains(r.stdout, []byte("'"+def+"'")) {
 		t.Errorf("the form definition does not keep its bytes")
 	}
@@ -316,7 +302,8 @@ tables:
 	}
 }
 
-// M-008.AC-04 (D-12): from a FILE, an entry value of a form plugin whose
+// M-011.AC-04 (supersedes M-008.AC-04; M-008 D-12): from a FILE, an
+// entry value of a form plugin whose
 // definitions the dump does not hold at all on its site (a Ninja Forms
 // submission's _field_7 with no nf3_fields) is filler, counted as having
 // no known type, not a value kept and swept.
@@ -331,7 +318,7 @@ tables:
 	dump := formsDumpOf(t, [][2]string{{"wp_postmeta", "(1,40,'_field_7','Rcnry Ninja answer')"}})
 	r, raw := wooRun(t, dump, testutil.Realistic, testutil.FileInput, "forms engine no definition", "--config", cfg)
 	mustExit(t, r, 0)
-	checkFormCounts(t, "FILE", r.stderr, raw, 0, 1)
+	checkFormCounts(t, "FILE", r.stderr, raw, 1)
 	if v := wooMeta(t, r.stdout, "wp_postmeta")["40"]["_field_7"]; !isFillerOf(v, "Rcnry Ninja answer") {
 		t.Errorf("_field_7: %q, want filler of 18 bytes", v)
 	}

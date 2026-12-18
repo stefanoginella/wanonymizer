@@ -29,7 +29,7 @@ func TestCondVersionHiddenRepro(t *testing.T) {
 	users := []string{"rcnry_alice", "rcnry.alice@mail.test", "Rcnry Alice Display"}
 
 	t.Run("control plain sql_mode", func(t *testing.T) {
-		r := runCLI(t, []string{"anonymize"}, bytes.NewReader(trigger("SET sql_mode = 'NO_BACKSLASH_ESCAPES';")), testutil.SeededReader("repro"))
+		r := runDump(t, []string{"anonymize"}, trigger("SET sql_mode = 'NO_BACKSLASH_ESCAPES';"), testutil.SeededReader("repro"))
 		for _, v := range users {
 			if bytes.Contains(r.stdout, []byte(v)) {
 				t.Errorf("stdout holds %q", v)
@@ -37,7 +37,7 @@ func TestCondVersionHiddenRepro(t *testing.T) {
 		}
 	})
 	t.Run("sql_mode hidden by /*!99999", func(t *testing.T) {
-		r := runCLI(t, []string{"anonymize"}, bytes.NewReader(trigger("SET sql_mode = /*!99999 'TRADITIONAL', @w = */ 'NO_BACKSLASH_ESCAPES';")), testutil.SeededReader("repro"))
+		r := runDump(t, []string{"anonymize"}, trigger("SET sql_mode = /*!99999 'TRADITIONAL', @w = */ 'NO_BACKSLASH_ESCAPES';"), testutil.SeededReader("repro"))
 		for _, v := range users {
 			if bytes.Contains(r.stdout, []byte(v)) {
 				t.Errorf("stdout holds the original users value %q", v)
@@ -46,7 +46,7 @@ func TestCondVersionHiddenRepro(t *testing.T) {
 	})
 	t.Run("SET NAMES hidden by /*!99999", func(t *testing.T) {
 		dump := append(append(append([]byte(nil), in[:i]...), "SET NAMES /*!99999 utf8mb4, @w = */ sjis;\n"...), in[i:]...)
-		r := runCLI(t, []string{"anonymize"}, bytes.NewReader(dump), testutil.SeededReader("repro"))
+		r := runDump(t, []string{"anonymize"}, dump, testutil.SeededReader("repro"))
 		if r.code != 1 {
 			t.Errorf("exit %d, want 1: the server runs SET NAMES sjis (D-11)", r.code)
 		}
@@ -61,7 +61,7 @@ func TestCondVersionHiddenRepro(t *testing.T) {
 			"/*!99999 DROP TABLE `wp_users` */;\n" +
 			"/*!99999 " + string(swapped) + " */;\n" +
 			"INSERT INTO `wp_users` VALUES (7,'cnryx_login','$P$Bcnryx','cnryx-nice','cnryx.head@mail.test','note','https://cnryx.test','2019-03-04 05:06:07','',0,'Cnryx Display');\n"
-		r := runCLI(t, []string{"anonymize"}, bytes.NewReader([]byte(dump)), testutil.SeededReader("repro"))
+		r := runDump(t, []string{"anonymize"}, []byte(dump), testutil.SeededReader("repro"))
 		if bytes.Contains(r.stdout, []byte("cnryx.head@mail.test")) {
 			t.Errorf("exit %d: stdout holds the original email, which MySQL 8.4 stores in user_email", r.code)
 		}
@@ -70,7 +70,7 @@ func TestCondVersionHiddenRepro(t *testing.T) {
 		dump := "CREATE TABLE `wp_users` (`ID` bigint unsigned NOT NULL, `user_login` varchar(60) NOT NULL, `user_pass` varchar(255) NOT NULL, `user_nicename` varchar(50) NOT NULL, `user_email` varchar(100) NOT NULL, `user_url` varchar(100) NOT NULL, `user_registered` datetime NOT NULL, `user_activation_key` varchar(255) NOT NULL, `user_status` int NOT NULL, `display_name` varchar(250) NOT NULL);\n" +
 			"ALTER TABLE `wp_users` MODIFY `user_email` varchar(100) NOT NULL /*!99999 , ENGINE=InnoDB */ FIRST;\n" +
 			"INSERT INTO `wp_users` VALUES ('cnryx.moved@mail.test',7,'cnryx_login','$P$Bcnryx','cnryx-nice','https://cnryx.test','2019-03-04 05:06:07','',0,'Cnryx Display');\n"
-		r := runCLI(t, []string{"anonymize"}, bytes.NewReader([]byte(dump)), testutil.SeededReader("repro"))
+		r := runDump(t, []string{"anonymize"}, []byte(dump), testutil.SeededReader("repro"))
 		if bytes.Contains(r.stdout, []byte("cnryx.moved@mail.test")) {
 			t.Errorf("stdout holds the original email, which the server stores in user_email")
 		}

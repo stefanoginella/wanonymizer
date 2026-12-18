@@ -54,7 +54,7 @@ func TestRunStopsOnASpaceByteOfTheCharsetOutsideAString(t *testing.T) {
 				header += "/*!40101 " + c.header + " */;\n"
 			}
 			dump := []byte(header + stopUsersTable + stopUsersRow + strings.Replace(c.tail, "%s", c.sep, 1))
-			r := runCLI(t, []string{"anonymize"}, bytes.NewReader(dump), testutil.SeededReader("repro"))
+			r := runDump(t, []string{"anonymize"}, dump, testutil.SeededReader("repro"))
 			leaked := bytes.Contains(r.stdout, []byte("cnrya.hidden@mail.test"))
 			t.Logf("exit=%d leaked=%v\nstderr:\n%s", r.code, leaked, r.stderr)
 			if r.code == 0 && leaked {
@@ -82,7 +82,7 @@ func TestRunReadsAUTF8NameWithAnA0ByteByTheCharset(t *testing.T) {
 		{"latin1 stops", dumpLine + "/*!40101 SET NAMES latin1 */;\n" + stopUsersTable + stopUsersRow + names, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			r := runCLI(t, []string{"anonymize"}, strings.NewReader(c.dump), testutil.SeededReader("repro"))
+			r := runDump(t, []string{"anonymize"}, []byte(c.dump), testutil.SeededReader("repro"))
 			if c.stop {
 				mustExit(t, r, 1)
 				if !bytes.Contains(r.stderr, []byte("CREATE TABLE: a byte 0xA0 or 0xFF outside a string")) {

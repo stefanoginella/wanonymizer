@@ -25,7 +25,7 @@ func TestRunStopsOnAStatementAfterABodyWithAHandlerCase(t *testing.T) {
 				"DECLARE CONTINUE HANDLER FOR SQLEXCEPTION CASE 1 WHEN 1 THEN SET @x = 1; END CASE; END; " +
 				row + tail
 			dump := []byte(stopBase + "DELIMITER ;;\n" + chunk + "\nDELIMITER ;\n")
-			r := runCLI(t, []string{"anonymize"}, bytes.NewReader(dump), testutil.SeededReader("repro"))
+			r := runDump(t, []string{"anonymize"}, dump, testutil.SeededReader("repro"))
 			leaked := bytes.Contains(r.stdout, []byte("cnryx.hidden@mail.test"))
 			t.Logf("exit=%d leaked=%v\nstderr:\n%s", r.code, leaked, r.stderr)
 			if r.code == 0 && leaked {

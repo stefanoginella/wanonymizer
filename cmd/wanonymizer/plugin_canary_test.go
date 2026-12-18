@@ -51,7 +51,7 @@ func TestPluginColumnValuesInEachLiteralFormStayOutOfTheReports(t *testing.T) {
 	dump := stopHeader + table + row
 
 	reportFile := filepath.Join(t.TempDir(), "report.json")
-	r := runCLI(t, []string{"anonymize", "--report", reportFile}, bytes.NewReader([]byte(dump)), testutil.SeededReader("plugin canary"))
+	r := runDump(t, []string{"anonymize", "--report", reportFile}, []byte(dump), testutil.SeededReader("plugin canary"))
 	mustExit(t, r, 0)
 	for _, c := range order {
 		if !bytes.Contains(r.stdout, []byte(tokens[c])) {

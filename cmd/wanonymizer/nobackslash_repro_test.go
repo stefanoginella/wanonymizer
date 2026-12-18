@@ -30,7 +30,7 @@ func TestNoBackslashEscapesTriggerRepro(t *testing.T) {
 	dump := append(append(append([]byte(nil), in[:i]...), trigger...), in[i:]...)
 	t.Logf("trigger line: %q", "REPLACE(NEW.visitor_email, '\\', '/')")
 
-	r := runCLI(t, []string{"anonymize"}, bytes.NewReader(dump), testutil.SeededReader("repro"))
+	r := runDump(t, []string{"anonymize"}, dump, testutil.SeededReader("repro"))
 	t.Logf("exit code: %d", r.code)
 	t.Logf("stderr: %s", r.stderr)
 	if j := bytes.Index(r.stdout, []byte("INSERT INTO `wp_users`")); j >= 0 {

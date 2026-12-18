@@ -28,7 +28,7 @@ func TestKeyTableColumnWithoutRuleIsSweptAndReported(t *testing.T) {
 		"INSERT INTO `wp_options` VALUES (1,'blogname','Site','yes','" + canary + "');\n"
 
 	reportFile := filepath.Join(t.TempDir(), "report.json")
-	r := runCLI(t, []string{"anonymize", "--report", reportFile}, bytes.NewReader([]byte(in)),
+	r := runDump(t, []string{"anonymize", "--report", reportFile}, []byte(in),
 		testutil.SeededReader("key table column"))
 	mustExit(t, r, 0)
 	data := readFile(t, reportFile)

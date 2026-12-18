@@ -19,7 +19,10 @@ import (
 // reads its bytes in every reading without a copy of each, so that an
 // 8 MiB display_name of 0xE9 bytes (invalid UTF-8, read as each
 // single-byte charset) or of "é" in UTF-8 keeps the peak heap within 5x
-// the value and 16 MB. DN_MIB sets the size in MiB, DN_KIND one kind.
+// the value per reading of the row and 16 MB: a FILE run reads the row
+// twice, in its first pass and in the run, so 10x the value and 16 MB
+// (a copy of each reading peaked at about 65x). DN_MIB sets the size in
+// MiB, DN_KIND one kind.
 func TestALargeNonASCIIDisplayNameStaysInBoundedHeap(t *testing.T) {
 	if testing.Short() {
 		t.Skip("streams an 8 MiB display_name; runs without -short")
@@ -47,6 +50,7 @@ func TestALargeNonASCIIDisplayNameStaysInBoundedHeap(t *testing.T) {
 					"INSERT INTO `wp_users` VALUES (1,'rcnry_dn','$P$Brcnry','rcnry-dn','rcnry.dn@mail.test','https://rcnry.test','2020-01-01 00:00:00','',0,'"),
 				bytes.NewReader(name),
 				strings.NewReader("');\n"))
+			file := readerFile(t, in)
 			runtime.GC()
 			base := heapBytes()
 			var ms0, ms1 runtime.MemStats
@@ -73,7 +77,7 @@ func TestALargeNonASCIIDisplayNameStaysInBoundedHeap(t *testing.T) {
 			var out countingWriter
 			var stderr bytes.Buffer
 			start := time.Now()
-			code := run([]string{"anonymize"}, in, &out, &stderr, testutil.SeededReader("display name heap"))
+			code := run([]string{"anonymize", file}, bytes.NewReader(nil), &out, &stderr, testutil.SeededReader("display name heap"))
 			elapsed := time.Since(start)
 			close(done)
 			wg.Wait()
@@ -85,8 +89,8 @@ func TestALargeNonASCIIDisplayNameStaysInBoundedHeap(t *testing.T) {
 			if code != 0 {
 				t.Fatalf("exit %d; stderr:\n%s", code, stderr.Bytes())
 			}
-			if bound := 5*float64(size) + 16<<20; float64(p) > bound {
-				t.Errorf("peak heap %d MB, want at most %.0f MB (5x the value + 16 MB)", p>>20, bound/(1<<20))
+			if bound := 2*5*float64(size) + 16<<20; float64(p) > bound {
+				t.Errorf("peak heap %d MB, want at most %.0f MB (5x the value in each of the 2 passes + 16 MB)", p>>20, bound/(1<<20))
 			}
 		})
 	}

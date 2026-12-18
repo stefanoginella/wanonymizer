@@ -29,7 +29,7 @@ func actionArgsRun(t *testing.T, rows string) map[string][2]string {
 		"INSERT INTO `wp_actionscheduler_actions` VALUES " + rows + ";\n"
 	var stdout, stderr bytes.Buffer
 	opts := anonymize.Options{Version: "test", Pack: p}
-	if err := anonymize.Run(opts, strings.NewReader(dump), &stdout, &stderr, testutil.SeededReader("action args")); err != nil {
+	if err := runDump(t, opts, dump, &stdout, &stderr, testutil.SeededReader("action args")); err != nil {
 		t.Fatalf("run: %v\n%s", err, stderr.String())
 	}
 	unescape := strings.NewReplacer(`\"`, `"`, `\\`, `\`, `\'`, `'`)

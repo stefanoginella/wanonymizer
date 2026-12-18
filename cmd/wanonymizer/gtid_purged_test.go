@@ -37,7 +37,7 @@ func TestRunKeepsTheGTIDPurgedLineOfAGTIDServerDump(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dump := gtid(tc.set)
-			r := runCLI(t, []string{"anonymize"}, bytes.NewReader(dump), testutil.SeededReader("repro"))
+			r := runDump(t, []string{"anonymize"}, dump, testutil.SeededReader("repro"))
 			if r.code != 0 {
 				t.Fatalf("exit %d, want 0 on a default mysqldump 8.4 dump; stderr:\n%s", r.code, r.stderr)
 			}

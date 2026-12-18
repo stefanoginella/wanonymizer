@@ -47,20 +47,15 @@ func localeFlag(locale string) []string {
 }
 
 // runFixture runs anonymize with args on a fixture of testdata/, as a
-// FILE or on stdin, with the seeded run key of seed.
-func runFixture(t *testing.T, name, input, seed string, args ...string) result {
+// FILE, with the seeded run key of seed.
+func runFixture(t *testing.T, name, seed string, args ...string) result {
 	t.Helper()
-	in := readTestdata(t, name+".sql")
-	args = append([]string{"anonymize"}, args...)
-	if input == testutil.FileInput {
-		args = append(args, writeFile(t, t.TempDir(), "dump.sql", in))
-		return runCLI(t, args, nil, testutil.SeededReader(seed))
-	}
-	return runCLI(t, args, bytes.NewReader(in), testutil.SeededReader(seed))
+	return runDump(t, append([]string{"anonymize"}, args...), readTestdata(t, name+".sql"), testutil.SeededReader(seed))
 }
 
-// M-010.AC-01 (D-02, D-06, D-09; risk: a missed column leaks, P×I 9):
-// each golden fixture, as a FILE and on stdin, with --locale en, fr, or
+// M-011.AC-03 (supersedes M-010.AC-01; M-010 D-02, D-06, D-09; risk: a
+// missed column leaks, P×I 9): each golden fixture, as a FILE, with
+// --locale en, fr, or
 // es, or without --locale, comes out as its template with every realistic
 // display name, first and last name, nickname, comment author, login,
 // slug, email, known user's value, and name-hint value built from the
@@ -74,38 +69,36 @@ func runFixture(t *testing.T, name, input, seed string, args ...string) result {
 func TestAnonymizeDrawsEveryRealisticNameFromTheLocalesLists(t *testing.T) {
 	for _, fx := range localeFixtures {
 		want := readTestdata(t, fx.name+".want.sql")
-		for _, input := range []string{testutil.FileInput, testutil.StdinInput} {
-			t.Run(fx.name+"/"+input, func(t *testing.T) {
-				seed := "m010 locale " + fx.name
-				outs := map[string][]byte{}
-				for _, lr := range localeRuns {
-					what := "--locale " + lr.flag
-					if lr.flag == "" {
-						what = "no --locale"
-					}
-					r := runFixture(t, fx.name, input, seed, localeFlag(lr.flag)...)
-					mustExit(t, r, 0)
-					reps := testutil.MatchGoldenLocale(t, want, r.stdout, testutil.Realistic, input, lr.locale)
-					testutil.CheckSerializedValues(t, r.stdout)
-					if !fx.keepsCanaries {
-						assertNoCanary(t, what+": stdout", r.stdout, ruledCanary, sweptCanary)
-					}
-					assertNoValue(t, what+": stdout", r.stdout, fx.ips)
-					assertNoValue(t, what+": stdout", r.stdout, sweptValues)
-					if lr.locale == testutil.LocaleES {
-						checkTwoSurnames(t, reps)
-					}
-					again := runFixture(t, fx.name, input, seed, localeFlag(lr.flag)...)
-					mustExit(t, again, 0)
-					assertSameBytes(t, what+": a second run with the same seed", r.stdout, again.stdout)
-					outs[lr.flag] = r.stdout
+		t.Run(fx.name, func(t *testing.T) {
+			seed := "m010 locale " + fx.name
+			outs := map[string][]byte{}
+			for _, lr := range localeRuns {
+				what := "--locale " + lr.flag
+				if lr.flag == "" {
+					what = "no --locale"
 				}
-				assertSameBytes(t, "no --locale against --locale en", outs[testutil.LocaleEN], outs[""])
-				if bytes.Equal(outs[testutil.LocaleFR], outs[testutil.LocaleES]) {
-					t.Error("--locale fr and --locale es wrote the same bytes with one seed")
+				r := runFixture(t, fx.name, seed, localeFlag(lr.flag)...)
+				mustExit(t, r, 0)
+				reps := testutil.MatchGoldenLocale(t, want, r.stdout, testutil.Realistic, testutil.FileInput, lr.locale)
+				testutil.CheckSerializedValues(t, r.stdout)
+				if !fx.keepsCanaries {
+					assertNoCanary(t, what+": stdout", r.stdout, ruledCanary, sweptCanary)
 				}
-			})
-		}
+				assertNoValue(t, what+": stdout", r.stdout, fx.ips)
+				assertNoValue(t, what+": stdout", r.stdout, sweptValues)
+				if lr.locale == testutil.LocaleES {
+					checkTwoSurnames(t, reps)
+				}
+				again := runFixture(t, fx.name, seed, localeFlag(lr.flag)...)
+				mustExit(t, again, 0)
+				assertSameBytes(t, what+": a second run with the same seed", r.stdout, again.stdout)
+				outs[lr.flag] = r.stdout
+			}
+			assertSameBytes(t, "no --locale against --locale en", outs[testutil.LocaleEN], outs[""])
+			if bytes.Equal(outs[testutil.LocaleFR], outs[testutil.LocaleES]) {
+				t.Error("--locale fr and --locale es wrote the same bytes with one seed")
+			}
+		})
 	}
 }
 
@@ -177,28 +170,26 @@ func TestAnonymizeLocaleOtherThanEnFrOrEsIsAUsageError(t *testing.T) {
 // M-010.AC-02 (D-02): with --style synthetic, --locale fr and --locale
 // es change nothing: the output dump, the text report on stderr, and the
 // --report JSON are byte for byte those of the run without --locale
-// under the same seed, from a FILE and on stdin.
+// under the same seed, from a FILE.
 func TestAnonymizeSyntheticStyleWritesTheSameBytesWithAnyLocale(t *testing.T) {
 	for _, fx := range localeFixtures {
-		for _, input := range []string{testutil.FileInput, testutil.StdinInput} {
-			t.Run(fx.name+"/"+input, func(t *testing.T) {
-				seed := "m010 synthetic " + fx.name
-				run := func(locale string) (result, []byte) {
-					report := filepath.Join(t.TempDir(), "report.json")
-					args := append([]string{"--style", "synthetic", "--report", report}, localeFlag(locale)...)
-					r := runFixture(t, fx.name, input, seed, args...)
-					mustExit(t, r, 0)
-					return r, readFile(t, report)
-				}
-				base, baseReport := run("")
-				for _, locale := range []string{testutil.LocaleFR, testutil.LocaleES} {
-					r, report := run(locale)
-					what := "--style synthetic --locale " + locale + " against no --locale"
-					assertSameBytes(t, what+": the dump", base.stdout, r.stdout)
-					assertSameBytes(t, what+": the text report", base.stderr, r.stderr)
-					assertSameBytes(t, what+": the --report JSON", baseReport, report)
-				}
-			})
-		}
+		t.Run(fx.name, func(t *testing.T) {
+			seed := "m010 synthetic " + fx.name
+			run := func(locale string) (result, []byte) {
+				report := filepath.Join(t.TempDir(), "report.json")
+				args := append([]string{"--style", "synthetic", "--report", report}, localeFlag(locale)...)
+				r := runFixture(t, fx.name, seed, args...)
+				mustExit(t, r, 0)
+				return r, readFile(t, report)
+			}
+			base, baseReport := run("")
+			for _, locale := range []string{testutil.LocaleFR, testutil.LocaleES} {
+				r, report := run(locale)
+				what := "--style synthetic --locale " + locale + " against no --locale"
+				assertSameBytes(t, what+": the dump", base.stdout, r.stdout)
+				assertSameBytes(t, what+": the text report", base.stderr, r.stderr)
+				assertSameBytes(t, what+": the --report JSON", baseReport, report)
+			}
+		})
 	}
 }

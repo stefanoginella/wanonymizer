@@ -55,7 +55,7 @@ func TestJSONLeafNameFitsColumnUnderLatin1(t *testing.T) {
 			b.WriteString(";\n")
 			var out, errb bytes.Buffer
 			opts := anonymize.Options{Version: "test", Locale: pseudo.LocaleFR}
-			if err := anonymize.Run(opts, strings.NewReader(b.String()), &out, &errb, testutil.SeededReader("json leaf fit latin1")); err != nil {
+			if err := runDump(t, opts, b.String(), &out, &errb, testutil.SeededReader("json leaf fit latin1")); err != nil {
 				t.Fatalf("run failed: %v\nstderr:\n%s", err, errb.String())
 			}
 			ms := fitPayloadOut.FindAllStringSubmatch(out.String(), -1)

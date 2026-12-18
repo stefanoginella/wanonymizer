@@ -10,6 +10,8 @@ import (
 // _field_<id> of its nf_sub post; the same key on another post is
 // another plugin's: it keeps no rule (kept and swept), is not counted,
 // and holds no submitter, from a FILE.
+// M-011.AC-04: neither report counts values filled before their
+// definition.
 func TestNinjaFieldKeysOfAnotherPostKeepNoRule(t *testing.T) {
 	const d = "'2026-12-01 10:00:00'"
 	dump := formsDumpOf(t, [][2]string{
@@ -26,5 +28,5 @@ func TestNinjaFieldKeysOfAnotherPostKeepNoRule(t *testing.T) {
 	if v := pm["50"]["_field_7"]; v != "Kcnry other answer" {
 		t.Errorf("page 50 _field_7: %q, want it kept (another plugin's key)", v)
 	}
-	checkFormCounts(t, "FILE", r.stderr, raw, 0, 0)
+	checkFormCounts(t, "FILE", r.stderr, raw, 0)
 }

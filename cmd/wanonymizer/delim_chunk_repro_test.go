@@ -23,7 +23,7 @@ func TestReproDelimiterChunkHidesInsert(t *testing.T) {
 	for _, h := range heads {
 		t.Run(h, func(t *testing.T) {
 			dump := []byte(stopBase + "DELIMITER ;;\n" + h + "; " + row + ";;\nDELIMITER ;\n")
-			r := runCLI(t, []string{"anonymize"}, bytes.NewReader(dump), testutil.SeededReader("repro"))
+			r := runDump(t, []string{"anonymize"}, dump, testutil.SeededReader("repro"))
 			leaked := bytes.Contains(r.stdout, []byte("rcnry.hidden@mail.test"))
 			t.Logf("exit=%d leaked=%v\nstderr:\n%s", r.code, leaked, r.stderr)
 			if r.code == 0 && leaked {

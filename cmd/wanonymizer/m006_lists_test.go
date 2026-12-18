@@ -194,7 +194,7 @@ func TestAlwaysEntriesInGeneratedValuesKeepEveryOtherByte(t *testing.T) {
 	cfg := writeFile(t, dir, "wanonymizer.yaml", []byte("format: 1\ntables:\n  - suffix: acme_blob\n    action: keep\n"))
 	writeFile(t, dir, "wanonymizer.local.yaml", []byte("format: 1\nalways:\n  - Zorblex\n  - Maison Éclat\n"))
 
-	r := runCLI(t, []string{"anonymize", "--config", cfg}, bytes.NewReader(dump.Bytes()), testutil.SeededReader("always property"))
+	r := runDump(t, []string{"anonymize", "--config", cfg}, dump.Bytes(), testutil.SeededReader("always property"))
 	mustExit(t, r, 0)
 	got := rowCells(t, r.stdout, "wp_acme_blob")
 	if len(got) != rows {
@@ -275,7 +275,7 @@ func TestAnAlwaysFillerFitsTheColumnOfItsValue(t *testing.T) {
 	dump := "/*!40101 SET NAMES utf8mb4 */;\n" +
 		ddl("wp_acme_titles", []string{"`id` bigint unsigned NOT NULL", "`title` varchar(24) NOT NULL"}) +
 		insert("wp_acme_titles", "(1,'"+value+"')")
-	r := runCLI(t, []string{"anonymize", "--config", alwaysOnlyConfig(t)}, strings.NewReader(dump), testutil.SeededReader("always column"))
+	r := runDump(t, []string{"anonymize", "--config", alwaysOnlyConfig(t)}, []byte(dump), testutil.SeededReader("always column"))
 	mustExit(t, r, 0)
 	rows := rowCells(t, r.stdout, "wp_acme_titles")
 	if len(rows) != 1 || len(rows[0]) != 2 {

@@ -288,8 +288,8 @@ var hintCases = []hintCase{
 	{"address part", "city", "Scnryville", emptyCheck},
 }
 
-// M-004.AC-04 (D-04), the test design's grid, with M-010.AC-01 and
-// M-010.AC-05: each kind of name hint, as a column of a table without a
+// M-004.AC-04 (D-04), the test design's grid, with M-011.AC-03
+// (supersedes M-010.AC-01) and M-010.AC-05: each kind of name hint, as a column of a table without a
 // rule, a key without a rule, a key of a serialized array, and a JSON
 // property, holds its kind's replacement whatever its value: secrets
 // and address parts empty, the email rule's replacement, a number of
@@ -360,8 +360,8 @@ var sweptEveryKindValues = []string{
 	"+39 312 345 6789", "020 7946 0123", "93.184.216.34", "2a00:1450:4001:82a::200e", fixtureTokens["@@token-stripe@@"],
 }
 
-// M-004.AC-01 (supersedes M-002.AC-03, M-003.AC-01 to AC-05, M-003.AC-08):
-// the fixture sweep-every-kind holds, in a table without a rule, in a
+// M-004.AC-01 (supersedes M-002.AC-03, M-003.AC-01 to AC-05, M-003.AC-08),
+// M-011.AC-03 (supersedes M-003.AC-08): the fixture sweep-every-kind holds, in a table without a rule, in a
 // plugin key of each table of keys (options, usermeta, postmeta,
 // commentmeta, termmeta, and the multisite site 2 options, sitemeta, and
 // blogmeta), in a plugin column of a users table and of a ruled table
@@ -371,8 +371,7 @@ var sweptEveryKindValues = []string{
 // date, a v-version, a price, an email at a reserved domain, a private
 // address); and, in each place but post content, a whole value equal,
 // in another case, to the login, email, display name, or URL of a user.
-// Each style, from a FILE and from stdin (the users table comes first),
-// gives its template: the email of the same address and the user's
+// Each style, from a FILE, gives its template: the email of the same address and the user's
 // replacements everywhere, D-06 numbers, addresses of 240.0.0.0/4 and
 // 2001:db8::/32 (M-010.AC-05), the token cut out, and every other byte as
 // it is.
@@ -380,22 +379,14 @@ func TestAnonymizeSweepsEveryDetectedKindInEachSweptPlace(t *testing.T) {
 	in := readTestdata(t, "sweep-every-kind.sql")
 	want := readTestdata(t, "sweep-every-kind.want.sql")
 	for _, style := range []string{testutil.Realistic, testutil.Synthetic} {
-		for _, input := range []string{testutil.FileInput, testutil.StdinInput} {
-			t.Run(style+"/"+input, func(t *testing.T) {
-				args := append([]string{"anonymize"}, styleFlag(style)...)
-				var stdin []byte
-				if input == testutil.FileInput {
-					args = append(args, writeFile(t, t.TempDir(), "dump.sql", in))
-				} else {
-					stdin = in
-				}
-				r := runCLI(t, args, bytes.NewReader(stdin), testutil.SeededReader("every kind "+style))
-				mustExit(t, r, 0)
-				testutil.MatchGoldenInput(t, want, r.stdout, style, input)
-				assertNoCanary(t, "stdout", r.stdout, sweptCanary)
-				assertNoValue(t, "stdout", r.stdout, sweptEveryKindValues)
-			})
-		}
+		t.Run(style, func(t *testing.T) {
+			args := append([]string{"anonymize"}, styleFlag(style)...)
+			r := runDump(t, args, in, testutil.SeededReader("every kind "+style))
+			mustExit(t, r, 0)
+			testutil.MatchGolden(t, want, r.stdout, style)
+			assertNoCanary(t, "stdout", r.stdout, sweptCanary)
+			assertNoValue(t, "stdout", r.stdout, sweptEveryKindValues)
+		})
 	}
 }
 
@@ -460,35 +451,20 @@ func TestAnonymizeEmptiesAnUnreadableValueInAPluginKeyAKeptKeyAndAKeptColumn(t *
 
 // M-004.AC-07 (D-03): the text report on stderr gives each swept table
 // the values that a known user changed: from a FILE, 4 in the plugin
-// table before the users table and 4 in the one after it; on stdin, 0
-// before and 4 after.
+// table before the users table and 4 in the one after it.
 func TestTheTextReportCountsTheValuesThatAKnownUserChanged(t *testing.T) {
 	in := readTestdata(t, "sweep-known-users.sql")
-	for _, c := range []struct {
-		input  string
-		before int
-	}{{testutil.FileInput, 4}, {testutil.StdinInput, 0}} {
-		t.Run(c.input, func(t *testing.T) {
-			args := []string{"anonymize"}
-			var stdin []byte
-			if c.input == testutil.FileInput {
-				args = append(args, writeFile(t, t.TempDir(), "dump.sql", in))
-			} else {
-				stdin = in
-			}
-			r := runCLI(t, args, bytes.NewReader(stdin), testutil.SeededReader("known text"))
-			mustExit(t, r, 0)
-			lines := strings.Split(string(r.stderr), "\n")
-			for _, w := range []struct {
-				table string
-				known int
-			}{{"wp_acme_audit", c.before}, {"wp_wpforms_entries", 4}} {
-				if !countsLine(lines, []string{w.table}, []string{"swept"}, 5, &jsonCounts{KnownUser: w.known}) {
-					t.Errorf("no line of the text report names %s, says swept, and holds its 5 rows and %d known user; stderr:\n%s",
-						w.table, w.known, r.stderr)
-				}
-			}
-		})
+	r := runDump(t, []string{"anonymize"}, in, testutil.SeededReader("known text"))
+	mustExit(t, r, 0)
+	lines := strings.Split(string(r.stderr), "\n")
+	for _, w := range []struct {
+		table string
+		known int
+	}{{"wp_acme_audit", 4}, {"wp_wpforms_entries", 4}} {
+		if !countsLine(lines, []string{w.table}, []string{"swept"}, 5, &jsonCounts{KnownUser: w.known}) {
+			t.Errorf("no line of the text report names %s, says swept, and holds its 5 rows and %d known user; stderr:\n%s",
+				w.table, w.known, r.stderr)
+		}
 	}
 }
 

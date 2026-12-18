@@ -17,9 +17,9 @@ func TestTwoSitesDoNotMixPostcodeRules(t *testing.T) {
 		zoneLocationRows("wp_", "(1,1,#GB#,#country#)"))
 	other := twoSitesQ(rateRows("wp_2_", "(1,#GB#,##)") + rateLocationRows("wp_2_", "(1,#SW1A1AA#,1,#postcode#)"))
 	orig := twoSitesQ("(1,1,#billing_postcode#,#SW1A 1AA#)")
-	outOwn, _, repOwn := shopRun(t, own, true)
+	outOwn, _, repOwn := shopRun(t, own)
 	t.Logf("control, one site: kept=%v, original stays=%v", repOwn["addresses_kept_by_rule"], strings.Contains(outOwn, orig))
-	out, _, rep := shopRun(t, own+other, true)
+	out, _, rep := shopRun(t, own+other)
 	if strings.Contains(out, orig) {
 		t.Errorf("the wp_ postcode was kept by the wp_2_ rate rule:\n%s", out)
 	}

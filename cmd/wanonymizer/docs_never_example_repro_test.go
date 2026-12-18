@@ -46,7 +46,7 @@ func TestReproDocsNeverExamplesAreValuesTheSweepReplaces(t *testing.T) {
 	}
 	dump := stopHeader + "CREATE TABLE `wp_acme_docs` (`id` int, `note` text);\n" +
 		"INSERT INTO `wp_acme_docs` VALUES " + strings.Join(rows, ",") + ";\n"
-	r := runCLI(t, []string{"anonymize"}, strings.NewReader(dump), testutil.SeededReader("docs never"))
+	r := runDump(t, []string{"anonymize"}, []byte(dump), testutil.SeededReader("docs never"))
 	mustExit(t, r, 0)
 	for _, e := range entries {
 		if bytes.Contains(r.stdout, []byte(e)) {

@@ -57,7 +57,7 @@ func runNested(t *testing.T, table, charset string, rows []string) (payloads []s
 	b.WriteString(";\n")
 	var out, errb bytes.Buffer
 	opts := anonymize.Options{Version: "test", Locale: pseudo.LocaleFR}
-	if err := anonymize.Run(opts, strings.NewReader(b.String()), &out, &errb, testutil.SeededReader("nested fit")); err != nil {
+	if err := runDump(t, opts, b.String(), &out, &errb, testutil.SeededReader("nested fit")); err != nil {
 		t.Fatalf("run failed: %v\nstderr:\n%s", err, errb.String())
 	}
 	for _, m := range nestedFitOut.FindAllStringSubmatch(out.String(), -1) {

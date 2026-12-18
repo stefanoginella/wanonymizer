@@ -26,7 +26,8 @@ func TestTheReportSaysTheAlwaysListChangedTheSiteDomain(t *testing.T) {
 	}
 }
 
-// M-006.AC-01 (review finding F-07): with --config, the not-checked line
+// M-011.AC-03 (supersedes M-006.AC-01; review finding F-07): with
+// --config, the not-checked line
 // on the tables without a rule names the project config among the
 // sources of rules, in the text and the JSON report.
 func TestTheNotCheckedLineNamesTheProjectConfig(t *testing.T) {

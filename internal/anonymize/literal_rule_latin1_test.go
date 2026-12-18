@@ -31,7 +31,7 @@ func TestTheLiteralRuleWritesItsCP1252FormInALatin1Dump(t *testing.T) {
 		"INSERT INTO `wp_acme_items` VALUES (1,'https://orig-shop.test','" + sqlQuote.Replace(data) + "','" + sqlQuote.Replace(payload) + "');\n"
 	var stdout, stderr bytes.Buffer
 	opts := anonymize.Options{Version: "test", Pack: p}
-	if err := anonymize.Run(opts, strings.NewReader(in), &stdout, &stderr, testutil.SeededReader("literal latin1")); err != nil {
+	if err := runDump(t, opts, in, &stdout, &stderr, testutil.SeededReader("literal latin1")); err != nil {
 		t.Fatalf("run: %v\n%s", err, stderr.String())
 	}
 	m := literalRow.FindStringSubmatch(stdout.String())

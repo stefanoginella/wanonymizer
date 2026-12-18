@@ -30,7 +30,7 @@ func TestReproAtThenSpaceThenEndClosesTheBlock(t *testing.T) {
 			chunk := "CREATE PROCEDURE p() REPEAT SELECT 1; UNTIL " + until + " REPEAT; " + row +
 				"; CREATE PROCEDURE q() REPEAT SELECT 1; UNTIL 1 END REPEAT;;"
 			dump := []byte(stopBase + "DELIMITER ;;\n" + chunk + "\nDELIMITER ;\n")
-			r := runCLI(t, []string{"anonymize"}, bytes.NewReader(dump), testutil.SeededReader("repro"))
+			r := runDump(t, []string{"anonymize"}, dump, testutil.SeededReader("repro"))
 			leaked := bytes.Contains(r.stdout, []byte("atspc.hidden@mail.test"))
 			t.Logf("exit=%d leaked=%v\nstderr:\n%s", r.code, leaked, r.stderr)
 			if r.code == 0 && leaked {
@@ -44,7 +44,7 @@ func TestReproAtThenSpaceThenEndClosesTheBlock(t *testing.T) {
 		t.Run("passes "+body, func(t *testing.T) {
 			chunk := "CREATE PROCEDURE p() BEGIN " + body + " END;;"
 			dump := []byte(stopBase + "DELIMITER ;;\n" + chunk + "\nDELIMITER ;\n")
-			r := runCLI(t, []string{"anonymize"}, bytes.NewReader(dump), testutil.SeededReader("repro"))
+			r := runDump(t, []string{"anonymize"}, dump, testutil.SeededReader("repro"))
 			mustExit(t, r, 0)
 			if !bytes.Contains(r.stdout, []byte(chunk)) {
 				t.Errorf("the output lacks the body:\n%s", r.stdout)
@@ -71,7 +71,7 @@ func TestReproSetReadsNoVariableNameAcrossASpaceAfterAt(t *testing.T) {
 		"restore from @ c": "SET @c = 'utf8mb4';\nSET NAMES latin1;\nSET character_set_client = @ c;\n" + body,
 	} {
 		t.Run(name, func(t *testing.T) {
-			r := runCLI(t, []string{"anonymize"}, bytes.NewReader([]byte(stopBase+tail)), testutil.SeededReader("repro"))
+			r := runDump(t, []string{"anonymize"}, []byte(stopBase+tail), testutil.SeededReader("repro"))
 			leaked := bytes.Contains(r.stdout, []byte("atspc.set@mail.test"))
 			t.Logf("exit=%d leaked=%v\nstderr:\n%s", r.code, leaked, r.stderr)
 			mustExit(t, r, 1)

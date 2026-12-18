@@ -16,7 +16,7 @@ func TestReplaceErrorOutsideUsersNamesTheRow(t *testing.T) {
 		"`blog_id` bigint, `date_registered` datetime);\n" +
 		"INSERT INTO `wp_registration_log` VALUES (1,'a@mail.test','10.0.0.1',1,'2020-01-01 00:00:00');\n"
 	var out, errb bytes.Buffer
-	err := anonymize.Run(anonymize.Options{Version: "test"}, strings.NewReader(in), &out, &errb, testutil.SeededReader("x"))
+	err := runDump(t, anonymize.Options{Version: "test"}, in, &out, &errb, testutil.SeededReader("x"))
 	if err == nil {
 		t.Fatalf("the run did not stop at an IP column of 8 characters")
 	}

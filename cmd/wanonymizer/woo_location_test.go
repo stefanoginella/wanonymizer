@@ -356,77 +356,25 @@ func TestWooCommerceKeepsPostcodesAndCitiesThatRulesNameAndCountsThem(t *testing
 	}
 }
 
-// wooRuleTables are the tables that hold the tax and shipping rules.
-var wooRuleTables = []string{"wp_woocommerce_shipping_zone_locations", "wp_woocommerce_tax_rate_locations",
-	"wp_woocommerce_tax_rates"}
-
-// M-005.AC-07 (D-02): on stdin, in mysqldump order, every address comes
-// before the tax and shipping tables: each gets the postcode and city
-// that a run with no rule gives the same original (the FILE run of the
-// fixture without its rule rows, with the same seed), so a postcode that
-// a rule names is drawn again and every non-empty city is Example City;
-// the run exits 0; the JSON report's addresses_replaced_before_rules
-// and a line of the text report count the 34 addresses with a postcode
-// or a city, and a line advises a FILE. The FILE run of the same fixture
-// (AC-04) is the contrast: it counts none and gives no such advice.
-func TestWooCommerceOnStdinAddressesBeforeTheRulesGetReplacementsOfNoRule(t *testing.T) {
+// M-011.AC-04 (supersedes M-005.AC-07; M-005 D-02): from a FILE, in
+// mysqldump order, where every address comes before the tax and shipping
+// tables, the first pass reads the rules first: the run exits 0, the JSON
+// report has no addresses_replaced_before_rules, and no line of the text
+// report counts addresses replaced before the rules or advises a FILE for
+// the postcodes and tax rules.
+func TestWooCommerceFromAFileCountsNoAddressReplacedBeforeTheRules(t *testing.T) {
 	in := readTestdata(t, wooFixture+".sql")
-	const seed = "woo stdin"
-	r, raw := wooRun(t, in, testutil.Realistic, testutil.StdinInput, seed)
-	mustExit(t, r, 0)
-	noRules, _ := wooRun(t, withoutInserts(t, in, wooRuleTables...), testutil.Realistic, testutil.FileInput, seed)
-	mustExit(t, noRules, 0)
-	inAddr, outAddr, want := wooAddresses(t, in), wooAddresses(t, r.stdout), wooAddresses(t, noRules.stdout)
-	filled := 0
-	for _, key := range sortedKeys(inAddr) {
-		a, b, w := inAddr[key], outAddr[key], want[key]
-		if !a.filled() {
-			continue
-		}
-		filled++
-		if b.Postcode != w.Postcode || b.City != w.City {
-			t.Errorf("%s: postcode and city %q %q on stdin, want %q %q, those of a run with no rule", key, b.Postcode, b.City,
-				w.Postcode, w.City)
-		}
-		if a.City != "" && b.City != exampleCity {
-			t.Errorf("%s: city %q, want %q: no rule was known when it was read", key, b.City, exampleCity)
-		}
-		if a.Postcode != "" {
-			if why := testutil.PostcodeRedrawError(a.Country, a.Postcode, b.Postcode); why != "" {
-				t.Errorf("%s: postcode %q is not drawn again from %q in %s: %s", key, b.Postcode, a.Postcode, a.Country, why)
-			}
-		}
-	}
-	const before = 34
-	if filled != before {
-		t.Fatalf("the fixture holds %d addresses with a postcode or a city, want %d", filled, before)
-	}
-	rep := decodeReport(t, raw)
-	if rep.AddressesReplacedBeforeRules == nil || *rep.AddressesReplacedBeforeRules != before {
-		t.Errorf("the JSON report's addresses_replaced_before_rules is %v, want %d", rep.AddressesReplacedBeforeRules, before)
-	}
-	if lines := reportLines(r.stderr, "address"); !countsLine(lines, []string{strconv.Itoa(before)}, nil, -1, nil) {
-		t.Errorf("no line of the text report counts the %d addresses replaced before the rules:\n%s", before, r.stderr)
-	}
-	advice := func(stderr []byte) []string {
-		var out []string
-		for _, l := range reportLines(stderr, "FILE") {
-			if lower := strings.ToLower(l); strings.Contains(lower, "postcode") || strings.Contains(lower, "tax") {
-				out = append(out, l)
-			}
-		}
-		return out
-	}
-	if len(advice(r.stderr)) == 0 {
-		t.Errorf("no line of the text report advises a FILE for the postcodes and tax rules:\n%s", r.stderr)
-	}
-
-	file, fileRaw := wooRun(t, in, testutil.Realistic, testutil.FileInput, seed)
+	file, fileRaw := wooRun(t, in, testutil.Realistic, testutil.FileInput, "woo file")
 	mustExit(t, file, 0)
-	if got := derefInt(decodeReport(t, fileRaw).AddressesReplacedBeforeRules); got != 0 {
-		t.Errorf("a FILE run counts %d addresses replaced before the rules, want 0", got)
+	if rep := decodeReport(t, fileRaw); rep.AddressesReplacedBeforeRules != nil {
+		t.Errorf("a FILE run's JSON report has addresses_replaced_before_rules %d, want no such key", *rep.AddressesReplacedBeforeRules)
 	}
-	if lines := advice(file.stderr); len(lines) > 0 {
-		t.Errorf("a FILE run advises a FILE: %q", lines)
+	if lines := reportLines(file.stderr, "addresses replaced before"); len(lines) > 0 {
+		t.Errorf("a FILE run counts addresses replaced before the rules: %q", lines)
+	}
+	for _, l := range reportLines(file.stderr, "FILE") {
+		if lower := strings.ToLower(l); strings.Contains(lower, "postcode") || strings.Contains(lower, "tax") {
+			t.Errorf("a FILE run advises a FILE: %q", l)
+		}
 	}
 }

@@ -30,7 +30,7 @@ func TestUnseenVariableSQLModeLeakRepro(t *testing.T) {
 				"DELIMITER ;\n" +
 				"/*!50003 SET sql_mode              = @saved_sql_mode */ ;\n\n"
 			dump := append(append(append([]byte(nil), in[:i]...), trigger...), in[i:]...)
-			r := runCLI(t, []string{"anonymize"}, bytes.NewReader(dump), testutil.SeededReader("repro"))
+			r := runDump(t, []string{"anonymize"}, dump, testutil.SeededReader("repro"))
 			t.Logf("exit code: %d", r.code)
 			for _, v := range []string{"rcnry_alice", "rcnry.alice@mail.test", "Rcnry Alice Display"} {
 				if bytes.Contains(r.stdout, []byte(v)) {

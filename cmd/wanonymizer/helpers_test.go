@@ -187,6 +187,39 @@ func runCLI(t *testing.T, args []string, stdin, random io.Reader) result {
 	return result{code: code, stdout: stdout.Bytes(), stderr: stderr.Bytes()}
 }
 
+// runDump runs the command line args with dump as its FILE, named after
+// args: anonymize reads a dump only from a regular file (M-011).
+func runDump(t *testing.T, args []string, dump []byte, random io.Reader) result {
+	t.Helper()
+	return runCLI(t, append(slices.Clone(args), dumpFile(t, dump)), nil, random)
+}
+
+// dumpFile writes dump to dump.sql in a new temporary folder and returns
+// its path.
+func dumpFile(t *testing.T, dump []byte) string {
+	t.Helper()
+	return writeFile(t, t.TempDir(), "dump.sql", dump)
+}
+
+// readerFile writes what r gives, a generated dump, to dump.sql in a new
+// temporary folder and returns its path.
+func readerFile(t *testing.T, r io.Reader) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "dump.sql")
+	f, err := os.Create(path) //nolint:gosec // G304: a file of the test's temporary folder
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.Copy(f, r); err != nil {
+		_ = f.Close()
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
 func mustExit(t *testing.T, r result, code int) {
 	t.Helper()
 	if r.code != code {
@@ -324,10 +357,11 @@ type jsonReport struct {
 	SweptTables       []jsonSweptTable       `json:"swept_tables"`
 	SweptColumns      []jsonSweptColumn      `json:"swept_columns"`
 	NotChecked        []string               `json:"not_checked"`
-	// The counters of the WooCommerce pack (M-005.AC-05, AC-07): the
-	// addresses whose postcode or city a rule kept (D-12), and on stdin
-	// the addresses replaced before the tax and shipping tables (D-02).
-	// A new key does not raise "format"; nil when the report has none.
+	// The counter of the WooCommerce pack (M-005.AC-05): the addresses
+	// whose postcode or city a rule kept (D-12). A new key does not raise
+	// "format"; nil when the report has none. AddressesReplacedBeforeRules
+	// is the key of a one-pass read that M-011.AC-04 removes: decoded so
+	// that a test sees it is not there.
 	AddressesKeptByRule          *int `json:"addresses_kept_by_rule"`
 	AddressesReplacedBeforeRules *int `json:"addresses_replaced_before_rules"`
 	// The keys of the project config (M-006), on a run with --config: the
@@ -340,12 +374,12 @@ type jsonReport struct {
 	ConfigOverrides []jsonConfigOverride `json:"config_overrides"`
 	AlwaysReplaced  *int                 `json:"always_replaced"`
 	NeverKept       *int                 `json:"never_kept"`
-	// The counters of the forms packs (M-008.AC-04): the entry values
-	// filled because their form definition comes later in the dump, on
-	// stdin (D-06), and those filled with no known field type (D-12).
-	// Both keys are there, 0 included, when the run met an entry value of
-	// a form pack, and neither is there when it met none; a new key does
-	// not raise "format".
+	// The counter of the forms packs (M-008.AC-04): the entry values
+	// filled with no known field type (D-12), there, 0 included, when the
+	// run met an entry value of a form pack, and not there when it met
+	// none; a new key does not raise "format".
+	// FormValuesFilledBeforeDefinition is the key of a one-pass read that
+	// M-011.AC-04 removes: decoded so that a test sees it is not there.
 	FormValuesFilledBeforeDefinition *int `json:"form_values_filled_before_definition"`
 	FormValuesWithoutType            *int `json:"form_values_without_type"`
 }

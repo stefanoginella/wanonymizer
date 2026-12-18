@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"cmp"
 	"fmt"
 	"path/filepath"
@@ -224,19 +223,19 @@ func coreReportOf(name string, strict bool) coreReportWant {
 
 // coreReportRun runs a core fixture with --report and returns the run,
 // the report file, and its decoded JSON.
-func coreReportRun(t *testing.T, fx coreFixture, input string, extra ...string) (result, []byte, jsonReport) {
+func coreReportRun(t *testing.T, fx coreFixture, extra ...string) (result, []byte, jsonReport) {
 	t.Helper()
 	reportFile := filepath.Join(t.TempDir(), "report.json")
-	r := coreRun(t, fx, testutil.Realistic, input, "core report "+fx.name, append([]string{"--report", reportFile}, extra...)...)
+	r := coreRun(t, fx, testutil.Realistic, "core report "+fx.name, append([]string{"--report", reportFile}, extra...)...)
 	mustExit(t, r, 0)
 	data := readFile(t, reportFile)
 	return r, data, decodeReport(t, data)
 }
 
-// M-008.AC-06, M-007.AC-06 (supersedes M-005.AC-09, which superseded
-// M-004.AC-07; M-005 D-28): on each core
+// M-011.AC-03 (supersedes M-008.AC-06), M-007.AC-06 (supersedes
+// M-005.AC-09, which superseded M-004.AC-07; M-005 D-28): on each core
 // fixture, with the built-in packs, with and without --strict, from a
-// FILE and from stdin, the --report JSON lists each users table and
+// FILE, the --report JSON lists each users table and
 // ruled table with its rows and its replaced, emptied, kept, and swept
 // columns (post_excerpt of posts replaced, as the WooCommerce pack
 // replaces a shop_order's, and post_name, as the Contact Form 7 pack
@@ -259,38 +258,36 @@ func coreReportRun(t *testing.T, fx coreFixture, input string, extra ...string) 
 func TestAnonymizeReportsEachCoreTableItsKeysAndItsUnreadableValues(t *testing.T) {
 	for _, fx := range coreFixtures {
 		for _, strict := range []bool{false, true} {
-			for _, input := range []string{testutil.FileInput, testutil.StdinInput} {
-				var extra []string
-				mode := "default"
-				if strict {
-					extra, mode = []string{"--strict"}, "strict"
-				}
-				t.Run(fx.name+"/"+mode+"/"+input, func(t *testing.T) {
-					want := coreReportOf(fx.name, strict)
-					in := readTestdata(t, fx.name+".sql")
-					r, data, rep := coreReportRun(t, fx, input, extra...)
-					for what, b := range map[string][]byte{"stderr": r.stderr, "the --report file": data} {
-						assertNoCanary(t, what, b, ruledCanary, keptCanary, removedCanary, sweptCanary)
-						assertNoValue(t, what, b, fx.ips)
-						assertNoValue(t, what, b, sweptValues)
-						assertNoValue(t, what, b, dateValues(in))
-					}
-					checkCoreJSON(t, rep, want, strict)
-					checkCoreText(t, string(r.stderr), rep, want, strict)
-					checkSweepLimits(t, rep.NotChecked, strict)
-					var packs []string
-					for _, l := range rep.NotChecked {
-						if strings.Contains(l, "have rules") {
-							packs = append(packs, l)
-						}
-					}
-					if len(packs) != 1 {
-						t.Errorf("the not_checked lines on the packs with rules are %q, want one", packs)
-					} else if why := packsLineError(packs[0], false); why != "" {
-						t.Errorf("the not_checked line on the packs with rules %q does not name every built-in pack: %s", packs[0], why)
-					}
-				})
+			var extra []string
+			mode := "default"
+			if strict {
+				extra, mode = []string{"--strict"}, "strict"
 			}
+			t.Run(fx.name+"/"+mode, func(t *testing.T) {
+				want := coreReportOf(fx.name, strict)
+				in := readTestdata(t, fx.name+".sql")
+				r, data, rep := coreReportRun(t, fx, extra...)
+				for what, b := range map[string][]byte{"stderr": r.stderr, "the --report file": data} {
+					assertNoCanary(t, what, b, ruledCanary, keptCanary, removedCanary, sweptCanary)
+					assertNoValue(t, what, b, fx.ips)
+					assertNoValue(t, what, b, sweptValues)
+					assertNoValue(t, what, b, dateValues(in))
+				}
+				checkCoreJSON(t, rep, want, strict)
+				checkCoreText(t, string(r.stderr), rep, want, strict)
+				checkSweepLimits(t, rep.NotChecked, strict)
+				var packs []string
+				for _, l := range rep.NotChecked {
+					if strings.Contains(l, "have rules") {
+						packs = append(packs, l)
+					}
+				}
+				if len(packs) != 1 {
+					t.Errorf("the not_checked lines on the packs with rules are %q, want one", packs)
+				} else if why := packsLineError(packs[0], false); why != "" {
+					t.Errorf("the not_checked line on the packs with rules %q does not name every built-in pack: %s", packs[0], why)
+				}
+			})
 		}
 	}
 }
@@ -587,16 +584,16 @@ func countOf(n int, class string) *regexp.Regexp {
 	return regexp.MustCompile(`(^|[^0-9])` + num + ` ` + c + `\b|\b` + c + `: ` + num + `([^0-9]|$)`)
 }
 
-// M-004.AC-07 (supersedes M-003.AC-07; M-003 D-03, D-04, D-09): the
-// not-checked lines say what the sweep does not find, and no longer
+// M-004.AC-07, M-011.AC-04 (supersedes M-003.AC-07; M-003 D-03, D-04):
+// the not-checked lines say what the sweep does not find, and no longer
 // that post content or columns without a rule were kept unchecked; they
 // still give the wp search-replace hint for the kept domain and the wp
-// user update step for a password, and, on stdin only, add one line on
-// the names that do not match the users.
+// user update step for a password, and no line on a one-pass read:
+// none on names drawn on their own and none on the users that the sweep
+// knew so far.
 func TestAnonymizeReportSaysWhatTheCorePackKeepsAndHowToLogIn(t *testing.T) {
 	fx := coreFixtures[0]
-	_, _, file := coreReportRun(t, fx, testutil.FileInput)
-	_, _, stdin := coreReportRun(t, fx, testutil.StdinInput)
+	r, _, file := coreReportRun(t, fx)
 
 	checkSweepLimits(t, file.NotChecked, false)
 	text := strings.ToLower(strings.Join(file.NotChecked, "\n"))
@@ -605,29 +602,8 @@ func TestAnonymizeReportSaysWhatTheCorePackKeepsAndHowToLogIn(t *testing.T) {
 			t.Errorf("no not_checked line names %q: %q", s, file.NotChecked)
 		}
 	}
-	for _, line := range file.NotChecked {
-		if !slices.Contains(stdin.NotChecked, line) {
-			t.Errorf("the stdin run lacks the not_checked line %q of the FILE run", line)
-		}
-	}
-	var extra []string
-	for _, line := range stdin.NotChecked {
-		if !slices.Contains(file.NotChecked, line) {
-			extra = append(extra, line)
-		}
-	}
-	if len(extra) != 1 || len(stdin.NotChecked) != len(file.NotChecked)+1 {
-		t.Fatalf("the stdin run has %d not_checked lines, want the FILE run's %d and one on the names of D-09:\nfile  %q\nstdin %q",
-			len(stdin.NotChecked), len(file.NotChecked), file.NotChecked, stdin.NotChecked)
-	}
-	// The words of AC-07: profile and comment names do not match the
-	// users.
-	line := strings.ToLower(extra[0])
-	for _, s := range []string{"names", "comment", "not match", "users"} {
-		if !strings.Contains(line, s) {
-			t.Errorf("the stdin not_checked line does not say %q: %q", s, extra[0])
-		}
-	}
+	assertNoOnePassLine(t, "the --report JSON's not_checked", []byte(strings.Join(file.NotChecked, "\n")))
+	assertNoOnePassLine(t, "the text report", r.stderr)
 }
 
 // M-004.AC-07 (supersedes M-003.AC-07; M-003 D-12), edge: the swept
@@ -685,7 +661,7 @@ func TestAnonymizeReportNamesKeysWithoutARuleOnlyWhenTheNameIsSafe(t *testing.T)
 	raw := []string{"9f86d081884c", "0123456789ab", "123456", "abcdef", "jane@example.org", "acme key/1"}
 
 	reportFile := filepath.Join(t.TempDir(), "report.json")
-	r := runCLI(t, []string{"anonymize", "--report", reportFile}, bytes.NewReader([]byte(in)), testutil.SeededReader("key names"))
+	r := runDump(t, []string{"anonymize", "--report", reportFile}, []byte(in), testutil.SeededReader("key names"))
 	mustExit(t, r, 0)
 	data := readFile(t, reportFile)
 	for what, b := range map[string][]byte{"stderr": r.stderr, "the --report file": data} {
@@ -774,7 +750,7 @@ func TestAnonymizeReportMasksDigitGroupsInKeyNames(t *testing.T) {
 	in := stopHeader + usermeta + "INSERT INTO `wp_usermeta` VALUES " + strings.Join(rows, ",") + ";\n"
 
 	reportFile := filepath.Join(t.TempDir(), "report.json")
-	r := runCLI(t, []string{"anonymize", "--report", reportFile}, bytes.NewReader([]byte(in)), testutil.SeededReader("digit groups"))
+	r := runDump(t, []string{"anonymize", "--report", reportFile}, []byte(in), testutil.SeededReader("digit groups"))
 	mustExit(t, r, 0)
 	data := readFile(t, reportFile)
 	for what, b := range map[string][]byte{"stderr": r.stderr, "the --report file": data} {

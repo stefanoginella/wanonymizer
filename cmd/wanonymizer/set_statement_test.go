@@ -22,7 +22,8 @@ func TestRunStopsOnASetStatementFor(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			before := stopBase
-			r := runCLI(t, []string{"anonymize"}, strings.NewReader(before+stmt), testutil.SeededReader("setstmt"))
+			file := dumpFile(t, []byte(before+stmt))
+			r := runCLI(t, []string{"anonymize", file}, nil, testutil.SeededReader("setstmt"))
 			if r.code != 1 {
 				t.Fatalf("exit %d, want 1; stderr:\n%s", r.code, r.stderr)
 			}
@@ -30,7 +31,7 @@ func TestRunStopsOnASetStatementFor(t *testing.T) {
 				t.Errorf("stdout holds the original email of the row after FOR")
 			}
 			line := strings.Count(before, "\n") + 1
-			want := "wanonymizer: stdin:" + strconv.Itoa(line) + ": SET STATEMENT: "
+			want := "wanonymizer: " + file + ":" + strconv.Itoa(line) + ": SET STATEMENT: "
 			if !bytes.HasPrefix(r.stderr, []byte(want)) {
 				t.Errorf("stderr %q, want it to start with %q", r.stderr, want)
 			}

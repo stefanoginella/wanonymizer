@@ -11,10 +11,8 @@ import (
 // M-008 F-41 (D-01, D-12): every string of an older Flamingo message's
 // _fields value is ruled by the tag of its posted name: a checkbox's
 // list element by its tag, a name that no tag of the site has filler,
-// counted, from a FILE. On stdin, where postmeta comes before the
-// message's posts row, a name with a tag still takes its tag's rule, and
-// a name with no tag fails closed (D-32): filler, counted, as a _field_
-// key of such a name there.
+// counted, from a FILE, also with postmeta before the message's posts
+// row; M-011.AC-04: no count of values filled before their definition.
 func TestFlamingoFieldsValuesTakeTheirTagsRulesAtEveryDepth(t *testing.T) {
 	ser := func(s string) string { return fmt.Sprintf(`s:%d:\"%s\";`, len(s), s) }
 	const msg, gone = "Rcnry: please ring me at Elm Cottage", "Rcnry Ann Byrne, 12 Elm Row"
@@ -25,21 +23,20 @@ func TestFlamingoFieldsValuesTakeTheirTagsRulesAtEveryDepth(t *testing.T) {
 			"(2,400,'_fields','" + fields + "')"},
 		{"wp_posts", formPostRow("300", "wpcf7_contact_form") + "," + formPostRow("400", "flamingo_inbound")},
 	})
-	for _, in := range []string{testutil.FileInput, testutil.StdinInput} {
-		r, raw := wooRun(t, dump, testutil.Realistic, in, "flamingo _fields "+in)
-		mustExit(t, r, 0)
-		got := plainLeaves(t, "_fields", wooMeta(t, r.stdout, "wp_postmeta")["400"]["_fields"])
-		if !isFillerOf(got["your-message"], msg) {
-			t.Errorf("%s: your-message (a textarea): %q, want filler", in, got["your-message"])
-		}
-		if got["your-topic/0"] != "Kcnry billing" {
-			t.Errorf("%s: your-topic/0 (a checkbox's choice): %q, want it kept", in, got["your-topic/0"])
-		}
-		if !isFillerOf(got["old-question"], gone) {
-			t.Errorf("%s: old-question (no tag): %q, want filler (D-12, D-32)", in, got["old-question"])
-		}
-		checkFormCounts(t, in, r.stderr, raw, 0, 1)
+	in := "FILE"
+	r, raw := wooRun(t, dump, testutil.Realistic, testutil.FileInput, "flamingo _fields file")
+	mustExit(t, r, 0)
+	got := plainLeaves(t, "_fields", wooMeta(t, r.stdout, "wp_postmeta")["400"]["_fields"])
+	if !isFillerOf(got["your-message"], msg) {
+		t.Errorf("%s: your-message (a textarea): %q, want filler", in, got["your-message"])
 	}
+	if got["your-topic/0"] != "Kcnry billing" {
+		t.Errorf("%s: your-topic/0 (a checkbox's choice): %q, want it kept", in, got["your-topic/0"])
+	}
+	if !isFillerOf(got["old-question"], gone) {
+		t.Errorf("%s: old-question (no tag): %q, want filler (D-12, D-32)", in, got["old-question"])
+	}
+	checkFormCounts(t, in, r.stderr, raw, 1)
 }
 
 // M-008 D-25: a forms block may name many post types; the run reads the

@@ -21,7 +21,7 @@ func TestReproSwe7IdentBytesHideAUsersRow(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			dump := []byte(dumpLine + stopUsersTable + stopUsersRow + c.body)
-			r := runCLI(t, []string{"anonymize"}, bytes.NewReader(dump), testutil.SeededReader("repro"))
+			r := runDump(t, []string{"anonymize"}, dump, testutil.SeededReader("repro"))
 			leaked := bytes.Contains(r.stdout, []byte("swsev.hidden@mail.test"))
 			t.Logf("exit=%d leaked=%v\nstderr:\n%s", r.code, leaked, r.stderr)
 			if leaked {
@@ -46,7 +46,7 @@ func TestSwe7StopsInEveryCharsetSet(t *testing.T) {
 			"SET: a charset value other than a plain name or string"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			r := runCLI(t, []string{"anonymize"}, bytes.NewReader([]byte(stopBase+c.stmt)), testutil.SeededReader("repro"))
+			r := runDump(t, []string{"anonymize"}, []byte(stopBase+c.stmt), testutil.SeededReader("repro"))
 			mustExit(t, r, 1)
 			if !bytes.Contains(r.stderr, []byte(c.reason)) {
 				t.Errorf("stderr lacks %q:\n%s", c.reason, r.stderr)

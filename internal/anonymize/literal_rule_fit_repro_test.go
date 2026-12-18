@@ -50,7 +50,7 @@ tables:
 				"INSERT INTO `wp_acme_items` VALUES " + c.row + ";\n"
 			var stdout, stderr bytes.Buffer
 			opts := anonymize.Options{Version: "test", Pack: p}
-			err := anonymize.Run(opts, strings.NewReader(in), &stdout, &stderr, testutil.SeededReader("literal fit"))
+			err := runDump(t, opts, in, &stdout, &stderr, testutil.SeededReader("literal fit"))
 			if err == nil {
 				t.Fatalf("the run went on; output:\n%s", stdout.String())
 			}

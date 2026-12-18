@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -38,31 +37,26 @@ var coreFixtures = []coreFixture{
 	},
 }
 
-// coreRun runs anonymize on a fixture as a FILE or on stdin.
-func coreRun(t *testing.T, fx coreFixture, style, input, seed string, extra ...string) result {
+// coreRun runs anonymize on a fixture as a FILE.
+func coreRun(t *testing.T, fx coreFixture, style, seed string, extra ...string) result {
 	t.Helper()
-	in := readTestdata(t, fx.name+".sql")
 	args := append(append([]string{"anonymize"}, styleFlag(style)...), extra...)
-	if input == testutil.FileInput {
-		args = append(args, writeFile(t, t.TempDir(), "dump.sql", in))
-		return runCLI(t, args, nil, testutil.SeededReader(seed))
-	}
-	return runCLI(t, args, bytes.NewReader(in), testutil.SeededReader(seed))
+	return runDump(t, args, readTestdata(t, fx.name+".sql"), testutil.SeededReader(seed))
 }
 
 // M-004.AC-01 (supersedes M-003.AC-01 to AC-05), M-004.AC-02,
-// M-004.AC-04, M-004.AC-05, M-003.AC-06: each WordPress 7.1 fixture, in
-// each style, from a FILE and from stdin, comes out as its expected
-// template:
+// M-004.AC-04, M-004.AC-05, M-003.AC-06, M-011.AC-03 (supersedes
+// M-003.AC-01, M-003.AC-02): each WordPress 7.1 fixture, in each style,
+// from a FILE, comes out as its expected template:
 //
 //   - usermeta (AC-01): first_name and last_name are the words of the
-//     user's new display name and nickname the new login on a FILE,
-//     names of their own on stdin and for a user ID with no users row,
-//     equal for equal originals; description empty; the D-08 rows and
+//     user's new display name and nickname the new login, names of their
+//     own for a user ID with no users row, equal for equal originals;
+//     description empty; the D-08 rows and
 //     the rows of keys without a rule gone; every core key byte for
 //     byte; usermeta before and after its users table.
-//   - comments (AC-02): comment_author the user's display name (FILE)
-//     or a name equal for equal originals; the email of the same
+//   - comments (AC-02): comment_author the user's display name, or for
+//     a guest a name equal for equal originals; the email of the same
 //     address everywhere, also in another case; a url under
 //     example.com; an IP of the D-07 ranges in the original's family,
 //     equal for equal originals; comment_agent empty; filler of the
@@ -111,99 +105,15 @@ func coreRun(t *testing.T, fx coreFixture, style, input, seed string, extra ...s
 func TestAnonymizeCoreDumpsMatchTheirTemplates(t *testing.T) {
 	for _, fx := range coreFixtures {
 		for _, style := range []string{testutil.Realistic, testutil.Synthetic} {
-			for _, input := range []string{testutil.FileInput, testutil.StdinInput} {
-				t.Run(fx.name+"/"+style+"/"+input, func(t *testing.T) {
-					want := readTestdata(t, fx.name+".want.sql")
-					r := coreRun(t, fx, style, input, "core "+fx.name+" "+style)
-					mustExit(t, r, 0)
-					testutil.MatchGoldenInput(t, want, r.stdout, style, input)
-					testutil.CheckSerializedValues(t, r.stdout)
-					assertNoCanary(t, "stdout", r.stdout, ruledCanary, sweptCanary)
-					assertNoValue(t, "stdout", r.stdout, fx.ips)
-					assertNoValue(t, "stdout", r.stdout, sweptValues)
-				})
-			}
-		}
-	}
-}
-
-// M-004.AC-01 (supersedes M-003.AC-01, M-003.AC-02; D-09): on stdin,
-// the first and last names,
-// nicknames, and comment authors of registered users are names of their
-// own in every install of the dump, also in the hand_ install, whose
-// users table comes before its usermeta and comments: no placeholder of
-// a user holds that user's new name, login, or its words of the same
-// run, as a FILE run gives them.
-//
-// A realistic first or last name of its own is one of about 300 words,
-// so it equals its user's by chance about once in 300 draws: a
-// placeholder fails only when it holds its user's name in both of two
-// runs with other seeds (about once in 100,000). A synthetic first name
-// is User in every run (D-35, M-002 D-04), so only its form is checked.
-func TestAnonymizeOnStdinDrawsProfileAndCommentNamesOfTheirOwn(t *testing.T) {
-	for _, fx := range coreFixtures {
-		for _, style := range []string{testutil.Realistic, testutil.Synthetic} {
 			t.Run(fx.name+"/"+style, func(t *testing.T) {
 				want := readTestdata(t, fx.name+".want.sql")
-				linked := map[int]int{} // placeholder index: the runs in which it holds its user's name
-				var at []testutil.Value
-				checked := map[string]int{}
-				for _, seed := range []string{"names one", "names two"} {
-					r := coreRun(t, fx, style, testutil.StdinInput, seed+" "+fx.name+" "+style)
-					mustExit(t, r, 0)
-					reps := testutil.MatchGoldenInput(t, want, r.stdout, style, testutil.StdinInput)
-					if t.Failed() {
-						t.FailNow()
-					}
-					at = reps
-					logins, names := map[string]string{}, map[string]string{}
-					for _, v := range reps {
-						switch v.Kind {
-						case testutil.KindLogin:
-							logins[v.Group] = v.Value
-						case testutil.KindName:
-							names[v.Group] = v.Value
-						}
-					}
-					clear(checked)
-					for i, v := range reps {
-						switch v.Kind {
-						case testutil.KindFirst, testutil.KindLast, testutil.KindNick, testutil.KindAuthor:
-						default:
-							continue
-						}
-						if v.User == "-" || v.Kind == testutil.KindFirst && style == testutil.Synthetic {
-							continue
-						}
-						login, okLogin := logins[v.User]
-						name, okName := names[v.User]
-						if !okLogin || !okName {
-							t.Fatalf("template line %d: no login or display name of the user group %s", v.Line, v.User)
-						}
-						first, last, _ := strings.Cut(name, " ")
-						own := map[string]string{testutil.KindFirst: first, testutil.KindLast: last,
-							testutil.KindNick: login, testutil.KindAuthor: name}[v.Kind]
-						checked[v.Kind]++
-						if v.Value == own {
-							linked[i]++
-						}
-					}
-				}
-				for _, kind := range []string{testutil.KindFirst, testutil.KindLast, testutil.KindNick, testutil.KindAuthor} {
-					if kind == testutil.KindFirst && style == testutil.Synthetic {
-						continue
-					}
-					if checked[kind] == 0 {
-						t.Errorf("the template has no %s placeholder of a registered user", kind)
-					}
-				}
-				for i, runs := range linked {
-					if runs == 2 {
-						v := at[i]
-						t.Errorf("template line %d: the %s %q is its user's (group %s) new name in both stdin runs; want a name of its own",
-							v.Line, v.Kind, v.Value, v.User)
-					}
-				}
+				r := coreRun(t, fx, style, "core "+fx.name+" "+style)
+				mustExit(t, r, 0)
+				testutil.MatchGolden(t, want, r.stdout, style)
+				testutil.CheckSerializedValues(t, r.stdout)
+				assertNoCanary(t, "stdout", r.stdout, ruledCanary, sweptCanary)
+				assertNoValue(t, "stdout", r.stdout, fx.ips)
+				assertNoValue(t, "stdout", r.stdout, sweptValues)
 			})
 		}
 	}
@@ -282,7 +192,7 @@ func TestAnonymizePostPasswordIsTheFixedValueThatTheReadmeNames(t *testing.T) {
 	for _, fx := range coreFixtures {
 		for _, style := range []string{testutil.Realistic, testutil.Synthetic} {
 			for _, seed := range []string{"one", "two"} {
-				r := coreRun(t, fx, style, testutil.FileInput, "post password "+seed)
+				r := coreRun(t, fx, style, "post password "+seed)
 				mustExit(t, r, 0)
 				reps := testutil.MatchGolden(t, readTestdata(t, fx.name+".want.sql"), r.stdout, style)
 				pass := reps.Of(testutil.KindPostPass)
@@ -310,7 +220,8 @@ func TestAnonymizePostPasswordIsTheFixedValueThatTheReadmeNames(t *testing.T) {
 }
 
 // M-004.AC-01 (supersedes M-003.AC-05, M-003.AC-08), M-004.AC-02,
-// M-004.AC-04, edge: with --prefix wp_2_, only the tables of site 2 get
+// M-004.AC-04, M-011.AC-03 (supersedes M-003.AC-08), edge: from a FILE,
+// with --prefix wp_2_, only the tables of site 2 get
 // rules: their rows follow the rules of their single-site form, and the
 // global tables and the tables of wp_ are tables of another prefix with
 // no rule, so their rows are kept and swept by value and by column name:
@@ -322,24 +233,20 @@ func TestAnonymizePrefixGivesRulesOnlyToTheCoreTablesOfThatPrefix(t *testing.T) 
 	fx := coreFixtures[1]
 	want := readTestdata(t, fx.name+".prefix-wp2.want.sql")
 	for _, style := range []string{testutil.Realistic, testutil.Synthetic} {
-		for _, input := range []string{testutil.FileInput, testutil.StdinInput} {
-			t.Run(style+"/"+input, func(t *testing.T) {
-				r := coreRun(t, fx, style, input, "prefix wp_2_ "+style, "--prefix", "wp_2_")
-				mustExit(t, r, 0)
-				testutil.MatchGoldenInput(t, want, r.stdout, style, input)
-				testutil.CheckSerializedValues(t, r.stdout)
-				assertNoCanary(t, "stdout", r.stdout, sweptCanary)
-				assertNoValue(t, "stdout", r.stdout, fx.ips)
-			})
-		}
+		t.Run(style, func(t *testing.T) {
+			r := coreRun(t, fx, style, "prefix wp_2_ "+style, "--prefix", "wp_2_")
+			mustExit(t, r, 0)
+			testutil.MatchGolden(t, want, r.stdout, style)
+			testutil.CheckSerializedValues(t, r.stdout)
+			assertNoCanary(t, "stdout", r.stdout, sweptCanary)
+			assertNoValue(t, "stdout", r.stdout, fx.ips)
+		})
 	}
 }
 
-// M-004.AC-01 (supersedes M-003.AC-08): the single-site fixture gives
-// one output from a FILE, a
-// gzip FILE, and with -o FILE, and one output on stdin, as - and
-// gzip-compressed, which differs from the FILE's only in the names of
-// D-09 (its template in the stdin form).
+// M-004.AC-01 (supersedes M-003.AC-08), M-011.AC-03 (supersedes
+// M-003.AC-08): the single-site fixture gives one output from a FILE, a
+// gzip FILE, and with -o FILE.
 func TestAnonymizeCoreDumpIsTheSameFromEachInputForm(t *testing.T) {
 	fx := coreFixtures[0]
 	in := readTestdata(t, fx.name+".sql")
@@ -357,7 +264,7 @@ func TestAnonymizeCoreDumpIsTheSameFromEachInputForm(t *testing.T) {
 			}
 			first := runCLI(t, anonymize(file), nil, testutil.SeededReader(seed))
 			mustExit(t, first, 0)
-			testutil.MatchGoldenInput(t, want, first.stdout, style, testutil.FileInput)
+			testutil.MatchGolden(t, want, first.stdout, style)
 
 			gzRun := runCLI(t, anonymize(gzFile), nil, testutil.SeededReader(seed))
 			mustExit(t, gzRun, 0)
@@ -369,22 +276,6 @@ func TestAnonymizeCoreDumpIsTheSameFromEachInputForm(t *testing.T) {
 				t.Errorf("-o FILE: %d bytes on stdout, want none", len(oRun.stdout))
 			}
 			assertSameBytes(t, "-o FILE", first.stdout, readFile(t, outFile))
-
-			stdin := runCLI(t, anonymize(), bytes.NewReader(in), testutil.SeededReader(seed))
-			mustExit(t, stdin, 0)
-			testutil.MatchGoldenInput(t, want, stdin.stdout, style, testutil.StdinInput)
-			for _, v := range []struct {
-				name  string
-				args  []string
-				stdin []byte
-			}{
-				{"stdin as -", anonymize("-"), in},
-				{"gzip on stdin", anonymize(), gz},
-			} {
-				r := runCLI(t, v.args, bytes.NewReader(v.stdin), testutil.SeededReader(seed))
-				mustExit(t, r, 0)
-				assertSameBytes(t, v.name, stdin.stdout, r.stdout)
-			}
 		})
 	}
 }

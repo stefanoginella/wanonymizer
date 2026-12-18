@@ -10,50 +10,36 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
 )
 
-// M-004.AC-03 (D-03): a swept value equal as a whole, without case, to
-// the login, email, display name, or URL of a user of a users table
-// holds that user's replacement of that kind. The fixture holds such
-// values in a plugin table before wp_users (mysqldump order) and in one
-// after it: from a FILE both get the users' replacements; on stdin only
-// the values after the users table do, and those before it stay as they
-// are (their email is at a reserved domain, so no other detector changes
-// it). The login inside a longer value stays in both. The report counts
-// the values that a known user changed.
+// M-011.AC-03 (supersedes M-004.AC-03; M-004 D-03): a swept value equal
+// as a whole, without case, to the login, email, display name, or URL of
+// a user of a users table holds that user's replacement of that kind.
+// The fixture holds such values in a plugin table before wp_users
+// (mysqldump order) and in one after it: from a FILE both get the users'
+// replacements. The login inside a longer value stays in both. The
+// report counts the values that a known user changed.
 func TestAnonymizeGivesAWholeValueOfAKnownUserThatUsersReplacement(t *testing.T) {
 	in := readTestdata(t, "sweep-known-users.sql")
 	want := readTestdata(t, "sweep-known-users.want.sql")
 	for _, style := range []string{testutil.Realistic, testutil.Synthetic} {
-		for _, input := range []string{testutil.FileInput, testutil.StdinInput} {
-			t.Run(style+"/"+input, func(t *testing.T) {
-				dir := t.TempDir()
-				reportFile := filepath.Join(dir, "report.json")
-				args := append(append([]string{"anonymize"}, styleFlag(style)...), "--report", reportFile)
-				var stdin []byte
-				if input == testutil.FileInput {
-					args = append(args, writeFile(t, dir, "dump.sql", in))
-				} else {
-					stdin = in
-				}
-				r := runCLI(t, args, bytes.NewReader(stdin), testutil.SeededReader("known users "+style))
-				mustExit(t, r, 0)
-				testutil.MatchGoldenInput(t, want, r.stdout, style, input)
+		t.Run(style, func(t *testing.T) {
+			dir := t.TempDir()
+			reportFile := filepath.Join(dir, "report.json")
+			args := append(append([]string{"anonymize"}, styleFlag(style)...), "--report", reportFile)
+			r := runDump(t, args, in, testutil.SeededReader("known users "+style))
+			mustExit(t, r, 0)
+			testutil.MatchGolden(t, want, r.stdout, style)
 
-				before := 4
-				if input == testutil.StdinInput {
-					before = 0
-				}
-				rep := decodeReport(t, readFile(t, reportFile))
-				checkTablesWithoutRule(t, rep, []tableWithoutRule{
-					{name: "wp_acme_audit", rows: 5, changed: &jsonCounts{KnownUser: before}},
-					{name: "wp_wpforms_entries", rows: 5, changed: &jsonCounts{KnownUser: 4}},
-				}, false)
-			})
-		}
+			rep := decodeReport(t, readFile(t, reportFile))
+			checkTablesWithoutRule(t, rep, []tableWithoutRule{
+				{name: "wp_acme_audit", rows: 5, changed: &jsonCounts{KnownUser: 4}},
+				{name: "wp_wpforms_entries", rows: 5, changed: &jsonCounts{KnownUser: 4}},
+			}, false)
+		})
 	}
 }
 
 // M-004.AC-06 (D-02): with --strict, each core fixture, in each style,
-// from a FILE and from stdin, comes out as its strict template: every
+// from a FILE, comes out as its strict template: every
 // table without a rule keeps its other statements and has no rows; the
 // rows of every key without a rule are gone; every string value of a
 // column that the pack does not name is empty, its numbers and NULL
@@ -63,18 +49,16 @@ func TestAnonymizeGivesAWholeValueOfAKnownUserThatUsersReplacement(t *testing.T)
 func TestAnonymizeStrictRemovesWhatNoRuleNamesAndSweepsTheRest(t *testing.T) {
 	for _, fx := range coreFixtures {
 		for _, style := range []string{testutil.Realistic, testutil.Synthetic} {
-			for _, input := range []string{testutil.FileInput, testutil.StdinInput} {
-				t.Run(fx.name+"/"+style+"/"+input, func(t *testing.T) {
-					want := readTestdata(t, fx.name+".strict.want.sql")
-					r := coreRun(t, fx, style, input, "strict "+fx.name+" "+style, "--strict")
-					mustExit(t, r, 0)
-					testutil.MatchGoldenInput(t, want, r.stdout, style, input)
-					testutil.CheckSerializedValues(t, r.stdout)
-					assertNoCanary(t, "stdout", r.stdout, ruledCanary, sweptCanary)
-					assertNoValue(t, "stdout", r.stdout, fx.ips)
-					assertNoValue(t, "stdout", r.stdout, sweptValues)
-				})
-			}
+			t.Run(fx.name+"/"+style, func(t *testing.T) {
+				want := readTestdata(t, fx.name+".strict.want.sql")
+				r := coreRun(t, fx, style, "strict "+fx.name+" "+style, "--strict")
+				mustExit(t, r, 0)
+				testutil.MatchGolden(t, want, r.stdout, style)
+				testutil.CheckSerializedValues(t, r.stdout)
+				assertNoCanary(t, "stdout", r.stdout, ruledCanary, sweptCanary)
+				assertNoValue(t, "stdout", r.stdout, fx.ips)
+				assertNoValue(t, "stdout", r.stdout, sweptValues)
+			})
 		}
 	}
 }

@@ -10,13 +10,14 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
 )
 
-// M-006.AC-01 (risks: a pack misses a column, an original in a report):
+// M-011.AC-03 (supersedes M-006.AC-01; risks: a pack misses a column, an
+// original in a report):
 // with --config naming the committed file alone, the fixture's custom
 // plugin table, the plugin column of wp_users, the plugin keys of
 // wp_options and wp_postmeta (a key rule merged into a built-in table,
 // with serialized field rules), and a JSON field rule leave no canary
 // and no original phone number or IP address in the output, on stderr,
-// or in the --report JSON, as a FILE and on stdin; the output matches
+// or in the --report JSON, as a FILE; the output matches
 // site.want.sql, every serialized value reads whole, and the text and
 // JSON reports name the config file and each such table as ruled.
 func TestConfigRulesReplaceThePluginCanariesOfTheFixture(t *testing.T) {
@@ -27,81 +28,78 @@ func TestConfigRulesReplaceThePluginCanariesOfTheFixture(t *testing.T) {
 			t.Fatalf("the fixture does not hold the value %q", v)
 		}
 	}
-	for _, input := range []string{testutil.FileInput, testutil.StdinInput} {
-		t.Run(input, func(t *testing.T) {
-			cfg := configCopy(t, false)
-			r, rep := wooRun(t, in, testutil.Realistic, input, "config rules "+input, "--config", cfg)
-			mustExit(t, r, 0)
-			for _, out := range []struct {
-				what string
-				b    []byte
-			}{{"stdout", r.stdout}, {"stderr", r.stderr}, {"the --report JSON", rep}} {
-				assertNoCanary(t, out.what, out.b, ruledCanary, sweptCanary, removedCanary)
-				assertNoWords(t, out.what, out.b, configValues)
-			}
-			testutil.MatchGoldenInput(t, want, r.stdout, testutil.Realistic, input)
-			testutil.CheckSerializedValues(t, r.stdout)
+	cfg := configCopy(t, false)
+	r, rep := wooRun(t, in, testutil.Realistic, testutil.FileInput, "config rules file", "--config", cfg)
+	mustExit(t, r, 0)
+	for _, out := range []struct {
+		what string
+		b    []byte
+	}{{"stdout", r.stdout}, {"stderr", r.stderr}, {"the --report JSON", rep}} {
+		assertNoCanary(t, out.what, out.b, ruledCanary, sweptCanary, removedCanary)
+		assertNoWords(t, out.what, out.b, configValues)
+	}
+	testutil.MatchGolden(t, want, r.stdout, testutil.Realistic)
+	testutil.CheckSerializedValues(t, r.stdout)
 
-			j := decodeReport(t, rep)
-			if !slices.Equal(j.ConfigFiles, []string{cfg}) {
-				t.Errorf("config_files %q, want the committed file alone %q", j.ConfigFiles, cfg)
+	j := decodeReport(t, rep)
+	if !slices.Equal(j.ConfigFiles, []string{cfg}) {
+		t.Errorf("config_files %q, want the committed file alone %q", j.ConfigFiles, cfg)
+	}
+	if len(reportLines(r.stderr, cfg)) == 0 {
+		t.Errorf("no line of the text report names the config file %s:\n%s", cfg, r.stderr)
+	}
+	orders, ok := reportTable(j.RuledTables, func(u jsonUsersTable) string { return u.Name }, "wp_acme_orders")
+	switch {
+	case !ok:
+		t.Errorf("ruled_tables does not name wp_acme_orders: %+v", j.RuledTables)
+	case orders.Rows != 2:
+		t.Errorf("ruled table wp_acme_orders has %d rows, want 2", orders.Rows)
+	default:
+		for _, c := range []string{"customer_name", "customer_email", "customer_phone", "buyer_ip"} {
+			if !slices.Contains(orders.Replaced, c) {
+				t.Errorf("ruled table wp_acme_orders: replaced %q does not name %s", orders.Replaced, c)
 			}
-			if len(reportLines(r.stderr, cfg)) == 0 {
-				t.Errorf("no line of the text report names the config file %s:\n%s", cfg, r.stderr)
+		}
+	}
+	if len(reportLines(r.stderr, "ruled table wp_acme_orders")) == 0 {
+		t.Errorf("the text report does not name wp_acme_orders as a ruled table:\n%s", r.stderr)
+	}
+	users, ok := reportTable(j.UsersTables, func(u jsonUsersTable) string { return u.Name }, "wp_users")
+	if !ok || !slices.Contains(users.Replaced, "acme_phone") || slices.Contains(users.Swept, "acme_phone") {
+		t.Errorf("users table wp_users: want acme_phone replaced by its config rule, not swept: %+v", users)
+	}
+	for _, k := range []struct {
+		name                        string
+		rows, kept, rewritten, gone int
+	}{
+		{"wp_options", 7, 3, 2, 1},
+		{"wp_postmeta", 3, 2, 1, 0},
+		{"wp_acme_postmeta", 1, 0, 1, 0},
+	} {
+		kt, ok := reportTable(j.KeyTables, func(k jsonKeyTable) string { return k.Name }, k.name)
+		if !ok {
+			t.Errorf("key_tables does not name %s: %+v", k.name, j.KeyTables)
+			continue
+		}
+		if kt.Rows != k.rows || kt.RowsKept != k.kept || kt.RowsRewritten != k.rewritten || kt.RowsRemovedByRule != k.gone {
+			t.Errorf("table of keys %s: %d rows, %d kept, %d rewritten, %d removed by a rule; want %d, %d, %d, %d",
+				k.name, kt.Rows, kt.RowsKept, kt.RowsRewritten, kt.RowsRemovedByRule, k.rows, k.kept, k.rewritten, k.gone)
+		}
+		for _, named := range kt.KeysWithoutRule {
+			if named.Name == "acme_settings" || named.Name == "_acme_contact" {
+				t.Errorf("table of keys %s names the config-ruled key %s as a key without a rule", k.name, named.Name)
 			}
-			orders, ok := reportTable(j.RuledTables, func(u jsonUsersTable) string { return u.Name }, "wp_acme_orders")
-			switch {
-			case !ok:
-				t.Errorf("ruled_tables does not name wp_acme_orders: %+v", j.RuledTables)
-			case orders.Rows != 2:
-				t.Errorf("ruled table wp_acme_orders has %d rows, want 2", orders.Rows)
-			default:
-				for _, c := range []string{"customer_name", "customer_email", "customer_phone", "buyer_ip"} {
-					if !slices.Contains(orders.Replaced, c) {
-						t.Errorf("ruled table wp_acme_orders: replaced %q does not name %s", orders.Replaced, c)
-					}
-				}
-			}
-			if len(reportLines(r.stderr, "ruled table wp_acme_orders")) == 0 {
-				t.Errorf("the text report does not name wp_acme_orders as a ruled table:\n%s", r.stderr)
-			}
-			users, ok := reportTable(j.UsersTables, func(u jsonUsersTable) string { return u.Name }, "wp_users")
-			if !ok || !slices.Contains(users.Replaced, "acme_phone") || slices.Contains(users.Swept, "acme_phone") {
-				t.Errorf("users table wp_users: want acme_phone replaced by its config rule, not swept: %+v", users)
-			}
-			for _, k := range []struct {
-				name                        string
-				rows, kept, rewritten, gone int
-			}{
-				{"wp_options", 7, 3, 2, 1},
-				{"wp_postmeta", 3, 2, 1, 0},
-				{"wp_acme_postmeta", 1, 0, 1, 0},
-			} {
-				kt, ok := reportTable(j.KeyTables, func(k jsonKeyTable) string { return k.Name }, k.name)
-				if !ok {
-					t.Errorf("key_tables does not name %s: %+v", k.name, j.KeyTables)
-					continue
-				}
-				if kt.Rows != k.rows || kt.RowsKept != k.kept || kt.RowsRewritten != k.rewritten || kt.RowsRemovedByRule != k.gone {
-					t.Errorf("table of keys %s: %d rows, %d kept, %d rewritten, %d removed by a rule; want %d, %d, %d, %d",
-						k.name, kt.Rows, kt.RowsKept, kt.RowsRewritten, kt.RowsRemovedByRule, k.rows, k.kept, k.rewritten, k.gone)
-				}
-				for _, named := range kt.KeysWithoutRule {
-					if named.Name == "acme_settings" || named.Name == "_acme_contact" {
-						t.Errorf("table of keys %s names the config-ruled key %s as a key without a rule", k.name, named.Name)
-					}
-				}
-			}
-			for _, tw := range j.TablesWithoutRule {
-				if tw.Name == "wp_acme_orders" {
-					t.Errorf("tables_without_rule names wp_acme_orders, which the config rules")
-				}
-			}
-		})
+		}
+	}
+	for _, tw := range j.TablesWithoutRule {
+		if tw.Name == "wp_acme_orders" {
+			t.Errorf("tables_without_rule names wp_acme_orders, which the config rules")
+		}
 	}
 }
 
-// M-006.AC-01, D-05: a run without --config reads no config, also when
+// M-011.AC-03 (supersedes M-006.AC-01; M-006 D-05): a run without
+// --config reads no config, also when
 // the working directory holds a wanonymizer.yaml and its local file: its
 // output, text report, and JSON report are byte for byte those of the
 // same run in an empty directory.
@@ -127,25 +125,21 @@ func TestARunWithoutConfigReadsNoConfigOfTheWorkingDirectory(t *testing.T) {
 // core's postmeta and in the config's acme_postmeta, takes the config
 // table's rules (a canary under _wp_old_slug, a key that core keeps,
 // becomes filler of its length), while wp_postmeta keeps core's rules
-// (its _wp_old_slug kept byte for byte), as a FILE and on stdin.
+// (its _wp_old_slug kept byte for byte), as a FILE.
 func TestTheLongestSuffixGivesAPluginMetaTableTheConfigRules(t *testing.T) {
 	in := readTestdata(t, configFixture)
-	for _, input := range []string{testutil.FileInput, testutil.StdinInput} {
-		t.Run(input, func(t *testing.T) {
-			r, rep := wooRun(t, in, testutil.Realistic, input, "longest suffix "+input, "--config", configCopy(t, false))
-			mustExit(t, r, 0)
-			acme := keyValues(t, r.stdout, "wp_acme_postmeta", 2, 3)["_wp_old_slug"]
-			if len(acme) != len("rcnry-old-slug") || !reFillerText.MatchString(acme) || strings.Contains(strings.ToLower(acme), ruledCanary) {
-				t.Errorf("wp_acme_postmeta _wp_old_slug is %q, want filler of 14 bytes by the config table acme_postmeta", acme)
-			}
-			if core := keyValues(t, r.stdout, "wp_postmeta", 2, 3)["_wp_old_slug"]; core != "kept-old-slug" {
-				t.Errorf("wp_postmeta _wp_old_slug is %q, want core's keep: kept-old-slug", core)
-			}
-			kt, ok := reportTable(decodeReport(t, rep).KeyTables, func(k jsonKeyTable) string { return k.Name }, "wp_acme_postmeta")
-			if !ok || kt.RowsRewritten != 1 || kt.RowsKept != 0 {
-				t.Errorf("table of keys wp_acme_postmeta: want its one row rewritten by the config rule, got %+v", kt)
-			}
-		})
+	r, rep := wooRun(t, in, testutil.Realistic, testutil.FileInput, "longest suffix file", "--config", configCopy(t, false))
+	mustExit(t, r, 0)
+	acme := keyValues(t, r.stdout, "wp_acme_postmeta", 2, 3)["_wp_old_slug"]
+	if len(acme) != len("rcnry-old-slug") || !reFillerText.MatchString(acme) || strings.Contains(strings.ToLower(acme), ruledCanary) {
+		t.Errorf("wp_acme_postmeta _wp_old_slug is %q, want filler of 14 bytes by the config table acme_postmeta", acme)
+	}
+	if core := keyValues(t, r.stdout, "wp_postmeta", 2, 3)["_wp_old_slug"]; core != "kept-old-slug" {
+		t.Errorf("wp_postmeta _wp_old_slug is %q, want core's keep: kept-old-slug", core)
+	}
+	kt, ok := reportTable(decodeReport(t, rep).KeyTables, func(k jsonKeyTable) string { return k.Name }, "wp_acme_postmeta")
+	if !ok || kt.RowsRewritten != 1 || kt.RowsKept != 0 {
+		t.Errorf("table of keys wp_acme_postmeta: want its one row rewritten by the config rule, got %+v", kt)
 	}
 }
 

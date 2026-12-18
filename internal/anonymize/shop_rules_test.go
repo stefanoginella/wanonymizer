@@ -58,33 +58,23 @@ func zoneLocationRows(prefix, rows string) string {
 		"INSERT INTO `" + prefix + "woocommerce_shipping_zone_locations` VALUES " + rows + ";\n"
 }
 
-// shopRun runs dump with rulesPack, on stdin or from a FILE, and returns
-// its output, its text report, and its JSON report.
-func shopRun(t *testing.T, dump string, file bool) (out, text string, rep map[string]any) {
+// shopRun runs dump with rulesPack, from a FILE, and returns its output,
+// its text report, and its JSON report.
+func shopRun(t *testing.T, dump string) (out, text string, rep map[string]any) {
 	t.Helper()
-	return packRun(t, rulesPack, dump, file)
+	return packRun(t, rulesPack, dump)
 }
 
 // packRun runs dump with the pack, as shopRun does.
-func packRun(t *testing.T, pack, dump string, file bool) (out, text string, rep map[string]any) {
+func packRun(t *testing.T, pack, dump string) (out, text string, rep map[string]any) {
 	t.Helper()
 	p, err := packs.Load([]byte(pack))
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := t.TempDir()
-	opts := anonymize.Options{Version: "test", Pack: p, Report: filepath.Join(dir, "report.json")}
-	var stdin *strings.Reader
-	if file {
-		opts.Input = filepath.Join(dir, "shop.sql")
-		if err := os.WriteFile(opts.Input, []byte(dump), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	} else {
-		stdin = strings.NewReader(dump)
-	}
+	opts := anonymize.Options{Version: "test", Pack: p, Report: filepath.Join(t.TempDir(), "report.json")}
 	var stdout, stderr bytes.Buffer
-	if err := anonymize.Run(opts, stdin, &stdout, &stderr, testutil.SeededReader("shop rules")); err != nil {
+	if err := runDump(t, opts, dump, &stdout, &stderr, testutil.SeededReader("shop rules")); err != nil {
 		t.Fatalf("run: %v", err)
 	}
 	data, err := os.ReadFile(opts.Report)
@@ -97,30 +87,32 @@ func packRun(t *testing.T, pack, dump string, file bool) (out, text string, rep 
 	return stdout.String(), stderr.String(), rep
 }
 
-// M-005.AC-07 (D-02), edge: on stdin, an address read after the tables
-// of the shop's location rules uses them, so a postcode that a rate
-// names exactly stays and is counted as kept by a rule, while the
-// address read before them is drawn as if the shop had no rule and is
-// counted as replaced before the rules, with the advice to give a FILE.
-func TestOnStdinAnAddressAfterTheRuleTablesKeepsItsRule(t *testing.T) {
+// M-011.AC-04 (supersedes M-005.AC-07; M-005 D-02), edge: from a FILE,
+// an address read before the tables of the shop's location rules and one
+// read after them both use them, as the first pass read the rules: a
+// postcode that a rate names exactly stays in both and both count as
+// kept by a rule, the JSON report has no addresses_replaced_before_rules,
+// and the text report counts no address replaced before the rules and
+// gives no advice to give a FILE.
+func TestAnAddressBeforeOrAfterTheRuleTablesKeepsItsRule(t *testing.T) {
 	dump := usermetaRows("wp_", "(1,1,'billing_postcode','SW1A 1AA'),(2,1,'billing_country','GB')") +
 		rateRows("wp_", "(1,'GB','')") + rateLocationRows("wp_", "(1,'SW1A1AA',1,'postcode')") +
 		zoneLocationRows("wp_", "(1,1,'GB','country')") +
 		"INSERT INTO `wp_usermeta` VALUES (3,2,'billing_postcode','SW1A 1AA'),(4,2,'billing_country','GB');\n"
-	out, text, rep := shopRun(t, dump, false)
-	if strings.Contains(out, "(1,1,'billing_postcode','SW1A 1AA')") {
-		t.Errorf("the postcode read before the rules was kept:\n%s", out)
+	out, text, rep := shopRun(t, dump)
+	for _, row := range []string{"(1,1,'billing_postcode','SW1A 1AA')", "(3,2,'billing_postcode','SW1A 1AA')"} {
+		if !strings.Contains(out, row) {
+			t.Errorf("the postcode %s, which a rate names, was not kept:\n%s", row, out)
+		}
 	}
-	if !strings.Contains(out, "(3,2,'billing_postcode','SW1A 1AA')") {
-		t.Errorf("the postcode read after the rules, which a rate names, was not kept:\n%s", out)
+	if rep["addresses_kept_by_rule"] != 2.0 {
+		t.Errorf("addresses_kept_by_rule %v, want 2", rep["addresses_kept_by_rule"])
 	}
-	if rep["addresses_kept_by_rule"] != 1.0 || rep["addresses_replaced_before_rules"] != 1.0 {
-		t.Errorf("addresses_kept_by_rule %v and addresses_replaced_before_rules %v, want 1 and 1",
-			rep["addresses_kept_by_rule"], rep["addresses_replaced_before_rules"])
+	if n, ok := rep["addresses_replaced_before_rules"]; ok {
+		t.Errorf("addresses_replaced_before_rules %v, want no such key", n)
 	}
-	if !strings.Contains(text, "addresses replaced before the tax and shipping rules were read: 1;") ||
-		!strings.Contains(text, "Give the dump as a FILE") {
-		t.Errorf("the text report does not count the address before the rules and advise a FILE:\n%s", text)
+	if strings.Contains(text, "addresses replaced before the tax and shipping rules") || strings.Contains(text, "Give the dump as a FILE") {
+		t.Errorf("the text report counts addresses replaced before the rules or advises a FILE:\n%s", text)
 	}
 }
 
@@ -132,7 +124,7 @@ func TestTheRatesOfTwoSitesWithOneIDStayApart(t *testing.T) {
 	dump := usermetaRows("wp_", "(1,1,'billing_postcode','SW1A 1AA'),(2,1,'billing_country','GB')") +
 		rateRows("wp_", "(1,'GB','')") + rateLocationRows("wp_", "(1,'SW1A1AA',1,'postcode')") +
 		rateRows("wq_", "(1,'US','')") + rateLocationRows("wq_", "(1,'90210',1,'postcode')")
-	out, _, rep := shopRun(t, dump, true)
+	out, _, rep := shopRun(t, dump)
 	if !strings.Contains(out, "(1,1,'billing_postcode','SW1A 1AA')") {
 		t.Errorf("the postcode that a rate of its site names was not kept:\n%s", out)
 	}

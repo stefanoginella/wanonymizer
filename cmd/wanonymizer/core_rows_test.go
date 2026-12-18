@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"fmt"
 	"strings"
 	"testing"
@@ -79,7 +78,7 @@ func TestAnonymizeRemovesRowsOfKeysInEachInsertForm(t *testing.T) {
 			// delimiter; the line end after it stays (M-002 D-16).
 			want := stopHeader + optionsTable + f.insert([]string{mixed[1], mixed[2], mixed[3]}) +
 				f.end[strings.LastIndex(f.end, ";")+1:] + "-- end\n"
-			r := runCLI(t, []string{"anonymize"}, strings.NewReader(in), testutil.SeededReader("forms "+f.name))
+			r := runDump(t, []string{"anonymize"}, []byte(in), testutil.SeededReader("forms "+f.name))
 			mustExit(t, r, 0)
 			if string(r.stdout) != want {
 				t.Errorf("output:\n%q\nwant:\n%q", r.stdout, want)
@@ -120,19 +119,8 @@ func TestAnonymizeFillsALatin1CommentBodyToItsByteLength(t *testing.T) {
 		"'172.16.1.2'", "'"+body+"'", "'rcnry-agent'")
 	want := head + fmt.Sprintf(row, "{{author - latin 255}}", "{{email rcnry.latin@mail.test 100}}", "{{url 200}}",
 		"{{ip4 a 100}}", fmt.Sprintf("{{filler %d 65535}}", len(body)), "''")
-	for _, input := range []string{testutil.FileInput, testutil.StdinInput} {
-		t.Run(input, func(t *testing.T) {
-			args := []string{"anonymize"}
-			var stdin []byte
-			if input == testutil.FileInput {
-				args = append(args, writeFile(t, t.TempDir(), "dump.sql", []byte(in)))
-			} else {
-				stdin = []byte(in)
-			}
-			r := runCLI(t, args, bytes.NewReader(stdin), testutil.SeededReader("latin1 comment"))
-			mustExit(t, r, 0)
-			testutil.MatchGoldenInput(t, []byte(want), r.stdout, testutil.Realistic, input)
-			assertNoCanary(t, "stdout", r.stdout, ruledCanary)
-		})
-	}
+	r := runDump(t, []string{"anonymize"}, []byte(in), testutil.SeededReader("latin1 comment"))
+	mustExit(t, r, 0)
+	testutil.MatchGolden(t, []byte(want), r.stdout, testutil.Realistic)
+	assertNoCanary(t, "stdout", r.stdout, ruledCanary)
 }

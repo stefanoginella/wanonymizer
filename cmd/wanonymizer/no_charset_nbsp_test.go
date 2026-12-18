@@ -19,7 +19,7 @@ func TestReproNoCharsetUTF8NbspEndsAWord(t *testing.T) {
 	body := "DELIMITER ;;\nCREATE PROCEDURE p() REPEAT SELECT 1; UNTIL x\xc2\xa0END REPEAT; " +
 		hidden + "; CREATE PROCEDURE q() REPEAT SELECT 1; UNTIL 1 END REPEAT;;\nDELIMITER ;\n"
 	dump := []byte(dumpLine + stopUsersTable + stopUsersRow + body)
-	r := runCLI(t, []string{"anonymize"}, bytes.NewReader(dump), testutil.SeededReader("repro"))
+	r := runDump(t, []string{"anonymize"}, dump, testutil.SeededReader("repro"))
 	leaked := bytes.Contains(r.stdout, []byte("nocs.hidden@mail.test"))
 	t.Logf("exit=%d leaked=%v\nstderr:\n%s", r.code, leaked, r.stderr)
 	mustExit(t, r, 1)

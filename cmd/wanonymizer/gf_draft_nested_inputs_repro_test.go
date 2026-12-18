@@ -17,6 +17,8 @@ import (
 // the same value in partial_entry does: the first name the user's new
 // first name, the prefix kept, the street the fixed street, the country
 // kept, the postcode drawn again valid for it.
+// M-011.AC-04: neither report counts values filled before their
+// definition.
 func TestGravityFormsDraftNestedInputsTakeTheirInputRules(t *testing.T) {
 	def := `{\"title\":\"Kcnry\",\"id\":1,\"fields\":[` +
 		`{\"type\":\"name\",\"id\":1,\"inputs\":[{\"id\":\"1.2\"},{\"id\":\"1.3\"},{\"id\":\"1.4\"},{\"id\":\"1.6\"},{\"id\":\"1.8\"}]},` +
@@ -57,5 +59,5 @@ func TestGravityFormsDraftNestedInputsTakeTheirInputRules(t *testing.T) {
 	if why := testutil.PostcodeRedrawError("GB", "CB1 2AB", out["submitted_values/2/2.5"]); why != "" {
 		t.Errorf("draft submitted_values/2/2.5: %q: %s", out["submitted_values/2/2.5"], why)
 	}
-	checkFormCounts(t, "FILE", r.stderr, raw, 0, 0)
+	checkFormCounts(t, "FILE", r.stderr, raw, 0)
 }

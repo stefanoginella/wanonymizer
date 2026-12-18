@@ -42,11 +42,6 @@ import (
 //     queued tasks of D-09; the plugins' secret options.
 const formsFixture = "forms"
 
-// formsStdinTemplate is the expected output of the fixture on stdin:
-// forms.want.sql, but for the entry values whose form definition comes
-// later in the dump, which are filler (D-06).
-const formsStdinTemplate = "forms.stdin.want.sql"
-
 // formPackNames are the names of the five form packs in the not-checked
 // line on the packs with rules (M-008.AC-06), beside those of
 // extPackNames.
@@ -63,23 +58,11 @@ var formValues = []string{
 	"99261fb74423779be949c5f5b018cb85", "e12276eb7c11683a2f812de6b164b95f",
 }
 
-// The counts of the fixture that gen-forms.py prints (AC-04): on stdin,
-// the strings of entry values filled before their form definition (the
-// Gravity Forms entry meta of both sites, 25 of entry 1, 10 of entry 2,
-// and 2 of site 2, the 13 of Ada's draft and the 2 of Bea's, and the
-// Fluent Forms 18 entry details and 11 draft strings); and the entry
-// values with no known type from a FILE (the WPForms signature in the
-// entry and in its entry fields, the deleted WPForms field 99, and the
-// Ninja Forms file_upload field), and on stdin those and page 12's
-// _field_kcnry_color, whose post type the run does not know yet (D-32).
-const (
-	formsFilledBeforeDefinition = 81
-	formsWithoutType            = 4
-	formsWithoutTypeOnStdin     = 5
-)
-
-// The text report lines of the two counts of M-008.AC-04, each followed
-// by its count; a line may go on after the count with "; " and advice.
+// The text report lines on the form entry values, each followed by its
+// count; a line may go on after the count with "; " and advice: the
+// count of the values with no known type (M-008.AC-04), and that of the
+// values filled before their form definition, which a run from a FILE
+// no longer prints (M-011.AC-04).
 const (
 	formLineBefore  = "form entry values filled before their form definition: "
 	formLineUntyped = "form entry values filled with no known field type: "
@@ -105,28 +88,28 @@ func formCountLines(stderr []byte, prefix string) []int {
 	return out
 }
 
-// checkFormCounts checks both counts of M-008.AC-04 in the text report
-// on stderr and in the --report JSON raw: one line and one key each,
-// holding before and untyped.
-func checkFormCounts(t *testing.T, what string, stderr, raw []byte, before, untyped int) {
+// checkFormCounts checks the form counts of a run from a FILE in the
+// text report on stderr and in the --report JSON raw, M-011.AC-04
+// (supersedes M-008.AC-04): one line and one key that count the entry
+// values with no known type, holding untyped, and no line and no key on
+// the entry values filled before their form definition.
+func checkFormCounts(t *testing.T, what string, stderr, raw []byte, untyped int) {
 	t.Helper()
 	rep := decodeReport(t, raw)
-	for _, c := range []struct {
-		key, prefix string
-		got         *int
-		want        int
-	}{
-		{"form_values_filled_before_definition", formLineBefore, rep.FormValuesFilledBeforeDefinition, before},
-		{"form_values_without_type", formLineUntyped, rep.FormValuesWithoutType, untyped},
-	} {
-		if c.got == nil {
-			t.Errorf("%s: the --report JSON has no %s, want %d", what, c.key, c.want)
-		} else if *c.got != c.want {
-			t.Errorf("%s: the --report JSON's %s is %d, want %d", what, c.key, *c.got, c.want)
-		}
-		if lines := formCountLines(stderr, c.prefix); len(lines) != 1 || lines[0] != c.want {
-			t.Errorf("%s: the text report's lines %q… give %v, want one line with %d:\n%s", what, c.prefix, lines, c.want, stderr)
-		}
+	if rep.FormValuesWithoutType == nil {
+		t.Errorf("%s: the --report JSON has no form_values_without_type, want %d", what, untyped)
+	} else if *rep.FormValuesWithoutType != untyped {
+		t.Errorf("%s: the --report JSON's form_values_without_type is %d, want %d", what, *rep.FormValuesWithoutType, untyped)
+	}
+	if lines := formCountLines(stderr, formLineUntyped); len(lines) != 1 || lines[0] != untyped {
+		t.Errorf("%s: the text report's lines %q… give %v, want one line with %d:\n%s", what, formLineUntyped, lines, untyped, stderr)
+	}
+	if rep.FormValuesFilledBeforeDefinition != nil {
+		t.Errorf("%s: the --report JSON has form_values_filled_before_definition %d, want no such key",
+			what, *rep.FormValuesFilledBeforeDefinition)
+	}
+	if lines := formCountLines(stderr, formLineBefore); len(lines) != 0 {
+		t.Errorf("%s: the text report holds %d lines %q…, want none:\n%s", what, len(lines), formLineBefore, stderr)
 	}
 }
 

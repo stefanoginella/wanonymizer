@@ -110,7 +110,7 @@ func TestAnonymizeEmptiesEachShapeOfTheInvolvedPeopleList(t *testing.T) {
 	in := iplsDump(false)
 	want := iplsDump(true)
 	reportFile := filepath.Join(t.TempDir(), "report.json")
-	r := runCLI(t, []string{"anonymize", "--report", reportFile}, strings.NewReader(in), testutil.SeededReader("ipls shapes"))
+	r := runDump(t, []string{"anonymize", "--report", reportFile}, []byte(in), testutil.SeededReader("ipls shapes"))
 	mustExit(t, r, 0)
 	got := string(r.stdout)
 	for _, field := range []string{`s:6:\"length\";i:131;`, `s:7:\"bitrate\";i:320000;`, `s:4:\"isrc\";s:12:\"USRC17607839\";`} {

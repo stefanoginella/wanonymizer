@@ -43,7 +43,7 @@ func TestTableKnowledgeFailsClosedWhereTheServerMayKeepAnotherTable(t *testing.T
 	} {
 		t.Run(name, func(t *testing.T) {
 			var out, errb bytes.Buffer
-			err := anonymize.Run(anonymize.Options{Version: "test"}, strings.NewReader(in), &out, &errb, testutil.SeededReader("x"))
+			err := runDump(t, anonymize.Options{Version: "test"}, in, &out, &errb, testutil.SeededReader("x"))
 			if err == nil && strings.Contains(out.String(), "secret.alice@corp.test") {
 				t.Errorf("run exited 0 and the output holds the original email:\n%s", out.String())
 			}
@@ -61,7 +61,7 @@ func TestTableKnowledgeKeepsTheColumnsOfTheDumpToolForms(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			var out, errb bytes.Buffer
-			err := anonymize.Run(anonymize.Options{Version: "test"}, strings.NewReader(in), &out, &errb, testutil.SeededReader("x"))
+			err := runDump(t, anonymize.Options{Version: "test"}, in, &out, &errb, testutil.SeededReader("x"))
 			if err != nil {
 				t.Fatalf("run failed: %v", err)
 			}

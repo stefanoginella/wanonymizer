@@ -49,7 +49,7 @@ func TestInsertNamingAColumnTwiceStops(t *testing.T) {
 	for name, in := range cases {
 		t.Run(name, func(t *testing.T) {
 			var out, errb bytes.Buffer
-			err := anonymize.Run(anonymize.Options{Version: "test"}, strings.NewReader(in), &out, &errb, testutil.SeededReader("x"))
+			err := runDump(t, anonymize.Options{Version: "test"}, in, &out, &errb, testutil.SeededReader("x"))
 			if err == nil {
 				t.Fatalf("the run did not stop; stdout:\n%s", out.String())
 			}

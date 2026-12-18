@@ -123,19 +123,18 @@ func assertNoWords(t *testing.T, what string, b []byte, values []string) {
 	}
 }
 
-// wooRun runs anonymize on dump with --report, from a FILE or on stdin,
-// and returns the result and the JSON report as it is.
+// wooRun runs anonymize on dump with --report, from a FILE, and returns
+// the result and the JSON report as it is. input is testutil.FileInput,
+// as anonymize reads a dump only from a FILE (M-011).
 func wooRun(t *testing.T, dump []byte, style, input, seed string, extra ...string) (result, []byte) {
 	t.Helper()
+	if input != testutil.FileInput {
+		t.Fatalf("wooRun: input %q, want %q: anonymize reads a dump only from a FILE", input, testutil.FileInput)
+	}
 	dir := t.TempDir()
 	reportFile := filepath.Join(dir, "report.json")
 	args := append(append([]string{"anonymize", "--report", reportFile}, styleFlag(style)...), extra...)
-	var r result
-	if input == testutil.FileInput {
-		r = runCLI(t, append(args, writeFile(t, dir, "shop.sql", dump)), nil, testutil.SeededReader(seed))
-	} else {
-		r = runCLI(t, args, bytes.NewReader(dump), testutil.SeededReader(seed))
-	}
+	r := runCLI(t, append(args, writeFile(t, dir, "shop.sql", dump)), nil, testutil.SeededReader(seed))
 	if r.code != 0 {
 		return r, nil
 	}
@@ -210,10 +209,6 @@ const (
 type wooAddress struct {
 	Country, State, Postcode, City string
 }
-
-// filled reports whether the address has a postcode or a city: the
-// addresses that the counters of M-005.AC-05 and AC-07 count.
-func (a wooAddress) filled() bool { return a.Postcode != "" || a.City != "" }
 
 // wooAddresses returns every billing, shipping, customer, and store
 // address of dump by where it sits:
