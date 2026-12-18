@@ -4,8 +4,10 @@ title: file only input
 type: feature
 rigor: strict
 uat: no
-status: defined
+status: building
 spec_hash: 4110b95d63eb9314f14e75d182de66443ec31ef4cc792618f72653cba499ab5b
+ac_test_commits:
+  - 6d546aab382c5b64d0ba2dfffceb57559b302ad9 4110b95d63eb
 ---
 
 ## Goal
