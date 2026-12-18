@@ -53,6 +53,10 @@ Put a `wanonymizer.yaml` in your project, and run the tool with
 wanonymizer anonymize dump.sql -o out.sql --config wanonymizer.yaml
 ```
 
+The dump is a FILE, plain or gzip-compressed, which the run reads
+twice: the tool does not read stdin, and refuses `-` as FILE, a pipe,
+and any path under `/dev` (see [anonymize](../README.md#anonymize)).
+
 Without `--config`, a run reads no config, also when a
 `wanonymizer.yaml` sits in the working folder.
 
@@ -503,9 +507,9 @@ tables:
 - `user`: the column that holds the row's user ID, a match column. In a
   users table, it is the ID column. `nickname` needs it; `name`,
   `first-name`, and `last-name` take the new names of that user where
-  the value is the user's original account name. Run the tool on a FILE,
-  not stdin, so that these names match their users (see
-  [FILE, stdin, and the names](../README.md#file-stdin-and-the-names)).
+  the value is the user's original account name. These names match
+  their users, as the first pass reads the users tables (see
+  [The first pass and the names](../README.md#the-first-pass-and-the-names)).
 - `order`: the column that holds the row's order ID, a match column.
   `first-name` and `last-name` take the new names of the order's
   customer where the value is the customer's original account name.
@@ -513,10 +517,9 @@ tables:
 - Inside a serialized or JSON value, a field ruled `login`, else one
   ruled `email`, that holds a user's original login or email, a user of
   the users table of the value's site, gives that user's new names to
-  the value's name fields, on a FILE only, as the first pass reads the
-  users (see
-  [FILE, stdin, and the names](../README.md#file-stdin-and-the-names)): `first-name` and
-  `last-name` where the value is the user's original account name, and
+  the value's name fields, as the first pass reads the users (see
+  [The first pass and the names](../README.md#the-first-pass-and-the-names)):
+  `first-name` and `last-name` where the value is the user's original account name, and
   `name` where it is that name's first and last name joined by a space,
   such as the payer's name beside the payer's email in a Stripe event.
 - `customer`: beside `order`, the match column that holds the user ID of
@@ -622,7 +625,7 @@ its field's type. Each block holds:
     there, are read together, for one address and one submitter;
   - `user`: the user ID of the entry's submitter: `first-name`,
     `last-name`, and `name` take that user's new names where the value
-    is the user's original account name, on a FILE;
+    is the user's original account name;
   - `payment`: the payment ID: beside `entry` in a block that reads no
     value, it links each payment to its entry; in a block that reads
     values, in place of `entry`, a row's entry is its payment's; and
@@ -646,19 +649,17 @@ its field's type. Each block holds:
   `postmeta`. Its post ID is its `entry` column, or a definitions
   block's `form` column, and the run reads each post's type from the
   `post_type` column of the site's posts table (the table of suffix
-  `posts`), on a FILE in its first pass. A key or row of a post of
-  another type is no entry value or definition: it keeps its own rule,
-  if any, else it is swept. A post whose type the run does not know (on
-  stdin, where a dump writes `postmeta` before `posts`; on a FILE whose
+  `posts`), in its first pass. A key or row of a post of another type
+  is no entry value or definition: it keeps its own rule, if any, else
+  it is swept. A post whose type the run does not know (in a FILE whose
   posts table lacks the post's row, or with a `USE` between the
   tables) fails closed in an entries block that reads keys: its keys
   are read as the plugin's entry values, typed by the definitions where
   a block's reader types them, else filler, counted, so another
   plugin's `_field_` key of such a post is filled too. A definitions
-  block reads such a post on stdin only. The run knows the type of
-  every post whose row it has read: on a FILE, all of them, from its
-  first pass; on stdin, those of a posts table that comes before
-  `postmeta`. It keeps the ID of each post it reads, as runs of
+  block does not read such a post. The run knows the type of every
+  post of the FILE's posts tables, from its first pass. It keeps the
+  ID of each post it reads, as runs of
   consecutive IDs, so memory grows with the gaps between the IDs, not
   with the posts. A block that reads a column (`value`) takes no
   `post_types`.
@@ -688,10 +689,9 @@ Type and input names compare in ASCII without case.
 A value of a type that the block does not map, of an input that its
 type's map does not name and has no `*` for, of a field that its form's
 definition lacks (a deleted field), or of a form that has no definition
-in the dump becomes filler, and the report counts it. Run the tool on a
-FILE: it reads the definitions first, also those that a dump writes
-after their entries. On stdin, a value that comes before its form's
-definition becomes filler, and the report counts it too. Inside a
+in the dump becomes filler, and the report counts it. The run reads
+the definitions first, in its first pass, also those that a dump
+writes after their entries. Inside a
 serialized or JSON entry value, each string takes the rule of its
 field's type, and the value keeps its structure; a WPForms `fields`
 value that its reader rejects (a cut JSON, a serialized array), or
@@ -703,9 +703,7 @@ if any, else it is swept; a key of `keys` that the reader takes as no
 entry value (Ninja Forms' reader takes `_field_<digits>` only) has its
 key rule, if any, else no rule. A Flamingo message's `_field_<name>`
 whose name no contact form's tag has (a deleted tag) is of no known
-type: filler, counted; on stdin, it waits for a contact form that
-comes later, and counts as filled before its definition if one has its
-tag. The same holds for a `_field_` key of a post whose type the run
+type: filler, counted. The same holds for a `_field_` key of a post whose type the run
 does not know (see `post_types`).
 
 The rows or keys of a definitions block are kept byte for byte, not
@@ -716,8 +714,7 @@ reader whose `entry` holds the entry's ID, as `gf_entry` does for
 `gf_entry_meta`. With `payment`, it gives the entry of each payment to
 the blocks of its reader whose `payment` holds the payment's ID, as
 `wpforms_payments` does for `wpforms_payment_meta`; the run reads it
-first on a FILE, and as it comes on stdin, where a payment's rows that
-come before it get names of their own. Its own row's names follow its
+first, in its first pass. Its own row's names follow its
 entry's submitter too, such as a payment's title. In a table of keys
 whose entries block names `entry`, a key set with no submitter (a
 Flamingo contact, whose post has no author) takes the user whose
@@ -1059,14 +1056,10 @@ to the sweep: it replaces the emails that it finds and the logins and
 display names as values of known users, and it empties each
 `user_pass` by its name hint `pass` (see
 [Name hints](../README.md#name-hints)) instead of writing core's fixed
-value. The users of a taken table stay known users: with a FILE, the
-first pass still reads their logins, emails, display names, and URLs
-by core's rules, so the sweep replaces them in every other swept table
-too. On stdin, the run reads each row of the taken table by core's
-rules as it comes, before it sweeps or writes the row, so the sweep
-knows that row's user in the row itself and in the tables after it,
-as for any users table on stdin (see
-[FILE, stdin, and the names](../README.md#file-stdin-and-the-names)).
+value. The users of a taken table stay known users: the first pass
+still reads their logins, emails, display names, and URLs by core's
+rules, so the sweep replaces them in every other swept table too (see
+[The first pass and the names](../README.md#the-first-pass-and-the-names)).
 
 The report names each built-in table taken, by its suffix, with the
 config suffix that takes it, among the built-in rules replaced. The
@@ -1310,18 +1303,14 @@ Only the tables of the core, Subscriptions, Stripe, PayPal Payments, Memberships
 ```
 
 A run that met an entry value of a `forms` block, of a built-in pack
-or of the config, adds two counts before `not checked by this run:`,
-here with no definition in the dump of one form and on a FILE:
+or of the config, adds a count before `not checked by this run:`, here
+with no definition in the dump of one form:
 
 ```text
-form entry values filled before their form definition: 0
 form entry values filled with no known field type: 2; their field was deleted from its form, its form has no definition in the dump, or the form pack does not map its type.
 ```
 
-On stdin, the first counts the values that came before their form's
-definition, with the advice to give the dump as a FILE. The JSON report
-gets them as `form_values_filled_before_definition` and
-`form_values_without_type`.
+The JSON report gets it as `form_values_without_type`.
 
 A run that met a row that a pack of a WooCommerce extension rules (a
 row of a table that such a pack declares, of a key that it names and

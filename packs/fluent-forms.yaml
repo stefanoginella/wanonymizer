@@ -14,10 +14,9 @@
 # address_1, …), and again one row per field and sub-field in
 # fluentform_entry_details. The form's form_fields in fluentform_forms,
 # which a mysqldump writes after the drafts and entry details and before
-# the submissions, gives each field its element: on a FILE the run reads
-# the definitions first, so each entry value takes the rule of its
-# field's element (D-05); on stdin a value before its form's definition
-# becomes filler, counted (D-06). A value of an element that the map
+# the submissions, gives each field its element: the run reads the
+# definitions first, in its first pass, so each entry value takes the
+# rule of its field's element (D-05). A value of an element that the map
 # below does not name, of a deleted field, or of a form with no
 # definition in the dump becomes filler, counted (D-12). Names, emails,
 # and phones get their kinds, a logged-in submitter's name equal to the

@@ -202,7 +202,7 @@ tables:
       rules:
         # The profile names: the two words of the user's new display
         # name and the new login, so a profile reads as the person of
-        # the users row (D-09); on stdin, names of their own.
+        # the users row (D-09).
         first_name: first-name
         last_name: last-name
         nickname: nickname
