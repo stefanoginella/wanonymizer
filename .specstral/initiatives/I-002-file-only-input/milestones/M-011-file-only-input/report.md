@@ -1,10 +1,16 @@
 ---
 id: M-011
+changelog:
+  - "Removed: **Breaking:** `wanonymizer anonymize` no longer reads stdin. Give the dump as a FILE, plain or gzip; no FILE, `-`, or an empty FILE is a usage error (exit 2)."
+  - "Changed: **Breaking:** a FILE that is not a regular file (a pipe, a FIFO, a directory, a device, any path under `/dev`, a `/proc` descriptor, or a link to one) is refused before a byte is read, with exit 1."
+  - "Changed: every run reads the dump twice, so profile and comment names, known users, shop addresses, and form values always get their full rules."
+  - "Removed: **Breaking:** the JSON report keys `addresses_replaced_before_rules` and `form_values_filled_before_definition` and their text lines, which only a run on stdin could make non-zero; the report stays at `format: 1`."
+  - "Changed: the README tells you to unpack an xz, bzip2, zstd, or zip dump to a file first, and how to keep a raw dump on the server in a private folder."
 ---
 
 ## Summary
 
-M-011 makes wanonymizer read only a regular dump file, plain or gzip: no FILE, `-`, or an empty FILE is a usage error (exit 2), and a pipe, FIFO, directory, device, any path under /dev (by identity, every link hop), or a /proc descriptor path is an open error (exit 1). The input is opened once; the first pass and the run each read it through their own section reader. The one-pass mode, its report lines, the JSON keys `addresses_replaced_before_rules` and `form_values_filled_before_definition`, the stdin tests and fixtures, and the M-009 archives' stdin entries are gone; FILE outputs match the M-011 base byte for byte. Tasks T-01 to T-04 are done; review round 1 fixed F-01 to F-06 and seven Lows. Open: the Gate 3 blocker on three AC-test fixes (F-07, F-09, F-10), proposed in `.specstral/.local/tmp/m011-ac-test-fixes.patch`; then the re-review, verify, push, and CI.
+M-011 makes wanonymizer read only a regular dump file, plain or gzip: no FILE, `-`, or an empty FILE is a usage error (exit 2), and a pipe, FIFO, directory, device, any path under /dev (by identity, every link hop), or a /proc descriptor path is an open error (exit 1). The input is opened once; the first pass and the run each read it through their own section reader. The one-pass mode, its report lines, the JSON keys `addresses_replaced_before_rules` and `form_values_filled_before_definition`, the stdin tests and fixtures, and the M-009 archives' stdin entries are gone; FILE outputs match the M-011 base byte for byte. Tasks T-01 to T-04 are done; review round 1 fixed F-01 to F-06 and seven Lows. The user approved three AC-test fixes at gate 3 (spec D-06, AC-test commit 68edb45). Verify and CI on draft PR #5 are green. Open: F-13, a Windows rooted-path test whose run CI does not show (check the Windows job once with `-run`); B-044 on the backlog.
 
 ## Checklist
 
@@ -18,6 +24,7 @@ M-011 makes wanonymizer read only a regular dump file, plain or gzip: no FILE, `
 ## AC tests
 
 - 6d546aa: go test -short -count=1 -timeout 25m ./cmd/wanonymizer/ ./internal/... → 28 failing, all M-011 AC tests: no FILE and `-` still read stdin (AC-01); non-regular inputs are read, FIFOs block to the 10 s limit, a directory gets the old read error (AC-02); the forms, WooCommerce, extensions, and mix reports still hold the AC-04 keys and lines (AC-03, AC-04); help, README, and docs/packs.md unchanged (AC-05)
+- 68edb45: go test -count=1 -race -run 'TestASignalRunsTheFailurePath|TestAnonymizeRefusesAnInputThatIsNotARegularFile|TestTheReadmeTellsHowToUnpackADumpAndToRunOnTheServer|TestTheDocsSayThatTheToolReadsOnlyAFileAndLinkToLiveHeadings' ./cmd/wanonymizer/, then go test -short ./... → green: the code already meets the fixed tests of D-06 (F-07, F-09, F-10), which only strengthen them; each failed its mutant when proposed
 
 ## Blockers
 
@@ -33,10 +40,10 @@ M-011 makes wanonymizer read only a regular dump file, plain or gzip: no FILE, `
 | F-04 | High | high | no | spec/intent | internal/anonymize/anonymize.go:1055 | scope-creep: a users row over 64 MiB before its URL: the run no longer stopped where the first pass did, streamed the whole dump, and wrote later tables' original values of users the sweep never learned (raised from Medium: original values on stdout) | fixed in ad1260d (red: 2 failing: 68,158,363 bytes after the users INSERT, `rcnry_later_login` on stdout); stdout and stderr equal to the base binary's |
 | F-05 | Medium | medium | no | security | internal/anonymize/anonymize.go:1975 | sensitive-data-exposure: the first pass reopened the input by name, so a dump renamed over the path during the run left the run's users unknown to the sweep; a first-pass open error streamed the whole dump | fixed in aabc1b5 (one open, each pass its own section reader); test 79caeb7 (red at 635be89: 19 of 20 rename delays leaked `jdoe`) |
 | F-06 | Medium | medium | no | documentation quality | README.md:108 | doc-unclear: the server example wrote the raw dump into the current folder, usually the public web root, with no delete step | fixed in 943ac0d |
-| F-07 | Medium | high | no | test quality | cmd/wanonymizer/signal_test.go:83 | tautological-assertion: on FILE input the signal lands in the first pass; stdout holds only the failure lines, which the new regex and the canary check accept | blocker |
+| F-07 | Medium | high | no | test quality | cmd/wanonymizer/signal_test.go:83 | tautological-assertion: on FILE input the signal lands in the first pass; stdout holds only the failure lines, which the new regex and the canary check accept | fixed in 68edb45 (AC-test fix, D-06) |
 | F-08 | Medium | high | no | test quality | cmd/wanonymizer/m011_not_regular_linux_test.go:115 | tautological-assertion: the Linux offset check of /proc/self/fd/N cannot fail (a new open file description) | rejected: quote not found: cmd/wanonymizer/m011_not_regular_linux_test.go:115 (the line is :30) |
-| F-09 | Medium | medium | no | test quality | cmd/wanonymizer/m011_not_regular_unix_test.go:109 | conditional-assertion: the FIFO-with-a-writer case never has data in the FIFO during the runs; a mutant that reads before its check passed | blocker |
-| F-10 | Medium | medium | no | test quality | cmd/wanonymizer/m011_docs_test.go:248 | missing-ac-test: a README that pipes `xz -dc` into anonymize passes the AC-05 docs tests | blocker |
+| F-09 | Medium | medium | no | test quality | cmd/wanonymizer/m011_not_regular_unix_test.go:109 | conditional-assertion: the FIFO-with-a-writer case never has data in the FIFO during the runs; a mutant that reads before its check passed | fixed in 68edb45 (AC-test fix, D-06) |
+| F-10 | Medium | medium | no | test quality | cmd/wanonymizer/m011_docs_test.go:248 | missing-ac-test: a README that pipes `xz -dc` into anonymize passes the AC-05 docs tests | fixed in 68edb45 (AC-test fix, D-06) |
 | F-11 | Low | low | no | correctness | internal/dump/input.go:51 | edge-path: a path swapped to a FIFO with no writer between the stat and the open blocks the open (also security) | listed |
 | F-12 | Low | medium | no | security | internal/dump/input.go:41 | broken-access: on macOS a link swapped to /dev/fd/N after the check passes the kind checks | listed (the one open of aabc1b5 keeps both passes on their own offsets) |
 | F-13 | Low | medium | no | data/API contract | internal/dump/input.go:99 | contract-undocumented: on Windows a rooted `\dev\site.sql` was refused as a /dev path | blocker |
