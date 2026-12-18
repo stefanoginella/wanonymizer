@@ -644,10 +644,8 @@ type run struct {
 	addrCols [][roles]int
 	colAddr  []bool
 	// site is the site whose location rules the addresses of the current
-	// INSERT match (shop.siteOf), nil for none read, and siteKey names
-	// it.
-	site    *site
-	siteKey siteKey
+	// INSERT match (shop.siteOf), nil for none read.
+	site *site
 	// keyAddr are the fields of the addresses of a table of keys, by key
 	// name in ASCII lower case; setCol is the position of the column of
 	// its key sets, the order column, else the user column, -1 for none
@@ -958,9 +956,6 @@ func (r *run) start(st *dump.Statement) error {
 		if !r.first {
 			r.mode = modeKeep
 			if !r.shop.complete {
-				// On stdin, the addresses of the site read so far come
-				// before these rows of its rules (D-44).
-				r.rep.AddressesBeforeRules(r.shop.rowsCome(siteKey{r.segment, table.Prefix(st.Table)}))
 				r.reading = newReading(table, st.Table, values, false)
 			}
 			return nil
@@ -1116,8 +1111,7 @@ func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column, k ki
 	r.linkUsers(st.Table, table, names)
 	r.linkOrders(st.Table, table, names)
 	r.setAddresses(table, names)
-	r.siteKey = siteKey{r.segment, table.Prefix(st.Table)}
-	r.site = r.shop.siteOf(r.siteKey.seg, r.siteKey.prefix)
+	r.site = r.shop.siteOf(r.segment, table.Prefix(st.Table))
 	if cap(r.row.at) < len(r.cols) {
 		r.row.at = make([]int, len(r.cols))
 	}
@@ -1192,8 +1186,7 @@ func (r *run) hashValue(tok dump.Token, column string, limit int) error {
 // ID column, and its rows fill its people. In the run, a table whose
 // rows name their user takes the people of the users table of the
 // longest prefix that its own starts with, in the same database; with
-// no first pass, its names are drawn on their own, and the report says
-// so.
+// no first pass, its names are drawn on their own.
 func (r *run) linkUsers(name string, table *packs.Table, names []string) {
 	r.link, r.userCol = nil, -1
 	user := table.User()
@@ -1210,7 +1203,7 @@ func (r *run) linkUsers(name string, table *packs.Table, names []string) {
 		// Another table of the first pass, or a users table of the run:
 		// no names to link.
 	case r.users == nil:
-		r.rep.OwnNames()
+		// No first pass: no people to link.
 	case at >= 0:
 		r.link = r.linkOf(table.Prefix(name))
 	}
@@ -1264,14 +1257,13 @@ func (r *run) linkOf(prefix string) *people {
 // customer from that customer's new names. The links and account names
 // are those the first pass read for the table's prefix, and the people
 // those of its users table (linkUsers); with no first pass, the names are
-// drawn on their own, and the report says so.
+// drawn on their own.
 func (r *run) linkOrders(name string, table *packs.Table, names []string) {
 	r.orderCol, r.order = -1, nil
 	if table.Order() == "" || r.first {
 		return
 	}
 	if r.users == nil {
-		r.rep.OwnNames()
 		return
 	}
 	at := slices.IndexFunc(names, func(n string) bool { return strings.ToLower(n) == table.Order() })

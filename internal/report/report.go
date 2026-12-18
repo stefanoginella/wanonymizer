@@ -107,23 +107,6 @@ const (
 	lineExtensions = "Payment gateway customer, intent, charge, order, and refund IDs and subscription, membership, " +
 		"and booking dates were kept: with the shop's gateway account, an ID opens the payer's record, " +
 		"and the dates can match a bank statement or a calendar."
-	// M-003 D-09: a run without the first pass.
-	lineOwnNames = "The dump was read once, from stdin, a pipe, a path under /dev, or another input that is not a regular file, " +
-		"so first and last names, nicknames, and comment authors were drawn on their own: " +
-		"they do not match the new names of their users. Give the dump as a FILE to match them."
-	// M-004 D-03 on stdin: the sweep knows only the users rows before a
-	// value. With lineOwnNames, the two make one line.
-	lineOnePassKnown = "The sweep knew only the users whose rows came before a value, as the dump was read once: " +
-		"a value before its users table that equals a user's login, display name, or URL was kept as it is " +
-		"(an email in it is still replaced as an email)."
-	// M-005 D-02: the advice after the count of the addresses replaced
-	// before the rules.
-	lineBeforeRules = "their postcodes and cities were drawn as if the shop had no tax or shipping rule. " +
-		"Give the dump as a FILE so that they keep the tax rates and shipping zones that they match."
-	// M-008 D-06: the advice after the count of the entry values filled
-	// before their form definition.
-	lineFormBefore = "they were read on stdin before their form definition. " +
-		"Give the dump as a FILE so that they take the rules of their fields."
 	// M-008 D-12: the advice after the count of the entry values with no
 	// known field type.
 	lineFormUntyped = "their field was deleted from its form, its form has no definition in the dump, " +
@@ -176,8 +159,6 @@ type Report struct {
 	keysOf   map[string]*keyTable
 	unreadOf map[[3]string]*unreadable
 	withOf   map[string]*tableWithoutRule
-	ownNames bool // names of users were drawn on their own (M-003 D-09)
-	onePass  bool // the dump was read once, with no first pass (M-003 D-09)
 	strict   bool // the run has --strict (M-004 D-02)
 	orders   bool // the run met an order row of a shop (M-005 D-41)
 	ext      bool // the run met a row that a pack of a WooCommerce extension rules (M-007)
@@ -198,10 +179,9 @@ type Report struct {
 	emptiedColOf map[[2]string]*emptiedColumn
 	emptiedByTab map[string][]*emptiedColumn // the same, by table
 
-	// The addresses that the run met (M-005): how many, those whose
-	// postcode or city a tax or shipping rule kept (D-12), and those that
-	// it replaced before it read the shop's location rules (D-02).
-	addresses, addrKept, addrBefore int
+	// The addresses that the run met (M-005): how many, and those whose
+	// postcode or city a tax or shipping rule kept (D-12).
+	addresses, addrKept int
 
 	// The project config of the run (M-006): config is whether the run
 	// has one, files the config files it read (D-05), overrides the
@@ -222,11 +202,9 @@ type Report struct {
 	domainChanged bool
 
 	// The entry values of the form packs (M-008): forms, whether the run
-	// met one; formBefore, those filled because their form definition
-	// came later in the dump (D-06); formUntyped, those filled with no
-	// known field type (D-12).
-	forms                   bool
-	formBefore, formUntyped int
+	// met one; formUntyped, those filled with no known field type (D-12).
+	forms       bool
+	formUntyped int
 	// name, when not nil, gives each name of the dump or the config that
 	// the report prints (a table, a key, a column, a replaced rule) with
 	// each occurrence of an entry of the always list masked (M-006 AC-07).
@@ -525,20 +503,6 @@ func (r *Report) RuledRows(table string, n int) {
 	r.ruledTable(table).rows += n
 }
 
-// OwnNames records that the run drew the names that a rule takes from
-// the row's user on their own, since it read the dump once, with no
-// first pass over its users tables (M-003 D-09).
-func (r *Report) OwnNames() {
-	r.ownNames = true
-}
-
-// OnePass records that the run read the dump once, with no first pass
-// over its users tables (M-003 D-09), so that the sweep knew only the
-// users whose rows came before each value (M-004 D-03).
-func (r *Report) OnePass() {
-	r.onePass = true
-}
-
 // Order records that the run met an order row of a shop (M-005 D-41),
 // so that the report says that order dates, totals, and transaction IDs
 // stay.
@@ -595,26 +559,11 @@ func (r *Report) FormValues() {
 	r.forms = true
 }
 
-// FormValuesBeforeDefinition counts n entry values, strings, that the
-// run filled because their form definition came later in the dump, on
-// stdin (M-008 D-06).
-func (r *Report) FormValuesBeforeDefinition(n int) {
-	r.forms = true
-	r.formBefore += n
-}
-
 // FormValuesWithoutType counts n entry values, strings, that the run
 // filled as they have no known field type (M-008 D-12).
 func (r *Report) FormValuesWithoutType(n int) {
 	r.forms = true
 	r.formUntyped += n
-}
-
-// AddressesBeforeRules counts n addresses, each counted by Address, that
-// the run replaced on stdin before location rules of their site that
-// come later in the dump (D-02, D-44).
-func (r *Report) AddressesBeforeRules(n int) {
-	r.addrBefore += n
 }
 
 // KeyTable lists a table of keys, once per name.
@@ -975,17 +924,6 @@ func (r *Report) notChecked() []string {
 	} else {
 		lines = append(lines, lineStatements)
 	}
-	// On stdin, with no --strict, which removes or empties what no rule
-	// names, the users read later were not matched.
-	known := r.onePass && !r.strict && len(r.users) > 0
-	switch {
-	case r.ownNames && known:
-		lines = append(lines, lineOwnNames+" "+lineOnePassKnown)
-	case r.ownNames:
-		lines = append(lines, lineOwnNames)
-	case known:
-		lines = append(lines, lineOnePassKnown)
-	}
 	if site && len(r.users) > 0 {
 		lines = append(lines, lineLogin)
 	}
@@ -1031,15 +969,13 @@ type jsonReport struct {
 	SweptTables       []jsonSweptTable       `json:"swept_tables"`
 	SweptColumns      []jsonSweptColumn      `json:"swept_columns"`
 	NotChecked        []string               `json:"not_checked"`
-	// The address counters of M-005 (D-12, D-02), only when the run met
-	// an address, so that a report of a dump without one keeps its keys.
-	AddressesKeptByRule          *int `json:"addresses_kept_by_rule,omitempty"`
-	AddressesReplacedBeforeRules *int `json:"addresses_replaced_before_rules,omitempty"`
-	// The counters of the form packs (M-008), only when the run met an
+	// The address counter of M-005 (D-12), only when the run met an
+	// address, so that a report of a dump without one keeps its keys.
+	AddressesKeptByRule *int `json:"addresses_kept_by_rule,omitempty"`
+	// The counter of the form packs (M-008), only when the run met an
 	// entry value of one, so that a report of a dump without one keeps
 	// its keys.
-	FormValuesFilledBeforeDefinition *int `json:"form_values_filled_before_definition,omitempty"`
-	FormValuesWithoutType            *int `json:"form_values_without_type,omitempty"`
+	FormValuesWithoutType *int `json:"form_values_without_type,omitempty"`
 	// The keys of the project config (M-006), only in a run with one, so
 	// that a report of a run without keeps its keys: a nil list is left
 	// out, an empty one is [].
@@ -1147,12 +1083,12 @@ func (r *Report) WriteJSON(w io.Writer) error {
 		NotChecked:        r.notChecked(),
 	}
 	if r.addresses > 0 {
-		kept, before := r.addrKept, r.addrBefore
-		j.AddressesKeptByRule, j.AddressesReplacedBeforeRules = &kept, &before
+		kept := r.addrKept
+		j.AddressesKeptByRule = &kept
 	}
 	if r.forms {
-		before, untyped := r.formBefore, r.formUntyped
-		j.FormValuesFilledBeforeDefinition, j.FormValuesWithoutType = &before, &untyped
+		untyped := r.formUntyped
+		j.FormValuesWithoutType = &untyped
 	}
 	if r.config {
 		j.ConfigFiles = append([]string{}, r.files...)
@@ -1276,16 +1212,8 @@ func (r *Report) WriteText(w io.Writer) error {
 	if r.addresses > 0 {
 		b.WriteString("addresses whose postcode or city a tax or shipping rule kept: " + strconv.Itoa(r.addrKept) + "\n")
 	}
-	if r.addrBefore > 0 {
-		b.WriteString("addresses replaced before the tax and shipping rules were read: " + strconv.Itoa(r.addrBefore) +
-			"; " + lineBeforeRules + "\n")
-	}
 	if r.forms {
-		b.WriteString("form entry values filled before their form definition: " + strconv.Itoa(r.formBefore))
-		if r.formBefore > 0 {
-			b.WriteString("; " + lineFormBefore)
-		}
-		b.WriteString("\nform entry values filled with no known field type: " + strconv.Itoa(r.formUntyped))
+		b.WriteString("form entry values filled with no known field type: " + strconv.Itoa(r.formUntyped))
 		if r.formUntyped > 0 {
 			b.WriteString("; " + lineFormUntyped)
 		}

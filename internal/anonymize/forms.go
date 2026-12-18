@@ -272,13 +272,10 @@ func waitOf(k formSiteKey, form string) formWait {
 }
 
 // formLearned records that a definition of the form of the site was
-// read: the values of it that wait were filled before their definition.
+// read: the values of it that wait no longer count as values with no
+// known field type.
 func (r *run) formLearned(k formSiteKey, form string) {
-	w := waitOf(k, form)
-	if n := r.forms.waiting[w]; n > 0 {
-		r.rep.FormValuesBeforeDefinition(n)
-	}
-	delete(r.forms.waiting, w)
+	delete(r.forms.waiting, waitOf(k, form))
 }
 
 // finishForms counts, at the end of the run, the values that still wait
@@ -952,11 +949,6 @@ func (r *run) formReplace(rule packs.Rule, orig []byte, limit int, cs dump.Chars
 // else on a logged-in entry is; a nickname is always one of its own,
 // never the submitter's new login.
 func (r *run) formName(rule packs.Rule, orig string, limit int, c *customer) (string, error) {
-	if r.users == nil {
-		// With no first pass, an entry's names are drawn on their own, and
-		// the report says so (M-003 D-09).
-		r.rep.OwnNames()
-	}
 	var p *pseudo.Person
 	if c != nil {
 		n := c.name

@@ -118,7 +118,6 @@ func (r *run) count(a *addressRead) {
 	}
 	a.counted = true
 	r.rep.Address(a.kept)
-	r.shop.wait(r.siteKey)
 }
 
 // rowAddresses draws the addresses of a decided row of a table: the city

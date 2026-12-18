@@ -34,11 +34,6 @@ type shop struct {
 	// complete: the first pass read every location row of the dump, so
 	// no address of the run comes before them.
 	complete bool
-	// waiting: on stdin, per site, the addresses counted since the last
-	// location rows of the site, or since the start (D-44). Once rows of
-	// the site come, they were replaced before the rules; at the end of
-	// the run, those of a site that got no more rows were not.
-	waiting map[siteKey]int
 	// links: per database and per table prefix, the customer user ID of
 	// each order ID.
 	links map[int]map[string]map[uint64]uint64
@@ -51,13 +46,6 @@ type shop struct {
 // locations tables read so far.
 type site struct {
 	rules wcloc.Rules
-}
-
-// siteKey names a site: its database (the USE statements before) and
-// the table prefix of its tables.
-type siteKey struct {
-	seg    int
-	prefix string
 }
 
 // longestPrefix returns the value of m whose key is the longest that
@@ -82,27 +70,6 @@ func longestPrefix[V any](m map[string]V, prefix string) (V, bool) {
 // prefix that it starts with (F-39).
 func (s *shop) siteOf(seg int, prefix string) *site {
 	return s.sites[seg][prefix]
-}
-
-// wait notes an address of the site k, counted on stdin: whether it was
-// replaced before the rules is told when rows of the site come, or not
-// at all (rowsCome). On a FILE the first pass read every rule, so no
-// address waits.
-func (s *shop) wait(k siteKey) {
-	if !s.complete {
-		s.waiting[k]++
-	}
-}
-
-// rowsCome returns the addresses of the site k that wait, now that an
-// INSERT of one of its locations tables begins on stdin: they were
-// replaced before the rules, as rules of their site come after them
-// (D-02, D-44). An address whose site gets no more location rows, an
-// empty locations table's included, is never returned.
-func (s *shop) rowsCome(k siteKey) int {
-	n := s.waiting[k]
-	delete(s.waiting, k)
-	return n
 }
 
 // siteFor returns the site of the locations tables of prefix in database
@@ -135,10 +102,9 @@ const (
 
 func newShop() *shop {
 	return &shop{
-		sites:   map[int]map[string]*site{},
-		waiting: map[siteKey]int{},
-		links:   map[int]map[string]map[uint64]uint64{},
-		names:   map[int]map[string]map[uint64]accountName{},
+		sites: map[int]map[string]*site{},
+		links: map[int]map[string]map[uint64]uint64{},
+		names: map[int]map[string]map[uint64]accountName{},
 	}
 }
 
