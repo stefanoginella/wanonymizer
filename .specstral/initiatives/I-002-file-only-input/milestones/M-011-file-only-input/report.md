@@ -4,10 +4,10 @@ id: M-011
 
 ## Checklist
 
-- [ ] T-01: Refuse every input but a regular file (AC-01, AC-02)
-- [ ] T-02: Remove the one-pass report lines and JSON keys (AC-04)
-- [ ] T-03: Remove the one-pass branches, the stdin tests and fixtures, and the M-009 archives' stdin entries (AC-03)
-- [ ] T-04: The README and `docs/packs.md` (AC-05)
+- [x] T-01: Refuse every input but a regular file (AC-01, AC-02): 1ac28ef; AC-01, AC-02, and the help test of AC-05 pass; the Linux-only and Windows AC-02 cases wait for CI
+- [x] T-02: Remove the one-pass report lines and JSON keys (AC-04): 7269c25; AC-03 and AC-04 pass
+- [x] T-03: Remove the one-pass branches, the stdin tests and fixtures, and the M-009 archives' stdin entries (AC-03): f03be50; the AC-03 base compare green throughout, memory tests pass; D-01 proof: `m009-base.tar.gz` 60 of 120 entries kept, `m009-base-mixes.tar.gz` 12 of 24, each kept entry equal to the archive at 56f70a9 (header fields and bytes), no stdin entry left
+- [x] T-04: The README and `docs/packs.md` (AC-05): d70e178, with the stdin comments of five pack files (comments only); all tests pass (`go test -short ./...`)
 - [ ] review
 - [ ] verify
 
