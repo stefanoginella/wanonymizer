@@ -173,11 +173,12 @@ func parseAnonymize(args []string) (anonymizeOptions, error) {
 	}
 
 	// No FILE, or - as FILE, would read stdin, which the tool never
-	// reads (I-002 D-01, M-011 D-03).
+	// reads (I-002 D-01, M-011 D-03); an empty FILE names no file, as an
+	// unset "$DUMP" gives, and is no FILE.
 	switch {
 	case len(files) > 1:
 		return opts, fmt.Errorf("more than one FILE given: %q", files[1])
-	case len(files) == 0 || files[0] == "-":
+	case len(files) == 0 || files[0] == "-" || files[0] == "":
 		return opts, errors.New("anonymize needs a dump FILE; it does not read stdin")
 	}
 	opts.input = files[0]
