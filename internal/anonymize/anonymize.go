@@ -16,8 +16,8 @@
 // users table, and their replacements (D-03): from the first pass when
 // there is one, else from the users rows so far.
 //
-// When the input is a regular file, a first pass reads it before the
-// run with the same reader and stops at nothing but the rows of the
+// The input is a regular file (M-011: internal/dump refuses any other),
+// and a first pass reads it before the run with the same reader and stops at nothing but the rows of the
 // users tables (M-003 D-09). It asks internal/pseudo for each users row
 // in dump order, as the run will, and keeps per users table the new
 // display name and login of each user ID, so that the first and last
@@ -28,9 +28,7 @@
 // user's original account name (M-005, shop.go), so that the city and
 // postcode rules match the shop's tax and shipping rules (address.go)
 // and a billing or shipping name equal to the customer's account name
-// takes the customer's new name. On stdin, a pipe, or a FIFO there is no
-// first pass: those names are drawn on their own, the location rules are
-// read as they come, and the report says so.
+// takes the customer's new name.
 //
 // It holds in memory the head of the current row (up to the values that
 // its rules need: its when columns, its key, its user ID, and the login,
@@ -52,7 +50,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -77,7 +74,7 @@ import (
 
 // Options are the settings of one run.
 type Options struct {
-	Input   string // the FILE, or "" for stdin
+	Input   string // the FILE, a regular file
 	Output  string // the -o FILE, or "" for stdout
 	Report  string // the --report FILE, or "" for none
 	Prefix  string // the --prefix PREFIX, or "" for every prefix
@@ -226,8 +223,11 @@ func (o *outputs) watch(input string, stop <-chan os.Signal, stopped func(error)
 // the --report file, if any, then the output, and then writes the text
 // report to stderr. On failure it returns the error, ends the output as
 // D-02 says, and leaves no -o or --report file. The error's text names
-// the input or the output, and holds no value of the dump.
-func Run(opts Options, stdin io.Reader, stdout, stderr io.Writer, random io.Reader) error {
+// the input or the output, and holds no value of the dump. It reads no
+// stdin: the input is the FILE of opts, a regular file, and an input
+// that is not one fails as an open error (M-011); the reader in the
+// second place is not used.
+func Run(opts Options, _ io.Reader, stdout, stderr io.Writer, random io.Reader) error {
 	input := dump.InputName(opts.Input)
 	out, err := dump.CreateOutput(opts.Output, input, stdout)
 	if err != nil {
@@ -246,7 +246,7 @@ func Run(opts Options, stdin io.Reader, stdout, stderr io.Writer, random io.Read
 		defer close(done)
 		go o.watch(input, opts.Stop, opts.Stopped, done)
 	}
-	in, err := dump.OpenInput(opts.Input, stdin)
+	in, err := dump.OpenInput(opts.Input)
 	if err != nil {
 		return o.fail(err)
 	}
@@ -273,13 +273,9 @@ func Run(opts Options, stdin io.Reader, stdout, stderr io.Writer, random io.Read
 	if opts.Config != nil {
 		sw.Never(opts.Config.Never)
 	}
-	var users userTables
-	var firstErr error
 	sh := newShop()
 	fs := newFormsState(pack.FormPostTypes())
-	if regularFile(opts.Input) {
-		users, firstErr = firstPass(opts, gen, sw, pack, sh, fs)
-	}
+	users, firstErr := firstPass(opts, gen, sw, pack, sh, fs)
 	rep := report.New(opts.Version, styleName(opts.Style))
 	rep.Packs(pack.Names()...)
 	if opts.Strict {
@@ -290,9 +286,6 @@ func Run(opts Options, stdin io.Reader, stdout, stderr io.Writer, random io.Read
 		for _, o := range c.Overrides {
 			rep.ConfigOverride(o.Suffix, o.What)
 		}
-	}
-	if users == nil {
-		rep.OnePass()
 	}
 	r := newRun(opts, in, out, gen, sw, pack, rep)
 	r.users, r.shop, r.forms = users, sh, fs
@@ -346,41 +339,6 @@ func newRun(opts Options, in *dump.Input, out *dump.Output, gen *pseudo.Generato
 	}
 }
 
-// regularFile reports whether path names a regular file, which the run
-// can read twice (M-003 D-09); stdin, a pipe, a FIFO, and a device are
-// read once. So is a path that names an open descriptor, such as
-// /dev/stdin or /dev/fd/3 with a regular file behind it: an open of it
-// can share the read offset with every other one, so a first pass would
-// take the run's bytes.
-func regularFile(path string) bool {
-	if path == "" || descriptorPath(path) {
-		return false
-	}
-	fi, err := os.Stat(path)
-	return err == nil && fi.Mode().IsRegular()
-}
-
-// descriptorPath reports whether path, as given, made absolute, or with
-// its links followed, is under /dev, or under /proc and names a
-// descriptor (/proc/self/fd/0).
-func descriptorPath(path string) bool {
-	paths := []string{path}
-	if abs, err := filepath.Abs(path); err == nil {
-		paths = append(paths, abs)
-	}
-	if real, err := filepath.EvalSymlinks(path); err == nil {
-		paths = append(paths, real)
-	}
-	for _, p := range paths {
-		p = filepath.ToSlash(filepath.Clean(p))
-		if p == "/dev" || strings.HasPrefix(p, "/dev/") ||
-			strings.HasPrefix(p, "/proc/") && strings.Contains(p, "/fd/") {
-			return true
-		}
-	}
-	return false
-}
-
 // firstPass reads the input file of opts once before the run (M-003
 // D-09): with the run's reader, table knowledge, and matcher, it asks
 // gen for the replacement of each users row in dump order, as the run
@@ -395,7 +353,7 @@ func descriptorPath(path string) bool {
 // statements, stops at that error or before it. The file is only read.
 func firstPass(opts Options, gen *pseudo.Generator, sw *sweep.Sweeper, pack *packs.Pack, sh *shop,
 	fs *formsState) (userTables, error) {
-	in, err := dump.OpenInput(opts.Input, nil)
+	in, err := dump.OpenInput(opts.Input)
 	if err != nil {
 		return userTables{}, err
 	}

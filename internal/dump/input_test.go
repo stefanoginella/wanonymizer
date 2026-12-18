@@ -30,10 +30,10 @@ func gzipped(t *testing.T, parts ...[]byte) []byte {
 	return buf.Bytes()
 }
 
-// M-004.AC-01 (supersedes M-003.AC-08): a dump reads the same from a file and from stdin, plain
-// or gzip-compressed, with UpdraftPlus's several gzip members read in
-// turn.
-func TestOpenInputReadsAFileOrStdinPlainOrGzip(t *testing.T) {
+// M-004.AC-01 (supersedes M-003.AC-08): a dump reads the same from a
+// file, plain or gzip-compressed, with UpdraftPlus's several gzip members
+// read in turn.
+func TestOpenInputReadsAFilePlainOrGzip(t *testing.T) {
 	data := readFixture(t, "updraftplus-1.26.sql")
 	split := bytes.Index(data, []byte("# Table: `wp_acme_stats`"))
 	if split <= 0 {
@@ -55,20 +55,17 @@ func TestOpenInputReadsAFileOrStdinPlainOrGzip(t *testing.T) {
 	gz2File := write("dump2.sql.gz", twoMembers)
 
 	cases := []struct {
-		name  string
-		path  string
-		stdin []byte
-		want  string // the input's name
+		name string
+		path string
+		want string // the input's name
 	}{
-		{"plain file", plainFile, nil, plainFile},
-		{"gzip file", gzFile, nil, gzFile},
-		{"gzip file with two members", gz2File, nil, gz2File},
-		{"plain stdin", "", data, "stdin"},
-		{"gzip stdin with two members", "", twoMembers, "stdin"},
+		{"plain file", plainFile, plainFile},
+		{"gzip file", gzFile, gzFile},
+		{"gzip file with two members", gz2File, gz2File},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			in, err := dump.OpenInput(c.path, bytes.NewReader(c.stdin))
+			in, err := dump.OpenInput(c.path)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -93,7 +90,7 @@ func TestOpenInputReadsAFileOrStdinPlainOrGzip(t *testing.T) {
 // outside any statement.
 func TestOpenInputNamesAMissingFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "missing.sql")
-	_, err := dump.OpenInput(path, nil)
+	_, err := dump.OpenInput(path)
 	var e *dump.Error
 	if !errors.As(err, &e) || !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("error = %v, want a *dump.Error of a missing file", err)
@@ -108,11 +105,16 @@ func TestOpenInputNamesAMissingFile(t *testing.T) {
 func TestReaderStopsOnACutGzipStream(t *testing.T) {
 	data := []byte(stopBase + strings.Repeat("INSERT INTO `wp_users` VALUES (2,'rcnry_cut');\n", 200))
 	gz := gzipped(t, data)
-	in, err := dump.OpenInput("", bytes.NewReader(gz[:len(gz)/2]))
+	path := filepath.Join(t.TempDir(), "cut.sql.gz")
+	if err := os.WriteFile(path, gz[:len(gz)/2], 0o600); err != nil {
+		t.Fatal(err)
+	}
+	in, err := dump.OpenInput(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := dump.NewReader(in, "stdin")
+	defer func() { _ = in.Close() }()
+	r := dump.NewReader(in, in.Name)
 	for err == nil {
 		_, err = r.Next()
 	}
@@ -120,7 +122,7 @@ func TestReaderStopsOnACutGzipStream(t *testing.T) {
 	if !errors.As(err, &e) || !errors.Is(err, io.ErrUnexpectedEOF) {
 		t.Fatalf("error = %v, want a *dump.Error of a cut stream", err)
 	}
-	if e.Input != "stdin" || e.Line != 0 || strings.Contains(e.Error(), canary) {
-		t.Errorf("error %q, want one that names stdin, outside a statement, with no value", e.Error())
+	if e.Input != path || e.Line != 0 || strings.Contains(e.Error(), canary) {
+		t.Errorf("error %q, want one that names the input, outside a statement, with no value", e.Error())
 	}
 }

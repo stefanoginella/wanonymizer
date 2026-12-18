@@ -61,7 +61,7 @@ func main() {
 		_, _ = fmt.Fprintf(os.Stderr, "wanonymizer: %v\n", err)
 		os.Exit(exitFail)
 	}}
-	os.Exit(runStoppable(os.Args[1:], os.Stdin, os.Stdout, os.Stderr, rand.Reader, stop))
+	os.Exit(runStoppable(os.Args[1:], os.Stdout, os.Stderr, rand.Reader, stop))
 }
 
 // stopper is how signals end a run: the signals, and what to do once
@@ -72,14 +72,16 @@ type stopper struct {
 }
 
 // run runs the command line args, os.Args[1:], and returns the exit
-// code. random is the source of the run key.
-func run(args []string, stdin io.Reader, stdout, stderr io.Writer, random io.Reader) int {
-	return runStoppable(args, stdin, stdout, stderr, random, nil)
+// code. random is the source of the run key. The reader in the second
+// place stands for stdin, which no command reads (M-011): the tests give
+// one to show that no byte of it is read.
+func run(args []string, _ io.Reader, stdout, stderr io.Writer, random io.Reader) int {
+	return runStoppable(args, stdout, stderr, random, nil)
 }
 
 // runStoppable is run, with the signals that end a run when stop is not
 // nil.
-func runStoppable(args []string, stdin io.Reader, stdout, stderr io.Writer, random io.Reader, stop *stopper) int {
+func runStoppable(args []string, stdout, stderr io.Writer, random io.Reader, stop *stopper) int {
 	fs := newFlagSet("wanonymizer")
 	showVersion := fs.Bool("version", false, "")
 	if err := fs.Parse(args); err != nil {
@@ -97,7 +99,7 @@ func runStoppable(args []string, stdin io.Reader, stdout, stderr io.Writer, rand
 	}
 	switch rest[0] {
 	case "anonymize":
-		return runAnonymize(rest[1:], stdin, stdout, stderr, random, stop)
+		return runAnonymize(rest[1:], stdout, stderr, random, stop)
 	default:
 		return usageError(stderr, rootHelp, fmt.Sprintf("unknown command %q", rest[0]))
 	}
