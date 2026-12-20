@@ -67,6 +67,7 @@
 - B-057: The README's development section describes `make check` but not the new `make test-race` and `make test-memory` targets that run its two test steps on their own (Q-002 implementer) (added 2026-12-20)
 - B-058: Rule: add `scripts/ci-docs-only.sh` to the sensitive paths of `constitution.md`, beside `.github/workflows/**`: it decides which CI checks run, so a careless edit can skip the full checks for its own pull request (Q-002 F-03 verifier) (added 2026-12-20)
 - B-065: With `--prefix`, the options and sitemeta tables of another prefix write every secret that is not on core's `&secrets` list as it is: the plugin secrets that the packs empty (`rg_gforms_key` in sitemeta and options, `_fluentform_encryption_key`), config key rules, and keys whose name holds a secret hint (`*_password`, `*_api_key`), which a run without `--prefix` empties; the sweep of a kept row reads the column name, not the row's key (`internal/anonymize/anonymize.go` `sweepRowValue`); pre-existing (Q-004 F-19) (added 2026-12-20)
+- B-066: Check whether a project config that takes the options or sitemeta table whole (`suffix: wp_options` with `action: keep`, or `suffix: options` with `action: sweep`) turns off the `--prefix` secret removal of Q-004 for another prefix's table: `packs/secrets.go` `SecretKeyColumn` returns "" when the matched table has no keys or another suffix; a reviewer's run kept `auth_key` in `wp_options` with `--prefix wp_2_` (Q-004 F-01, rejected only on the quote check) (added 2026-12-20)
 
 ## Deferred
 
