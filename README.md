@@ -3,7 +3,7 @@
 > **Status: the 0.x releases fit a developer copy.** Use a release on
 > a copy of a real dump that stays with you, to debug or develop
 > locally. Treat the output and the reports as confidential, and check
-> the output before anyone else gets it, such as an agency, a support
+> both before anyone else gets them, such as an agency, a support
 > team, or an LLM service: the sweep leaves names, street addresses,
 > and other text without a pattern (see
 > [What it does not cover yet](#what-it-does-not-cover-yet)). A 0.x
@@ -25,21 +25,22 @@ dump is fit to share with a given recipient remains your decision.
 ## Status
 
 The [0.x releases](CHANGELOG.md) fit a copy of a real dump that stays
-with you, as the note at the top says. The `anonymize` command has
-rules for every core table of WordPress 7.1: users, usermeta, posts,
-postmeta, comments, commentmeta, options, the terms tables, links,
-and the tables of a multisite network. Every value that no rule
-changes goes through the sweep: the
-rows of the tables of plugins and themes, the rows of each key that no
-rule names, such as a plugin's options, the columns that no rule
-names, and the values that a rule keeps, such as post content, titles,
-and excerpts. The sweep replaces the emails, phone numbers, public IP
-addresses, and values of known users that it recognises, also inside
-PHP-serialized and JSON values, cuts out the keys and tokens of known
-providers, and keeps every other byte, so names, street addresses, and
-other text without a pattern stay (see [The sweep](#the-sweep)).
-`--strict` removes instead what no rule names. Each password-protected
-post gets the password `wanonymizer-post`. A second pack has rules for
+with you, to debug or develop locally. Treat the output and the
+reports as confidential, and check both before anyone else gets them.
+The `anonymize` command has rules for every core table of WordPress
+7.1: users, usermeta, posts, postmeta, comments, commentmeta, options,
+the terms tables, links, and the tables of a multisite network. Every
+value that no rule changes goes through the sweep: the rows of the
+tables of plugins and themes, the rows of each key that no rule names,
+such as a plugin's options, the columns that no rule names, and the
+values that a rule keeps, such as post content, titles, and excerpts.
+The sweep replaces the emails, phone numbers, public IP addresses, and
+values of known users that it recognises, also inside PHP-serialized
+and JSON values, cuts out the keys and tokens of known providers, and
+keeps every other byte, so names, street addresses, and other text
+without a pattern stay (see [The sweep](#the-sweep)). `--strict`
+removes instead what no rule names. Each password-protected post gets
+the password `wanonymizer-post`. A second pack has rules for
 WooCommerce 11.3.1: its orders, customers, addresses, sessions, keys,
 and settings (see
 [What a run changes in a WooCommerce shop](#what-a-run-changes-in-a-woocommerce-shop)).
