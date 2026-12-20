@@ -7,6 +7,7 @@ status: building
 spec_hash: 26df67e3b27b51dccbd8cedfa2f4c86c67b2172d8f88632c3cec8cafe68ea70e
 ac_test_commits:
   - 5197f7306c44c7e3aebf2735770badee53d8ca74 1b31ec204d02
+  - 4ac8c6da68a2b730b8d7c9b82d2c64d1f4429293 26df67e3b27b
 ---
 
 ## Spec
@@ -38,6 +39,7 @@ quick
 ## AC tests
 
 - 5197f73: `WANONYMIZER_IMPORT_CONTAINER=<mariadb:11.8 container> go test -count=1 -timeout 25m -run 'TestQ003|TestAFileRunWritesTheOutputsOfTheTreeBeforeM011|TestAGzipFileOrAnOutputFileWritesTheOutputsOfTheTreeBeforeM011|TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGoldenFixture' ./scripts/ ./cmd/wanonymizer/` → 3 failing: `--strict` writes '' to both rows of a UNIQUE column with no rule (MariaDB 1062); `wp-single-7.1` and its two outputs fail at the `wp_term_relationships` INSERT; no CI job runs the import tests; the M-009 and M-011 base tests pass
+- 4ac8c6d: `WANONYMIZER_IMPORT_CONTAINER=<mariadb:11.8 container> go test -count=1 -timeout 25m -run 'TestQ003StrictDrawsAKeyFillerPerValue|TestQ003StrictStopsOnAKeyColumn|TestQ003StrictGivesHexValues|TestQ003TheImportJobNeither' ./scripts/ ./cmd/wanonymizer/` → 2 failing (D-03): equal originals share the filler `rhnm3lyn`, and a longer column's filler starts with it; all 11 keyed stop cases (bit, date, datetime, time, year, enum, set, quoted int and decimal, a prefix key, char(1) with 40 values) exit 0 with no error; the hex test (F-07) and the CI guard (F-08) pass, as they guard code that exists
 
 ## Findings
 
