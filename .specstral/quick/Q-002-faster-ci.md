@@ -3,7 +3,7 @@ id: Q-002
 title: faster CI
 type: guard
 rigor: strict
-status: done
+status: released
 spec_hash: 412eb101b26ec25211ea9f117774fb04f8ba46808747a2e305fd2a902f3fdca8
 changelog:
   - "Changed: CI checks a pull request or a push to main that changes only Markdown in about 2 minutes, and the full checks run the Linux steps side by side, so they no longer wait about 23 minutes."
