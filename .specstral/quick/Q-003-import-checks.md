@@ -4,20 +4,24 @@ title: import checks
 type: feature
 rigor: strict
 status: building
-spec_hash: 1b31ec204d02f00b6b9bc445e9e73217b738b93571ec6855a54f7cc84277e4a1
+spec_hash: 26df67e3b27b51dccbd8cedfa2f4c86c67b2172d8f88632c3cec8cafe68ea70e
 ac_test_commits:
   - 5197f7306c44c7e3aebf2735770badee53d8ca74 1b31ec204d02
 ---
 
 ## Spec
 
-With `--strict`, a column that no rule names in a ruled table is emptied in every row, also when a `PRIMARY KEY` or `UNIQUE` key holds it, so two emptied rows clash and MariaDB refuses the output (error 1062). Such a column gets the distinct filler that the sweep already gives a unique column (README, "The sweep"), so the output imports. Separately, the fixture `wp-single-7.1.sql` keys `wp_term_relationships` on `object_id` alone and inserts object 1 twice, so it and its outputs do not import; it gets core's key (`object_id`, `term_taxonomy_id`). Each golden fixture and its default and `--strict` outputs are imported into MariaDB in CI, so a dump that does not import fails the run. Takes B-050. Source: .specstral/.local/review_external_tmp/wanonymizer-review.md
+With `--strict`, a column that no rule names in a ruled table is emptied in every row, also when a `PRIMARY KEY` or `UNIQUE` key holds it, so two emptied rows clash and MariaDB refuses the output (error 1062). Such a column gets a filler drawn per value, distinct across the run, so the output imports and two rows that held the same value are not linked; where the column's type or key leaves no room for such a filler, the run stops instead of writing an output that does not import. Separately, the fixture `wp-single-7.1.sql` keys `wp_term_relationships` on `object_id` alone and inserts object 1 twice, so it and its outputs do not import; it gets core's key (`object_id`, `term_taxonomy_id`). Each golden fixture and its default and `--strict` outputs are imported into MariaDB in CI, so a dump that does not import fails the run. Takes B-050. Source: .specstral/.local/review_external_tmp/wanonymizer-review.md
 
 ### Acceptance criteria
 
-- AC-01: With `--strict`, each non-empty value of a column that no rule names, in a `PRIMARY KEY` or `UNIQUE` key of a ruled table, comes out as a distinct filler that holds no original value, and the output imports into MariaDB, when two or more rows hold such values.
+- AC-01: With `--strict`, each non-empty value of a column that no rule names, in a `PRIMARY KEY` or `UNIQUE` key of a ruled table, comes out as a filler that holds no original value and that no other value of the run shares, also when two original values are equal, and the output imports into MariaDB, when two or more rows hold such values; when the column's type or key leaves no room for such a filler (a bit, date, time, year, enum, set, or number type, a key on a column prefix, or a column too short for its values), the run stops with exit code 1 and an error that names the table and the column.
 - AC-02: Each golden fixture of `cmd/wanonymizer/testdata/` and its default and `--strict` outputs import into MariaDB with no error, when the import test runs.
 - AC-03: CI runs the import test on each pull request and push that runs the full checks, and a failed import fails the run.
+
+### Amendments
+
+- D-03: AC-01 draws each `--strict` key filler per value, not per original, so equal values no longer link rows (F-04), and stops the run with exit code 1 where no distinct filler can import: a bit, date, time, year, enum, set, or number type, a prefix key, or a column too short for its values (F-01, F-02, F-05, F-06); the user's answers 1A and 2A at gate 3.
 
 ## Route
 
@@ -35,20 +39,16 @@ quick
 
 - 5197f73: `WANONYMIZER_IMPORT_CONTAINER=<mariadb:11.8 container> go test -count=1 -timeout 25m -run 'TestQ003|TestAFileRunWritesTheOutputsOfTheTreeBeforeM011|TestAGzipFileOrAnOutputFileWritesTheOutputsOfTheTreeBeforeM011|TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGoldenFixture' ./scripts/ ./cmd/wanonymizer/` → 3 failing: `--strict` writes '' to both rows of a UNIQUE column with no rule (MariaDB 1062); `wp-single-7.1` and its two outputs fail at the `wp_term_relationships` INSERT; no CI job runs the import tests; the M-009 and M-011 base tests pass
 
-## Blockers
-
-- Gate 3: AC-01 promises a distinct filler and an importing output for every unruled key column, but a filler cannot import in a bit column, a date, time, enum, or set column, a key on a column prefix, or a column too short for its distinct values (F-01, F-02, F-05, F-06); and a per-original filler links rows that hold the same value (F-04). Amend AC-01 to stop the run where no distinct filler fits, and to draw each filler per value?
-
 ## Findings
 
 | ID | Severity | Confidence | Pre-existing | Lens | Location | Text | Result |
 |---|---|---|---|---|---|---|---|
-| F-01 | Medium | high | no | spec/intent | internal/anonymize/anonymize.go:2381 | ac-not-met: a bit value in a unique key with no rule is still emptied under `--strict`, so two rows clash (1062) | blocker (gate 3; verifier: red repro, 1062 on b'1' and b'10') |
-| F-02 | Medium | high | no | correctness | internal/sweep/sweep.go:623 | edge-path: a filler cut to a short key column runs out of distinct values (char(1): 32), and unique() keeps a taken one | blocker (gate 3; verifier: red repro, 36 codes in char(1) → 1062) |
-| F-03 | Medium | high | no | documentation quality | README.md:1538 | doc-wrong: "no two values of the run share a filler" is false for a short column and for equal originals | fix after gate 3 (verifier: red repro, limit 1, 33 values) |
-| F-04 | Medium | high | no | security | internal/anonymize/anonymize.go:2382 | sensitive-data-exposure: the `--strict` filler is fixed per original, so equal values link rows and columns that emptying used to cut | blocker (gate 3; verifier: red repro, equal fillers and a shared prefix) |
-| F-05 | Medium | high | yes | correctness | internal/anonymize/anonymize.go:2381 | edge-path: a date or enum key column gets a base32 filler that MariaDB turns into one value (1062) | blocker (gate 3; verifier: red repro, date and enum) |
-| F-06 | Medium | high | no | correctness | internal/dump/reader.go:1596 | edge-path: a key on a column prefix drops the prefix length, so fillers share their first characters (1062) | blocker (gate 3; verifier: red repro, 2-char prefix, 100 rows) |
+| F-01 | Medium | high | no | spec/intent | internal/anonymize/anonymize.go:2381 | ac-not-met: a bit value in a unique key with no rule is still emptied under `--strict`, so two rows clash (1062) | fix after D-03 (verifier: red repro, 1062 on b'1' and b'10') |
+| F-02 | Medium | high | no | correctness | internal/sweep/sweep.go:623 | edge-path: a filler cut to a short key column runs out of distinct values (char(1): 32), and unique() keeps a taken one | fix after D-03 (verifier: red repro, 36 codes in char(1) → 1062) |
+| F-03 | Medium | high | no | documentation quality | README.md:1538 | doc-wrong: "no two values of the run share a filler" is false for a short column and for equal originals | fix after D-03 (verifier: red repro, limit 1, 33 values) |
+| F-04 | Medium | high | no | security | internal/anonymize/anonymize.go:2382 | sensitive-data-exposure: the `--strict` filler is fixed per original, so equal values link rows and columns that emptying used to cut | fix after D-03 (verifier: red repro, equal fillers and a shared prefix) |
+| F-05 | Medium | high | yes | correctness | internal/anonymize/anonymize.go:2381 | edge-path: a date or enum key column gets a base32 filler that MariaDB turns into one value (1062) | fix after D-03 (verifier: red repro, date and enum) |
+| F-06 | Medium | high | no | correctness | internal/dump/reader.go:1596 | edge-path: a key on a column prefix drops the prefix length, so fillers share their first characters (1062) | fix after D-03 (verifier: red repro, 2-char prefix, 100 rows) |
 | F-07 | Medium | high | no | test quality | cmd/wanonymizer/q003_import_test.go:209 | missing-ac-test: no test covers a hex value in a unique key under `--strict`; a mutant that drops hex survives | fix (verifier: mutant passes the whole suite) |
 | F-08 | Medium | high | no | test quality | scripts/q003_import_workflow_test.go:61 | missing-ac-test: the AC-03 test passes a step with `continue-on-error` or `\|\| true`, which hides a failed import | fix in a new test file (verifier: 2 mutants pass) |
 | F-09 | Medium | medium | yes | test quality | internal/anonymize/forms.go:719 | missing-ac-test: a key-table value with no key rule is emptied in a unique column | rejected: unreachable: a key row reaches formKeyValue only at internal/anonymize/anonymize.go:1963 when its key is an entry value, and the same lookup cannot return not-an-entry at forms.go:799; a key with no rule is dropped at :1974 (verifier trace, panic probe green) |
