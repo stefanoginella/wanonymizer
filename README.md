@@ -38,7 +38,7 @@ The sweep replaces the emails, phone numbers, public IP addresses, and
 values of known users that it recognises, also inside PHP-serialized
 and JSON values, cuts out the keys and tokens of known providers, and
 keeps every other byte, so names, street addresses, and other text
-without a pattern stay (see [The sweep](#the-sweep)). `--strict`
+without a pattern stay (see [The sweep](#the-sweep-gone)). `--strict`
 removes instead what no rule names. Each password-protected post gets
 the password `wanonymizer-post`. A second pack has rules for
 WooCommerce 11.3.1: its orders, customers, addresses, sessions, keys,
