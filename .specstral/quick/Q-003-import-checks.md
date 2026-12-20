@@ -3,11 +3,13 @@ id: Q-003
 title: import checks
 type: feature
 rigor: strict
-status: building
+status: done
 spec_hash: 26df67e3b27b51dccbd8cedfa2f4c86c67b2172d8f88632c3cec8cafe68ea70e
 ac_test_commits:
   - 5197f7306c44c7e3aebf2735770badee53d8ca74 1b31ec204d02
   - 4ac8c6da68a2b730b8d7c9b82d2c64d1f4429293 26df67e3b27b
+changelog:
+  - "Fixed: with `--strict`, a column with no rule in a `PRIMARY KEY` or `UNIQUE` key now gets a distinct filler per value, so MariaDB imports the output; where no such filler fits (a bit, date, enum, or number type, a key on a column prefix, or a column too short), the run stops with an error that names the table and column."
 ---
 
 ## Spec
@@ -34,12 +36,12 @@ quick
 - [x] AC-02: every fixture and output imports (47703e1: `wp-single-7.1` gets core's key)
 - [x] AC-03: CI runs the import tests (c745b12: job `check-import`, pinned image, a need of the gate)
 - [x] review (7 lenses, 3 more for unread files, 10 verifiers, 1 fix round, combined and security re-reviews; skipped: UI/a11y: no UI; data/API contract: no new interface, format, schema, or config key; agent instructions: none changed)
-- [x] verify (checker at 4bf3ed4: `make check` with the container; `^TestQ003` 52 pass, 0 skip, 14 fixtures imported; actionlint (SC2337 only, B-009) and zizmor clean; DoD; both AC-test commits red as recorded; session check: equal originals get 3 fillers and import, a `date` key stops; CI: the PR)
+- [x] verify (checker at 4bf3ed4: `make check` with the container; `^TestQ003` 52 pass, 0 skip, 14 fixtures imported; actionlint (SC2337 only, B-009) and zizmor clean; DoD; both AC-test commits red as recorded; session check: equal originals get 3 fillers and import, a `date` key stops; CI: PR #10 green, `check-import` too)
 
 ## AC tests
 
-- 5197f73: `WANONYMIZER_IMPORT_CONTAINER=<mariadb:11.8 container> go test -count=1 -timeout 25m -run 'TestQ003|TestAFileRunWritesTheOutputsOfTheTreeBeforeM011|TestAGzipFileOrAnOutputFileWritesTheOutputsOfTheTreeBeforeM011|TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGoldenFixture' ./scripts/ ./cmd/wanonymizer/` → 3 failing: `--strict` writes '' to both rows of a UNIQUE column with no rule (MariaDB 1062); `wp-single-7.1` and its two outputs fail at the `wp_term_relationships` INSERT; no CI job runs the import tests; the M-009 and M-011 base tests pass
-- 4ac8c6d: `WANONYMIZER_IMPORT_CONTAINER=<mariadb:11.8 container> go test -count=1 -timeout 25m -run 'TestQ003StrictDrawsAKeyFillerPerValue|TestQ003StrictStopsOnAKeyColumn|TestQ003StrictGivesHexValues|TestQ003TheImportJobNeither' ./scripts/ ./cmd/wanonymizer/` → 2 failing (D-03): equal originals share the filler `rhnm3lyn`, and a longer column's filler starts with it; all 11 keyed stop cases (bit, date, datetime, time, year, enum, set, quoted int and decimal, a prefix key, char(1) with 40 values) exit 0 with no error; the hex test (F-07) and the CI guard (F-08) pass, as they guard code that exists
+- 5197f73: `WANONYMIZER_IMPORT_CONTAINER=<container> go test -count=1 -timeout 25m -run 'TestQ003|BeforeM011$|BaseTreeForEachGoldenFixture$' ./scripts/ ./cmd/wanonymizer/` → 3 failing: `--strict` writes '' to both rows of a UNIQUE column with no rule (MariaDB 1062); `wp-single-7.1` and its two outputs fail at the `wp_term_relationships` INSERT; no CI job runs the import tests; the M-009 and M-011 base tests pass
+- 4ac8c6d: `WANONYMIZER_IMPORT_CONTAINER=<container> go test -count=1 -timeout 25m -run 'Q003Strict(Draws|Stops|GivesHex)|ImportJobNeither' ./scripts/ ./cmd/wanonymizer/` → 2 failing (D-03): equal originals share the filler `rhnm3lyn`, and a longer column's filler starts with it; all 11 keyed stop cases (bit, date, datetime, time, year, enum, set, quoted int and decimal, a prefix key, char(1) with 40 values) exit 0 with no error; the hex test (F-07) and the CI guard (F-08) pass, as they guard code that exists
 
 ## Findings
 
@@ -53,14 +55,14 @@ quick
 | F-06 | Medium | high | no | correctness | internal/dump/reader.go:1596 | edge-path: a key on a column prefix drops the prefix length, so fillers share their first characters (1062) | fixed in 8cfc830 (red: 4ac8c6d, the prefix key case exits 0) |
 | F-07 | Medium | high | no | test quality | cmd/wanonymizer/q003_import_test.go:209 | missing-ac-test: no test covers a hex value in a unique key under `--strict`; a mutant that drops hex survives | fixed in 4ac8c6d (a test of the hex branch; green: the code exists) |
 | F-08 | Medium | high | no | test quality | scripts/q003_import_workflow_test.go:61 | missing-ac-test: the AC-03 test passes a step with `continue-on-error` or `\|\| true`, which hides a failed import | fixed in 4ac8c6d (a new AC-03 guard test; green: today's workflow is right) |
-| F-09 | Medium | medium | yes | test quality | internal/anonymize/forms.go:719 | missing-ac-test: a key-table value with no key rule is emptied in a unique column | rejected: unreachable: a key row reaches formKeyValue only at internal/anonymize/anonymize.go:1963 when its key is an entry value, and the same lookup cannot return not-an-entry at forms.go:799; a key with no rule is dropped at :1974 (verifier trace, panic probe green) |
+| F-09 | Medium | medium | yes | test quality | internal/anonymize/forms.go:719 | missing-ac-test: a key-table value with no key rule is emptied in a unique column | rejected: unreachable: only an entry-value key reaches it (anonymize.go:1963), its lookup is never not-an-entry (forms.go:799), and a key with no rule is dropped (:1974); trace and panic probe |
 | F-10 | Low | medium | no | correctness | .specstral/architecture.md:41 | wrong-result: the gate clause reads as if the gate needs the Windows, macOS, and release jobs | fixed in the record commit after 31b177a |
 | F-11 | Low | high | no | documentation quality | docs/packs.md:217 | doc-missing: the pack docs still say `--strict` empties every unruled column | fixed in 31b177a |
 | F-12 | Low | medium | no | documentation quality | README.md:2337 | doc-example-broken: the README wait loop has no limit | fixed in 31b177a |
 | F-13 | Low | medium | no | documentation quality | README.md:2335 | doc-unclear: the README uses a moving `mariadb:11.8` tag, CI the pinned image | fixed in 31b177a |
 | F-14 | Low | low | no | verifier | internal/sweep/sweep.go:182 | doc-wrong: the Filler comment claims no two originals share one | fixed in 8cfc830 |
 | F-15 | Low | medium | no | performance | internal/anonymize/anonymize.go:2382 | target-miss: each `--strict` key value adds an `issued` entry (about 100 to 140 B), which no memory test covers | listed |
-| F-16 | Medium | high | no | correctness | internal/sweep/sweep.go:647 | edge-path: the `--strict` key fillers share the run-wide `issued` record, so two short key columns stop the run sooner than one would | rejected: AC-01 asks for a filler "that no other value of the run shares" and a stop where no such filler fits (Q-003-import-checks.md AC-01, D-03); a per-column record would break it (verifier, method spec) |
+| F-16 | Medium | high | no | correctness | internal/sweep/sweep.go:647 | edge-path: the `--strict` key fillers share the run-wide `issued` record, so two short key columns stop the run sooner than one would | rejected: AC-01 and D-03 ask for a filler "that no other value of the run shares", and a stop where none fits; a per-column record breaks that (verifier, spec) |
 | F-17 | Low | low | no | verifier | README.md:1561 | doc-unclear: the stop list counts only the column's own values, not the same-length fillers of other columns that use up its room | listed: verifier lead, not reviewed (+13 more Low: 8 simplicity, 1 performance, 3 documentation quality, 1 test quality; 9 of them in AC test files, which stay as committed; the Filler name, its dead guard, the README "but in" wording, and the testing.md fixture-list wording fixed in 8cfc830, 31b177a, and the record commit) |
 
 ## Decisions

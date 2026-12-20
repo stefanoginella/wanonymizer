@@ -2,7 +2,6 @@
 
 ## Next
 
-- Quick: Import checks (B-050)
 - Quick: Multisite secret leaks (B-046, B-047)
 - Quick: Gravity Forms fixes (B-038, B-048)
 - Quick: Report and error leaks (B-029, B-039, B-040, B-041, B-049)
@@ -60,7 +59,6 @@
 - B-047: With `--prefix`, the options table of another prefix keeps `auth_key` and `mailserver_pass`, against the README (`README.md:174-177`): the sweep sees only the column `option_value`, not the row's `option_name` (`internal/anonymize/anonymize.go:1709-1722`), and the golden `wp-multisite-7.1.prefix-wp2.want.sql:361` holds the original key; remove the WordPress secrets of every options and sitemeta table whatever the prefix, or stop the run Source: .specstral/.local/review_external_tmp/wanonymizer-review.md. (added 2026-12-18)
 - B-048: A Gravity Forms radio field with an Other choice keeps the visitor's typed answer in both modes: the pack keeps radio values (`packs/gravity-forms.yaml:295`), and the reader keeps only each field's ID and type (`internal/forms/gravity.go:21-43`); keep a value that is a configured choice and replace the rest, in entries and drafts Source: .specstral/.local/review_external_tmp/wanonymizer-review.md. (added 2026-12-18)
 - B-049: The report's key-name filter masks a digit run only from 6 digits (`internal/report/report.go:684-736`), so an IPv4 address with fewer digits in a key name, such as `llar_blocked_<IP>`, reaches stderr and the JSON report, also when `--strict` removes the row; mask each IPv4 address whatever its digit count Source: .specstral/.local/review_external_tmp/wanonymizer-review.md. (added 2026-12-18)
-- B-050: With `--strict`, an unruled unique string column of a ruled table is emptied in every row (`internal/anonymize/anonymize.go:2364-2377`), and MariaDB refuses the output (error 1062); draw distinct values for a unique column, or stop. Also: the fixture `wp-single-7.1.sql:343` keys `wp_term_relationships` on `object_id` alone and inserts object 1 twice; fix it to core's key (`object_id`, `term_taxonomy_id`), and import each fixture and its outputs into MariaDB in CI Source: .specstral/.local/review_external_tmp/wanonymizer-review.md. (added 2026-12-18)
 - B-052: WooCommerce keeps each order key (`packs/woocommerce.yaml:1044-1058`, M-005 D-01, D-13), which it checks on a guest's order and payment pages, and every order item meta value in both modes (`packs/woocommerce.yaml:1384-1390`), such as a checkout plugin's name, tax ID, or delivery note that `--strict` removes from order meta; decide whether to replace the key in every place and to rule the item meta keys Source: .specstral/.local/review_external_tmp/wanonymizer-review.md. (added 2026-12-18)
 
 - B-056: The Windows CI job `test (windows-latest)` now sets the wait of every full CI run: 13 to 16.5 minutes in the last 4 runs (its `go test -race` step), against 12 for the split Linux jobs; splitting its `-race` run (for example `cmd/wanonymizer` apart from the other packages) would bring the run to about 12 minutes (Q-002 verify, run 50627258736) (added 2026-12-20)
