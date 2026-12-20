@@ -3,7 +3,7 @@ id: Q-001
 title: README release status
 type: docs
 rigor: lean
-status: done
+status: released
 spec_hash: 020f1c6e4bbba4d0d02876ed7f74318b78e3f98389d1533b9eda122e5d5db8fc
 changelog:
   - "Changed: the README says what the 0.x releases are fit for: a copy of a real dump that stays with you, to debug or develop locally, with the output and the reports kept confidential and checked before anyone else gets them."
