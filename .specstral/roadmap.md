@@ -2,6 +2,7 @@
 
 ## Next
 
+- Quick: Faster CI (B-053, B-054, B-055)
 - Quick: Import checks (B-050)
 - Quick: Multisite secret leaks (B-046, B-047)
 - Quick: Gravity Forms fixes (B-038, B-048)
@@ -64,6 +65,8 @@
 - B-052: WooCommerce keeps each order key (`packs/woocommerce.yaml:1044-1058`, M-005 D-01, D-13), which it checks on a guest's order and payment pages, and every order item meta value in both modes (`packs/woocommerce.yaml:1384-1390`), such as a checkout plugin's name, tax ID, or delivery note that `--strict` removes from order meta; decide whether to replace the key in every place and to rule the item meta keys Source: .specstral/.local/review_external_tmp/wanonymizer-review.md. (added 2026-12-18)
 
 - B-053: A fast CI path for a pull request that changes only Markdown: one job that runs the doc tests of `cmd/wanonymizer` and `internal/sweep` that read `README.md` (anchors, wording), in place of the full matrix of `.github/workflows/ci.yml` (about 25 minutes with macOS and Windows); it must still report a status, so a required check does not wait forever (Q-001, user question) (added 2026-12-20)
+- B-054: Split the Linux CI job so that its parts run side by side: `make check (Linux)` takes about 23 minutes on a pull request, of which the `-race` tests take 11, the memory tests without `-race` 9, and vet and lint 3; as separate jobs the wait drops to about 12 minutes for every pull request; the ruleset "Require checks on main" names the job, so a new job name needs a ruleset change (added 2026-12-20)
+- B-055: The fast path of B-053 also for a push to main that changes only Markdown, such as a release commit (07697fa changed `CHANGELOG.md` and one `.specstral` file), which today runs every job and holds a macOS runner (added 2026-12-20)
 
 ## Deferred
 
