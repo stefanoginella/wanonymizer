@@ -3,8 +3,10 @@ id: Q-002
 title: faster CI
 type: guard
 rigor: strict
-status: building
+status: done
 spec_hash: 412eb101b26ec25211ea9f117774fb04f8ba46808747a2e305fd2a902f3fdca8
+changelog:
+  - "Changed: CI checks a pull request or a push to main that changes only Markdown in about 2 minutes, and the full checks run the Linux steps side by side, so they no longer wait about 23 minutes."
 ---
 
 ## Spec
@@ -27,7 +29,7 @@ quick
 - [x] AC-02: a Markdown-only push to main takes the short path; any other change, or an unreadable list, the full checks (cfd5e3f: the push wiring and the fallbacks came with AC-01; check in verify)
 - [x] AC-03: the full checks split into side-by-side Linux jobs, about 13 minutes (a17ad0c; check in verify)
 - [x] review (lenses spec/intent, correctness, security, simplicity, performance; skipped: test quality: guard unit, no tests; UI/a11y: no UI; data/API contract: no public interface or stored format; agent instructions: no prompt files; documentation quality: no user-facing behavior or doc. Fix round 1 d81dd07, re-review closed F-01, F-02, F-04, F-06; F-11, F-12 refuted)
-- [ ] verify
+- [x] verify (checker: `make check` passed (race 422.6s, memory 270.4s); `bin/actionlint` only the known SC2337 of B-009; `bin/zizmor` no findings; `make -n check` identical to e8ad610; `specstral check Q-002` clean. AC-01: draft PR #8 (README wording only) took the short path, all 5 required checks green, run 50627331585 in 1m52s; draft PR #9 (a broken README anchor) failed `TestTheDocsSayThatTheToolReadsOnlyAFileAndLinkToLiveHeadings` and turned `make check (Linux)` red, run 50627359347; both closed, branches deleted. AC-02: the script on 07697fa printed true, on 1f563b9 (Go) and on an all-zero, empty, or unknown base false; the push path on main waits on the manual action. AC-03: draft PR #7 run 50627258736 all green; the Linux jobs and the gate done in 12m04s (race 11m35s, memory 9m14s, static 3m53s), against 23 before; the whole run 16m17s, set by the unchanged Windows job (16m01s; 13 to 16.5 min in the last 4 runs), B-056)
 
 ## Findings
 
@@ -48,3 +50,8 @@ quick
 | ID | Decision | Why | Rejected alternative |
 |---|---|---|---|
 | D-01 | A push to main compares with the head commit of the last successful push run of `ci.yml` on the branch, read from the GitHub API with the job token (`actions: read`); any failure or empty answer runs the full checks. | F-01: the previous tip may be a cancelled or red run, so a Markdown-only push could hide unchecked code; a short-path run succeeds only from a green base, so each green tip had its code fully checked. | Full checks on every push to main (drops B-055); no `cancel-in-progress` for push runs (a red run before a Markdown-only push still turns main green). |
+
+## Learnings
+
+- A matrix job skipped by a job-level `if:` reports its name with the matrix value unexpanded, so a required check named after a matrix value needs a plain job.
+- A waiting `runs-on` job of a cancelled run ends `cancelled`, not `skipped`, so `!cancelled()` on a gate job still blocks a merge (F-11 verifier, astral-sh/uv runs).

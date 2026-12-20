@@ -2,7 +2,6 @@
 
 ## Next
 
-- Quick: Faster CI (B-053, B-054, B-055)
 - Quick: Import checks (B-050)
 - Quick: Multisite secret leaks (B-046, B-047)
 - Quick: Gravity Forms fixes (B-038, B-048)
@@ -64,10 +63,14 @@
 - B-050: With `--strict`, an unruled unique string column of a ruled table is emptied in every row (`internal/anonymize/anonymize.go:2364-2377`), and MariaDB refuses the output (error 1062); draw distinct values for a unique column, or stop. Also: the fixture `wp-single-7.1.sql:343` keys `wp_term_relationships` on `object_id` alone and inserts object 1 twice; fix it to core's key (`object_id`, `term_taxonomy_id`), and import each fixture and its outputs into MariaDB in CI Source: .specstral/.local/review_external_tmp/wanonymizer-review.md. (added 2026-12-18)
 - B-052: WooCommerce keeps each order key (`packs/woocommerce.yaml:1044-1058`, M-005 D-01, D-13), which it checks on a guest's order and payment pages, and every order item meta value in both modes (`packs/woocommerce.yaml:1384-1390`), such as a checkout plugin's name, tax ID, or delivery note that `--strict` removes from order meta; decide whether to replace the key in every place and to rule the item meta keys Source: .specstral/.local/review_external_tmp/wanonymizer-review.md. (added 2026-12-18)
 
-- B-053: A fast CI path for a pull request that changes only Markdown: one job that runs the doc tests of `cmd/wanonymizer` and `internal/sweep` that read `README.md` (anchors, wording), in place of the full matrix of `.github/workflows/ci.yml` (about 25 minutes with macOS and Windows); it must still report a status, so a required check does not wait forever (Q-001, user question) (added 2026-12-20)
-- B-054: Split the Linux CI job so that its parts run side by side: `make check (Linux)` takes about 23 minutes on a pull request, of which the `-race` tests take 11, the memory tests without `-race` 9, and vet and lint 3; as separate jobs the wait drops to about 12 minutes for every pull request; the ruleset "Require checks on main" names the job, so a new job name needs a ruleset change (added 2026-12-20)
-- B-055: The fast path of B-053 also for a push to main that changes only Markdown, such as a release commit (07697fa changed `CHANGELOG.md` and one `.specstral` file), which today runs every job and holds a macOS runner (added 2026-12-20)
+- B-056: The Windows CI job `test (windows-latest)` now sets the wait of every full CI run: 13 to 16.5 minutes in the last 4 runs (its `go test -race` step), against 12 for the split Linux jobs; splitting its `-race` run (for example `cmd/wanonymizer` apart from the other packages) would bring the run to about 12 minutes (Q-002 verify, run 50627258736) (added 2026-12-20)
+- B-057: The README's development section describes `make check` but not the new `make test-race` and `make test-memory` targets that run its two test steps on their own (Q-002 implementer) (added 2026-12-20)
+- B-058: Rule: add `scripts/ci-docs-only.sh` to the sensitive paths of `constitution.md`, beside `.github/workflows/**`: it decides which CI checks run, so a careless edit can skip the full checks for its own pull request (Q-002 F-03 verifier) (added 2026-12-20)
 
 ## Deferred
 
 - Decide again on a real import into WordPress with WooCommerce in CI (due the first release; M-005 D-04)
+
+## Manual actions
+
+- Q-002: After the merge, open the `changes` job log of the first push run of CI on main: the base it prints is the head commit of the last green push run, which proves that the job token reads the runs API (`actions: read`, F-01); a Markdown-only push after it takes the short path
