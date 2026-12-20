@@ -8,7 +8,8 @@ GOLANGCI_LINT := $(call tool,golangci-lint)
 # The steps of check run in order, also under make -j.
 .NOTPARALLEL:
 
-.PHONY: check fmt vet lint tidy test build deps tools snapshot
+.PHONY: check fmt vet lint tidy test test-race test-memory build deps \
+	tools snapshot
 
 # check runs every step, fast to slow, and stops at the first failure.
 # vet, lint, and deps run once per release target, then once with the
@@ -42,6 +43,16 @@ tidy:
 	@echo '==> go mod tidy -diff'
 	@go mod tidy -diff
 
+# test runs the -race tests, then the memory tests without -race. CI
+# runs each of the two in its own job (Q-002).
+test: test-race test-memory
+
+# The -race run of cmd/wanonymizer takes 7 to 10 minutes on the Linux CI
+# runner, so it gets the 25-minute timeout of the CI test job.
+test-race:
+	@echo '==> go test -race -timeout 25m ./...'
+	@go test -race -timeout 25m ./...
+
 # The swept-table, the phone-cache, the users-first, the shop, the
 # held-options, and the forms memory tests (M-008: the forms first pass,
 # the post authors and legacy orders that are no form entry, an entry
@@ -49,12 +60,8 @@ tidy:
 # themselves under -race, where they are
 # 10 to 20 times slower (the shop and options tests kept the -race run
 # past go test's 10-minute limit on the macOS CI runner), so they run on
-# their own without it (M-004 review F-39, M-009 D-02, M-005). The -race
-# run of cmd/wanonymizer takes 7 to 10 minutes on the Linux CI runner,
-# so it gets the 25-minute timeout of the CI test job.
-test:
-	@echo '==> go test -race -timeout 25m ./...'
-	@go test -race -timeout 25m ./...
+# their own without it (M-004 review F-39, M-009 D-02, M-005).
+test-memory:
 	@echo '==> go test (the swept-table, phone-cache, users-first, shop, held-options, and forms memory tests, without -race)'
 	@go test -count=1 -timeout 20m -run '^(TestAnonymizeSweepsALargePluginTableInBoundedMemory|TestAnonymizeSweepsRepeatedTextsPastTheCacheBoundInBoundedMemory|TestAnonymizeSweepsALargeTableAfter50000UsersInBoundedMemory|TestAnonymizeFirstPassReadsTheShopsRulesAndOrderLinksInBoundedMemory|TestOptionsHeldOutputStaysUnderTheHeapLimit|TestAnonymizeFirstPassReadsTheFormDefinitionsInBoundedMemory|TestAnonymizePostsThatAreNoFormEntryHoldNoSubmitter|TestF34LegacyOrdersFirstPassStaysInBoundedMemory|TestAFormEntryHeldPastTheHoldBoundStaysInBoundedMemory|TestFormEntrySubmittersStayInBoundedMemory)$$' ./cmd/wanonymizer/
 

@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-20
+
+A CI release: checks finish sooner, and the tool itself does not change.
+
+### Changed
+
+- CI checks a pull request or a push to main that changes only Markdown in about 2 minutes.
+- The full CI checks run the Linux steps side by side, so they take about 13 minutes instead of 23.
+
 ## [0.2.0] - 2026-12-20
 
 A docs release: the README now says what the 0.x releases are fit for.
@@ -49,6 +58,7 @@ It ships rule packs for WordPress core, WooCommerce and its extensions, and five
 - Release archives for macOS, Linux, and Windows on amd64 and arm64, .deb and .rpm packages, and a Homebrew cask, with checksums, attestations, and third-party notices.
 - Building from source or with `go install` needs Go 1.27.5 or later.
 
+[0.3.0]: https://github.com/stefanoginella/wanonymizer/releases/tag/v0.3.0
 [0.2.0]: https://github.com/stefanoginella/wanonymizer/releases/tag/v0.2.0
 [0.1.0]: https://github.com/stefanoginella/wanonymizer/releases/tag/v0.1.0
 [0.0.1]: https://github.com/stefanoginella/wanonymizer/releases/tag/v0.0.1
