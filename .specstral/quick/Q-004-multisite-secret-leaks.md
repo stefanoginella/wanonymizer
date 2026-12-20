@@ -27,7 +27,7 @@ quick
 - [x] AC-01: no sitemeta row of a WordPress secret in a default run
 - [x] AC-02: no secret row in another prefix's options or sitemeta with `--prefix`
 - [x] review (skipped: UI/a11y: no UI; data/API contract: no public interface, stored format, or config key changes (D-02); agent instructions: no prompts or agent files)
-- [ ] verify
+- [x] verify (checker: make check pass at de80564; DoD golden canary test and README/pack docs pass; specstral check 0 errors; 5821e32 red, 2 failing as recorded; F-11 proof: a 70 MiB option_value before option_name with `--prefix wp_2_` exits 1 with the held-row stop)
 
 ## AC tests
 
@@ -47,7 +47,7 @@ quick
 | F-08 | Low | medium | no | simplicity | packs/secrets.go:22 | duplicate-logic: a second exact-then-glob key matcher beside keyTier.rule | listed |
 | F-09 | Low | high | no | simplicity | packs/secrets.go:38 | duplicate-logic: the mapping lookup closure copies the one in linesOf | fixed in 5417818 |
 | F-10 | Low | medium | no | simplicity | packs/secrets.go:32 | unneeded-code: the parse and no-document errors of secretsOf cannot happen | listed |
-| F-11 | Low | medium | no | correctness | internal/anonymize/anonymize.go:1096 | regression: values over 64 MiB before the key column now stop a `--prefix` run | fixed in 650900c (docs, with F-21) |
+| F-11 | Low | medium | no | correctness | internal/anonymize/anonymize.go:1096 | regression: values over 64 MiB before the key column now stop a `--prefix` run | fixed in 650900c (docs, with F-21; proven at verify: exit 1 with the held-row stop) |
 | F-12 | Medium | high | no | test quality | packs/packs.go:799 | surviving-mutant: no test of `--prefix` with `--config` | fixed in d6a1215 |
 | F-13 | Medium | high | no | test quality | internal/anonymize/anonymize.go:1040 | surviving-mutant: no test of an INSERT column list that differs from the CREATE TABLE | fixed in d6a1215 |
 | F-14 | Medium | high | no | test quality | packs/secrets.go:116 | surviving-mutant: no test that other meta tables of another prefix keep a listed key | fixed in d6a1215 |
