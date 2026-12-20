@@ -3,8 +3,10 @@ id: Q-003
 title: import checks
 type: feature
 rigor: strict
-status: defined
+status: building
 spec_hash: 1b31ec204d02f00b6b9bc445e9e73217b738b93571ec6855a54f7cc84277e4a1
+ac_test_commits:
+  - 5197f7306c44c7e3aebf2735770badee53d8ca74 1b31ec204d02
 ---
 
 ## Spec
@@ -20,6 +22,18 @@ With `--strict`, a column that no rule names in a ruled table is emptied in ever
 ## Route
 
 quick
+
+## Checklist
+
+- [ ] AC-01: a unique column that `--strict` empties gets a distinct filler, and the output imports
+- [ ] AC-02: each golden fixture and its default and `--strict` outputs import into MariaDB
+- [ ] AC-03: CI runs the import test, and a failed import fails the run
+- [ ] review
+- [ ] verify
+
+## AC tests
+
+- 5197f73: `WANONYMIZER_IMPORT_CONTAINER=<mariadb:11.8 container> go test -count=1 -timeout 25m -run 'TestQ003|TestAFileRunWritesTheOutputsOfTheTreeBeforeM011|TestAGzipFileOrAnOutputFileWritesTheOutputsOfTheTreeBeforeM011|TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGoldenFixture' ./scripts/ ./cmd/wanonymizer/` → 3 failing: `--strict` writes '' to both rows of a UNIQUE column with no rule (MariaDB 1062); `wp-single-7.1` and its two outputs fail at the `wp_term_relationships` INSERT; no CI job runs the import tests; the M-009 and M-011 base tests pass
 
 ## Decisions
 
