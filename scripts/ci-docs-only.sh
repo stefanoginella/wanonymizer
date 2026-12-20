@@ -2,7 +2,7 @@
 # Prints true when each file that changed from <base> to <head> ends in
 # .md, else false (Q-002): CI then runs only the short Go tests, the doc
 # tests among them. Any doubt prints false, so the full checks run: an
-# empty or all-zero base (a new branch), a base or head that is no
+# empty or all-zero base (CI found no base), a base or head that is no
 # commit here, a failed git diff, or an empty list. It exits 0 for each
 # decision, 2 for a wrong call, and can be run by hand on old commits.
 # Usage: scripts/ci-docs-only.sh <base> <head>

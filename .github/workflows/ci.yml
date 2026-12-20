@@ -5,8 +5,9 @@
 # A change of Markdown files only runs the docs job and skips the others
 # (Q-002); a skipped job reports success to the ruleset, so the required
 # checks keep their names, and the make check (Linux) gate stays red
-# when the docs job fails.
-# It holds no secret and reads the repository only.
+# when the docs job fails. A failed changes job runs the full checks.
+# It holds no secret, and its token only reads the repository and, in
+# the changes job, its workflow runs.
 name: CI
 
 on:
@@ -26,6 +27,10 @@ jobs:
   changes:
     name: changes
     runs-on: ubuntu-latest
+    # actions: read lets it find the last green push run of this workflow.
+    permissions:
+      contents: read
+      actions: read
     outputs:
       docs_only: ${{ steps.list.outputs.docs_only }}
     steps:
@@ -35,20 +40,34 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       # A pull request's checkout is its test merge commit: its first
-      # parent is the base branch. A push compares the ref's old commit,
-      # all zeros for a new branch, with the new one.
+      # parent is the base branch. With no second parent it is no merge
+      # commit, so the base stays empty and the full checks run.
+      # A push compares the head commit of the last successful push run
+      # of this workflow on its branch, not the ref's old commit: a
+      # cancelled or red code push before a Markdown-only push then
+      # still gets the full checks. So a run passes on the short path
+      # only when its own base passed. No such run, or a failed API
+      # call, leaves the base empty: the full checks run.
       - name: Are all changed files Markdown?
         id: list
         env:
           EVENT: ${{ github.event_name }}
-          BEFORE: ${{ github.event.before }}
           SHA: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
         run: |
+          base='' head=HEAD
           if [ "$EVENT" = pull_request ]; then
-            base=HEAD^1 head=HEAD
+            if git rev-parse --verify --quiet 'HEAD^2' >/dev/null; then
+              base=HEAD^1
+            fi
           else
-            base=$BEFORE head=$SHA
+            head=$SHA
+            base=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?branch=$BRANCH&event=push&status=success&per_page=1" \
+              --jq '.workflow_runs[0].head_sha // empty') || base=''
           fi
+          echo "base=$base head=$head"
           docs_only=$(sh scripts/ci-docs-only.sh "$base" "$head") || docs_only=false
           if [ "$docs_only" != true ]; then
             docs_only=false
@@ -77,25 +96,33 @@ jobs:
       - name: go test -short ./...
         run: go test -short -timeout 10m ./...
 
-  # The required check make check (Linux): red unless changes passed and
-  # each other job it needs passed or was skipped. A new Linux job goes
-  # in its needs list only.
+  # The required check make check (Linux): green only when changes said
+  # Markdown only and the docs job passed, or it did not say so and each
+  # Linux job passed. A failed changes job says nothing, so the Linux
+  # jobs must pass. A new Linux job goes in its needs list and in the
+  # linux list of the step.
   check-gate:
     name: make check (Linux)
-    if: always()
+    if: ${{ !cancelled() }}
     needs: [changes, docs, check-static, check-race, check-memory]
     runs-on: ubuntu-latest
     steps:
       - name: Check the results of the needed jobs
         env:
+          DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
           NEEDS: ${{ toJSON(needs) }}
         run: |
           printf '%s\n' "$NEEDS" |
             jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          failed=$(printf '%s\n' "$NEEDS" | jq -r 'to_entries[]
-            | select(if .key == "changes" then .value.result != "success"
-              else (.value.result | IN("success", "skipped") | not) end)
-            | .key')
+          if [ "$DOCS_ONLY" = true ]; then
+            jobs='["docs"]'
+          else
+            jobs='["check-static", "check-race", "check-memory"]'
+          fi
+          failed=$(printf '%s\n' "$NEEDS" | jq -r --argjson jobs "$jobs" \
+            '$jobs[] as $j | select(.[$j].result != "success") | $j') ||
+            failed='the jobs list'
+          echo "docs_only='$DOCS_ONLY'"
           if [ -n "$failed" ]; then
             echo "::error::make check (Linux) needs these jobs to pass: $(printf '%s' "$failed" | tr '\n' ' ')"
             exit 1
@@ -107,7 +134,7 @@ jobs:
   check-static:
     name: 'make check: fmt, vet, lint, tidy, build, deps (Linux)'
     needs: changes
-    if: needs.changes.outputs.docs_only != 'true'
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -125,7 +152,7 @@ jobs:
   check-race:
     name: 'make check: race tests (Linux)'
     needs: changes
-    if: needs.changes.outputs.docs_only != 'true'
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     steps:
       # The whole history: a test finds the commits that
@@ -144,7 +171,7 @@ jobs:
   check-memory:
     name: 'make check: memory tests (Linux)'
     needs: changes
-    if: needs.changes.outputs.docs_only != 'true'
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -162,7 +189,7 @@ jobs:
   test-macos:
     name: test (macos-latest)
     needs: changes
-    if: needs.changes.outputs.docs_only != 'true'
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: macos-latest
     steps:
       # The whole history, as in the check-race job (M-009.AC-05).
@@ -187,7 +214,7 @@ jobs:
   test-windows:
     name: test (windows-latest)
     needs: changes
-    if: needs.changes.outputs.docs_only != 'true'
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: windows-latest
     steps:
       # The whole history, as in the check-race job (M-009.AC-05).
@@ -212,7 +239,7 @@ jobs:
   vuln:
     name: govulncheck
     needs: changes
-    if: needs.changes.outputs.docs_only != 'true'
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -234,7 +261,7 @@ jobs:
   workflows:
     name: actionlint and zizmor
     needs: changes
-    if: needs.changes.outputs.docs_only != 'true'
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -252,7 +279,7 @@ jobs:
   release-dry-run:
     name: release dry run
     needs: changes
-    if: needs.changes.outputs.docs_only != 'true'
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
