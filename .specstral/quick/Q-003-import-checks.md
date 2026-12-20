@@ -30,11 +30,11 @@ quick
 
 ## Checklist
 
-- [x] AC-01: a unique column that `--strict` empties gets a distinct filler, and the output imports (d43f1a9: `Sweeper.Filler` shares the sweep's issued record; hex values get a filler, bit values stay emptied)
-- [x] AC-02: each golden fixture and its default and `--strict` outputs import into MariaDB (47703e1: `wp-single-7.1` gets core's key; the `--strict` help text and the `packs/core.yaml` comment follow AC-01)
-- [x] AC-03: CI runs the import test, and a failed import fails the run (c745b12: job `check-import`, MariaDB 11.8 pinned by digest, a need of the gate)
-- [x] review (7 lenses and 3 extra reviewers for unread files, 10 verifiers, 1 fix round, a combined and a security re-review; skipped: UI/a11y: no UI; data/API contract: no new public interface, stored format, schema, or config key; agent instructions: no prompts, skills, or agent files)
-- [ ] verify
+- [x] AC-01: a `--strict` key filler per value, or a stop (d43f1a9, 8cfc830: `Sweeper.KeyFiller`; string and hex values)
+- [x] AC-02: every fixture and output imports (47703e1: `wp-single-7.1` gets core's key)
+- [x] AC-03: CI runs the import tests (c745b12: job `check-import`, pinned image, a need of the gate)
+- [x] review (7 lenses, 3 more for unread files, 10 verifiers, 1 fix round, combined and security re-reviews; skipped: UI/a11y: no UI; data/API contract: no new interface, format, schema, or config key; agent instructions: none changed)
+- [x] verify (checker at 4bf3ed4: `make check` with the container; `^TestQ003` 52 pass, 0 skip, 14 fixtures imported; actionlint (SC2337 only, B-009) and zizmor clean; DoD; both AC-test commits red as recorded; session check: equal originals get 3 fillers and import, a `date` key stops; CI: the PR)
 
 ## AC tests
 
