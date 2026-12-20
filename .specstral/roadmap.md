@@ -66,6 +66,7 @@
 - B-056: The Windows CI job `test (windows-latest)` now sets the wait of every full CI run: 13 to 16.5 minutes in the last 4 runs (its `go test -race` step), against 12 for the split Linux jobs; splitting its `-race` run (for example `cmd/wanonymizer` apart from the other packages) would bring the run to about 12 minutes (Q-002 verify, run 50627258736) (added 2026-12-20)
 - B-057: The README's development section describes `make check` but not the new `make test-race` and `make test-memory` targets that run its two test steps on their own (Q-002 implementer) (added 2026-12-20)
 - B-058: Rule: add `scripts/ci-docs-only.sh` to the sensitive paths of `constitution.md`, beside `.github/workflows/**`: it decides which CI checks run, so a careless edit can skip the full checks for its own pull request (Q-002 F-03 verifier) (added 2026-12-20)
+- B-065: With `--prefix`, the options and sitemeta tables of another prefix write every secret that is not on core's `&secrets` list as it is: the plugin secrets that the packs empty (`rg_gforms_key` in sitemeta and options, `_fluentform_encryption_key`), config key rules, and keys whose name holds a secret hint (`*_password`, `*_api_key`), which a run without `--prefix` empties; the sweep of a kept row reads the column name, not the row's key (`internal/anonymize/anonymize.go` `sweepRowValue`); pre-existing (Q-004 F-19) (added 2026-12-20)
 
 ## Deferred
 

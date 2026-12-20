@@ -33,6 +33,32 @@ quick
 
 - 5821e32: go test -run 'TestQ004' ./cmd/wanonymizer/ → 2 failing: wp_sitemeta keeps every secret row in a default run (AC-01); wp_options, wp_3_options, and wp_sitemeta keep every secret row under `--prefix wp_2_` (AC-02)
 
+## Findings
+
+| ID | Severity | Confidence | Pre-existing | Lens | Location | Text | Result |
+|---|---|---|---|---|---|---|---|
+| F-01 | Medium | high | no | documentation quality | README.md:176 | doc-wrong: a config that takes the options table whole turns off the secret removal of `--prefix` | rejected: quote not found: docs/packs.md:199 |
+| F-02 | Medium | high | no | documentation quality | README.md:1961 | doc-wrong: the report section says a table without a rule shows removed rows only with `--strict` | fix round 1 |
+| F-03 | Low | high | no | documentation quality, spec/intent | README.md:1489 | doc-wrong: the sweep section says every row of a core table of another prefix is kept | fix round 1 |
+| F-04 | Low | high | no | documentation quality, spec/intent | docs/packs.md:204 | doc-missing: the pack docs omit the secret removal from another prefix's options and sitemeta | fix round 1 |
+| F-05 | Low | medium | yes | documentation quality | README.md:468 | doc-missing: the options row of the README does not list `secret_key` | fix round 1 |
+| F-06 | Low | medium | no | documentation quality | README.md:2074 | doc-wrong: the JSON report section says removed rows show a `--strict` run | fix round 1 |
+| F-07 | Low | high | no | simplicity | internal/anonymize/anonymize.go:1111 | duplicate-logic: keepSweptRow and sweepKeyToken copy the row tail of decide and rowToken | listed |
+| F-08 | Low | medium | no | simplicity | packs/secrets.go:22 | duplicate-logic: a second exact-then-glob key matcher beside keyTier.rule | listed |
+| F-09 | Low | high | no | simplicity | packs/secrets.go:38 | duplicate-logic: the mapping lookup closure copies the one in linesOf | fix round 1 |
+| F-10 | Low | medium | no | simplicity | packs/secrets.go:32 | unneeded-code: the parse and no-document errors of secretsOf cannot happen | listed |
+| F-11 | Low | medium | no | correctness | internal/anonymize/anonymize.go:1096 | regression: values over 64 MiB before the key column now stop a `--prefix` run | fix round 1, with F-21 |
+| F-12 | Medium | high | no | test quality | packs/packs.go:799 | surviving-mutant: no test of `--prefix` with `--config` | fix round 1 |
+| F-13 | Medium | high | no | test quality | internal/anonymize/anonymize.go:1040 | surviving-mutant: no test of an INSERT column list that differs from the CREATE TABLE | fix round 1 |
+| F-14 | Medium | high | no | test quality | packs/secrets.go:116 | surviving-mutant: no test that other meta tables of another prefix keep a listed key | fix round 1 |
+| F-15 | Medium | high | no | test quality | packs/secrets.go:129 | surviving-mutant: no test of a secret key in another case | fix round 1 |
+| F-16 | Medium | medium | no | test quality | cmd/wanonymizer/q004_multisite_secrets_test.go:156 | missing-ac-test: no test of one row per INSERT, where an INSERT loses all its rows | fix round 1 |
+| F-17 | Low | high | no | test quality | internal/anonymize/anonymize.go:1472 | surviving-mutant: the removed-row count of the report has no test | fix round 1 |
+| F-18 | Low | medium | no | test quality | cmd/wanonymizer/q004_multisite_secrets_test.go:170 | missing-ac-test: the canaries are not looked for in stderr and the report | fix round 1 |
+| F-19 | Medium | high | yes | security | internal/anonymize/anonymize.go:1102 | sensitive-data-exposure: plugin and hinted secrets of another prefix's options and sitemeta stay with `--prefix` | listed, B-065 |
+| F-20 | Low | medium | no | security | packs/secrets.go:130 | sensitive-data-exposure: a listed key with a trailing space is not matched | listed |
+| F-21 | Low | high | no | performance | internal/anonymize/anonymize.go:1097 | target-miss: the stop on a held row over 64 MiB is not documented for another prefix's options and sitemeta | fix round 1 (lowered from Medium by its verifier: a default run stops the same way) |
+
 ## Decisions
 
 | ID | Decision | Why | Rejected alternative |
