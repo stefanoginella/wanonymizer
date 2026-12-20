@@ -3,7 +3,7 @@ id: Q-002
 title: faster CI
 type: guard
 rigor: strict
-status: defined
+status: building
 spec_hash: 412eb101b26ec25211ea9f117774fb04f8ba46808747a2e305fd2a902f3fdca8
 ---
 
@@ -20,3 +20,11 @@ CI takes about 23 minutes on every pull request and every push to main, also whe
 ## Route
 
 quick
+
+## Checklist
+
+- [x] AC-01: a Markdown-only pull request gets the short path, all 5 required checks green (cfd5e3f; check in verify)
+- [x] AC-02: a Markdown-only push to main takes the short path; any other change, or an unreadable list, the full checks (cfd5e3f: the push wiring and the fallbacks came with AC-01; check in verify)
+- [x] AC-03: the full checks split into side-by-side Linux jobs, about 13 minutes (a17ad0c; check in verify)
+- [ ] review
+- [ ] verify
