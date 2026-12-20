@@ -33,7 +33,7 @@ quick
 - [x] AC-01: a unique column that `--strict` empties gets a distinct filler, and the output imports (d43f1a9: `Sweeper.Filler` shares the sweep's issued record; hex values get a filler, bit values stay emptied)
 - [x] AC-02: each golden fixture and its default and `--strict` outputs import into MariaDB (47703e1: `wp-single-7.1` gets core's key; the `--strict` help text and the `packs/core.yaml` comment follow AC-01)
 - [x] AC-03: CI runs the import test, and a failed import fails the run (c745b12: job `check-import`, MariaDB 11.8 pinned by digest, a need of the gate)
-- [ ] review
+- [x] review (7 lenses and 3 extra reviewers for unread files, 10 verifiers, 1 fix round, a combined and a security re-review; skipped: UI/a11y: no UI; data/API contract: no new public interface, stored format, schema, or config key; agent instructions: no prompts, skills, or agent files)
 - [ ] verify
 
 ## AC tests
@@ -59,7 +59,9 @@ quick
 | F-12 | Low | medium | no | documentation quality | README.md:2337 | doc-example-broken: the README wait loop has no limit | fixed in 31b177a |
 | F-13 | Low | medium | no | documentation quality | README.md:2335 | doc-unclear: the README uses a moving `mariadb:11.8` tag, CI the pinned image | fixed in 31b177a |
 | F-14 | Low | low | no | verifier | internal/sweep/sweep.go:182 | doc-wrong: the Filler comment claims no two originals share one | fixed in 8cfc830 |
-| F-15 | Low | medium | no | performance | internal/anonymize/anonymize.go:2382 | target-miss: each `--strict` key value adds an `issued` entry (about 100 to 140 B), which no memory test covers | listed (+13 more Low: 8 simplicity, 1 performance, 3 documentation quality, 1 test quality; 9 of them in AC test files, which stay as committed; the Filler name, its dead guard, the README "but in" wording, and the testing.md fixture-list wording fixed in 8cfc830, 31b177a, and the record commit) |
+| F-15 | Low | medium | no | performance | internal/anonymize/anonymize.go:2382 | target-miss: each `--strict` key value adds an `issued` entry (about 100 to 140 B), which no memory test covers | listed |
+| F-16 | Medium | high | no | correctness | internal/sweep/sweep.go:647 | edge-path: the `--strict` key fillers share the run-wide `issued` record, so two short key columns stop the run sooner than one would | rejected: AC-01 asks for a filler "that no other value of the run shares" and a stop where no such filler fits (Q-003-import-checks.md AC-01, D-03); a per-column record would break it (verifier, method spec) |
+| F-17 | Low | low | no | verifier | README.md:1561 | doc-unclear: the stop list counts only the column's own values, not the same-length fillers of other columns that use up its room | listed: verifier lead, not reviewed (+13 more Low: 8 simplicity, 1 performance, 3 documentation quality, 1 test quality; 9 of them in AC test files, which stay as committed; the Filler name, its dead guard, the README "but in" wording, and the testing.md fixture-list wording fixed in 8cfc830, 31b177a, and the record commit) |
 
 ## Decisions
 
