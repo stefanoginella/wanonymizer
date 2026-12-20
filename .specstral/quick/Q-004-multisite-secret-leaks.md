@@ -3,8 +3,10 @@ id: Q-004
 title: multisite secret leaks
 type: feature
 rigor: strict
-status: defined
+status: building
 spec_hash: 9dff100180dbd1f8d381c7d2605d077a793651d0a0c198387c70d5a78a277032
+ac_test_commits:
+  - 5821e321d31bfcdfeae56b1096ee6f7be6eec4c8 9dff100180db
 ---
 
 ## Spec
@@ -19,6 +21,17 @@ On a multisite dump, two paths keep WordPress secrets in the output. A default r
 ## Route
 
 quick
+
+## Checklist
+
+- [ ] AC-01: no sitemeta row of a WordPress secret in a default run
+- [ ] AC-02: no secret row in another prefix's options or sitemeta with `--prefix`
+- [ ] review
+- [ ] verify
+
+## AC tests
+
+- 5821e32: go test -run 'TestQ004' ./cmd/wanonymizer/ → 2 failing: wp_sitemeta keeps every secret row in a default run (AC-01); wp_options, wp_3_options, and wp_sitemeta keep every secret row under `--prefix wp_2_` (AC-02)
 
 ## Decisions
 
