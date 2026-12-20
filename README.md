@@ -1,36 +1,35 @@
 # wanonymizer
 
-> **Work in progress: not ready for real data.** There is no release
-> yet. The current binary changes the tables of WordPress core, on a
-> single site and on a multisite network, those of WooCommerce, and
-> the data of five WooCommerce extensions (Subscriptions, Stripe,
-> PayPal Payments, Memberships, and Bookings), and the entries and
-> settings of five form plugins (Gravity Forms, WPForms, Contact Form 7
-> with Flamingo, Fluent Forms, and Ninja Forms),
-> and sweeps every other value, the tables of other plugins and themes
-> included, for the emails, phone numbers, IP addresses, and keys that
-> it can recognise: the rest of that data stays as it is. Do not use it
-> on real data before the first release.
+> **Status: the 0.x releases fit a developer copy.** Use a release on
+> a copy of a real dump that stays with you, to debug or develop
+> locally. Treat the output and the reports as confidential, and check
+> the output before anyone else gets it, such as an agency, a support
+> team, or an LLM service: the sweep leaves names, street addresses,
+> and other text without a pattern (see
+> [What it does not cover yet](#what-it-does-not-cover-yet)). A 0.x
+> release can still change its flags and output between releases, as
+> the [changelog](CHANGELOG.md) marks.
 
-wanonymizer is meant to be a command-line tool for WordPress SQL
-dumps: it will read a dump file, plain or gzip, and write a dump in
-which the personal data and keys that its rules know about (users,
-customers, orders, form entries, password hashes, API keys) are
-replaced or removed, so that the copy still imports into a blank site
-and can be shared to debug, develop locally, or give to an LLM. Each
-run will write a report of what it replaced, removed, and swept, and of
-the risk that stays. It will work offline and never write to a
-database or to its input file. It is a tool, not a legal assessment:
-whether a changed dump is fit to share with a given recipient remains
-your decision.
+wanonymizer is a command-line tool for WordPress SQL dumps: it reads
+a dump file, plain or gzip, and writes a dump in which the personal
+data and keys that its rules know about (users, customers, orders,
+form entries, password hashes, API keys) are replaced or removed, so
+that the copy still imports into a blank site to debug or develop
+locally. Each run writes a report of what it replaced, removed, and
+swept, and of the risk that stays. It works offline and never writes
+to a database or to its input file. It is a tool, not a legal
+assessment: a run alone does not make a copy fit to give to others,
+such as an LLM service. Check the output first; whether a changed
+dump is fit to share with a given recipient remains your decision.
 
 ## Status
 
-No release yet, and the tool is not ready for real data before the
-release. The `anonymize` command has rules for every core table of
-WordPress 7.1: users, usermeta, posts, postmeta, comments, commentmeta,
-options, the terms tables, links, and the tables of a multisite
-network. Every value that no rule changes goes through the sweep: the
+The [0.x releases](CHANGELOG.md) fit a copy of a real dump that stays
+with you, as the note at the top says. The `anonymize` command has
+rules for every core table of WordPress 7.1: users, usermeta, posts,
+postmeta, comments, commentmeta, options, the terms tables, links,
+and the tables of a multisite network. Every value that no rule
+changes goes through the sweep: the
 rows of the tables of plugins and themes, the rows of each key that no
 rule names, such as a plugin's options, the columns that no rule
 names, and the values that a rule keeps, such as post content, titles,
@@ -2182,7 +2181,7 @@ What is fit to share with a given recipient remains your decision.
 
 ## Install
 
-These are the channels of the first release, which is not out yet.
+Each release is published on these channels.
 
 - Homebrew (macOS):
 
