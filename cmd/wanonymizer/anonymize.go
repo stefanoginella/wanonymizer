@@ -58,7 +58,9 @@ Flags:
       --strict         remove what no rule names: the rows of the
                        tables and keys without a rule, and the strings,
                        hex, and bit values of the columns that no rule
-                       names
+                       names, but in a PRIMARY KEY or UNIQUE key, where
+                       their strings and hex values get a distinct
+                       filler instead
   -h, --help           print this help
 
 Flags go before or after FILE.
