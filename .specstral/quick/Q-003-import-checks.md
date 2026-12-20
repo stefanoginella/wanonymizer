@@ -25,9 +25,9 @@ quick
 
 ## Checklist
 
-- [ ] AC-01: a unique column that `--strict` empties gets a distinct filler, and the output imports
-- [ ] AC-02: each golden fixture and its default and `--strict` outputs import into MariaDB
-- [ ] AC-03: CI runs the import test, and a failed import fails the run
+- [x] AC-01: a unique column that `--strict` empties gets a distinct filler, and the output imports (d43f1a9: `Sweeper.Filler` shares the sweep's issued record; hex values get a filler, bit values stay emptied)
+- [x] AC-02: each golden fixture and its default and `--strict` outputs import into MariaDB (47703e1: `wp-single-7.1` gets core's key; the `--strict` help text and the `packs/core.yaml` comment follow AC-01)
+- [x] AC-03: CI runs the import test, and a failed import fails the run (c745b12: job `check-import`, MariaDB 11.8 pinned by digest, a need of the gate)
 - [ ] review
 - [ ] verify
 

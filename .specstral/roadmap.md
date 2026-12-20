@@ -66,6 +66,10 @@
 - B-056: The Windows CI job `test (windows-latest)` now sets the wait of every full CI run: 13 to 16.5 minutes in the last 4 runs (its `go test -race` step), against 12 for the split Linux jobs; splitting its `-race` run (for example `cmd/wanonymizer` apart from the other packages) would bring the run to about 12 minutes (Q-002 verify, run 50627258736) (added 2026-12-20)
 - B-057: The README's development section describes `make check` but not the new `make test-race` and `make test-memory` targets that run its two test steps on their own (Q-002 implementer) (added 2026-12-20)
 - B-058: Rule: add `scripts/ci-docs-only.sh` to the sensitive paths of `constitution.md`, beside `.github/workflows/**`: it decides which CI checks run, so a careless edit can skip the full checks for its own pull request (Q-002 F-03 verifier) (added 2026-12-20)
+- B-059: `wp-multisite-7.1.sql` and its three templates key `wp_2_term_relationships` on `object_id` alone, not core's (`object_id`, `term_taxonomy_id`); its rows import today, and a fix needs the same key-line normalization in the M-009 and M-011 base compares as `wp-single-7.1` (Q-003 implementer) (added 2026-12-20)
+- B-060: With `--strict`, a value of a table of keys whose key has no rule is still emptied when its value column is in a UNIQUE key (`internal/anonymize/forms.go` near 715), where Q-003 gives other key columns a distinct filler; no golden fixture hits it (Q-003 implementer) (added 2026-12-20)
+- B-061: The report line `lineStrict` (`internal/report/report.go` near 69) still says `--strict` empties the strings, hex, and bit values of a column without a rule; a key column now gets a distinct filler (Q-003); the base reports pin its bytes, so a change is a spec change (Q-003 implementer) (added 2026-12-20)
+- B-062: The MariaDB image of CI's `check-import` job is pinned by digest in a `docker run` line that Dependabot does not watch; a new 11.8 patch release needs a manual digest bump (Q-003 implementer) (added 2026-12-20)
 
 ## Deferred
 
