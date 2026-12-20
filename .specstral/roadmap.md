@@ -2,15 +2,17 @@
 
 ## Next
 
-- Quick: Report and error leaks (B-029, B-039, B-040, B-041)
+- Quick: Import checks (B-050)
+- Quick: Multisite secret leaks (B-046, B-047)
+- Quick: Gravity Forms fixes (B-038, B-048)
+- Quick: Report and error leaks (B-029, B-039, B-040, B-041, B-049)
 - Quick: WooCommerce pack gaps (B-022, B-023, B-030, B-031, B-032, B-035, B-036)
-- Quick: Replacement fixes (B-038)
 - Reader and encoding hardening: the dump reader accepts only the statement forms that the dump tools write, and the rewriter, the sweep, and the always lists handle every charset and escape style without losing, leaking, or overflowing a value (B-003, B-004, B-015, B-016, B-017, B-018, B-027).
-- Reversible pseudonymization: a mode that keeps an encrypted map of original and replacement values, and a command that restores them. The output of this mode stays personal data (R-002).
-- Companion logs and files: debug.log, WooCommerce logs, Nginx and Apache access and error logs, and any text or CSV file, rewritten with the same replacements as the dump and packed with it.
 
 ## Later
 
+- Reversible pseudonymization: a mode that keeps an encrypted map of original and replacement values, and a command that restores them. The output of this mode stays personal data (R-002).
+- Companion logs and files: debug.log, WooCommerce logs, Nginx and Apache access and error logs, and any text or CSV file, rewritten with the same replacements as the dump and packed with it.
 - More plugin packs: email, security, and log plugins (MailPoet, WP Mail SMTP, Wordfence, Redirection, activity logs); Easy Digital Downloads, Goose Commerce, LearnDash, MemberPress, BuddyPress, bbPress; the forms of Elementor, Divi, Oxygen builder, and Bricks; also Teams for WooCommerce Memberships and Gravity Forms' legacy tables (B-028, B-037).
 - More name locales for `--locale`: `it`, `de`, `nl`, `pt-BR`, `en-GB`, `en-IE`, `en-AU`, `en-CA`, and others, each once a source with a licence that allows shipping is found for both its given names and its surnames ([R-005](research/R-005-name-sources.md) lists the gaps).
 - A WP-CLI command or a WordPress plugin that wraps the tool on a live site.
@@ -54,6 +56,14 @@
 - B-039: A dump table or column name that holds a never entry reaches stderr and the JSON report as it is, against M-006.AC-07 (M-006 F-56, `internal/anonymize/anonymize.go:300`) (added 2026-12-16)
 - B-040: An error that stops a run names a column or table that holds an always entry, against M-006.AC-07 (M-006 F-57, `internal/anonymize/anonymize.go:2102`, also :1124, :912) (added 2026-12-16)
 - B-041: A name filler in the report next to the identifier that the output keeps maps the filler back to its always entry; mask the occurrence, as the fallback does (M-006 F-58, `internal/always/always.go:186`) (added 2026-12-16)
+- B-046: On a multisite dump, a default run keeps the WordPress keys and salts that `wp_sitemeta` can hold as fallbacks (`nonce_key`, `logged_in_key`, the salts): the options rules remove them (`packs/core.yaml:379-387`), the sitemeta rules name none (`packs/core.yaml:921-997`); share one list, `secret_key` included, and test both tables Source: .specstral/.local/review_external_tmp/wanonymizer-review.md. (added 2026-12-18)
+- B-047: With `--prefix`, the options table of another prefix keeps `auth_key` and `mailserver_pass`, against the README (`README.md:174-177`): the sweep sees only the column `option_value`, not the row's `option_name` (`internal/anonymize/anonymize.go:1709-1722`), and the golden `wp-multisite-7.1.prefix-wp2.want.sql:361` holds the original key; remove the WordPress secrets of every options and sitemeta table whatever the prefix, or stop the run Source: .specstral/.local/review_external_tmp/wanonymizer-review.md. (added 2026-12-18)
+- B-048: A Gravity Forms radio field with an Other choice keeps the visitor's typed answer in both modes: the pack keeps radio values (`packs/gravity-forms.yaml:295`), and the reader keeps only each field's ID and type (`internal/forms/gravity.go:21-43`); keep a value that is a configured choice and replace the rest, in entries and drafts Source: .specstral/.local/review_external_tmp/wanonymizer-review.md. (added 2026-12-18)
+- B-049: The report's key-name filter masks a digit run only from 6 digits (`internal/report/report.go:684-736`), so an IPv4 address with fewer digits in a key name, such as `llar_blocked_<IP>`, reaches stderr and the JSON report, also when `--strict` removes the row; mask each IPv4 address whatever its digit count Source: .specstral/.local/review_external_tmp/wanonymizer-review.md. (added 2026-12-18)
+- B-050: With `--strict`, an unruled unique string column of a ruled table is emptied in every row (`internal/anonymize/anonymize.go:2364-2377`), and MariaDB refuses the output (error 1062); draw distinct values for a unique column, or stop. Also: the fixture `wp-single-7.1.sql:343` keys `wp_term_relationships` on `object_id` alone and inserts object 1 twice; fix it to core's key (`object_id`, `term_taxonomy_id`), and import each fixture and its outputs into MariaDB in CI Source: .specstral/.local/review_external_tmp/wanonymizer-review.md. (added 2026-12-18)
+- B-052: WooCommerce keeps each order key (`packs/woocommerce.yaml:1044-1058`, M-005 D-01, D-13), which it checks on a guest's order and payment pages, and every order item meta value in both modes (`packs/woocommerce.yaml:1384-1390`), such as a checkout plugin's name, tax ID, or delivery note that `--strict` removes from order meta; decide whether to replace the key in every place and to rule the item meta keys Source: .specstral/.local/review_external_tmp/wanonymizer-review.md. (added 2026-12-18)
+
+- B-053: A fast CI path for a pull request that changes only Markdown: one job that runs the doc tests of `cmd/wanonymizer` and `internal/sweep` that read `README.md` (anchors, wording), in place of the full matrix of `.github/workflows/ci.yml` (about 25 minutes with macOS and Windows); it must still report a status, so a required check does not wait forever (Q-001, user question) (added 2026-12-20)
 
 ## Deferred
 

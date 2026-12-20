@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-20
+
+A docs release: the README now says what the 0.x releases are fit for.
+
+### Changed
+
+- The README says what the 0.x releases fit: a copy of a real dump that stays with you, with the output and reports kept confidential and checked before sharing.
+
 ## [0.1.0] - 2026-12-18
 
 wanonymizer now reads only a dump file, plain or gzip, never stdin, so every run makes its first pass and every value gets its full rules. Output to stdout stays.
@@ -41,5 +49,6 @@ It ships rule packs for WordPress core, WooCommerce and its extensions, and five
 - Release archives for macOS, Linux, and Windows on amd64 and arm64, .deb and .rpm packages, and a Homebrew cask, with checksums, attestations, and third-party notices.
 - Building from source or with `go install` needs Go 1.27.5 or later.
 
+[0.2.0]: https://github.com/stefanoginella/wanonymizer/releases/tag/v0.2.0
 [0.1.0]: https://github.com/stefanoginella/wanonymizer/releases/tag/v0.1.0
 [0.0.1]: https://github.com/stefanoginella/wanonymizer/releases/tag/v0.0.1
