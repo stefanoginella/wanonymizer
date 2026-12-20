@@ -35,26 +35,15 @@ func secretsOf(data []byte) (*secrets, error) {
 	if root.Kind != yaml.DocumentNode || len(root.Content) == 0 {
 		return nil, errors.New("no document")
 	}
-	value := func(n *yaml.Node, key string) *yaml.Node {
-		if n == nil || n.Kind != yaml.MappingNode {
-			return nil
-		}
-		for i := 0; i+1 < len(n.Content); i += 2 {
-			if n.Content[i].Value == key {
-				return n.Content[i+1]
-			}
-		}
-		return nil
-	}
 	s := &secrets{suffixes: map[string]bool{}, exact: map[string]bool{}}
 	var list *yaml.Node
-	tables := value(root.Content[0], "tables")
+	tables := mappingValue(root.Content[0], "tables")
 	if tables == nil || tables.Kind != yaml.SequenceNode {
 		return nil, errors.New("no tables")
 	}
 	for _, t := range tables.Content {
-		rules := value(value(t, "keys"), "rules")
-		suffix := value(t, "suffix")
+		rules := mappingValue(mappingValue(t, "keys"), "rules")
+		suffix := mappingValue(t, "suffix")
 		if rules == nil || suffix == nil {
 			continue
 		}

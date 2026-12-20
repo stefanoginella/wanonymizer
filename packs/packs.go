@@ -979,32 +979,35 @@ func linesOf(data []byte) docLines {
 	if yaml.Load(data, &root) != nil || root.Kind != yaml.DocumentNode || len(root.Content) == 0 {
 		return out
 	}
-	value := func(n *yaml.Node, key string) *yaml.Node {
-		if n.Kind != yaml.MappingNode {
-			return nil
-		}
-		for i := 0; i+1 < len(n.Content); i += 2 {
-			if n.Content[i].Value == key {
-				return n.Content[i+1]
-			}
-		}
-		return nil
-	}
 	doc := root.Content[0]
-	if f := value(doc, "format"); f != nil {
+	if f := mappingValue(doc, "format"); f != nil {
 		out.format = f.Line
 	}
-	if tables := value(doc, "tables"); tables != nil && tables.Kind == yaml.SequenceNode {
+	if tables := mappingValue(doc, "tables"); tables != nil && tables.Kind == yaml.SequenceNode {
 		for _, t := range tables.Content {
 			out.tables = append(out.tables, t.Line)
 			line := 0
-			if a := value(t, "action"); a != nil {
+			if a := mappingValue(t, "action"); a != nil {
 				line = a.Line
 			}
 			out.actions = append(out.actions, line)
 		}
 	}
 	return out
+}
+
+// mappingValue returns the value of a key in a YAML mapping node, or
+// nil when n is nil, is no mapping, or does not hold the key.
+func mappingValue(n *yaml.Node, key string) *yaml.Node {
+	if n == nil || n.Kind != yaml.MappingNode {
+		return nil
+	}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		if n.Content[i].Value == key {
+			return n.Content[i+1]
+		}
+	}
+	return nil
 }
 
 // yamlError returns the error of the YAML library rebuilt at its line,
