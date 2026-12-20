@@ -3,8 +3,10 @@ id: Q-001
 title: README release status
 type: docs
 rigor: lean
-status: defined
+status: done
 spec_hash: 020f1c6e4bbba4d0d02876ed7f74318b78e3f98389d1533b9eda122e5d5db8fc
+changelog:
+  - "Changed: the README says what the 0.x releases are fit for: a copy of a real dump that stays with you, to debug or develop locally, with the output and the reports kept confidential and checked before anyone else gets them."
 ---
 
 ## Spec
@@ -20,6 +22,22 @@ The README still says that there is no release, and not to use the tool on real 
 ## Route
 
 quick
+
+## Checklist
+
+- [x] AC-01: banner and Status: the 0.x releases fit a developer copy that stays with its user
+- [x] AC-02: the intro in the present tense
+- [x] AC-03: Install lists the channels of the published releases
+- [x] review (lens set docs: F-01 to F-03 fixed in 9e3c324; re-review closed all three)
+- [x] verify (read README.md: AC-01 banner :3-11 and Status :27-29, AC-02 intro :13-23, AC-03 Install :2184; no stale or legal-label wording by `git grep`; `make check` passed; `specstral check Q-001` clean; CI of draft PR #6 green)
+
+## Findings
+
+| ID | Severity | Confidence | Pre-existing | Lens | Location | Text | Result |
+|---|---|---|---|---|---|---|---|
+| F-01 | Medium | medium | no | spec/intent | README.md:27 | ac-not-met: the first lines of `## Status` point to the banner for the use and the check that AC-01 asks them to say | fixed in 9e3c324 (AC-01 says the banner and the Status lines each say it) |
+| F-02 | Low | medium | no | spec/intent | README.md:5 | ac-not-met: the banner checks only the output, where D-01 checks the output and the reports | fixed in 9e3c324 |
+| F-03 | Low | high | no | documentation quality | README.md:32 | doc-unclear: the Status rewrap left a short line before unreflowed lines | fixed in 9e3c324 |
 
 ## Decisions
 
