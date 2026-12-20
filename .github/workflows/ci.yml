@@ -65,7 +65,7 @@ jobs:
     if: needs.changes.outputs.docs_only == 'true'
     runs-on: ubuntu-latest
     steps:
-      # The whole history, as in the check job (M-009.AC-05).
+      # The whole history, as in the check-race job (M-009.AC-05).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -83,7 +83,7 @@ jobs:
   check-gate:
     name: make check (Linux)
     if: always()
-    needs: [changes, docs, check]
+    needs: [changes, docs, check-static, check-race, check-memory]
     runs-on: ubuntu-latest
     steps:
       - name: Check the results of the needed jobs
@@ -101,8 +101,29 @@ jobs:
             exit 1
           fi
 
-  check:
-    name: make check steps (Linux)
+  # The steps of make check run in three Linux jobs side by side (Q-002):
+  # in a row they took about 23 minutes. The make targets keep the
+  # commands, and the memory test list, in the Makefile only.
+  check-static:
+    name: 'make check: fmt, vet, lint, tidy, build, deps (Linux)'
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.mod
+      - name: Install the pinned dev tools
+        run: make tools
+      - name: make fmt vet lint tidy build deps
+        run: make fmt vet lint tidy build deps
+
+  check-race:
+    name: 'make check: race tests (Linux)'
     needs: changes
     if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
@@ -117,10 +138,24 @@ jobs:
         with:
           go-version-file: go.mod
           cache-dependency-path: go.mod
-      - name: Install the pinned dev tools
-        run: make tools
-      - name: make check
-        run: make check
+      - name: make test-race
+        run: make test-race
+
+  check-memory:
+    name: 'make check: memory tests (Linux)'
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.mod
+      - name: make test-memory
+        run: make test-memory
 
   # One job per OS, not a matrix: a matrix job skipped by its if: reports
   # its name with the matrix value unexpanded, not a required check's.
@@ -130,7 +165,7 @@ jobs:
     if: needs.changes.outputs.docs_only != 'true'
     runs-on: macos-latest
     steps:
-      # The whole history, as in the check job (M-009.AC-05).
+      # The whole history, as in the check-race job (M-009.AC-05).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -139,11 +174,11 @@ jobs:
         with:
           go-version-file: go.mod
           cache-dependency-path: go.mod
-      # macOS runs the tests without -race (M-007 report D-18): the check
-      # job already runs them under -race on Linux, and hosted macOS
-      # runners are scarce, so the job keeps one for a few minutes, not
-      # about 15. -short skips the large-input memory tests, which the
-      # check job runs.
+      # macOS runs the tests without -race (M-007 report D-18): the
+      # check-race job already runs them under -race on Linux, and hosted
+      # macOS runners are scarce, so the job keeps one for a few minutes,
+      # not about 15. -short skips the large-input memory tests, which the
+      # check-memory job runs.
       - name: go test -short ./...
         run: go test -short -timeout 25m ./...
       - name: go build ./...
@@ -155,7 +190,7 @@ jobs:
     if: needs.changes.outputs.docs_only != 'true'
     runs-on: windows-latest
     steps:
-      # The whole history, as in the check job (M-009.AC-05).
+      # The whole history, as in the check-race job (M-009.AC-05).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
