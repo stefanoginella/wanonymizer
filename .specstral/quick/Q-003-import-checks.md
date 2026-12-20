@@ -35,6 +35,30 @@ quick
 
 - 5197f73: `WANONYMIZER_IMPORT_CONTAINER=<mariadb:11.8 container> go test -count=1 -timeout 25m -run 'TestQ003|TestAFileRunWritesTheOutputsOfTheTreeBeforeM011|TestAGzipFileOrAnOutputFileWritesTheOutputsOfTheTreeBeforeM011|TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGoldenFixture' ./scripts/ ./cmd/wanonymizer/` → 3 failing: `--strict` writes '' to both rows of a UNIQUE column with no rule (MariaDB 1062); `wp-single-7.1` and its two outputs fail at the `wp_term_relationships` INSERT; no CI job runs the import tests; the M-009 and M-011 base tests pass
 
+## Blockers
+
+- Gate 3: AC-01 promises a distinct filler and an importing output for every unruled key column, but a filler cannot import in a bit column, a date, time, enum, or set column, a key on a column prefix, or a column too short for its distinct values (F-01, F-02, F-05, F-06); and a per-original filler links rows that hold the same value (F-04). Amend AC-01 to stop the run where no distinct filler fits, and to draw each filler per value?
+
+## Findings
+
+| ID | Severity | Confidence | Pre-existing | Lens | Location | Text | Result |
+|---|---|---|---|---|---|---|---|
+| F-01 | Medium | high | no | spec/intent | internal/anonymize/anonymize.go:2381 | ac-not-met: a bit value in a unique key with no rule is still emptied under `--strict`, so two rows clash (1062) | blocker (gate 3; verifier: red repro, 1062 on b'1' and b'10') |
+| F-02 | Medium | high | no | correctness | internal/sweep/sweep.go:623 | edge-path: a filler cut to a short key column runs out of distinct values (char(1): 32), and unique() keeps a taken one | blocker (gate 3; verifier: red repro, 36 codes in char(1) → 1062) |
+| F-03 | Medium | high | no | documentation quality | README.md:1538 | doc-wrong: "no two values of the run share a filler" is false for a short column and for equal originals | fix after gate 3 (verifier: red repro, limit 1, 33 values) |
+| F-04 | Medium | high | no | security | internal/anonymize/anonymize.go:2382 | sensitive-data-exposure: the `--strict` filler is fixed per original, so equal values link rows and columns that emptying used to cut | blocker (gate 3; verifier: red repro, equal fillers and a shared prefix) |
+| F-05 | Medium | high | yes | correctness | internal/anonymize/anonymize.go:2381 | edge-path: a date or enum key column gets a base32 filler that MariaDB turns into one value (1062) | blocker (gate 3; verifier: red repro, date and enum) |
+| F-06 | Medium | high | no | correctness | internal/dump/reader.go:1596 | edge-path: a key on a column prefix drops the prefix length, so fillers share their first characters (1062) | blocker (gate 3; verifier: red repro, 2-char prefix, 100 rows) |
+| F-07 | Medium | high | no | test quality | cmd/wanonymizer/q003_import_test.go:209 | missing-ac-test: no test covers a hex value in a unique key under `--strict`; a mutant that drops hex survives | fix (verifier: mutant passes the whole suite) |
+| F-08 | Medium | high | no | test quality | scripts/q003_import_workflow_test.go:61 | missing-ac-test: the AC-03 test passes a step with `continue-on-error` or `\|\| true`, which hides a failed import | fix in a new test file (verifier: 2 mutants pass) |
+| F-09 | Medium | medium | yes | test quality | internal/anonymize/forms.go:719 | missing-ac-test: a key-table value with no key rule is emptied in a unique column | rejected: unreachable: a key row reaches formKeyValue only at internal/anonymize/anonymize.go:1963 when its key is an entry value, and the same lookup cannot return not-an-entry at forms.go:799; a key with no rule is dropped at :1974 (verifier trace, panic probe green) |
+| F-10 | Low | medium | no | correctness | .specstral/architecture.md:41 | wrong-result: the gate clause reads as if the gate needs the Windows, macOS, and release jobs | fix |
+| F-11 | Low | high | no | documentation quality | docs/packs.md:217 | doc-missing: the pack docs still say `--strict` empties every unruled column | fix |
+| F-12 | Low | medium | no | documentation quality | README.md:2337 | doc-example-broken: the README wait loop has no limit | fix |
+| F-13 | Low | medium | no | documentation quality | README.md:2335 | doc-unclear: the README uses a moving `mariadb:11.8` tag, CI the pinned image | fix |
+| F-14 | Low | low | no | verifier | internal/sweep/sweep.go:182 | doc-wrong: the Filler comment claims no two originals share one | fix with F-03 |
+| F-15 | Low | medium | no | performance | internal/anonymize/anonymize.go:2382 | target-miss: each `--strict` key value adds an `issued` entry (about 100 to 140 B), which no memory test covers | listed (+13 more Low: 8 simplicity, 1 performance, 3 documentation quality, 1 test quality; 9 of them in AC test files, which stay as committed) |
+
 ## Decisions
 
 | ID | Decision | Why | Rejected alternative |
