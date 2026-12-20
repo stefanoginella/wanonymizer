@@ -398,6 +398,9 @@ var userOnlyRules = map[Rule]bool{Nickname: true}
 type Pack struct {
 	tables []*Table
 	names  []string // the names of the built-in packs that it holds (Names)
+	// secrets: core.yaml's list of WordPress secrets (secrets.go), nil
+	// for a pack of Load or LoadWithConfig.
+	secrets *secrets
 }
 
 // Names returns the names of the built-in packs that the pack holds, as
@@ -773,7 +776,10 @@ func Builtin() (*Pack, error) {
 		return nil, err
 	}
 	p, _, err := load(docs)
-	return p, err
+	if err != nil {
+		return nil, err
+	}
+	return p, p.withSecrets(docs[0].data)
 }
 
 // BuiltinWithConfig returns the built-in packs, loaded as Builtin loads
@@ -786,7 +792,11 @@ func BuiltinWithConfig(config []byte) (*Pack, []Override, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	return load(append(docs, packDoc{data: config, config: true}))
+	p, ov, err := load(append(docs, packDoc{data: config, config: true}))
+	if err != nil {
+		return nil, nil, err
+	}
+	return p, ov, p.withSecrets(docs[0].data)
 }
 
 // builtinDocs returns the built-in packs in their load order, that of

@@ -590,6 +590,12 @@ type run struct {
 	// a table of the pack, by value position (M-004 D-01).
 	sweptRows report.Counts
 	sweptCols []sweptColumn
+	// sweepKey: in the current INSERT of a table without a rule that is
+	// the options or sitemeta table of another prefix, the position of
+	// its key column, whose rows of a WordPress secret leave the output
+	// (Q-004 D-01); else -1. sweepRemoved counts those rows.
+	sweepKey     int
+	sweepRemoved int
 
 	// The current INSERT of a table of the pack.
 	table    *packs.Table
@@ -914,6 +920,9 @@ func (r *run) start(st *dump.Statement) error {
 			return nil
 		}
 		r.sweepInsert(st, defs)
+		if r.prefix != "" {
+			r.sweepSecrets(st.Table, names)
+		}
 		return nil
 	}
 	if r.first {
@@ -1001,6 +1010,7 @@ func (r *run) start(st *dump.Statement) error {
 func (r *run) sweepInsert(st *dump.Statement, defs []column) {
 	r.mode = modeSweep
 	r.sweptRows = report.Counts{}
+	r.sweepKey, r.sweepRemoved = -1, 0
 	byName := make(map[string]column, len(defs))
 	for _, d := range defs {
 		byName[strings.ToLower(d.name)] = d
@@ -1014,6 +1024,116 @@ func (r *run) sweepInsert(st *dump.Statement, defs []column) {
 		d := byName[strings.ToLower(name)]
 		r.cols = append(r.cols, column{name: name, length: d.length, unique: d.unique})
 	}
+}
+
+// sweepSecrets begins, after sweepInsert, an INSERT of a table without
+// a rule of another prefix that is an options or sitemeta table without
+// the prefix (packs.Pack.SecretKeyColumn), from the dump table's name
+// and column names: a row whose key is a WordPress secret of core.yaml's
+// list leaves the output, and every other row is kept and swept (Q-004
+// D-01). An INSERT that leaves out the key column is swept whole.
+func (r *run) sweepSecrets(table string, names []string) {
+	key := r.pack.SecretKeyColumn(table, names)
+	if key == "" {
+		return
+	}
+	for i, c := range r.cols {
+		if strings.EqualFold(c.name, key) {
+			r.sweepKey = i
+			break
+		}
+	}
+	r.head.reset()
+	r.between.reset()
+	r.sawRow, r.written = false, 0
+}
+
+// sweepKeyToken handles a token of an INSERT whose rows of a secret key
+// leave the output (sweepSecrets): the tokens outside its rows are held
+// as outside holds them, and a row's tokens until its key, then the row
+// leaves, or its tokens are written as those of any swept row.
+func (r *run) sweepKeyToken(tok dump.Token) error {
+	if tok.Row < 0 {
+		return r.outside(tok)
+	}
+	row := &r.row
+	switch {
+	case tok.Type == dump.TokRowOpen:
+		row.decided, row.drop = false, false
+		row.toks.reset()
+		// The tokens since the row before are this row's separator.
+		row.sep, r.between = r.between, row.sep
+		r.between.reset()
+		r.sawRow = true
+	case tok.Type == dump.TokRowClose:
+		if !row.decided {
+			// A row with no key value: kept and swept.
+			if err := r.keepSweptRow(); err != nil {
+				return err
+			}
+		}
+		if row.drop {
+			r.sweepRemoved++
+			return nil
+		}
+		r.rows++
+		return r.writeToken(tok)
+	case tok.Column == r.sweepKey && !row.decided:
+		if r.pack.Secret(string(tok.Decode())) {
+			row.decided, row.drop = true, true
+			row.toks.reset()
+			row.sep.reset()
+			return nil
+		}
+		if err := r.keepSweptRow(); err != nil {
+			return err
+		}
+	}
+	switch {
+	case row.drop:
+		return nil
+	case !row.decided:
+		if len(row.toks.arena)+len(tok.Raw) > maxHeld {
+			return r.stop(reasonHeldRow, nil)
+		}
+		row.toks.add(tok)
+		return nil
+	case tok.Column >= 0:
+		return r.sweepRowValue(tok)
+	}
+	return r.writeToken(tok)
+}
+
+// keepSweptRow keeps the row of sweepKeyToken that its key keeps:
+// writes the tokens held before it, after the INSERT's head for its
+// first kept row, else after its separator, and then its tokens held so
+// far, each value swept.
+func (r *run) keepSweptRow() error {
+	row := &r.row
+	row.decided = true
+	before := &row.sep
+	if r.written == 0 {
+		before = &r.head
+	}
+	if err := r.flush(before); err != nil {
+		return err
+	}
+	row.sep.reset()
+	r.written++
+	for i, h := range row.toks.toks {
+		tok := row.toks.token(i)
+		var err error
+		if h.col >= 0 {
+			err = r.sweepRowValue(tok)
+		} else {
+			err = r.writeToken(tok)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	row.toks.reset()
+	return nil
 }
 
 // insert sets the rules of the values of an INSERT of a pack table of
@@ -1347,6 +1467,9 @@ func (r *run) end(st *dump.Statement) {
 		r.rep.RowsEmptiedByChoice(st.Table, r.rows)
 	case r.mode == modeSweep:
 		r.rep.RowsSwept(st.Table, r.rows, r.sweptRows)
+		// The rows of a WordPress secret that left the output (Q-004
+		// D-01).
+		r.rep.RowsRemoved(st.Table, r.sweepRemoved)
 	case r.mode == modeRules && r.kind == kindUsers:
 		r.rep.Rows(st.Table, r.rows)
 	case r.mode == modeRules && r.kind == kindRuled, r.mode == modeKeep:
@@ -1680,6 +1803,9 @@ func (r *run) modeToken(tok dump.Token) error {
 		}
 		return nil
 	case modeSweep:
+		if r.sweepKey >= 0 {
+			return r.sweepKeyToken(tok)
+		}
 		if tok.Type == dump.TokRowClose {
 			r.rows++
 		}

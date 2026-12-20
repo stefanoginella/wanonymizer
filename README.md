@@ -171,11 +171,14 @@ Flags:
   for them: `--prefix wp_2_` keeps the logins, display names, and URLs
   of `wp_users` as they are, and replaces only what the sweep finds,
   such as each `user_email`, which a name hint covers, and each
-  `user_pass`, which the password hint `pass` empties. In the options
-  of another prefix, the secrets whose names hold a hint, such as
-  `auth_key` and `mailserver_pass`, are emptied, while the other keys
-  and salts of WordPress, such as `nonce_key` and `auth_salt`, stay.
-  Add `--strict` to remove those rows. The comment authors of
+  `user_pass`, which the password hint `pass` empties. The options and
+  `sitemeta` tables of another prefix, such as `wp_options` and
+  `wp_sitemeta` with `--prefix wp_2_`, still lose the rows of the
+  WordPress secrets: the keys and salts, such as `auth_key` and
+  `nonce_salt`, `secret_key`, the recovery mode key, salt, and tokens,
+  and `mailserver_pass`. Their other rows are kept and swept, and the
+  report counts the removed rows under the table without a rule. Add
+  `--strict` to remove every row of these tables. The comment authors of
   `wp_2_comments` get names of their own (see
   [The first pass and the names](#the-first-pass-and-the-names)), and only
   the users tables of PREFIX give known users to the sweep.
