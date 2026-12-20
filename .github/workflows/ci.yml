@@ -2,6 +2,10 @@
 # of each push to main. A branch with a pull request is checked once per
 # commit, by its pull_request run: a push run too doubled the macOS jobs,
 # and GitHub cancelled many of them for lack of a hosted macOS runner.
+# A change of Markdown files only runs the docs job and skips the others
+# (Q-002); a skipped job reports success to the ruleset, so the required
+# checks keep their names, and the make check (Linux) gate stays red
+# when the docs job fails.
 # It holds no secret and reads the repository only.
 name: CI
 
@@ -19,8 +23,88 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    outputs:
+      docs_only: ${{ steps.list.outputs.docs_only }}
+    steps:
+      # The whole history: the base of a push can be many commits back.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # A pull request's checkout is its test merge commit: its first
+      # parent is the base branch. A push compares the ref's old commit,
+      # all zeros for a new branch, with the new one.
+      - name: Are all changed files Markdown?
+        id: list
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            base=HEAD^1 head=HEAD
+          else
+            base=$BEFORE head=$SHA
+          fi
+          docs_only=$(sh scripts/ci-docs-only.sh "$base" "$head") || docs_only=false
+          if [ "$docs_only" != true ]; then
+            docs_only=false
+          fi
+          echo "docs_only=$docs_only"
+          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
+
+  # The short path: the doc tests of README.md and docs/packs.md are Go
+  # tests that -short keeps; -race and the memory tests find nothing
+  # that a Markdown change can break.
+  docs:
+    name: go test -short (Markdown only)
+    needs: changes
+    if: needs.changes.outputs.docs_only == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      # The whole history, as in the check job (M-009.AC-05).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.mod
+      - name: go test -short ./...
+        run: go test -short -timeout 10m ./...
+
+  # The required check make check (Linux): red unless changes passed and
+  # each other job it needs passed or was skipped. A new Linux job goes
+  # in its needs list only.
+  check-gate:
     name: make check (Linux)
+    if: always()
+    needs: [changes, docs, check]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the results of the needed jobs
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          printf '%s\n' "$NEEDS" |
+            jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          failed=$(printf '%s\n' "$NEEDS" | jq -r 'to_entries[]
+            | select(if .key == "changes" then .value.result != "success"
+              else (.value.result | IN("success", "skipped") | not) end)
+            | .key')
+          if [ -n "$failed" ]; then
+            echo "::error::make check (Linux) needs these jobs to pass: $(printf '%s' "$failed" | tr '\n' ' ')"
+            exit 1
+          fi
+
+  check:
+    name: make check steps (Linux)
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     steps:
       # The whole history: a test finds the commits that
@@ -38,13 +122,38 @@ jobs:
       - name: make check
         run: make check
 
-  test:
-    name: test (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+  # One job per OS, not a matrix: a matrix job skipped by its if: reports
+  # its name with the matrix value unexpanded, not a required check's.
+  test-macos:
+    name: test (macos-latest)
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
+    runs-on: macos-latest
+    steps:
+      # The whole history, as in the check job (M-009.AC-05).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.mod
+      # macOS runs the tests without -race (M-007 report D-18): the check
+      # job already runs them under -race on Linux, and hosted macOS
+      # runners are scarce, so the job keeps one for a few minutes, not
+      # about 15. -short skips the large-input memory tests, which the
+      # check job runs.
+      - name: go test -short ./...
+        run: go test -short -timeout 25m ./...
+      - name: go build ./...
+        run: go build ./...
+
+  test-windows:
+    name: test (windows-latest)
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
+    runs-on: windows-latest
     steps:
       # The whole history, as in the check job (M-009.AC-05).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -61,21 +170,14 @@ jobs:
       # -race on these runners, past go test's default 10-minute timeout:
       # 25m gives it margin.
       - name: go test -race ./...
-        if: runner.os != 'macOS'
         run: go test -race -timeout 25m ./...
-      # macOS runs the tests without -race (M-007 report D-18): the check
-      # job already runs them under -race on Linux, and hosted macOS
-      # runners are scarce, so the job keeps one for a few minutes, not
-      # about 15. -short skips the large-input memory tests, which the
-      # check job runs.
-      - name: go test -short ./...
-        if: runner.os == 'macOS'
-        run: go test -short -timeout 25m ./...
       - name: go build ./...
         run: go build ./...
 
   vuln:
     name: govulncheck
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -96,6 +198,8 @@ jobs:
 
   workflows:
     name: actionlint and zizmor
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -112,6 +216,8 @@ jobs:
 
   release-dry-run:
     name: release dry run
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
