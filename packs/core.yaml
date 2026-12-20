@@ -10,9 +10,11 @@
 # swept, or, with --strict, removed. A column that a table does not
 # name, such as a plugin's, is kept and swept with its name, and the
 # report names it as swept; with --strict, its string, hex, and bit
-# values are emptied, but in a PRIMARY KEY or UNIQUE key, where its
-# string and hex values get a distinct filler instead (Q-003). A value
-# that a rule keeps is still swept (M-004 D-01, D-02, D-12).
+# values are emptied, except in a PRIMARY KEY or UNIQUE key: there each
+# value gets a filler of its own, and the run stops when the column is
+# not of a string type, a key holds a prefix of it, or it is too short
+# for a free filler (Q-003 D-03). A value that a rule keeps is still
+# swept (M-004 D-01, D-02, D-12).
 #
 # A table of keys (usermeta, options, the meta tables) rules its value
 # column by the key of the row: an exact name, a name with * (any run of

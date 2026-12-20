@@ -126,6 +126,11 @@ const (
 	// M-005 D-42: the rows of a shop's location rules link by their
 	// columns.
 	reasonLocationColumn = "an INSERT into a table of a shop's tax or shipping rules whose column list leaves out a column that the rules read"
+
+	// Q-003 D-03: with --strict, a key column that no rule names gets a
+	// filler per value.
+	reasonKeyFiller = "with --strict, a value of a PRIMARY KEY or UNIQUE column that no rule names needs a filler of its own, " +
+		"and the column has no room for one"
 )
 
 // stopWait is how long a signal waits for the output to come free, so
@@ -450,6 +455,10 @@ type column struct {
 	name   string
 	length int
 	unique bool
+	// typ is the column's type in lower case, such as "varchar", and
+	// prefix that a key holds it by a prefix of its values only.
+	typ    string
+	prefix bool
 	rule   packs.Rule // "" for a column that no rule names (D-09), or whose fields hold its rules
 	// fields: the rules of the fields of its values, when its rule is
 	// serialized: or json: (Fields not nil), or the literal rule with its
@@ -1012,7 +1021,7 @@ func (r *run) sweepInsert(st *dump.Statement, defs []column) {
 	r.cols = r.cols[:0]
 	for _, name := range names {
 		d := byName[strings.ToLower(name)]
-		r.cols = append(r.cols, column{name: name, length: d.length, unique: d.unique})
+		r.cols = append(r.cols, column{name: name, length: d.length, unique: d.unique, typ: d.typ, prefix: d.prefix})
 	}
 }
 
@@ -1058,7 +1067,8 @@ func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column, k ki
 		kr, _ := table.Column(name)
 		rule := kr.Rule
 		lower := strings.ToLower(name)
-		c := column{name: name, length: byName[lower].length, unique: byName[lower].unique, rule: rule}
+		d := byName[lower]
+		c := column{name: name, length: d.length, unique: d.unique, typ: d.typ, prefix: d.prefix, rule: rule}
 		if kr.Fields != nil || rule == packs.Literal || rule == packs.EmailSlug {
 			c.fields = kr
 		}
@@ -1437,8 +1447,9 @@ func (r *run) createTable(st *dump.Statement) {
 	case len(st.Defs) > 0:
 		defs, known = make([]column, len(st.Defs)), true
 		for i, d := range st.Defs {
-			defs[i] = column{name: d.Name, length: d.Length,
-				unique: slices.ContainsFunc(st.Unique, func(u string) bool { return strings.EqualFold(u, d.Name) })}
+			named := func(u string) bool { return strings.EqualFold(u, d.Name) }
+			defs[i] = column{name: d.Name, length: d.Length, typ: d.Type,
+				unique: slices.ContainsFunc(st.Unique, named), prefix: slices.ContainsFunc(st.Prefix, named)}
 		}
 	}
 	if st.IfNotExists && !r.absent[key] || !st.IfNotExists && r.present[key] {
@@ -2361,11 +2372,11 @@ func emailSlug(email string) string {
 // row that no rule names: a string, a hex literal, or a bit literal
 // empty, as a blob written as hex holds text (M-004 D-02, D-33); a
 // number and NULL as they are. In a column that a PRIMARY KEY or UNIQUE
-// key holds, where empty values would clash, a string or a hex literal
-// gets the sweep's distinct filler instead, cut to the column's length,
-// which holds no original value (M-004 D-29, Q-003); a bit literal is
-// emptied, as before. It is counted with the emptied values, as its
-// original is gone.
+// key holds, where empty values would clash, a value gets a filler of
+// its own instead, drawn per value and cut to the column's length
+// (sweep.KeyFiller; Q-003 D-03); where no such filler can import, the
+// run stops (keyFillerRoom). It is counted with the emptied values, as
+// its original is gone.
 func (r *run) emptyColumn(tok dump.Token, c int) error {
 	s := &r.sweptCols[c]
 	s.emptied = true
@@ -2378,10 +2389,44 @@ func (r *run) emptyColumn(tok dump.Token, c int) error {
 		return r.writeToken(tok)
 	}
 	s.empties++
-	if col := r.cols[c]; col.unique && tok.Type != dump.TokBit {
-		return r.writeValue([]byte(r.sw.Filler(string(tok.Decode()), col.length)))
+	col := r.cols[c]
+	if !col.unique {
+		return r.writeValue(nil)
 	}
-	return r.writeValue(nil)
+	if why := keyFillerRoom(col); why != "" {
+		return r.stop(reasonKeyFiller, fmt.Errorf("table %s: column %s: %s", r.stmt.Table, col.name, why))
+	}
+	v, ok := r.sw.KeyFiller(col.length)
+	if !ok {
+		return r.stop(reasonKeyFiller, fmt.Errorf("table %s: column %s: no free filler fits its %d characters",
+			r.stmt.Table, col.name, col.length))
+	}
+	return r.writeValue([]byte(v))
+}
+
+// keyFillerRoom returns why key column col has no room for a filler of
+// sweep.KeyFiller that imports, or "" when it has (Q-003 D-03): a type
+// other than a string type, which would turn the filler into another
+// value or refuse it, or a key on a prefix of its values, where two
+// fillers can share the prefix.
+func keyFillerRoom(col column) string {
+	switch {
+	case col.typ == "":
+		return "its type is unknown"
+	case !stringTypes[col.typ]:
+		return "its type " + col.typ + " is not a string type"
+	case col.prefix:
+		return "a key holds a prefix of its values"
+	}
+	return ""
+}
+
+// stringTypes are the column types whose values a filler of lowercase
+// letters and digits can be (Q-003 D-03).
+var stringTypes = map[string]bool{
+	"char": true, "varchar": true, "binary": true, "varbinary": true,
+	"tinytext": true, "text": true, "mediumtext": true, "longtext": true,
+	"tinyblob": true, "blob": true, "mediumblob": true, "longblob": true,
 }
 
 // sweepColumn writes the value of column c of a decided row, whose rule

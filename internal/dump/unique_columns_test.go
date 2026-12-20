@@ -34,3 +34,27 @@ func TestReaderNamesTheColumnsOfTheUniqueKeysOfACreateTable(t *testing.T) {
 		t.Errorf("Unique = %q, want %q", got, want)
 	}
 }
+
+// Q-003 D-03 (F-06): of those columns, a CREATE TABLE names the ones
+// that a key holds by a prefix of their values only, on a key of one
+// column or of several, but not one with a type length, an order, or an
+// expression.
+func TestReaderNamesTheColumnsOfAKeyOnAPrefix(t *testing.T) {
+	input := "CREATE TABLE `wp_acme` (\n" +
+		"  `id` int NOT NULL AUTO_INCREMENT,\n" +
+		"  `a` varchar(255), `b` varchar(64), `c` varchar(20), `d` varchar(20), `e` varchar(20),\n" +
+		"  PRIMARY KEY (`id`, `a`(191)),\n" +
+		"  UNIQUE KEY `b_c` (`c` DESC, b(2)),\n" +
+		"  UNIQUE KEY `d` (`d`),\n" +
+		"  UNIQUE KEY `e` ((lower(`e`)))\n" +
+		") ENGINE=InnoDB;\n"
+	res := mustRead(t, []byte(input))
+	end := res.tokens[len(res.tokens)-2]
+	if end.Type != dump.TokDelimiter || end.Stmt.Class != dump.ClassCreateTable {
+		t.Fatalf("last statement = %+v, want the CREATE TABLE", end.Stmt)
+	}
+	got := slices.Sorted(slices.Values(end.Stmt.Prefix))
+	if want := []string{"a", "b"}; !slices.Equal(got, want) {
+		t.Errorf("Prefix = %q, want %q", got, want)
+	}
+}
