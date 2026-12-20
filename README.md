@@ -195,7 +195,9 @@ Flags:
   statements but loses its rows, the rows of each key without a rule
   are removed, and each string, hex, or bit value of a column that no
   rule names is emptied, as a blob written as hex holds text (numbers
-  and NULL stay). The values with a rule are still
+  and NULL stay), but in a `PRIMARY KEY` or `UNIQUE` key, where its
+  strings and hex values get a distinct filler instead (see
+  [The sweep](#the-sweep)). The values with a rule are still
   swept: a value that a rule keeps, such as post content, as without
   the flag. The report counts the rows removed and the values emptied.
 - `-h`, `--help`: print the usage of `anonymize` to stdout.
@@ -2320,6 +2322,24 @@ Debian and Ubuntu the `time` package.
   built only for another system is checked, and so is code built only
   with cgo for your system. A file built both only with cgo and only
   for another system is not checked yet.
+- The import tests import each golden fixture of
+  `cmd/wanonymizer/testdata/` and its default and `--strict` outputs
+  into MariaDB 11.8, each into a new database; CI runs them on each
+  full check. They skip while `WANONYMIZER_IMPORT_CONTAINER` is unset,
+  so `make check` needs no Docker. To run them, start a MariaDB 11.8
+  container whose root user has an empty password, wait until it
+  accepts connections, and name it in that variable:
+
+  ```sh
+  docker run --detach --name wanonymizer-mariadb \
+    --env MARIADB_ALLOW_EMPTY_ROOT_PASSWORD=1 mariadb:11.8
+  until docker exec wanonymizer-mariadb \
+    healthcheck.sh --connect --innodb_initialized; do sleep 2; done
+  WANONYMIZER_IMPORT_CONTAINER=wanonymizer-mariadb \
+    go test -count=1 -run '^TestQ003' ./cmd/wanonymizer/
+  docker rm --force wanonymizer-mariadb
+  ```
+
 - `make snapshot` builds the release into `./dist/` (archives,
   packages, checksums, and the cask) and publishes nothing.
 
