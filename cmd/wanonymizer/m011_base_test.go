@@ -232,7 +232,13 @@ func assertM011Base(t *testing.T, base map[string][]byte, folder string, got bas
 		case "report.json":
 			w = baseWithoutOnePassJSON(t, entry, w)
 		}
-		assertSameBytes(t, entry+" against the base of the tree before M-011", w, part.got)
+		got := part.got
+		if part.entry == "dump.sql" && strings.HasPrefix(folder, "wp-single-7.1/") {
+			// Q-003 gives the fixture's wp_term_relationships core's key:
+			// both sides compare with the key of the base.
+			w, got = withTermRelationshipsKeyOfTheBase(w), withTermRelationshipsKeyOfTheBase(got)
+		}
+		assertSameBytes(t, entry+" against the base of the tree before M-011", w, got)
 	}
 }
 
