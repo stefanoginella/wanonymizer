@@ -298,7 +298,7 @@ names its license.
 | `user_pass` | one fixed value that matches no password |
 | `user_activation_key` | emptied |
 | `ID`, `user_registered`, `user_status`, `spam`, `deleted` | kept as they are |
-| a column that no rule names, such as a plugin's | swept with its column's name (see [The sweep](#the-sweep)); its strings, hex, and bit values emptied with `--strict` |
+| a column that no rule names, such as a plugin's | swept with its column's name (see [The sweep](#the-sweep)); its strings, hex, and bit values emptied with `--strict`, but in a `PRIMARY KEY` or `UNIQUE` key, where its strings and hex values get a distinct filler instead |
 
 An empty or NULL value stays as it is. Each replacement fits the length
 that its column declares, counted in characters. Within one run, the
@@ -392,7 +392,9 @@ comment that says why. Under every rule but `remove`, an empty or NULL
 value stays as it is; `remove` drops the row whatever its value. A
 column that a table below does not name, such as a plugin's column, is
 swept with its column's name, and the report names it as swept; with
-`--strict`, its strings, hex, and bit values are emptied. A value
+`--strict`, its strings, hex, and bit values are emptied, but in a
+`PRIMARY KEY` or `UNIQUE` key, where its strings and hex values get a
+distinct filler instead (see [The sweep](#the-sweep)). A value
 that a rule keeps, "kept" below, keeps its rule but is still swept,
 with no name hint from its
 column or key (see [The sweep](#the-sweep)): an email, a phone number,
@@ -1528,7 +1530,11 @@ of `240.0.0.0/4` or of the documentation ranges, counts as taken: no
 later replacement takes it, so a run on an output keeps its addresses
 distinct. One exception: a kept address that an earlier replacement
 in the column already holds is drawn again inside `240.0.0.0/4` and
-counted, so the column stays unique. The sweep reads these keys from the `CREATE TABLE`
+counted, so the column stays unique. With `--strict`, a string or hex
+value of such a column that no rule names gets the same distinct
+filler instead of an empty value, and it is counted with the column's
+emptied values; no two values of the run share a filler, swept or
+strict; a bit value is emptied. The sweep reads these keys from the `CREATE TABLE`
 only, not from an `ALTER TABLE ... ADD UNIQUE` after the rows, as
 phpMyAdmin writes them.
 
@@ -1795,7 +1801,9 @@ hex and bit literals, and the last one:
   (`jo@müller.de`);
 - hex and bit literals (`0x...`, `b'...'`), such as a blob that
   `mysqldump --hex-blob` or phpMyAdmin writes as hex: kept as they are,
-  and emptied with `--strict` in a column that no rule names;
+  and emptied with `--strict` in a column that no rule names (a hex
+  value of a `PRIMARY KEY` or `UNIQUE` key column gets a distinct
+  filler instead);
 - statements without rows, such as table definitions, triggers, and
   views.
 

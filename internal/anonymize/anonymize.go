@@ -2360,7 +2360,12 @@ func emailSlug(email string) string {
 // emptyColumn writes, with --strict, the value of column c of a decided
 // row that no rule names: a string, a hex literal, or a bit literal
 // empty, as a blob written as hex holds text (M-004 D-02, D-33); a
-// number and NULL as they are.
+// number and NULL as they are. In a column that a PRIMARY KEY or UNIQUE
+// key holds, where empty values would clash, a string or a hex literal
+// gets the sweep's distinct filler instead, cut to the column's length,
+// which holds no original value (M-004 D-29, Q-003); a bit literal is
+// emptied, as before. It is counted with the emptied values, as its
+// original is gone.
 func (r *run) emptyColumn(tok dump.Token, c int) error {
 	s := &r.sweptCols[c]
 	s.emptied = true
@@ -2373,6 +2378,9 @@ func (r *run) emptyColumn(tok dump.Token, c int) error {
 		return r.writeToken(tok)
 	}
 	s.empties++
+	if col := r.cols[c]; col.unique && tok.Type != dump.TokBit {
+		return r.writeValue([]byte(r.sw.Filler(string(tok.Decode()), col.length)))
+	}
 	return r.writeValue(nil)
 }
 

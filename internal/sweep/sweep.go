@@ -171,11 +171,24 @@ func (s *Sweeper) Sweep(value string, f Field) (string, Counts) {
 	v, c := s.sweep(value, f, again)
 	if v == "" && value != "" && f.Unique {
 		// Empty values would clash in a UNIQUE column (D-29).
-		v = s.unique("filler", value, func(n int) (string, bool) {
-			return s.gen.Distinct(value, f.Limit, n), true
-		})
+		v = s.Filler(value, f.Limit)
 	}
 	return v, c
+}
+
+// Filler returns the distinct filler that a UNIQUE column's value gets
+// where it would come out empty (D-29), in a column of limit characters
+// (0 for none): the one that Sweep gives, recorded with the fillers that
+// Sweep issues, so that no two originals of the run share one. --strict
+// gives it to the values of a UNIQUE column that no rule names, which it
+// would empty (Q-003). An empty value stays empty.
+func (s *Sweeper) Filler(value string, limit int) string {
+	if value == "" {
+		return ""
+	}
+	return s.unique("filler", value, func(n int) (string, bool) {
+		return s.gen.Distinct(value, limit, n), true
+	})
 }
 
 // sweep sweeps one string value at f, as Sweep does, with no filler.
