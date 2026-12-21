@@ -25,9 +25,9 @@ quick
 
 ## Checklist
 
-- [ ] AC-01: WooCommerce and Subscriptions places get their rules
-- [ ] AC-02: Stripe payment values emptied, and the options kept
-- [ ] AC-03: PayPal session places and 2.x settings get their rules
+- [x] AC-01: WooCommerce and Subscriptions places get their rules
+- [x] AC-02: Stripe payment values emptied, and the options kept
+- [x] AC-03: PayPal session places and 2.x settings get their rules
 - [ ] review
 - [ ] verify
 
