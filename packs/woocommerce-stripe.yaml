@@ -71,11 +71,34 @@ tables:
         # woocommerce_stripe_<method>_settings (enabled, title,
         # description, Boleto's expiration): no person and no secret
         # (Q-007, R-013), kept, so --strict does not remove them.
-        # The gateway's own woocommerce_stripe_settings has its rule above:
-        # the pattern needs a method name between its two underscores.
+        # The payment methods' settings are the 19 that Stripe 11.3.0's
+        # uninstall.php deletes, named exactly, never by a
+        # woocommerce_stripe_* pattern, so that an option of another
+        # Stripe plugin (such as woocommerce_stripe_api_settings, which
+        # holds API secrets) stays without a rule. The OAuth patterns
+        # are the two prefixes that R-013 names.
         wc_stripe_wh_*: keep
-        wc_stripe_*oauth_*: keep
-        woocommerce_stripe_*_settings: keep
+        wc_stripe_oauth_*: keep
+        wc_stripe_test_oauth_*: keep
+        woocommerce_stripe_affirm_settings: keep
+        woocommerce_stripe_afterpay_clearpay_settings: keep
+        woocommerce_stripe_alipay_settings: keep
+        woocommerce_stripe_bancontact_settings: keep
+        woocommerce_stripe_boleto_settings: keep
+        woocommerce_stripe_cashapp_settings: keep
+        woocommerce_stripe_card_settings: keep
+        woocommerce_stripe_eps_settings: keep
+        woocommerce_stripe_giropay_settings: keep
+        woocommerce_stripe_ideal_settings: keep
+        woocommerce_stripe_klarna_settings: keep
+        woocommerce_stripe_link_settings: keep
+        woocommerce_stripe_multibanco_settings: keep
+        woocommerce_stripe_oxxo_settings: keep
+        woocommerce_stripe_p24_settings: keep
+        woocommerce_stripe_sepa_settings: keep
+        woocommerce_stripe_sepa_debit_settings: keep
+        woocommerce_stripe_sofort_settings: keep
+        woocommerce_stripe_wechat_pay_settings: keep
 
   # wp_postmeta: the legacy copy of each order and subscription, and the
   # stored events. The address, name, email, phone, and IP keys are

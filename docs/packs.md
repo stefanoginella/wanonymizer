@@ -1488,9 +1488,12 @@ for the five extension packs (each value and the risk that stays in
   caches and transients and the plain-text `account_password` of older
   versions; and keeps the customer, intent, charge, checkout session,
   mandate, and refund IDs, and its webhook and OAuth state
-  (`wc_stripe_wh_*`, `wc_stripe_*oauth_*`) and a payment method's
-  settings (`woocommerce_stripe_<method>_settings`), also with
-  `--strict`. A city or postcode at a place of an event
+  (`wc_stripe_wh_*`, `wc_stripe_oauth_*`, `wc_stripe_test_oauth_*`)
+  and a payment method's settings
+  (`woocommerce_stripe_<method>_settings`, named exactly for each of
+  the 19 methods that Stripe 11.3.0 deletes when it is uninstalled),
+  also with `--strict`; another plugin's option of the same shape has
+  no rule. A city or postcode at a place of an event
   that no rule names is left to the sweep, and so is the ID of an event
   whose own object is a payment method or a source.
 - PayPal Payments: it replaces the payer's, contact, and billing

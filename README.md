@@ -809,7 +809,7 @@ the constant `WCS_FORCE_EMAIL` sends the subscription emails again.
 | `account_password` in order meta, a customer's password in plain text that older versions stored | the row is removed |
 | in `woocommerce_stripe_settings`: `publishable_key`, `secret_key`, `webhook_secret`, and `refresh_token`, and their `test_` forms; `webhook_data` and `test_webhook_data`; and the option `wc_stripe_agentic_commerce_webhook_secret` | emptied (each string of the webhook data, its keys kept), so the copy shows no connected account; the other settings kept, and swept |
 | the caches: `wcstripe_cache_*` (the Stripe account, payment methods with their billing details, checkout sessions), `wcstripe_prefetch_*`, and the transients `stripe_customer_*`, `stripe_sources_*`, and `stripe_payment_methods_*` with their timeout rows | removed; Stripe fetches them again |
-| the options `wc_stripe_wh_*` (the webhook state), `wc_stripe_oauth_*` and `wc_stripe_test_oauth_*` (the OAuth state), and `woocommerce_stripe_<method>_settings` (a payment method's settings) | kept, and swept, also with `--strict` |
+| the options `wc_stripe_wh_*` (the webhook state), `wc_stripe_oauth_*` and `wc_stripe_test_oauth_*` (the OAuth state), and `woocommerce_stripe_<method>_settings` (a payment method's settings) for each of the 19 methods whose settings Stripe 11.3.0 deletes when it is uninstalled (`affirm`, `afterpay_clearpay`, `alipay`, `bancontact`, `boleto`, `cashapp`, `card`, `eps`, `giropay`, `ideal`, `klarna`, `link`, `multibanco`, `oxxo`, `p24`, `sepa`, `sepa_debit`, `sofort`, `wechat_pay`) | kept, and swept, also with `--strict`. Another option of the same shape, such as `woocommerce_stripe_api_settings` of another Stripe plugin, has no rule: kept, and swept, listed as a key without a rule, and removed with `--strict` |
 | the session value `wc_stripe_checkout_session` (the cart's Checkout Session) | its `client_secret`, with which a client finishes the Checkout Session, emptied; the session ID and the rest kept, and swept |
 | payment token meta: `fingerprint`, `dob` (Klarna), and `cashtag` (Cash App) | emptied |
 | payment token meta: `email` (Link, Amazon Pay) | the new address that the same address gets everywhere in the run |
@@ -890,7 +890,9 @@ and can still point to a person together with other records:
   A Multibanco payment's
   `entity` and amount stay without its `reference`. The site's own
   checkout fields that express checkout copies into order meta have no
-  rule: kept, and swept.
+  rule: kept, and swept. An option of another Stripe plugin, such as
+  `woocommerce_stripe_api_settings`, has no rule: kept, and swept, and
+  listed as a key without a rule; with `--strict`, removed.
 - PayPal Payments: in the session's `ppcp` value, the payer, the
   shipping of each purchase unit, the payment source's properties, and
   the checkout form have rules. The payee of a purchase unit is swept:
