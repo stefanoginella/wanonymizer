@@ -3,10 +3,12 @@ id: Q-004
 title: multisite secret leaks
 type: feature
 rigor: strict
-status: building
+status: done
 spec_hash: 9dff100180dbd1f8d381c7d2605d077a793651d0a0c198387c70d5a78a277032
 ac_test_commits:
   - 5821e321d31bfcdfeae56b1096ee6f7be6eec4c8 9dff100180db
+changelog:
+  - "Security: WordPress keys, salts, and the mailbox password no longer leak on a multisite dump: a default run removes them from `wp_sitemeta`, and a `--prefix` run removes them from the options and sitemeta tables of every other prefix."
 ---
 
 ## Spec
@@ -65,3 +67,8 @@ quick
 |---|---|---|---|
 | D-01 | With `--prefix`, an options or sitemeta table of another prefix still loses the rows of the shared secret list; its other rows stay kept and swept. The README sentence that says `nonce_key` and `auth_salt` stay changes. | The user's choice: it closes the leak in full, since a salt is a secret whatever the prefix. | Empty by the sweep through the row's key name, as the README says (the salts still leak); stop the run unless `--strict` (existing `--prefix` users notice). |
 | D-02 | The shared secret list is the `&secrets` YAML anchor of `packs/core.yaml`, merged into the options and sitemeta rules; `packs/secrets.go` reads it from the embedded core.yaml for the `--prefix` path, through the new Go methods `Pack.SecretKeyColumn` and `Pack.Secret` (no pack-format key, no config field). | One source of truth with no Go copy; the Go methods are internal to the binary, not a user interface. | A Go list beside the YAML, kept equal by a test; a new pack-format key that marks secret rules (a new public interface). |
+
+## Learnings
+
+- go.yaml.in/yaml/v4 resolves a `<<:` merge into `map[string]yaml.Node` with KnownFields and UniqueKeys, so one rule list can serve two pack tables.
+- A test-gap finding is proven by a mutant that only the new test kills; the verifiers' repro tests became the regression tests.
