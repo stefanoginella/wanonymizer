@@ -268,15 +268,22 @@ tables:
   # as one whose accent it removed, gets another new login); its
   # account_password, a password in plain text, and its nonces are
   # emptied; its order_comments become filler of the same length; the
-  # card holder's name of the card form gets a name; and the card
-  # number, expiry, and CVC that another card gateway's form posts
-  # (<gateway ID>-card-number, -card-expiry, and -card-cvc, the fields
-  # of WooCommerce's WC_Payment_Gateway_CC form) are emptied, by
-  # key-name patterns. The checkout form's fields that no rule names
-  # (a field of the site or of another plugin, _wp_http_referer) are
-  # kept and swept. The rest (the
-  # PayPal order, payer, and status IDs, the intent, the payment method,
-  # the terms) is kept and swept. These fields join those that
+  # card holder's name of the card form gets a name; and the card and
+  # bank fields that another payment form posts are emptied, by
+  # key-name patterns: the card number, expiry, and CVC of WooCommerce's
+  # WC_Payment_Gateway_CC form (<gateway ID>-card-number, -card-expiry,
+  # and -card-cvc); the card number, expiry, and security code of a
+  # SkyVerge (GoDaddy) framework gateway's form (wc-<gateway
+  # ID>-account-number, -expiry or -exp-month and -exp-year, and -csc);
+  # and the account and routing numbers of WooCommerce's
+  # WC_Payment_Gateway_eCheck form and of a SkyVerge eCheck form
+  # (-account-number and -routing-number). *-expiry also names
+  # -card-expiry, as two patterns that can name one field fail the
+  # load. A card or bank field under any other name is only swept. The
+  # checkout form's fields that no rule names (a field of the site or
+  # of another plugin, _wp_http_referer) are kept and swept. The rest
+  # (the PayPal order, payer, and status IDs, the intent, the payment
+  # method, the terms) is kept and swept. These fields join those that
   # woocommerce.yaml gives the session value; a field that the two rule
   # differently fails the load.
   - suffix: woocommerce_sessions
@@ -313,8 +320,13 @@ tables:
           ppcp.checkout_form.woocommerce-process-checkout-nonce: empty
           ppcp.checkout_form.woocommerce-pay-nonce: empty
           ppcp.checkout_form.*-card-number: empty
-          ppcp.checkout_form.*-card-expiry: empty
+          ppcp.checkout_form.*-expiry: empty
+          ppcp.checkout_form.*-exp-month: empty
+          ppcp.checkout_form.*-exp-year: empty
           ppcp.checkout_form.*-card-cvc: empty
+          ppcp.checkout_form.*-csc: empty
+          ppcp.checkout_form.*-account-number: empty
+          ppcp.checkout_form.*-routing-number: empty
           ppcp.checkout_form.billing_first_name: first-name
           ppcp.checkout_form.billing_last_name: last-name
           ppcp.checkout_form.billing_company: company

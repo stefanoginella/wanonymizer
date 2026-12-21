@@ -1514,10 +1514,15 @@ for the five extension packs (each value and the risk that stays in
   IDs and secrets (also the `_production` and `_sandbox` ones of the
   2.x settings), the OAuth details, the reCAPTCHA secrets, and
   Express Checkout's API credentials, and in the session the checkout
-  form's `account_password` and nonces, another card gateway's card
-  number, expiry, and CVC (the key-name patterns `*-card-number`,
-  `*-card-expiry`, `*-card-cvc`), and each string of the payment
-  source's `properties` (`empty-all`); removes the token, bearer,
+  form's `account_password` and nonces, the card and bank fields that
+  another payment form posts (the key-name patterns `*-card-number`,
+  `*-expiry`, `*-exp-month`, `*-exp-year`, `*-card-cvc`, `*-csc`,
+  `*-account-number`, `*-routing-number`: the card number, expiry, and
+  security code of WooCommerce's card form and of a SkyVerge framework
+  gateway's form, and the account and routing numbers of an eCheck
+  form; a card or bank field under any other name is only swept), and
+  each string of the payment source's `properties` (`empty-all`);
+  removes the token, bearer,
   return-URL, and cart transients; writes the fixed date 1970-01-01
   into the payer's birth date in the session, a PHP `DateTime` whose
   time zone stays; and keeps the PayPal order, refund, tracking, and
