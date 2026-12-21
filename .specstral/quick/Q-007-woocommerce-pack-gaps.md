@@ -3,10 +3,12 @@ id: Q-007
 title: WooCommerce pack gaps
 type: feature
 rigor: strict
-status: building
+status: done
 spec_hash: 7f96c783be6b90186965e1cce153b6c371fa8e2a0f802974afbda65514ae8314
 ac_test_commits:
   - 2629ec4eb22cebc91acfd90797e18429585e0642 7f96c783be6b
+changelog:
+  - "Fixed: The WooCommerce, Subscriptions, Stripe, and PayPal Payments packs now rule places that a run only swept: the email-verification reset proof, a disconnected WooCommerce.com account, the CC and BCC of every Subscriptions email, the Stripe values that pay a payment, legacy Stripe cards, and the PayPal session's shipping, checkout form, and card fields; their option rows that hold no person stay with `--strict`."
 ---
 
 ## Spec
@@ -67,3 +69,9 @@ quick
 | D-01 | Every Subscriptions email gets the CC and BCC rule, not only the two of B-030. | The user's choice: R-013 shows 13 Subscriptions emails inherit the fields, and the WooCommerce pack rules all 22 of its own emails; a rule on an email without them costs nothing. | Only `new_renewal_order` and `new_switch_order`. |
 | D-02 | Beyond B-035's list, UPI's QR, WeChat Pay's app values, and the Multibanco, Konbini, and OXXO voucher numbers of a `next_action` are emptied; the bank transfer's receiving account stays. | The user's choice: M-007 D-22 empties the values that pay a payment without the shop's account, and the quick empties the Multibanco reference in order meta too. | Only B-035's list; or also the bank account, which is the shop's, not the payer's. |
 | D-03 | Beyond B-032's list, the PayPal session's shipping email, phone, and address, `account_password`, the card name, the nonces, and the payment source's properties get rules. | The user's choice: they are personal data or secrets in the value that the quick already rules (R-013). | Without the payment source; or only `account_password`. |
+
+## Learnings
+
+- R-013's lists of Stripe `next_action` fields missed Konbini's `payment_code`, Swish's `mobile_auth_url`, and the bank transfer's `reference` (F-01, F-03, F-08); the Stripe pack and its tests now hold the full lists.
+- A pattern on a keep rule took another plugin's secret option (F-04): keep rules for options name each key exactly, as `packs/woocommerce.yaml` already says.
+- The checkout form's card and bank patterns cover the field names of WooCommerce core's card and eCheck forms and of the SkyVerge framework only (F-07, F-20); a payment field under another name is only swept.
