@@ -3,7 +3,7 @@ id: Q-007
 title: WooCommerce pack gaps
 type: feature
 rigor: strict
-status: done
+status: released
 spec_hash: 7f96c783be6b90186965e1cce153b6c371fa8e2a0f802974afbda65514ae8314
 ac_test_commits:
   - 2629ec4eb22cebc91acfd90797e18429585e0642 7f96c783be6b

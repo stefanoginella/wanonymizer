@@ -60,11 +60,8 @@
 - B-068: Check whether the other Gravity Forms choice types can store a value that is no choice, and give them the radio choice check of Q-005 where they can: `select`, `multiselect`, the `checkbox` inputs, and the `option` and `shipping` fields of radio or select type, which store `value|price` (`packs/gravity-forms.yaml` keeps them all) (Q-005 implementer) (added 2026-12-21)
 - B-069: `errName` in `internal/anonymize/anonymize.go` is now redundant: `run.stop` masks the whole cause of a `--config` run's stop error (Q-006 F-01 fix, 7830192), so the per-name masks at the 14 error sites can go (Q-006 fix round 1) (added 2026-12-21)
 - B-070: `always.Names` picks its mask byte from `*#~+=%^|` with `freeByte`, which falls back to a letter or a digit when the list entries together hold all 8; keeping the fallback to punctuation would keep a masked name from looking like text (Q-006 implementer) (added 2026-12-21)
+- B-076: Add a test that a typed Gravity Forms radio answer with a non-ASCII byte under `SET NAMES latin1` still becomes filler: a `wp_gf_entry_meta` value `M\xfcller` beside the kept choice `Caf\xe9` of a radio field whose choices are `Café` and `Bar`. No test catches the code change `w.Alt == ""` in the raw-bytes reading of `internal/forms/forms.go` (`Where.Alt`), which keeps such an answer (Q-005 F-15, a blocker listed at the v0.3.2 release) (added 2026-12-21)
 
 ## Deferred
 
 - Decide again on a real import into WordPress with WooCommerce in CI (due the first release; M-005 D-04)
-
-## Manual actions
-
-- Q-002: After the merge, open the `changes` job log of the first push run of CI on main: the base it prints is the head commit of the last green push run, which proves that the job token reads the runs API (`actions: read`, F-01); a Markdown-only push after it takes the short path

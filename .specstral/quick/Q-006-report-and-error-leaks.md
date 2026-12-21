@@ -3,7 +3,7 @@ id: Q-006
 title: report and error leaks
 type: feature
 rigor: lean
-status: done
+status: released
 spec_hash: 23da6b7b227c5f4db0e9adc592583dcf83c3eed79a949bc002cfcc2516d4710c
 ac_test_commits:
   - a7dac4e1f29cd84153785fe71a1b32f3a8a193a4 23da6b7b227c

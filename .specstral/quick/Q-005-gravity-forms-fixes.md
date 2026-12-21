@@ -3,7 +3,7 @@ id: Q-005
 title: gravity forms fixes
 type: feature
 rigor: strict
-status: done
+status: released
 spec_hash: 5b2c84fb2e1b71fc2518b4a73f2488cf61d1370c4ad7582ca23b091f0efbd98c
 ac_test_commits:
   - 616944aff3afd64368258b53cd4dd5b6baeffb06 5b2c84fb2e1b
@@ -35,10 +35,6 @@ quick
 
 - 616944a: go test -count=1 -run 'TestAGravityFormsRadioValueThatIsNoChoiceOfItsFieldBecomesFiller|TestTheReadmeGravityFormsPartNamesTheEmailCheckAndItsFilter' ./cmd/wanonymizer/ → 2 failing: AC-01, default and --strict, the 7 radio values that are no choice stay as they were, no filler; AC-02, the README's Gravity Forms section names neither example.com nor gform_email_field_rejectable_values
 
-## Blockers
-
-- F-15: no test checks that a typed radio answer with a non-ASCII byte under SET NAMES latin1 still becomes filler (the raw-bytes reading `Where.Alt` of 5d226e2 could keep it); open after fix round 2. The verifier's test `TestQ005RadioTypedNonASCIIUnderLatin1BecomesFiller` (a typed `M\xfcller` beside the choice `Caf\xe9`) passes on HEAD and fails on the mutant: its text is kept in `.specstral/.local/tmp/q005_radio_latin1_typed_repro_test.go` (git-ignored); add it as `cmd/wanonymizer/q005_radio_latin1_typed_repro_test.go`, or accept the gap.
-
 ## Findings
 
 | ID | Severity | Confidence | Pre-existing | Lens | Location | Text | Result |
@@ -57,7 +53,7 @@ quick
 | F-12 | Medium | medium | yes | security | packs/contact-form-7.yaml:147 | sensitive-data-exposure: a Contact Form 7 radio or checkbox tag with `free_text` keeps the typed text | listed, B-067 |
 | F-13 | Low | low | yes | correctness | internal/anonymize/forms.go:774 | edge-path: a typed answer that parses as JSON or serialized data with no string (`[612345678]`) is not filled | listed |
 | F-14 | Medium | high | no | correctness | internal/anonymize/charset.go:92 | regression: under SET NAMES latin1, a radio choice stored as UTF-8 bytes (a double-encoded site) is read as cp1252 and becomes filler since f196783; it was kept before (re-review of fix round 1) | fixed in 5d226e2 (red: entry 1 (choice Café): "Autea", want it kept as 43 61 66 c3 a9) |
-| F-15 | Medium | high | no | test quality | internal/forms/forms.go:292 | surviving-mutant: no test checks that a typed latin1 answer with a non-ASCII byte still becomes filler now that the raw-bytes reading (`Where.Alt`) can keep a value; the mutant `w.Alt == ""` passes the whole suite (re-review of fix round 2) | blocker (verifier: confirmed; a test that kills the mutant is ready, green on HEAD, red on the mutant) |
+| F-15 | Medium | high | no | test quality | internal/forms/forms.go:292 | surviving-mutant: no test checks that a typed latin1 answer with a non-ASCII byte still becomes filler now that the raw-bytes reading (`Where.Alt`) can keep a value; the mutant `w.Alt == ""` passes the whole suite (re-review of fix round 2) | listed, B-076 (verifier: confirmed; a test that kills the mutant was green on HEAD, red on the mutant) |
 
 ## Decisions
 
