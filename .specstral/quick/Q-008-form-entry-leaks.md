@@ -25,9 +25,9 @@ quick
 
 ## Checklist
 
-- [ ] AC-01: a Contact Form 7 choice value that is no choice of its tag becomes filler, a choice is kept
-- [ ] AC-02: a Gravity Forms choice value that is no choice of its field becomes filler, a choice is kept
-- [ ] AC-03: in a latin1 dump, a typed non-ASCII answer becomes filler, a non-ASCII choice is kept
+- [x] AC-01: a Contact Form 7 choice value that is no choice of its tag becomes filler, a choice is kept (3f651b0)
+- [x] AC-02: a Gravity Forms choice value that is no choice of its field becomes filler, a choice is kept (aa6dbb6)
+- [x] AC-03: in a latin1 dump, a typed non-ASCII answer becomes filler, a non-ASCII choice is kept (3f651b0 for Contact Form 7, aa6dbb6 for Gravity Forms)
 - [ ] review
 - [ ] verify
 
