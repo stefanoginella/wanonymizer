@@ -42,11 +42,23 @@ tables:
             client_id: empty
             client_secret: empty
             merchant_email: email
+        # The 2.x settings also keep a copy of the connection for each
+        # environment, with a _production and a _sandbox suffix, which
+        # 4.2.3 no longer reads (D-03 of Q-007): their client IDs and
+        # secrets are emptied and their merchant emails get the run's
+        # email replacement, as the unsuffixed fields; their merchant
+        # IDs are kept and swept, as merchant_id is.
         woocommerce-ppcp-settings:
           serialized:
             client_id: empty
             client_secret: empty
             merchant_email: email
+            client_id_production: empty
+            client_secret_production: empty
+            merchant_email_production: email
+            client_id_sandbox: empty
+            client_secret_sandbox: empty
+            merchant_email_sandbox: email
         # The OAuth connection details (with the auth token) and the
         # token of agentic commerce: emptied whole.
         ppcp_oauth_connection_details: empty
@@ -240,11 +252,24 @@ tables:
   # tax ID is emptied. Its birth date, a PHP DateTime in the private
   # birthdate property, gets the fixed date 1970-01-01 in the same form,
   # its time zone kept, so that PHP still reads the session back (D-14).
-  # The checkout form's fields get the
-  # rules of an order's address. The rest (the PayPal order, payer, and
-  # status IDs, the intent, the payment method, the terms) is kept and
-  # swept. These fields join those that woocommerce.yaml gives the
-  # session value; a field that the two rule differently fails the load.
+  # The shipping of each purchase unit (purchase_units.*, a list) gets
+  # the payer's rules (D-03 of Q-007): its name, a plain string of the
+  # recipient's full name, a name; its email and phone their kinds; its
+  # street lines the fixed street value; and its city and postcode the
+  # address rules with its country and state (kept) beside them, read in
+  # each unit on its own. The payment source's properties, the raw JSON
+  # of the PayPal account that PayPal returns (a name, an email, a
+  # phone, an address, the account ID), have every string emptied, the
+  # keys and objects kept. The checkout form's fields get the rules of
+  # an order's address; its account_username gets the new login of the
+  # user whose login it is, the same as in the users table; its
+  # account_password, a password in plain text, and its nonces are
+  # emptied; its order_comments become filler of the same length; and
+  # the card holder's name of the card form gets a name. The rest (the
+  # PayPal order, payer, and status IDs, the intent, the payment method,
+  # the terms) is kept and swept. These fields join those that
+  # woocommerce.yaml gives the session value; a field that the two rule
+  # differently fails the load.
   - suffix: woocommerce_sessions
     columns:
       session_value:
@@ -262,6 +287,22 @@ tables:
           ppcp.order.payer.address.postal_code: postcode
           ppcp.order.payer.phone.phone.national_number: phone
           ppcp.order.payer.tax_info.tax_id: empty
+          ppcp.order.purchase_units.*.shipping.name: name
+          ppcp.order.purchase_units.*.shipping.email_address: email
+          ppcp.order.purchase_units.*.shipping.phone_number.national_number: phone
+          ppcp.order.purchase_units.*.shipping.address.country_code: keep
+          ppcp.order.purchase_units.*.shipping.address.admin_area_1: keep
+          ppcp.order.purchase_units.*.shipping.address.address_line_1: street
+          ppcp.order.purchase_units.*.shipping.address.address_line_2: street
+          ppcp.order.purchase_units.*.shipping.address.admin_area_2: city
+          ppcp.order.purchase_units.*.shipping.address.postal_code: postcode
+          ppcp.order.payment_source.properties: empty-all
+          ppcp.checkout_form.account_username: login
+          ppcp.checkout_form.account_password: empty
+          ppcp.checkout_form.order_comments: filler
+          ppcp.checkout_form.ppcp-credit-card-gateway-card-name: name
+          ppcp.checkout_form.woocommerce-process-checkout-nonce: empty
+          ppcp.checkout_form.woocommerce-pay-nonce: empty
           ppcp.checkout_form.billing_first_name: first-name
           ppcp.checkout_form.billing_last_name: last-name
           ppcp.checkout_form.billing_company: company
@@ -288,6 +329,10 @@ tables:
             state: ppcp.order.payer.address.admin_area_1
             city: ppcp.order.payer.address.admin_area_2
             postcode: ppcp.order.payer.address.postal_code
+          - country: ppcp.order.purchase_units.*.shipping.address.country_code
+            state: ppcp.order.purchase_units.*.shipping.address.admin_area_1
+            city: ppcp.order.purchase_units.*.shipping.address.admin_area_2
+            postcode: ppcp.order.purchase_units.*.shipping.address.postal_code
           - country: ppcp.checkout_form.billing_country
             state: ppcp.checkout_form.billing_state
             city: ppcp.checkout_form.billing_city

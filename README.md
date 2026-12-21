@@ -825,11 +825,11 @@ the constant `WCS_FORCE_EMAIL` sends the subscription emails again.
 | the 3-D Secure and free-trial nonces (`_ppcp_card_3ds_resume`, `_ppcp_free_trial_vault_nonce`), the free trial's setup token, and the OXXO payer-action URL | emptied |
 | the PayPal subscription ID (`ppcp_subscription`), and PayPal Express Checkout's billing agreement ID (`_ppec_billing_agreement_id`) and the vault token converted from it (`_ppec_ba_converted_to_vault_v3`) | emptied |
 | the PayPal order, refund, and tracking IDs, Express Checkout's transaction data, and a user's PayPal customer IDs (`_ppcp_target_customer_id`, `ppcp_customer_id`, `ppcp_guest_customer_id`) | kept |
-| `woocommerce-ppcp-data-common`, and the older `woocommerce-ppcp-settings`: `client_id` and `client_secret` | emptied, so the copy shows no connected account; `merchant_email` the run's email; the merchant ID and the other settings kept, and swept |
+| `woocommerce-ppcp-data-common`, and the older `woocommerce-ppcp-settings`: `client_id` and `client_secret`, and in the older option also their `_production` and `_sandbox` forms (the 2.x copies of the connection for each environment) | emptied, so the copy shows no connected account; `merchant_email`, and in the older option `merchant_email_production` and `merchant_email_sandbox`, the run's email; the merchant IDs and the other settings kept, and swept |
 | `ppcp_oauth_connection_details` and `ppcp_agentic_registration_token`, and `secret_key_v2` and `secret_key_v3` of `woocommerce_ppcp-recaptcha_settings` | emptied; the reCAPTCHA site keys, which are public, kept |
 | `woocommerce_ppec_paypal_settings` of PayPal Express Checkout: `api_username`, `api_password`, `api_signature`, `api_certificate`, and `api_subject`, and their `sandbox_api_` forms | emptied; the other settings kept, and swept |
 | the transients of the bearer token, the client credentials, ID token, and vault client token caches, the return URL of a PayPal order (`ppcp_ru_*`), and the cart of a PayPal order (`ppcp_cart_by_order_*`), with their timeout rows | removed; PayPal Payments fetches them again |
-| the session value `ppcp` (`woocommerce_sessions`): the PayPal order, a serialized PHP object, and the posted checkout form | the payer's given name and surname as the names of an address, email, and phone by their rules, street lines `1 Example Street`, city and postcode by the address rules with the country beside them, the birth date, a PHP `DateTime`, the date `1970-01-01 00:00:00.000000` with its time zone kept, so PHP still reads the session, and the tax ID emptied; the checkout form's billing and shipping fields by the rules of an order's address; the class names and the rest kept, and swept |
+| the session value `ppcp` (`woocommerce_sessions`): the PayPal order, a serialized PHP object, and the posted checkout form | the payer's given name and surname as the names of an address, email, and phone by their rules, street lines `1 Example Street`, city and postcode by the address rules with the country beside them, the birth date, a PHP `DateTime`, the date `1970-01-01 00:00:00.000000` with its time zone kept, so PHP still reads the session, and the tax ID emptied; the shipping of each purchase unit by the payer's rules: its `name` (the recipient's full name) a name, its email and phone by their rules, its street lines `1 Example Street`, and its city and postcode by the address rules with its country and state kept beside them; each string of the payment source's `properties` (PayPal's raw account data: a name, an email, a phone, an address, the account ID) emptied, its keys and objects kept; the checkout form's billing and shipping fields by the rules of an order's address, its `account_username` the new login of the user whose login it is, the same as in the users table, its `account_password` (a password in plain text) and nonces (`woocommerce-process-checkout-nonce`, `woocommerce-pay-nonce`) emptied, its `order_comments` filler of the same length, and the card holder's name (`ppcp-credit-card-gateway-card-name`) a name; the class names and the rest kept, and swept |
 
 #### Memberships
 
@@ -890,21 +890,20 @@ and can still point to a person together with other records:
   `entity` and amount stay without its `reference`. The site's own
   checkout fields that express checkout copies into order meta have no
   rule: kept, and swept.
-- PayPal Payments: in the session's `ppcp` value, only the payer has
-  rules. The PayPal order's `purchase_units` shipping and payee are
-  swept: the shipping address is emptied by its `address` name hint
-  and the payee's email replaced, but the shipping `name`, the
-  recipient's full name, stays, as `name` is no hint. In the checkout
-  form, `order_comments` and `account_username` are kept and swept,
-  and `account_password`, a password in plain text when a customer
-  creates an account at checkout, is emptied by its name hint only. The
+- PayPal Payments: in the session's `ppcp` value, the payer, the
+  shipping of each purchase unit, the payment source's properties, and
+  the checkout form have rules. The payee of a purchase unit is swept:
+  its email is replaced. The checkout form's fields that no rule names
+  (such as a field that the site or another plugin adds) are kept and
+  swept. The
   other session keys of PayPal Payments (`ppcp_guest_customer_id`,
   `ppcp_fraudnet_session_id`, `ppcp_guest_payment_for_free_trial`) are
   kept and swept, and those whose names hold `token`
   (`ppcp_card_payment_token_for_free_trial`,
   `ppcp_setup_token_bindings`) are emptied by the sweep. The older
-  `woocommerce-ppcp-settings` has rules only for its client ID and
-  secret and the merchant email. The options `ppcp-webhook`,
+  `woocommerce-ppcp-settings` has rules only for its client IDs,
+  secrets, and merchant emails, with and without their `_production`
+  and `_sandbox` suffixes. The options `ppcp-webhook`,
   `ppcp-last-webhook`, `ppcp-webhook-simulation`, and
   `woocommerce_ppec_payer_id_*` are kept and swept. Order notes that
   quote a card's brand and last 4 digits follow the rules of order

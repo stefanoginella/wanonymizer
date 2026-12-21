@@ -1486,18 +1486,26 @@ for the five extension packs (each value and the risk that stays in
   that no rule names is left to the sweep, and so is the ID of an event
   whose own object is a payment method or a source.
 - PayPal Payments: it replaces the payer's, contact, and billing
-  emails and phones, the merchant email, a saved account's email, and
-  the payer and checkout form fields of the session's `ppcp` value;
+  emails and phones, the merchant emails (also the `_production` and
+  `_sandbox` ones of the 2.x `woocommerce-ppcp-settings`), a saved
+  account's email, and in the session's `ppcp` value the payer, the
+  shipping of each purchase unit (`purchase_units.*.shipping`: its
+  name, email, phone, and address, read in each unit on its own), and
+  the checkout form's fields, its `account_username` with the new login
+  of that user, its `order_comments` with filler, and the card holder's
+  name (`ppcp-credit-card-gateway-card-name`) with a name;
   empties the card digits, nonces, setup tokens, the PayPal
   subscription ID, Express Checkout's billing agreement IDs, the client
-  IDs and secrets, the OAuth details, the reCAPTCHA secrets, and
-  Express Checkout's API credentials; removes the token, bearer,
+  IDs and secrets (also the `_production` and `_sandbox` ones of the
+  2.x settings), the OAuth details, the reCAPTCHA secrets, and
+  Express Checkout's API credentials, and in the session the checkout
+  form's `account_password` and nonces and each string of the payment
+  source's `properties` (`empty-all`); removes the token, bearer,
   return-URL, and cart transients; writes the fixed date 1970-01-01
   into the payer's birth date in the session, a PHP `DateTime` whose
   time zone stays; and keeps the PayPal order, refund, tracking, and
-  customer IDs. The shipping name and payee of the
-  session's PayPal order, and the session's other PayPal keys, are
-  left to the sweep.
+  customer IDs. The payee of the session's PayPal order, and the
+  session's other PayPal keys, are left to the sweep.
 - Memberships: it empties the renewal login token; keeps a membership
   note by WooCommerce and its usernames, swept, and gives a staff note
   the core comment rules; and keeps the profile field values, swept.
