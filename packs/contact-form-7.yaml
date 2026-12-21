@@ -148,7 +148,9 @@ tables:
           # input other: filler of its byte length (Q-008 D-01). It is the
           # choice and the typed text of a free_text tag, a choice that
           # was renamed or removed later, or a choice of a data: list that
-          # a plugin fills at page load, which no dump holds.
+          # a plugin fills at page load, which no dump holds. In a
+          # serialized list of strings, as Flamingo stores the value, each
+          # string is decided alone; any other value is filler whole.
           select: {"other": filler, "*": keep}
           checkbox: {"other": filler, "*": keep}
           radio: {"other": filler, "*": keep}

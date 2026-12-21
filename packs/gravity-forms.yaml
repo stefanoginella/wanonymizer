@@ -299,12 +299,16 @@ tables:
           # of a list that a plugin fills at page load, which no dump
           # holds (Q-008 D-01). A product, quantity, option, or shipping
           # field is a choice field when its inputType is select, radio,
-          # or checkbox; without choices it keeps its values. A choice of
-          # a product, option, or shipping field can have a price after it
+          # or checkbox, or when it has choices and no inputType; with
+          # another inputType it keeps its values. A choice field with no
+          # choices in the form has no value that is a choice: each one is
+          # filler. A choice of a product, option, or shipping field, not
+          # of a quantity field, can have a price after it, a plain number
           # (value|10.5, Q-008 D-03). A multiselect value joined by commas
           # is kept when all of it is made of choices, else all of it is
-          # filler (Q-008 D-02); in a JSON list each value is decided
-          # alone.
+          # filler (Q-008 D-02); in a JSON list that holds strings only,
+          # each string is decided alone. Any other value that is no choice
+          # is filler whole, also one that reads as JSON.
           select: {"other": filler, "*": keep}
           multiselect: {"other": filler, "*": keep}
           checkbox: {"other": filler, "*": keep}
