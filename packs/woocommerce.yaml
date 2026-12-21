@@ -814,8 +814,8 @@ tables:
         # account's email, which WooCommerce compares in lower case. The
         # pending verification key, a secret: emptied. The reset proof
         # (_wc_email_verification_reset_proof_wp, {key_hash, email_hash}),
-        # a hash of the user's reset key and of the recipient's email:
-        # emptied, as the key it proves (Q-007, R-013).
+        # a hash of the user's password reset key (user_activation_key)
+        # and of the recipient's email: emptied (Q-007, R-013).
         _wc_email_verified_*: email
         _wc_email_verification_key_*: empty
         _wc_email_verification_reset_proof_*: empty

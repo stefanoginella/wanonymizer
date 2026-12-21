@@ -685,8 +685,9 @@ copy:
 - Back-in-stock sign-ups: `verification_action_key` and
   `unsubscribe_action_key`; and a pending email verification,
   `_wc_email_verification_key_*`, with its reset proof,
-  `_wc_email_verification_reset_proof_*` (a hash of the key and a hash
-  of the email).
+  `_wc_email_verification_reset_proof_*` (a hash of the user's
+  password reset key, `user_activation_key`, and a hash of the
+  recipient's email).
 - Options: in `woocommerce_bacs_accounts`, each account's
   `account_name`, `account_number`, `sort_code`, `iban`, and `bic` (the
   `bank_name` stays); in `woocommerce_paypal_settings`, the identity
