@@ -12,6 +12,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/stefanoginella/wanonymizer/internal/cp1252"
 	"github.com/stefanoginella/wanonymizer/internal/dump"
 	"github.com/stefanoginella/wanonymizer/internal/forms"
 	"github.com/stefanoginella/wanonymizer/internal/pseudo"
@@ -586,21 +587,38 @@ const (
 
 // formDecision is what an entry value takes: its kind, the rule of its
 // field's type, and the group of its address (the field, or "" for a
-// reader whose entry's fields make one address). For a value that is no
-// choice of its field (forms.OtherInput), list tells that it is a JSON
-// list whose strings are each decided alone (forms.ChoiceList), and other
-// that it is not one.
+// reader whose entry's fields make one address). choice tells that the
+// value is a choice of its field; other, that it is none and the rule is
+// the one of the input other (forms.OtherInput); and list, of such a
+// value, that it is a list whose strings are each decided alone
+// (forms.ChoiceList).
 type formDecision struct {
-	kind  int
-	rule  packs.Rule
-	group string
-	list  bool
-	other bool
+	kind                int
+	rule                packs.Rule
+	group               string
+	choice, other, list bool
+}
+
+// whole reports whether an entry value takes its rule as a whole, not
+// string by string where it is serialized or JSON: a value that its
+// field's type empties (a signature's data); a choice, which can itself
+// be such a text (Q-008 D-05); and a value that is no choice and takes
+// filler, as the rewrite of its strings would keep its numbers and
+// property names, which a visitor can type (Q-008 D-01).
+func (d formDecision) whole() bool {
+	if d.kind != fdRule || d.list {
+		return false
+	}
+	return d.choice || d.rule == packs.Empty || d.rule == packs.EmptyList || d.other && d.rule == packs.Filler
 }
 
 // formLookup returns what the value that block b reads at w takes, in
 // the row's form, from the site's field table, or from table, the
-// fields of a WPForms entry value itself.
+// fields of a WPForms entry value itself. A value that is no choice of
+// its field has the input other only where its type's map names other;
+// with any other map, or one rule for the type, it keeps its own input
+// (Q-008 D-04). w holds its Value only for a field with choices
+// (formHasChoices).
 func (r *run) formLookup(b *formBlock, fv *formVals, w forms.Where, table *forms.Table) formDecision {
 	form := fv.form
 	if table == nil {
@@ -617,6 +635,11 @@ func (r *run) formLookup(b *formBlock, fv *formVals, w forms.Where, table *forms
 		// could read, or no field of it: filler, counted (D-12).
 		return formDecision{kind: fdUntyped}
 	}
+	none := f.Input == forms.OtherInput
+	other := none && b.f.NamesInput(f.Type, forms.OtherInput)
+	if none && !other {
+		f.Input = f.Own
+	}
 	rule, ok := b.f.Type(f.Type, f.Input)
 	if !ok {
 		return formDecision{kind: fdUntyped}
@@ -631,12 +654,18 @@ func (r *run) formLookup(b *formBlock, fv *formVals, w forms.Where, table *forms
 	case packs.FormState:
 		return formDecision{kind: fdState, group: group}
 	}
-	d := formDecision{kind: fdRule, rule: rule, group: group}
-	if f.Input == forms.OtherInput {
-		d.list = forms.ChoiceList(b.f.Reader, f, w.Value)
-		d.other = !d.list
+	d := formDecision{kind: fdRule, rule: rule, group: group, choice: w.Value != "" && !none, other: other}
+	if other {
+		d.list = forms.ChoiceList(b.f.Reader, f.Type, w.Value) || w.Alt != "" && forms.ChoiceList(b.f.Reader, f.Type, w.Alt)
 	}
 	return d
+}
+
+// formHasChoices reports whether the value that block b reads at w, in
+// the row's form, is of a field whose values are compared with its
+// choices. A WPForms value, whose fields are its own, never is.
+func (r *run) formHasChoices(b *formBlock, fv *formVals, w forms.Where) bool {
+	return r.forms.site(b.site).table.HasChoices(fv.form, w)
 }
 
 // formKey returns, as a row of a table of keys is decided, the entries
@@ -744,9 +773,10 @@ func (r *run) formKeyValue(tok dump.Token) error {
 // that holds it, "" for a column; kr the rules of the fields of the
 // column or key, for the strings that the reader gives no field; column
 // the value's column, and p where it sits, for the sweep. A serialized
-// or JSON value is rewritten string by string (formStructured). It
-// returns what the sweep changed, and done false, having written
-// nothing, for a value that is no entry value of the reader.
+// or JSON value is rewritten string by string (formStructured), but one
+// that takes its rule whole (formDecision.whole). It returns what the
+// sweep changed, and done false, having written nothing, for a value
+// that is no entry value of the reader.
 func (r *run) formValue(tok dump.Token, b *formBlock, fv *formVals, key string, kr packs.KeyRule, column string,
 	p place, unreadable func()) (report.Counts, bool, error) {
 	r.rep.FormValues()
@@ -773,25 +803,22 @@ func (r *run) formValue(tok dump.Token, b *formBlock, fv *formVals, key string, 
 			r.forms.site(b.site).table.Add(fv.form, fields)
 		}
 	}
+	text := formText{b: orig, cs: tok.Charset(r.stmt.Charset())}
+	var d formDecision
 	if table == nil {
-		// A value that its field's type empties is emptied whole, also a
-		// serialized or JSON one (a signature's data).
-		d := r.formLookup(b, fv, forms.Where{Key: key, Field: fv.field, Input: fv.input}, nil)
-		if d.kind == fdRule && (d.rule == packs.Empty || d.rule == packs.EmptyList) {
-			return r.formPlain(tok, orig, b, fv, key, column, p, unreadable)
-		}
-	}
-	if rewrite.LooksSerialized(orig) || looksJSON(orig) {
-		if table == nil && b.f.Reader == packs.GravityForms {
-			// A choice field's value that is no choice of it takes its rule
-			// whole: the rewrite would keep its numbers and property names,
-			// which a visitor can type in a radio field (Q-008 D-01).
-			value, alt := choiceText(orig, tok.Charset(r.stmt.Charset()))
-			if r.formLookup(b, fv, forms.Where{Key: key, Field: fv.field, Input: fv.input, Value: value, Alt: alt}, nil).other {
-				return r.formPlain(tok, orig, b, fv, key, column, p, unreadable)
+		w := forms.Where{Key: key, Field: fv.field, Input: fv.input}
+		if r.formHasChoices(b, fv, w) {
+			w.Value, w.Alt = choiceText(orig, text.cs)
+			if b.f.Reader == packs.ContactForm7 && w.Alt != "" &&
+				!forms.ChoiceList(b.f.Reader, "", w.Alt) && forms.ChoiceList(b.f.Reader, "", w.Value) {
+				text = formText{b: []byte(w.Value), cs: dump.CharsetUTF8, latin1: true}
 			}
 		}
-		counts, done, err := r.formStructured(tok, orig, b, fv, key, kr, column, p, unreadable, table)
+		d = r.formLookup(b, fv, w, nil)
+	}
+	serialized := rewrite.LooksSerialized(orig)
+	if !d.whole() && (serialized || looksJSON(orig)) {
+		counts, done, err := r.formStructured(tok, text, b, fv, key, kr, column, p, unreadable, table)
 		if done || err != nil {
 			return counts, true, err
 		}
@@ -803,16 +830,22 @@ func (r *run) formValue(tok dump.Token, b *formBlock, fv *formVals, key string, 
 		unreadable()
 		return report.Counts{}, true, r.writeValue(nil)
 	}
-	return r.formPlain(tok, orig, b, fv, key, column, p, unreadable)
+	if d.other && serialized && b.f.Reader == packs.ContactForm7 {
+		if _, err := rewrite.Rewrite(orig, nil); err != nil {
+			// A list of values that cannot be read: emptied, counted as
+			// unreadable, as every value that the run cannot read (Q-008 D-05).
+			unreadable()
+			return report.Counts{}, true, r.writeValue(nil)
+		}
+	}
+	return r.formPlain(tok, orig, d, fv, column, p, unreadable)
 }
 
-// formPlain writes an entry value that is no serialized or JSON value
-// by its decision (formLookup): a value that a rule keeps, a country, and
-// a state are swept as a kept value is, with no name (M-004 D-15).
-func (r *run) formPlain(tok dump.Token, orig []byte, b *formBlock, fv *formVals, key, column string, p place,
+// formPlain writes an entry value as a whole by its decision d
+// (formLookup): a value that a rule keeps, a country, and a state are
+// swept as a kept value is, with no name (M-004 D-15).
+func (r *run) formPlain(tok dump.Token, orig []byte, d formDecision, fv *formVals, column string, p place,
 	unreadable func()) (report.Counts, bool, error) {
-	value, alt := choiceText(orig, tok.Charset(r.stmt.Charset()))
-	d := r.formLookup(b, fv, forms.Where{Key: key, Field: fv.field, Input: fv.input, Value: value, Alt: alt}, nil)
 	kept := p
 	kept.name = ""
 	switch d.kind {
@@ -1117,13 +1150,25 @@ type formString struct {
 	old  []byte
 }
 
+// formText is a serialized or JSON entry value as formStructured reads
+// it: its bytes, in the charset cs. latin1 tells that they are the
+// value's latin1 bytes turned into UTF-8, whose bytes its s: lengths
+// count, as a WordPress that reads latin1 tables over a UTF-8 connection
+// writes them (M-010 D-22): the new value is turned back, so that each
+// kept string has its old bytes and each s: counts as before.
+type formText struct {
+	b      []byte
+	cs     dump.Charset
+	latin1 bool
+}
+
 // pathKey returns the keys of a string's levels as one map key.
 func pathKey(path []string) string { return strings.Join(path, "\x00") }
 
-// formStructured writes a serialized or JSON entry value that block b
-// reads, each string by its decision at its keys: the strings that the
-// rules of kr, the column's or key's fields, name take those rules; each
-// other string the rule of its field's type, filler with no known type,
+// formStructured writes a serialized or JSON entry value, text, that
+// block b reads, each string by its decision at its keys: the strings
+// that the rules of kr, the column's or key's fields, name take those
+// rules; each other string the rule of its field's type, filler with no known type,
 // counted once, and the sweep as a kept field when it is no entry
 // value. An address in it takes its country and state from the value
 // itself, else from the entry set; a name follows the entry's
@@ -1132,8 +1177,9 @@ func pathKey(path []string) string { return strings.Join(path, "\x00") }
 // returns done false, having written nothing, when the value does not
 // read whole as serialized or JSON, so it is text. A value that the rules
 // of kr cannot read is emptied as unreadable, as fieldsValue does.
-func (r *run) formStructured(tok dump.Token, orig []byte, b *formBlock, fv *formVals, key string, kr packs.KeyRule,
+func (r *run) formStructured(tok dump.Token, text formText, b *formBlock, fv *formVals, key string, kr packs.KeyRule,
 	column string, p place, unreadable func(), table *forms.Table) (report.Counts, bool, error) {
+	orig, cs := text.b, text.cs
 	json := !rewrite.LooksSerialized(orig)
 	if kr.Fields != nil && kr.JSON != json {
 		kr = packs.KeyRule{}
@@ -1187,18 +1233,22 @@ func (r *run) formStructured(tok dump.Token, orig []byte, b *formBlock, fv *form
 		unreadable()
 		return report.Counts{}, true, r.writeValue(nil)
 	}
-	// A decision by the keys and the value: a choice field's value that is
-	// no choice of it has the input other (forms.OtherInput), also
+	// A decision by the keys and, in a field with choices, by the value: one
+	// that is no choice has the input other (forms.OtherInput), also
 	// where a JSON object holds its key twice. The value is compared as
 	// UTF-8 text: a JSON string is read in UTF-8 also under latin1, and a
 	// serialized one in the charset of the value (choiceText), with its
 	// second reading, if any.
-	cs := tok.Charset(r.stmt.Charset())
 	where := func(path []string, old []byte) forms.Where {
 		w := forms.Where{Key: key, Field: fv.field, Input: fv.input, Path: path}
-		if json {
+		switch {
+		case !r.formHasChoices(b, fv, w):
+		case json:
 			w.Value = string(old)
-		} else {
+		case text.latin1:
+			w.Value = string(old)
+			w.Alt, _ = cp1252.Encode(w.Value)
+		default:
 			w.Value, w.Alt = choiceText(old, cs)
 		}
 		return w
@@ -1208,8 +1258,9 @@ func (r *run) formStructured(tok dump.Token, orig []byte, b *formBlock, fv *form
 	addrs := map[string]*formAddr{}
 	person := fv.person
 	for _, s := range seen {
-		d := r.formLookup(b, fv, where(s.path, s.old), table)
-		decisions[at{pathKey(s.path), string(s.old)}] = d
+		w := where(s.path, s.old)
+		d := r.formLookup(b, fv, w, table)
+		decisions[at{pathKey(s.path), w.Value}] = d
 		switch d.kind {
 		case fdUntyped:
 			if len(s.old) > 0 {
@@ -1257,10 +1308,11 @@ func (r *run) formStructured(tok dump.Token, orig []byte, b *formBlock, fv *form
 	}
 	rules := r.fieldRules(kr, cs, vaddrs, &kept, &ferr)
 	rules = append(rules, r.formRule(json, cs, &kept, &ferr, func(path []string, old []byte) formDecision {
-		if d, ok := decisions[at{pathKey(path), string(old)}]; ok {
+		w := where(path, old)
+		if d, ok := decisions[at{pathKey(path), w.Value}]; ok {
 			return d
 		}
-		return r.formLookup(b, fv, where(path, old), table)
+		return r.formLookup(b, fv, w, table)
 	}, addrOf, person))
 	v, did, err := ruledValue(r.sw, orig, rules, json, p)
 	did.counts = either(did.counts, kept.total())
@@ -1286,6 +1338,15 @@ func (r *run) formStructured(tok dump.Token, orig []byte, b *formBlock, fv *form
 	}
 	if bytes.Equal(v, orig) {
 		return countsOf(did.counts), true, r.writeToken(tok)
+	}
+	if text.latin1 {
+		s, ok := cp1252.Encode(string(v))
+		if !ok {
+			// A new name with a character that latin1 does not hold.
+			unreadable()
+			return report.Counts{}, true, r.writeValue(nil)
+		}
+		v = []byte(s)
 	}
 	return countsOf(did.counts), true, r.writeValueLike(tok, v)
 }

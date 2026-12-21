@@ -2,7 +2,9 @@ package forms
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/stefanoginella/wanonymizer/packs"
 )
@@ -99,10 +101,54 @@ func cf7Tag(body string) (Field, bool) {
 // turns into one space when it reads a tag (parse_atts).
 var cf7Spaces = regexp.MustCompile("[\u00a0\u200b]+")
 
+// cf7Space returns v, a value of a tag in the bytes of the dump, with
+// each run of cf7Spaces as one space. In a text that is not UTF-8, such
+// as latin1, the byte 0xA0 is a no-break space; in UTF-8 it is also a
+// part of other characters, such as à.
+func cf7Space(v string) string {
+	if utf8.ValidString(v) {
+		return cf7Spaces.ReplaceAllString(v, " ")
+	}
+	const noBreak = 0xA0
+	var b strings.Builder
+	for i := range len(v) {
+		switch {
+		case v[i] != noBreak:
+			b.WriteByte(v[i])
+		case i == 0 || v[i-1] != noBreak:
+			b.WriteByte(' ')
+		}
+	}
+	return b.String()
+}
+
+// cf7Unslash returns s without its backslashes, as PHP's stripslashes()
+// writes it: each one goes, the character after it stays, and \0 is a NUL
+// byte. WordPress runs it on a meta value that it saves, so Flamingo
+// stores the choice A\B as AB, while _form, which Contact Form 7 slashes
+// before, keeps A\B (R-015).
+func cf7Unslash(s string) string {
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c == '\\' {
+			if i++; i == len(s) {
+				break
+			}
+			if c = s[i]; c == '0' {
+				c = 0
+			}
+		}
+		b.WriteByte(c)
+	}
+	return b.String()
+}
+
 // cf7Choices returns what Flamingo stores for each choice of a tag, from
 // the quoted values of the tag: the part of a value after its first |, or
 // the whole value (pipe.php), the spaces at its ends trimmed, its HTML
-// entities as the tag writes them. A value ends at the next quote of its
+// entities as the tag writes them; and, of one with a backslash, also the
+// form that WordPress saves (cf7Unslash). A value ends at the next quote of its
 // kind, so it can hold quotes of the other kind. The list is never nil: a
 // tag with no quoted value, such as one whose data: list a plugin fills
 // at page load, has no choice in the dump, so each of its values is none.
@@ -121,10 +167,60 @@ func cf7Choices(values string) []string {
 		if _, after, pipe := strings.Cut(v, "|"); pipe {
 			v = after
 		}
-		if v = strings.TrimSpace(cf7Spaces.ReplaceAllString(v, " ")); v != "" {
+		if v = strings.TrimSpace(cf7Space(v)); v != "" {
 			out = append(out, v)
 		}
+		if strings.Contains(v, `\`) {
+			if v = gfTrim(cf7Unslash(v)); v != "" {
+				out = append(out, v)
+			}
+		}
 	}
+}
+
+// cf7List reports whether v is a list of strings as PHP's serialize()
+// writes it, a:2:{i:0;s:1:"a";i:1;s:1:"b";}, each s: the bytes of its
+// string in v.
+func cf7List(v string) bool {
+	// number cuts a number and the text after it from the start of v.
+	number := func(after string) (int, bool) {
+		n, rest, ok := strings.Cut(v, after)
+		if !ok || !isDigits(n) {
+			return 0, false
+		}
+		i, err := strconv.Atoi(n)
+		v = rest
+		return i, err == nil
+	}
+	skip := func(prefix string) bool {
+		var ok bool
+		v, ok = strings.CutPrefix(v, prefix)
+		return ok
+	}
+	if !skip("a:") {
+		return false
+	}
+	n, ok := number(":{")
+	if !ok {
+		return false
+	}
+	for ; n > 0; n-- {
+		if !skip("i:") {
+			return false
+		}
+		if _, ok := number(";s:"); !ok {
+			return false
+		}
+		size, ok := number(`:"`)
+		if !ok || size > len(v) {
+			return false
+		}
+		v = v[size:]
+		if !skip(`";`) {
+			return false
+		}
+	}
+	return v == "}"
 }
 
 // cf7IsName reports whether s is a tag type or name: a letter, then
