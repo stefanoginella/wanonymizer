@@ -589,9 +589,10 @@ const (
 // field's type, and the group of its address (the field, or "" for a
 // reader whose entry's fields make one address). choice tells that the
 // value is a choice of its field; other, that it is none and the rule is
-// the one of the input other (forms.OtherInput); and list, of such a
-// value, that it is a list whose strings are each decided alone
-// (forms.ChoiceList).
+// the one of the input other (forms.OtherInput), or, with no known type,
+// that it is no choice of any definition of a field of several types that
+// each have choices (forms.Mixed); and list, of such a value, that it is
+// a list whose strings are each decided alone (forms.ChoiceList).
 type formDecision struct {
 	kind                int
 	rule                packs.Rule
@@ -606,7 +607,12 @@ type formDecision struct {
 // filler, as the rewrite of its strings would keep its numbers and
 // property names, which a visitor can type (Q-008 D-01).
 func (d formDecision) whole() bool {
-	if d.kind != fdRule || d.list {
+	switch {
+	case d.list:
+		return false
+	case d.kind == fdUntyped:
+		return d.other
+	case d.kind != fdRule:
 		return false
 	}
 	return d.choice || d.rule == packs.Empty || d.rule == packs.EmptyList || d.other && d.rule == packs.Filler
@@ -627,13 +633,20 @@ func (r *run) formLookup(b *formBlock, fv *formVals, w forms.Where, table *forms
 		form = ""
 	}
 	f, st := table.Lookup(form, w)
+	list := func() bool {
+		return forms.ChoiceList(b.f.Reader, f.Type, w.Value) || w.Alt != "" && forms.ChoiceList(b.f.Reader, f.Type, w.Alt)
+	}
 	switch st {
 	case forms.NotEntry:
 		return formDecision{kind: fdNotEntry}
-	case forms.NoForm, forms.NoField, forms.Mixed:
+	case forms.NoForm, forms.NoField:
 		// No definition of its form in the dump, or none that its reader
 		// could read, or no field of it: filler, counted (D-12).
 		return formDecision{kind: fdUntyped}
+	case forms.Mixed:
+		// No one type: filler, counted too. w holds a Value only where each
+		// definition of the field has choices, and the value is none.
+		return formDecision{kind: fdUntyped, other: w.Value != "", list: list()}
 	}
 	none := f.Input == forms.OtherInput
 	other := none && b.f.NamesInput(f.Type, forms.OtherInput)
@@ -654,11 +667,8 @@ func (r *run) formLookup(b *formBlock, fv *formVals, w forms.Where, table *forms
 	case packs.FormState:
 		return formDecision{kind: fdState, group: group}
 	}
-	d := formDecision{kind: fdRule, rule: rule, group: group, choice: w.Value != "" && !none, other: other}
-	if other {
-		d.list = forms.ChoiceList(b.f.Reader, f.Type, w.Value) || w.Alt != "" && forms.ChoiceList(b.f.Reader, f.Type, w.Alt)
-	}
-	return d
+	return formDecision{kind: fdRule, rule: rule, group: group, choice: w.Value != "" && !none, other: other,
+		list: other && list()}
 }
 
 // formHasChoices reports whether the value that block b reads at w, in
@@ -830,7 +840,7 @@ func (r *run) formValue(tok dump.Token, b *formBlock, fv *formVals, key string, 
 		unreadable()
 		return report.Counts{}, true, r.writeValue(nil)
 	}
-	if d.other && serialized && b.f.Reader == packs.ContactForm7 {
+	if d.kind == fdRule && d.other && serialized && b.f.Reader == packs.ContactForm7 {
 		if _, err := rewrite.Rewrite(orig, nil); err != nil {
 			// A list of values that cannot be read: emptied, counted as
 			// unreadable, as every value that the run cannot read (Q-008 D-05).
