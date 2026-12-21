@@ -1,6 +1,7 @@
 package forms
 
 import (
+	"regexp"
 	"strings"
 
 	"github.com/stefanoginella/wanonymizer/packs"
@@ -17,12 +18,17 @@ const cf7Autocomplete = "autocomplete:"
 // the image of the captchar tag of its name.
 var cf7NoField = map[string]bool{"count": true, "captchac": true}
 
+// cf7ChoiceTypes are the tag types whose quoted values are the choices
+// of the field (R-014).
+var cf7ChoiceTypes = map[string]bool{"checkbox": true, "radio": true, "select": true}
+
 // readCF7 reads the form tags of a contact form's _form text, as
 // Contact Form 7's tag scanner does: [type name options "values"], the
 // type of letters, digits, :, ., _, and - with an optional *; a tag in
 // double brackets is text. A tag with a name gives the field
 // sanitize_key(name), of the type without its *, with the value of its
-// autocomplete: option as its input.
+// autocomplete: option as its input; a checkbox, radio, or select tag
+// with its choices (cf7Choices).
 func readCF7(text string) []Field {
 	var out []Field
 	for len(text) > 0 {
@@ -63,8 +69,9 @@ func cf7Tag(body string) (Field, bool) {
 	if !cf7IsName(base) || cf7NoField[base] {
 		return Field{}, false
 	}
+	values := ""
 	if q := strings.IndexAny(rest, `"'`); q >= 0 {
-		rest = rest[:q]
+		rest, values = rest[:q], rest[q:]
 	}
 	for i := 0; i < len(rest); i++ {
 		if !cf7OptionByte(rest[i]) {
@@ -82,7 +89,42 @@ func cf7Tag(body string) (Field, bool) {
 			break
 		}
 	}
+	if cf7ChoiceTypes[packs.LowerASCII(base)] {
+		f.Choices = cf7Choices(values)
+	}
 	return f, true
+}
+
+// cf7Spaces are the no-break and zero-width spaces that Contact Form 7
+// turns into one space when it reads a tag (parse_atts).
+var cf7Spaces = regexp.MustCompile("[\u00a0\u200b]+")
+
+// cf7Choices returns what Flamingo stores for each choice of a tag, from
+// the quoted values of the tag: the part of a value after its first |, or
+// the whole value (pipe.php), the spaces at its ends trimmed, its HTML
+// entities as the tag writes them. A value ends at the next quote of its
+// kind, so it can hold quotes of the other kind. The list is never nil: a
+// tag with no quoted value, such as one whose data: list a plugin fills
+// at page load, has no choice in the dump, so each of its values is none.
+func cf7Choices(values string) []string {
+	out := []string{}
+	for {
+		i := strings.IndexAny(values, `"'`)
+		if i < 0 {
+			return out
+		}
+		v, rest, ok := strings.Cut(values[i+1:], values[i:i+1])
+		if !ok {
+			return out
+		}
+		values = rest
+		if _, after, pipe := strings.Cut(v, "|"); pipe {
+			v = after
+		}
+		if v = strings.TrimSpace(cf7Spaces.ReplaceAllString(v, " ")); v != "" {
+			out = append(out, v)
+		}
+	}
 }
 
 // cf7IsName reports whether s is a tag type or name: a letter, then

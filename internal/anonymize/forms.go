@@ -1168,8 +1168,8 @@ func (r *run) formStructured(tok dump.Token, orig []byte, b *formBlock, fv *form
 		unreadable()
 		return report.Counts{}, true, r.writeValue(nil)
 	}
-	// A decision by the keys and the value: a radio value that is no
-	// choice of its field has the input other (forms.OtherInput), also
+	// A decision by the keys and the value: a choice field's value that is
+	// no choice of it has the input other (forms.OtherInput), also
 	// where a JSON object holds its key twice. The value is compared as
 	// UTF-8 text: a JSON string is read in UTF-8 also under latin1, and a
 	// serialized one in the charset of the value (choiceText), with its

@@ -77,12 +77,14 @@ func cp1252Len[T string | []byte](b T) int {
 }
 
 // choiceText returns b, a plain or serialized value that the server
-// reads in cs, as UTF-8 text, to compare it with a Gravity Forms radio
-// choice, which the run reads from display_meta JSON in UTF-8 (Q-005
-// D-01), and a second reading of it, "" for none (forms.Where's Alt).
-// Latin1 bytes have two: as MySQL reads them, cp1252; and the bytes as
-// they are, for a choice stored as UTF-8 bytes in a latin1 table (a
-// double-encoded site, B-027). Both are the admin's choice text when
+// reads in cs, as UTF-8 text, to compare it with a choice of its field
+// (Q-005 D-01, Q-008 D-01), and a second reading of it, "" for none
+// (forms.Where's Alt). A Gravity Forms choice comes from display_meta
+// JSON, in UTF-8; a Contact Form 7 choice from the _form text, in the
+// bytes of the dump. Latin1 bytes have two readings: as MySQL reads them,
+// cp1252; and the bytes as they are, for a Contact Form 7 choice, and for
+// a choice stored as UTF-8 bytes in a latin1 table (a double-encoded
+// site, B-027). Both are the admin's choice text when
 // they match one, so neither keeps a typed value. UTF-8 bytes, and the
 // bytes of any other charset or none declared, have one, as they are,
 // so that there only the UTF-8 bytes of a choice match it (fail closed).

@@ -27,7 +27,9 @@
 # post has no author) the user's whose email it holds; free text becomes
 # filler (D-01); a file field's value (empty once the mail is sent) gets
 # a new file name (D-04); choices, numbers, consents, and dates are kept
-# and swept (D-10). The contact form keeps every byte but its mails'
+# and swept (D-10), but a checkbox, radio, or select value that is no
+# choice of its tag, such as the text typed in a free_text tag, becomes
+# filler (Q-008 D-01). The contact form keeps every byte but its mails'
 # literal addresses, which get the run's email replacement, their merge
 # tags kept. The integrations' secrets are emptied.
 #
@@ -141,10 +143,15 @@ tables:
           # A file's name (D-04).
           file: file-url
           # Choices, numbers, consents, quiz answers, and dates: kept and
-          # swept (D-10).
-          select: keep
-          checkbox: keep
-          radio: keep
+          # swept (D-10). A value that is no choice of its tag (a quoted
+          # value of the tag in _form, the part after its first |) has the
+          # input other: filler of its byte length (Q-008 D-01). It is the
+          # choice and the typed text of a free_text tag, a choice that
+          # was renamed or removed later, or a choice of a data: list that
+          # a plugin fills at page load, which no dump holds.
+          select: {"other": filler, "*": keep}
+          checkbox: {"other": filler, "*": keep}
+          radio: {"other": filler, "*": keep}
           acceptance: keep
           quiz: keep
           number: keep

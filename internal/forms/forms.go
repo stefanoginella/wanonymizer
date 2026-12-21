@@ -7,7 +7,7 @@
 // one definition into its fields, and a Table, one per site and reader,
 // keeps the fields read so far and types each entry value (Lookup). A
 // Table grows with the forms and fields of the site, and the choices of
-// their radio fields, never with its entries.
+// their choice fields, never with its entries.
 //
 // No error and no result holds a byte of a value but the field keys,
 // types, inputs, and choices of a definition, which the plugin's admin
@@ -29,10 +29,11 @@ var errReader = errors.New("unknown form reader")
 // of a multi-input field that a value holds. In a definition, Input is
 // the input of every value of the field (a Contact Form 7 tag's
 // autocomplete: option), else "". In a definition, Choices is what an
-// entry stores for each choice of a field whose every entry value is one
-// of them or a typed answer (a Gravity Forms radio field, Q-005 D-01),
-// an empty list for such a field with no choice; nil for any other
-// field, and in what Lookup returns.
+// entry stores for each choice of a choice field whose entry values are
+// checked against them (a Gravity Forms radio field, Q-005 D-01; a
+// Contact Form 7 checkbox, radio, or select tag, Q-008 D-01), an empty
+// list for such a field with no choice; nil for any other field, and in
+// what Lookup returns.
 type Field struct {
 	Key, Type, Input string
 	Choices          []string
@@ -40,7 +41,10 @@ type Field struct {
 
 // OtherInput is the input that Lookup gives a non-empty entry value of
 // a field with Choices that is none of them: a typed answer, such as a
-// Gravity Forms radio field's Other choice (Q-005 D-01).
+// Gravity Forms radio field's Other choice (Q-005 D-01) or the text of a
+// Contact Form 7 free_text tag, or the value of a choice that the
+// definition does not hold: one renamed or removed later, or one of a
+// list that a plugin fills at page load (Q-008 D-01).
 const OtherInput = "other"
 
 // Definition is a stored form definition, as a definitions block reads
@@ -71,8 +75,10 @@ type Definition struct {
 //   - contact-form-7: a contact form's _form text; each form tag with a
 //     name, by the name as Flamingo's sanitize_key writes it, of the
 //     tag's type without its *, with the value of its autocomplete:
-//     option as its input. A count or captchac tag names another tag's
-//     field, so it gives none.
+//     option as its input; a checkbox, radio, or select tag with its
+//     quoted values, each the part after its first |, if any, as its
+//     Choices. A count or captchac tag names another tag's field, so it
+//     gives none.
 //   - wpforms: an entry's fields JSON (WPForms keeps no definition that
 //     entries need): each field object by its ID, of its own type.
 //
@@ -181,6 +187,8 @@ type entry struct {
 
 // isChoice reports whether v, with the spaces at its ends trimmed as
 // Gravity Forms trims a posted value (gfTrim), is one of e's choices.
+// Contact Form 7 strips those spaces, and more, from a value before
+// Flamingo stores it, so for its values the trim changes nothing.
 func (e entry) isChoice(v string) bool {
 	_, ok := e.choices[gfTrim(v)]
 	return ok

@@ -91,8 +91,20 @@ func TestReadGivesEachFieldOfADefinitionItsKeyAndType(t *testing.T) {
 		}},
 		{"contact form 7 _form", packs.ContactForm7, forms.Definition{Key: "_form", Value: []byte(cf7Form)}, []forms.Field{
 			{Key: "your-name", Type: "text", Input: "name"}, {Key: "your-email", Type: "email", Input: "email"},
-			{Key: "yourphone", Type: "tel"}, {Key: "your-message", Type: "textarea"}, {Key: "your-topic", Type: "select"},
+			{Key: "yourphone", Type: "tel"}, {Key: "your-message", Type: "textarea"},
+			{Key: "your-topic", Type: "select", Choices: []string{"Kcnry billing", "Kcnry other"}},
 			{Key: "your-consent", Type: "acceptance"},
+		}},
+		// Q-008.AC-01, the edge cases of a tag's choices that the golden test
+		// does not reach (R-014): the spaces that Contact Form 7 strips or
+		// joins, a pipe with nothing after it, values with no space between
+		// them, a value with no closing quote, and a tag's own input.
+		{"contact form 7 choices", packs.ContactForm7, forms.Definition{Key: "_form", Value: []byte(
+			"[checkbox* a \" Kcnry\u00a0\u200bone \"'Kcnry two| kcnry-2 ' \"Kcnry three|\" \"\"]\n" +
+				"[select b autocomplete:country \"Kcnry four\" \"Kcnry five] [radio c data:kcnry]")}, []forms.Field{
+			{Key: "a", Type: "checkbox", Choices: []string{"Kcnry one", "kcnry-2"}},
+			{Key: "b", Type: "select", Input: "country", Choices: []string{"Kcnry four"}},
+			{Key: "c", Type: "radio", Choices: []string{}},
 		}},
 		{"contact form 7 tags that name another tag, escaped, or in upper case", packs.ContactForm7, forms.Definition{Key: "_FORM", Value: []byte(
 			"[textarea your-message] [count your-message] [[text escaped-tag]] [captchac cap-1] [captchar cap-1]\n" +
