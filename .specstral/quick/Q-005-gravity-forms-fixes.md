@@ -50,6 +50,7 @@ quick
 | F-11 | Low | high | no | test quality | internal/anonymize/forms.go:1180 | missing-ac-test: no test of a JSON object that holds a radio key twice (a mutant keyed by path only survives) | listed |
 | F-12 | Medium | medium | yes | security | packs/contact-form-7.yaml:147 | sensitive-data-exposure: a Contact Form 7 radio or checkbox tag with `free_text` keeps the typed text | listed, B-067 |
 | F-13 | Low | low | yes | correctness | internal/anonymize/forms.go:774 | edge-path: a typed answer that parses as JSON or serialized data with no string (`[612345678]`) is not filled | listed |
+| F-14 | Medium | high | no | correctness | internal/anonymize/charset.go:92 | regression: under SET NAMES latin1, a radio choice stored as UTF-8 bytes (a double-encoded site) is read as cp1252 and becomes filler since f196783; it was kept before (re-review of fix round 1) | fixed in 5d226e2 (red: entry 1 (choice Café): "Autea", want it kept as 43 61 66 c3 a9) |
 
 ## Decisions
 
