@@ -3,8 +3,10 @@ id: Q-005
 title: gravity forms fixes
 type: feature
 rigor: strict
-status: defined
+status: building
 spec_hash: 5b2c84fb2e1b71fc2518b4a73f2488cf61d1370c4ad7582ca23b091f0efbd98c
+ac_test_commits:
+  - 616944aff3afd64368258b53cd4dd5b6baeffb06 5b2c84fb2e1b
 ---
 
 ## Spec
@@ -19,6 +21,17 @@ Two Gravity Forms gaps on the copy. First, a radio field with an Other choice ke
 ## Route
 
 quick
+
+## Checklist
+
+- [ ] AC-01: a radio value that is no choice of its field becomes filler, a choice is kept
+- [ ] AC-02: the README names the Gravity Forms email check and its filter
+- [ ] review
+- [ ] verify
+
+## AC tests
+
+- 616944a: go test -count=1 -run 'TestAGravityFormsRadioValueThatIsNoChoiceOfItsFieldBecomesFiller|TestTheReadmeGravityFormsPartNamesTheEmailCheckAndItsFilter' ./cmd/wanonymizer/ → 2 failing: AC-01, default and --strict, the 7 radio values that are no choice stay as they were, no filler; AC-02, the README's Gravity Forms section names neither example.com nor gform_email_field_rejectable_values
 
 ## Decisions
 
