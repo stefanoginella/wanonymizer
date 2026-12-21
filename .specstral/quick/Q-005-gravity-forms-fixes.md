@@ -24,8 +24,8 @@ quick
 
 ## Checklist
 
-- [ ] AC-01: a radio value that is no choice of its field becomes filler, a choice is kept
-- [ ] AC-02: the README names the Gravity Forms email check and its filter
+- [x] AC-01: a radio value that is no choice of its field becomes filler, a choice is kept (2a62258)
+- [x] AC-02: the README names the Gravity Forms email check and its filter (e29233e)
 - [ ] review
 - [ ] verify
 
