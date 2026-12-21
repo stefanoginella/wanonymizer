@@ -28,7 +28,7 @@ quick
 - [x] AC-01: a Contact Form 7 choice value that is no choice of its tag becomes filler, a choice is kept (3f651b0)
 - [x] AC-02: a Gravity Forms choice value that is no choice of its field becomes filler, a choice is kept (aa6dbb6)
 - [x] AC-03: in a latin1 dump, a typed non-ASCII answer becomes filler, a non-ASCII choice is kept (3f651b0 for Contact Form 7, aa6dbb6 for Gravity Forms)
-- [ ] review
+- [x] review (8 lenses, 2 fix rounds, 3 re-reviews; skipped: UI/a11y: no UI; agent instructions: no prompt, skill, agent, AGENTS.md, or CLAUDE.md change)
 - [ ] verify
 
 ## AC tests
@@ -69,6 +69,9 @@ quick
 | F-28 | Low | medium | no | performance | internal/forms/forms.go:237 | unbounded-read: every choice of every choice field stays in memory, about 140 B each (1M choices: 160 MB); it grows with forms, not entries | listed |
 | F-29 | Low | low | no | performance | internal/forms/gravity.go:152 | unbounded-read: a JSON multiselect is parsed twice (about 18% slower on such rows) | listed |
 | F-30 | Low | low | yes | test quality | README.md:990 | missing-ac-test: no test that an old choice in `gf_form_revisions` does not count | listed |
+| F-31 | Medium | high | yes | security | internal/anonymize/forms.go:609 | ac-not-met: with two tags of one name and two choice types, a Contact Form 7 value that is no choice and reads as JSON keeps its numbers and names (also spec/intent; re-review 1) | fixed in b65c2a9 (red: 4 failing: `[5550100]` and a JSON object kept) |
+| F-32 | Medium | high | yes | correctness | internal/anonymize/forms.go:810 | wrong-result: under latin1, the older Flamingo `_fields` value whose `s:` counts UTF-8 bytes becomes filler whole, its choices too; nothing leaks (re-review 1) | listed, B-015 (the general reading limit) |
+| F-33 | Medium | medium | yes | security | internal/forms/gravity.go:93 | ac-not-met: choices that a form stores as a JSON object (a PHP list with a gap) are not read: with no `inputType` a value that is no choice stays, else each real choice becomes filler (re-review 1, and a lead of its verifier) | fixed in 24997bc (red: 2 failing: "Rcnry-option old answer\|10" kept, a real choice became filler) |
 
 ## Decisions
 
