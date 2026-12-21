@@ -684,14 +684,19 @@ copy:
   the fulfillment's order, status, items, provider, and dates stay.
 - Back-in-stock sign-ups: `verification_action_key` and
   `unsubscribe_action_key`; and a pending email verification,
-  `_wc_email_verification_key_*`.
+  `_wc_email_verification_key_*`, with its reset proof,
+  `_wc_email_verification_reset_proof_*` (a hash of the user's
+  password reset key, `user_activation_key`, and a hash of the
+  recipient's email).
 - Options: in `woocommerce_bacs_accounts`, each account's
   `account_name`, `account_number`, `sort_code`, `iban`, and `bic` (the
   `bank_name` stays); in `woocommerce_paypal_settings`, the identity
   token and the live and sandbox API credentials (its `email` and
   `receiver_email` are replaced); `woocommerce_share_key`; in
   `woocommerce_helper_data`, the access token and its secret (the
-  account's email is replaced, and its name gets a name of its own);
+  account's email is replaced, and its name gets a name of its own, as
+  do the email and name of the account that was last disconnected,
+  `last_disconnected_user_data`);
   and the MaxMind `license_key` of
   `woocommerce_maxmind_geolocation_settings`.
 
@@ -781,7 +786,8 @@ switch order is an order, with the same rules.
 | a deleted gift recipient's data on a line item (`wcsg_deleted_recipient_data`) | emptied |
 | the PayPal Standard subscription profile IDs (`_paypal_subscription_id`, `_old_paypal_subscriber_id`, `_old_paypal_subscription_id`, `_switched_paypal_subscription_id`) in order meta, and `_paypal_subscription_id` in user meta | emptied |
 | the external trigger token (`woocommerce_subscriptions_external_trigger_token`), the PayPal API usernames of `wcs_paypal_rt_enabled_accounts`, and the PayPal profile IDs of `wcs_paypal_credentials_error_affected_profiles` | emptied, each string of a list; the list kept |
-| the recipients of the six admin emails of Subscriptions (new renewal and switch orders, cancelled, expired, suspended, and reactivated subscriptions) | as the recipients of WooCommerce's own emails |
+| the recipients of the six admin emails of Subscriptions (new renewal and switch orders, cancelled, expired, suspended, and reactivated subscriptions), and the CC and BCC of every Subscriptions email, to the shop, to a customer, or to a gift recipient (`woocommerce_<id>_settings`) | as the recipients, CC, and BCC of WooCommerce's own emails |
+| the failed scheduled actions (`woocommerce_subscriptions_failed_scheduled_actions`) and the early renewal locks (`woocommerce_subscriptions_early_renewal_lock_*`) | kept, and swept, also with `--strict` |
 | the order key, the transaction ID, the schedule dates (`_schedule_*`), the billing period and interval, the statuses, the PayPal IPN tracking IDs, and the links between subscriptions, orders, users, and products | kept |
 | the tables `wcs_payment_retries`, `wcs_health_check_candidates`, `wcs_health_check_runs`, and `woocommerce_subscription_downloads` | kept, and swept |
 
@@ -800,12 +806,15 @@ the constant `WCS_FORCE_EMAIL` sends the subscription emails again.
 |---|---|
 | the payment method IDs of an order or a subscription (`_stripe_source_id`, `_stripe_card_id`, `_wc_stripe_express_checkout_payment_method_id`), and a user's legacy saved one (`<prefix>_stripe_source_id`) | emptied |
 | the customer (`_stripe_customer_id`, and a user's `<prefix>_stripe_customer_id`), intent, setup intent, checkout session, mandate, and refund IDs, and the fees, statuses, and flags of a payment | kept |
+| `_stripe_multibanco` in order meta, a Multibanco payment's `amount`, `entity`, and `reference` | the `reference`, with which anyone pays the order at an ATM, emptied; the amount and the entity kept, and swept |
 | `account_password` in order meta, a customer's password in plain text that older versions stored | the row is removed |
 | in `woocommerce_stripe_settings`: `publishable_key`, `secret_key`, `webhook_secret`, and `refresh_token`, and their `test_` forms; `webhook_data` and `test_webhook_data`; and the option `wc_stripe_agentic_commerce_webhook_secret` | emptied (each string of the webhook data, its keys kept), so the copy shows no connected account; the other settings kept, and swept |
 | the caches: `wcstripe_cache_*` (the Stripe account, payment methods with their billing details, checkout sessions), `wcstripe_prefetch_*`, and the transients `stripe_customer_*`, `stripe_sources_*`, and `stripe_payment_methods_*` with their timeout rows | removed; Stripe fetches them again |
+| the options `wc_stripe_wh_*` (the webhook state), `wc_stripe_oauth_*` and `wc_stripe_test_oauth_*` (the OAuth state), and `woocommerce_stripe_<method>_settings` (a payment method's settings) for each of the 19 methods whose settings Stripe 11.3.0 deletes when it is uninstalled (`affirm`, `afterpay_clearpay`, `alipay`, `bancontact`, `boleto`, `cashapp`, `card`, `eps`, `giropay`, `ideal`, `klarna`, `link`, `multibanco`, `oxxo`, `p24`, `sepa`, `sepa_debit`, `sofort`, `wechat_pay`) | kept, and swept, also with `--strict`. Another option of the same shape, such as `woocommerce_stripe_api_settings` of another Stripe plugin, has no rule: kept, and swept, listed as a key without a rule, and removed with `--strict` |
+| the session value `wc_stripe_checkout_session` (the cart's Checkout Session) | its `client_secret`, with which a client finishes the Checkout Session, emptied; the session ID and the rest kept, and swept |
 | payment token meta: `fingerprint`, `dob` (Klarna), and `cashtag` (Cash App) | emptied |
 | payment token meta: `email` (Link, Amazon Pay) | the new address that the same address gets everywhere in the run |
-| the args of the actions `wc_stripe_deferred_webhook` (a whole Stripe event) and `wc_stripe_process_payment_intent_metadata`, in `args` and `extended_args` | at any depth: each `name`, `customer_name`, `verified_name` (a bank payment's or a source owner's verified name), and `payer_name` (a PayPal payment through Stripe) a name (the new display name of the user whom the value's email names, where it is that user's first and last name joined by a space, else a name of its own), each `email`, `receipt_email`, and `customer_email` the run's email, each `phone` the phone rule, each `line1` and `line2` (and, in an event, `address_line1` and `address_line2`) `1 Example Street`, each `payment_method` and `source` emptied, a string, or an object that Stripe expanded, such as a payment intent's `last_payment_error.payment_method` or a charge's `source`, with every string in it, its `id` included, but one that another rule here names, which gets that rule's value, its customer (`cus_`) and charge IDs emptied with it, as these IDs stay at their own places (the intent's `customer`, `last_payment_error.charge`); each `generated_sepa_debit`, `generated_card`, `last4`, and `fingerprint` string emptied, as a legacy card's `address_city` and `address_zip` in an event; in an event, a legacy card's ID (`card_`) outside a source emptied too: a charge's `card.id` in a payment intent's `charges` list and a customer's `default_source`, and a customer's `sources` list emptied whole, as an expanded source is; each `receipt_url`, `hosted_voucher_url`, and `hosted_instructions_url` (a receipt, voucher, or bank transfer page that opens without the shop's account), Cash App `cashtag`, Boleto `tax_id`, and `iban_last4` (the last 4 digits of an IBAN) emptied; in an event, the event's own `next_action.boleto_display_details.pdf` (a Boleto voucher as a PDF), `next_action.verify_with_microdeposits.hosted_verification_url` (the page that verifies a bank account by microdeposits), and `next_action.redirect_to_url.url` (a redirect URL that carries the payment intent's client secret) emptied too, as `next_action.use_stripe_sdk.three_d_secure_2_source` (a 3-D Secure 2 source ID, `src_`) and the values that open or pay the payment without the shop's account: `next_action.use_stripe_sdk.stripe_js` (a card's 3-D Secure page), `next_action.alipay_handle_redirect.url` (Alipay's redirect), `next_action.cashapp_handle_redirect_or_display_qr_code.mobile_auth_url` and its `qr_code.image_url_png` and `qr_code.image_url_svg` (Cash App), and `next_action.wechat_pay_display_qr_code` `data`, `image_url_png`, `image_url_svg`, and `image_data_url` (WeChat Pay's QR code); in an event, the city and postcode of a billing or shipping address that holds its country beside it (`billing_details.address` and `shipping.address` of the event's object and of each charge of an older payment intent) by the address rules, and those of the event's other address places (a customer's address, a checkout session's customer and shipping details, a source's owner) emptied; the rest kept, and swept. The MD5 in `args` of args that sit in `extended_args` becomes a hash drawn from the run key |
+| the args of the actions `wc_stripe_deferred_webhook` (a whole Stripe event) and `wc_stripe_process_payment_intent_metadata`, in `args` and `extended_args` | at any depth: each `name`, `customer_name`, `verified_name` (a bank payment's or a source owner's verified name), and `payer_name` (a PayPal payment through Stripe) a name (the new display name of the user whom the value's email names, where it is that user's first and last name joined by a space, else a name of its own), each `email`, `receipt_email`, and `customer_email` the run's email, each `phone` the phone rule, each `line1` and `line2` (and, in an event, `address_line1` and `address_line2`) `1 Example Street`, each `payment_method` and `source` emptied, a string, or an object that Stripe expanded, such as a payment intent's `last_payment_error.payment_method` or a charge's `source`, with every string in it, its `id` included, but one that another rule here names, which gets that rule's value, its customer (`cus_`) and charge IDs emptied with it, as these IDs stay at their own places (the intent's `customer`, `last_payment_error.charge`); each `generated_sepa_debit`, `generated_card`, `last4`, and `fingerprint` string emptied, as a legacy card's `address_city` and `address_zip` in an event; in an event, a legacy card's ID (`card_`) outside a source emptied too: a charge's `card.id` in a payment intent's `charges` list and a customer's `default_source`, and a customer's `sources` list emptied whole, as an expanded source is; the same for a customer of the API versions from 2013-07-05 to 2015-02-18, its `default_card` emptied and its `cards` list emptied whole, at any depth, and the `card.id` of a charge of that time at the event's object; each `receipt_url`, `hosted_voucher_url`, and `hosted_instructions_url` (a receipt, voucher, or bank transfer page that opens without the shop's account), Cash App `cashtag`, Boleto `tax_id`, and `iban_last4` (the last 4 digits of an IBAN) emptied; in an event, the event's own `next_action.boleto_display_details.pdf` (a Boleto voucher as a PDF), `next_action.verify_with_microdeposits.hosted_verification_url` (the page that verifies a bank account by microdeposits), and `next_action.redirect_to_url.url` (a redirect URL that carries the payment intent's client secret) emptied too, as `next_action.use_stripe_sdk.three_d_secure_2_source` (a 3-D Secure 2 source ID, `src_`) and the values that open or pay the payment without the shop's account: `next_action.use_stripe_sdk.stripe_js` (a card's 3-D Secure page), `next_action.alipay_handle_redirect.url` (Alipay's redirect), `next_action.cashapp_handle_redirect_or_display_qr_code.mobile_auth_url` and its `qr_code.image_url_png` and `qr_code.image_url_svg` (Cash App), `next_action.wechat_pay_display_qr_code` `data`, `image_url_png`, `image_url_svg`, and `image_data_url` (WeChat Pay's QR code), `next_action.alipay_handle_redirect.native_url` and `native_data` (Alipay's app values), Swish's mobile authorization URL (`next_action.swish_handle_redirect_or_display_qr_code.mobile_auth_url`), the QR code `data`, `image_url_png`, and `image_url_svg` of Swish (`next_action.swish_handle_redirect_or_display_qr_code.qr_code`), PayNow, PromptPay, and Pix (`next_action.paynow_display_qr_code`, `promptpay_display_qr_code`, `pix_display_qr_code`), and UPI's `image_url_png` and `image_url_svg` (`next_action.upi_handle_redirect_or_display_qr_code.qr_code`), WeChat Pay's app values (`next_action.wechat_pay_redirect_to_ios_app.native_url`, and `app_id`, `nonce_str`, `package`, `partner_id`, `prepay_id`, `sign`, and `timestamp` of `next_action.wechat_pay_redirect_to_android_app`), the voucher numbers of Konbini (`next_action.konbini_display_details.stores.*.confirmation_number` and `payment_code`, every store), Multibanco (`next_action.multibanco_display_details.reference`), and OXXO (`next_action.oxxo_display_details.number`), and a bank transfer's `reference` (`next_action.display_bank_transfer_instructions.reference`, the code that matches the transfer to the payment); a bank transfer's `financial_addresses`, the account that receives the transfer, kept, and swept; in an event, the city and postcode of a billing or shipping address that holds its country beside it (`billing_details.address` and `shipping.address` of the event's object and of each charge of an older payment intent) by the address rules, and those of the event's other address places (a customer's address, a checkout session's customer and shipping details, a source's owner) emptied; the rest kept, and swept. The MD5 in `args` of args that sit in `extended_args` becomes a hash drawn from the run key |
 
 #### PayPal Payments
 
@@ -817,11 +826,11 @@ the constant `WCS_FORCE_EMAIL` sends the subscription emails again.
 | the 3-D Secure and free-trial nonces (`_ppcp_card_3ds_resume`, `_ppcp_free_trial_vault_nonce`), the free trial's setup token, and the OXXO payer-action URL | emptied |
 | the PayPal subscription ID (`ppcp_subscription`), and PayPal Express Checkout's billing agreement ID (`_ppec_billing_agreement_id`) and the vault token converted from it (`_ppec_ba_converted_to_vault_v3`) | emptied |
 | the PayPal order, refund, and tracking IDs, Express Checkout's transaction data, and a user's PayPal customer IDs (`_ppcp_target_customer_id`, `ppcp_customer_id`, `ppcp_guest_customer_id`) | kept |
-| `woocommerce-ppcp-data-common`, and the older `woocommerce-ppcp-settings`: `client_id` and `client_secret` | emptied, so the copy shows no connected account; `merchant_email` the run's email; the merchant ID and the other settings kept, and swept |
+| `woocommerce-ppcp-data-common`, and the older `woocommerce-ppcp-settings`: `client_id` and `client_secret`, and in the older option also their `_production` and `_sandbox` forms (the 2.x copies of the connection for each environment) | emptied, so the copy shows no connected account; `merchant_email`, and in the older option `merchant_email_production` and `merchant_email_sandbox`, the run's email; the merchant IDs and the other settings kept, and swept |
 | `ppcp_oauth_connection_details` and `ppcp_agentic_registration_token`, and `secret_key_v2` and `secret_key_v3` of `woocommerce_ppcp-recaptcha_settings` | emptied; the reCAPTCHA site keys, which are public, kept |
 | `woocommerce_ppec_paypal_settings` of PayPal Express Checkout: `api_username`, `api_password`, `api_signature`, `api_certificate`, and `api_subject`, and their `sandbox_api_` forms | emptied; the other settings kept, and swept |
 | the transients of the bearer token, the client credentials, ID token, and vault client token caches, the return URL of a PayPal order (`ppcp_ru_*`), and the cart of a PayPal order (`ppcp_cart_by_order_*`), with their timeout rows | removed; PayPal Payments fetches them again |
-| the session value `ppcp` (`woocommerce_sessions`): the PayPal order, a serialized PHP object, and the posted checkout form | the payer's given name and surname as the names of an address, email, and phone by their rules, street lines `1 Example Street`, city and postcode by the address rules with the country beside them, the birth date, a PHP `DateTime`, the date `1970-01-01 00:00:00.000000` with its time zone kept, so PHP still reads the session, and the tax ID emptied; the checkout form's billing and shipping fields by the rules of an order's address; the class names and the rest kept, and swept |
+| the session value `ppcp` (`woocommerce_sessions`): the PayPal order, a serialized PHP object, and the posted checkout form | the payer's given name and surname as the names of an address, email, and phone by their rules, street lines `1 Example Street`, city and postcode by the address rules with the country beside them, the birth date, a PHP `DateTime`, the date `1970-01-01 00:00:00.000000` with its time zone kept, so PHP still reads the session, and the tax ID emptied; the shipping of each purchase unit by the payer's rules: its `name` (the recipient's full name) a name, its email and phone by their rules, its street lines `1 Example Street`, and its city and postcode by the address rules with its country and state kept beside them; each string of the payment source's `properties` (PayPal's raw account data: a name, an email, a phone, an address, the account ID) emptied, its keys and objects kept; the checkout form's billing and shipping fields by the rules of an order's address, its `account_username` the new login that the same string gets in the run, which is the users row's new login where the typed name is that user's `user_login` (WordPress stores `sanitize_user()` of the typed name, so a name that it changed, such as one whose accent it removed, gets a different new login), its `account_password` (a password in plain text) and nonces (`woocommerce-process-checkout-nonce`, `woocommerce-pay-nonce`) emptied, its `order_comments` filler of the same length, the card holder's name (`ppcp-credit-card-gateway-card-name`) a name, and the card and bank fields that another payment form posts emptied: the card number, expiry, and CVC of WooCommerce's card form (`<gateway ID>-card-number`, `-card-expiry`, and `-card-cvc`), the card number, expiry, and security code of a SkyVerge (GoDaddy) framework gateway's form (`wc-<gateway ID>-account-number`, `-expiry` or `-exp-month` and `-exp-year`, and `-csc`), and the account and routing numbers of an eCheck form (`-account-number` and `-routing-number`), while a card or bank field under any other name is only swept; the class names and the rest kept, and swept |
 
 #### Memberships
 
@@ -875,28 +884,35 @@ and can still point to a person together with other records:
   own object is a payment method or a source (such as
   `payment_method.attached`) has no rule, as no rule tells it from the
   ID of a charge or an intent: kept, and swept. Of a `next_action`,
-  only the values named above are emptied: another one, such as
-  Alipay's `native_url` and `native_data`, or the QR code of a wallet
-  not named above, has no rule: kept, and swept.
-  `_stripe_multibanco` (a Multibanco payment reference), the session's
-  `wc_stripe_checkout_session`, and the site's own checkout fields that
-  express checkout copies into order meta have no rule: kept, and
-  swept.
-- PayPal Payments: in the session's `ppcp` value, only the payer has
-  rules. The PayPal order's `purchase_units` shipping and payee are
-  swept: the shipping address is emptied by its `address` name hint
-  and the payee's email replaced, but the shipping `name`, the
-  recipient's full name, stays, as `name` is no hint. In the checkout
-  form, `order_comments` and `account_username` are kept and swept,
-  and `account_password`, a password in plain text when a customer
-  creates an account at checkout, is emptied by its name hint only. The
-  other session keys of PayPal Payments (`ppcp_guest_customer_id`,
+  only the values named above are emptied: another one, such as the
+  QR code of a wallet that Stripe adds later, has no rule: kept, and
+  swept. A bank transfer's `financial_addresses` name the account that
+  receives the transfer, kept, and swept; its `reference` is emptied.
+  A Multibanco payment's
+  `entity` and amount stay without its `reference`. The site's own
+  checkout fields that express checkout copies into order meta have no
+  rule: kept, and swept. An option of another Stripe plugin, such as
+  `woocommerce_stripe_api_settings`, has no rule: kept, and swept, and
+  listed as a key without a rule; with `--strict`, removed.
+- PayPal Payments: in the session's `ppcp` value, the payer, the
+  shipping of each purchase unit, the payment source's properties, and
+  the checkout form have rules. The payee of a purchase unit is swept:
+  its email is replaced. The checkout form's fields that no rule names
+  (such as a field that the site or another plugin adds) are kept and
+  swept; the card and bank fields that another payment form posts are
+  emptied by their names (`*-card-number`, `*-expiry`, `*-exp-month`,
+  `*-exp-year`, `*-card-cvc`, `*-csc`, `*-account-number`,
+  `*-routing-number`: WooCommerce's card and eCheck forms and a
+  SkyVerge framework gateway's card and eCheck forms), but a card or
+  bank field under any other name is only swept.
+  The other session keys of PayPal Payments (`ppcp_guest_customer_id`,
   `ppcp_fraudnet_session_id`, `ppcp_guest_payment_for_free_trial`) are
   kept and swept, and those whose names hold `token`
   (`ppcp_card_payment_token_for_free_trial`,
   `ppcp_setup_token_bindings`) are emptied by the sweep. The older
-  `woocommerce-ppcp-settings` has rules only for its client ID and
-  secret and the merchant email. The options `ppcp-webhook`,
+  `woocommerce-ppcp-settings` has rules only for its client IDs,
+  secrets, and merchant emails, with and without their `_production`
+  and `_sandbox` suffixes. The options `ppcp-webhook`,
   `ppcp-last-webhook`, `ppcp-webhook-simulation`, and
   `woocommerce_ppec_payer_id_*` are kept and swept. Order notes that
   quote a card's brand and last 4 digits follow the rules of order

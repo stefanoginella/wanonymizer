@@ -419,13 +419,18 @@ tables:
         woocommerce_share_key: empty
         # The WooCommerce.com connection: its access token and secret are
         # emptied; the account's email gets the run's email replacement
-        # and its name a name of its own. The site ID and dates stay.
+        # and its name a name of its own. The copy of the account that
+        # WooCommerce keeps after a disconnect, last_disconnected_user_data
+        # ({name, email}, as auth_user_data; Q-007, R-013), gets the same
+        # rules. The site ID and dates stay.
         woocommerce_helper_data:
           serialized:
             auth.access_token: empty
             auth.access_token_secret: empty
             auth_user_data.email: email
             auth_user_data.name: name
+            last_disconnected_user_data.email: email
+            last_disconnected_user_data.name: name
         # The MaxMind license key of geolocation: emptied; the database
         # path stays.
         woocommerce_maxmind_geolocation_settings:
@@ -807,9 +812,13 @@ tables:
         # The verified account email, under the blog prefix
         # (_wc_email_verified_wp): the run's email replacement of the
         # account's email, which WooCommerce compares in lower case. The
-        # pending verification key, a secret: emptied.
+        # pending verification key, a secret: emptied. The reset proof
+        # (_wc_email_verification_reset_proof_wp, {key_hash, email_hash}),
+        # a hash of the user's password reset key (user_activation_key)
+        # and of the recipient's email: emptied (Q-007, R-013).
         _wc_email_verified_*: email
         _wc_email_verification_key_*: empty
+        _wc_email_verification_reset_proof_*: empty
         # The saved cart of each site: product IDs, quantities, and
         # totals, kept so it can be replayed (D-07), and swept.
         _woocommerce_persistent_cart_*: keep
