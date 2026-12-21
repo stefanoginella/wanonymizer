@@ -1428,15 +1428,17 @@ for the five extension packs (each value and the risk that stays in
 
 - Subscriptions: a subscription (`shop_subscription`, in HPOS and as a
   legacy post) gets the order rules of the WooCommerce pack. It
-  replaces a gift recipient's email and the recipients of its admin
-  emails; empties the external trigger token, the PayPal API usernames
-  and profile IDs it keeps in options, PayPal Standard subscription
+  replaces a gift recipient's email, the recipients of its admin
+  emails, and the CC and BCC of each of its emails; empties the
+  external trigger token, the PayPal API usernames and profile IDs it
+  keeps in options, PayPal Standard subscription
   profile IDs, and a deleted gift recipient's data; writes the fixed
   `https://example_[wc_subscriptions_siteurl]_.invalid` into its
   staging lock (the literal rule), so that every copy is a duplicate
   site whose renewals are manual; and keeps the schedule dates, the
-  statuses, the links between subscriptions and orders, and its
-  tables, swept.
+  statuses, the links between subscriptions and orders, its failed
+  scheduled actions and early renewal locks (also with `--strict`),
+  and its tables, swept.
 - Stripe: it empties the payment method IDs (`pm_`, `src_`, `card_`),
   the API keys, webhook secrets, and OAuth refresh tokens, and a saved
   method's fingerprint, birth date, and cashtag; replaces a saved

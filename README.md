@@ -684,14 +684,18 @@ copy:
   the fulfillment's order, status, items, provider, and dates stay.
 - Back-in-stock sign-ups: `verification_action_key` and
   `unsubscribe_action_key`; and a pending email verification,
-  `_wc_email_verification_key_*`.
+  `_wc_email_verification_key_*`, with its reset proof,
+  `_wc_email_verification_reset_proof_*` (a hash of the key and a hash
+  of the email).
 - Options: in `woocommerce_bacs_accounts`, each account's
   `account_name`, `account_number`, `sort_code`, `iban`, and `bic` (the
   `bank_name` stays); in `woocommerce_paypal_settings`, the identity
   token and the live and sandbox API credentials (its `email` and
   `receiver_email` are replaced); `woocommerce_share_key`; in
   `woocommerce_helper_data`, the access token and its secret (the
-  account's email is replaced, and its name gets a name of its own);
+  account's email is replaced, and its name gets a name of its own, as
+  do the email and name of the account that was last disconnected,
+  `last_disconnected_user_data`);
   and the MaxMind `license_key` of
   `woocommerce_maxmind_geolocation_settings`.
 
@@ -781,7 +785,8 @@ switch order is an order, with the same rules.
 | a deleted gift recipient's data on a line item (`wcsg_deleted_recipient_data`) | emptied |
 | the PayPal Standard subscription profile IDs (`_paypal_subscription_id`, `_old_paypal_subscriber_id`, `_old_paypal_subscription_id`, `_switched_paypal_subscription_id`) in order meta, and `_paypal_subscription_id` in user meta | emptied |
 | the external trigger token (`woocommerce_subscriptions_external_trigger_token`), the PayPal API usernames of `wcs_paypal_rt_enabled_accounts`, and the PayPal profile IDs of `wcs_paypal_credentials_error_affected_profiles` | emptied, each string of a list; the list kept |
-| the recipients of the six admin emails of Subscriptions (new renewal and switch orders, cancelled, expired, suspended, and reactivated subscriptions) | as the recipients of WooCommerce's own emails |
+| the recipients of the six admin emails of Subscriptions (new renewal and switch orders, cancelled, expired, suspended, and reactivated subscriptions), and the CC and BCC of every Subscriptions email, to the shop, to a customer, or to a gift recipient (`woocommerce_<id>_settings`) | as the recipients, CC, and BCC of WooCommerce's own emails |
+| the failed scheduled actions (`woocommerce_subscriptions_failed_scheduled_actions`) and the early renewal locks (`woocommerce_subscriptions_early_renewal_lock_*`) | kept, and swept, also with `--strict` |
 | the order key, the transaction ID, the schedule dates (`_schedule_*`), the billing period and interval, the statuses, the PayPal IPN tracking IDs, and the links between subscriptions, orders, users, and products | kept |
 | the tables `wcs_payment_retries`, `wcs_health_check_candidates`, `wcs_health_check_runs`, and `woocommerce_subscription_downloads` | kept, and swept |
 
