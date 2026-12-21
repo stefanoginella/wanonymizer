@@ -248,6 +248,79 @@ func TestLookupGivesARadioValueThatIsNoChoiceOfItsFieldTheInputOther(t *testing.
 	})
 }
 
+// Q-008.AC-02 (D-01 to D-03), the edge cases of the Gravity Forms choice
+// check that the golden tests do not reach (R-014): the forms of a price;
+// a price after a value of a field that stores none; a product field
+// without choices; a value joined by commas that choices make only in
+// part; and the two readings of a latin1 value, which are never mixed.
+func TestLookupComparesAGravityFormsValueInTheFormsThatItsFieldStores(t *testing.T) {
+	const choices = `"choices":[{"text":"","value":"Kcnry mug"},{"text":"","value":"Caf\u00e9"},{"text":"","value":"a"},{"text":"","value":"a,b"}]`
+	table := forms.NewTable(packs.GravityForms)
+	table.Add("1", mustRead(t, packs.GravityForms, forms.Definition{Value: []byte(`{"fields":[` +
+		`{"type":"Option","inputType":"Radio","id":1,` + choices + `},{"type":"radio","id":2,` + choices + `},` +
+		`{"type":"quantity","inputType":"select","id":3,` + choices + `},{"type":"multiselect","id":4,` + choices + `},` +
+		`{"type":"product","inputType":"price","id":5,` + choices + `},{"type":"shipping","inputType":"select","id":6}]}`)}))
+	types := map[string]string{"1": "Option", "2": "radio", "3": "quantity", "4": "multiselect", "5": "product", "6": "shipping"}
+	for _, tc := range []struct {
+		name, key, value, alt string
+		choice                bool
+	}{
+		{"no price", "1", "Kcnry mug", "", true},
+		{"a price below one", "1", "Kcnry mug|0.5", "", true},
+		{"a negative price", "1", "Kcnry mug|-5", "", true},
+		{"an empty price", "1", "Kcnry mug|", "", false},
+		{"a price with a symbol", "1", "Kcnry mug|$5", "", false},
+		{"a price with a zero at its end", "1", "Kcnry mug|5.10", "", false},
+		{"digits that start with a zero", "1", "Kcnry mug|0555", "", false},
+		{"a price with a line after it", "1", "Kcnry mug|5\nRcnry", "", false},
+		{"two prices", "1", "Kcnry mug|5|5", "", false},
+		{"a price in a radio field", "2", "Kcnry mug|5", "", false},
+		{"a price in a quantity field", "3", "Kcnry mug|5", "", false},
+		{"commas in a radio field", "2", "a,a", "", false},
+		{"the longer choice first", "4", "a,b,a", "", true},
+		{"the shorter choice first", "4", "a,a,b", "", true},
+		{"a comma at the end", "4", "a,", "", false},
+		{"a comma at the start", "4", ",a", "", false},
+		{"a part that starts as a choice", "4", "a,ab", "", false},
+		{"a price that the visitor types", "5", "Rcnry 5", "", true},
+		{"a field with no choices list", "6", "Kcnry mug|5", "", false},
+		{"a price, the second reading", "1", "Caf\u00c3\u00a9|5", "Caf\u00e9|5", true},
+		{"commas, the second reading", "4", "a,Caf\u00c3\u00a9", "a,Caf\u00e9", true},
+		{"a part of each reading", "4", "Caf\u00e9,Caf\u00c3\u00a9", "Caf\xe9,Caf\u00e9", false},
+	} {
+		want := forms.Field{Key: tc.key, Type: types[tc.key]}
+		if !tc.choice {
+			want.Input = forms.OtherInput
+		}
+		runLookups(t, table, []lookupCase{{tc.name, "1", forms.Where{Key: tc.key, Value: tc.value, Alt: tc.alt}, want, forms.Found}})
+	}
+}
+
+// Q-008.AC-02 (D-02; risk: a value that no rule reads stays in the
+// output, P×I 9): only a JSON list of strings of a Gravity Forms
+// multiselect is decided string by string; a list that holds another
+// value, which the rewrite would keep, is decided whole.
+func TestOnlyAJSONListOfStringsIsDecidedStringByString(t *testing.T) {
+	multi := forms.Field{Key: "4", Type: "multiselect", Input: forms.OtherInput}
+	for _, tc := range []struct {
+		name  string
+		field forms.Field
+		value string
+		want  bool
+	}{
+		{"strings", multi, `["Kcnry mug","Rcnry"]`, true},
+		{"no string", multi, `[]`, true},
+		{"a number", multi, `["Kcnry mug",5550100]`, false},
+		{"an object", multi, `[{"Rcnry":"Kcnry mug"}]`, false},
+		{"cut", multi, `["Kcnry mug","Rcn`, false},
+		{"another field type", forms.Field{Key: "2", Type: "radio", Input: forms.OtherInput}, `["Kcnry mug"]`, false},
+	} {
+		if got := forms.ChoiceList(packs.GravityForms, tc.field, tc.value); got != tc.want {
+			t.Errorf("%s: ChoiceList(%s) = %v, want %v", tc.name, tc.value, got, tc.want)
+		}
+	}
+}
+
 // M-008 risk "a missed type" (P×I 9), Ninja Forms (R-011): a key
 // _field_<digits> is that field of the site's nf3_fields, a repeater's
 // <child>_<row> value is the child's of the repeater's fields setting,

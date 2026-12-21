@@ -586,11 +586,16 @@ const (
 
 // formDecision is what an entry value takes: its kind, the rule of its
 // field's type, and the group of its address (the field, or "" for a
-// reader whose entry's fields make one address).
+// reader whose entry's fields make one address). For a value that is no
+// choice of its field (forms.OtherInput), list tells that it is a JSON
+// list whose strings are each decided alone (forms.ChoiceList), and other
+// that it is not one.
 type formDecision struct {
 	kind  int
 	rule  packs.Rule
 	group string
+	list  bool
+	other bool
 }
 
 // formLookup returns what the value that block b reads at w takes, in
@@ -626,7 +631,12 @@ func (r *run) formLookup(b *formBlock, fv *formVals, w forms.Where, table *forms
 	case packs.FormState:
 		return formDecision{kind: fdState, group: group}
 	}
-	return formDecision{kind: fdRule, rule: rule, group: group}
+	d := formDecision{kind: fdRule, rule: rule, group: group}
+	if f.Input == forms.OtherInput {
+		d.list = forms.ChoiceList(b.f.Reader, f, w.Value)
+		d.other = !d.list
+	}
+	return d
 }
 
 // formKey returns, as a row of a table of keys is decided, the entries
@@ -772,6 +782,15 @@ func (r *run) formValue(tok dump.Token, b *formBlock, fv *formVals, key string, 
 		}
 	}
 	if rewrite.LooksSerialized(orig) || looksJSON(orig) {
+		if table == nil && b.f.Reader == packs.GravityForms {
+			// A choice field's value that is no choice of it takes its rule
+			// whole: the rewrite would keep its numbers and property names,
+			// which a visitor can type in a radio field (Q-008 D-01).
+			value, alt := choiceText(orig, tok.Charset(r.stmt.Charset()))
+			if r.formLookup(b, fv, forms.Where{Key: key, Field: fv.field, Input: fv.input, Value: value, Alt: alt}, nil).other {
+				return r.formPlain(tok, orig, b, fv, key, column, p, unreadable)
+			}
+		}
 		counts, done, err := r.formStructured(tok, orig, b, fv, key, kr, column, p, unreadable, table)
 		if done || err != nil {
 			return counts, true, err
@@ -1277,7 +1296,9 @@ func (r *run) formStructured(tok dump.Token, orig []byte, b *formBlock, fv *form
 // taking what decide gives at its keys and value. As fieldRules writes a
 // field: in a JSON value under latin1 a name stays UTF-8 with \u
 // escapes, and in a serialized one under latin1 a name in cp1252 bytes
-// has an s: that counts its UTF-8 bytes (M-010 D-22).
+// has an s: that counts its UTF-8 bytes (M-010 D-22). A string of a JSON
+// value that is itself a JSON list of choices is rewritten string by
+// string too, so that only the ones that are no choice become filler.
 func (r *run) formRule(json bool, cs dump.Charset, kept *keptFields, ferr *error,
 	decide func(path []string, old []byte) formDecision,
 	addrOf func(string) *formAddr, person *customer) fieldRule {
@@ -1297,9 +1318,33 @@ func (r *run) formRule(json bool, cs dump.Charset, kept *keptFields, ferr *error
 			return len(b)
 		}
 	}
-	draw := func(old []byte, limit int) ([]byte, error) {
+	var draw func(old []byte, limit int) ([]byte, error)
+	// drawList draws each string of the JSON list old at path; false for a
+	// list that the rewrite cannot read, which is then drawn whole.
+	drawList := func(old []byte, limit int) ([]byte, bool, error) {
+		outer := path
+		defer func() { path = outer }()
+		var derr error
+		v, err := rewrite.RewriteJSON(old, []rewrite.Rule{{All: true, ASCII: rr.ASCII,
+			Keys: func(k []string) { path = slices.Concat(outer, k) },
+			Replace: func(e []byte) []byte {
+				v, err := draw(e, limit)
+				if err != nil {
+					derr = err
+					return e
+				}
+				return v
+			}}})
+		return v, err == nil, derr
+	}
+	draw = func(old []byte, limit int) ([]byte, error) {
 		cp = false
 		d := decide(path, old)
+		if json && d.list {
+			if v, ok, err := drawList(old, limit); ok {
+				return v, err
+			}
+		}
 		switch {
 		case d.kind == fdUntyped:
 			return []byte(r.gen.Filler(string(old), limit)), nil

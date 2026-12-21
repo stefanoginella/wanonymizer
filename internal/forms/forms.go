@@ -16,6 +16,7 @@ package forms
 
 import (
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/stefanoginella/wanonymizer/packs"
@@ -30,10 +31,10 @@ var errReader = errors.New("unknown form reader")
 // the input of every value of the field (a Contact Form 7 tag's
 // autocomplete: option), else "". In a definition, Choices is what an
 // entry stores for each choice of a choice field whose entry values are
-// checked against them (a Gravity Forms radio field, Q-005 D-01; a
-// Contact Form 7 checkbox, radio, or select tag, Q-008 D-01), an empty
-// list for such a field with no choice; nil for any other field, and in
-// what Lookup returns.
+// checked against them (a Gravity Forms radio field, Q-005 D-01; its
+// other choice fields, and a Contact Form 7 checkbox, radio, or select
+// tag, Q-008 D-01), an empty list for such a field with no choice; nil
+// for any other field, and in what Lookup returns.
 type Field struct {
 	Key, Type, Input string
 	Choices          []string
@@ -62,7 +63,9 @@ type Definition struct {
 //
 //   - gravity-forms: a form's display_meta JSON; each field of its fields
 //     list, and of the fields list of a field that holds one, by its id,
-//     of its type; a radio field with the value and the text of each
+//     of its type; a radio, select, multiselect, or checkbox field, and a
+//     product, option, shipping, or quantity field whose inputType is
+//     radio, select, or checkbox, with the value and the text of each
 //     choice of its choices list as its Choices.
 //   - ninja-forms: a row of nf3_fields (Field its ID, Value its type),
 //     or a repeater's serialized fields setting of nf3_field_meta (Key
@@ -178,11 +181,12 @@ type Table struct {
 
 // entry is a field of a Table: mixed when two definitions disagree;
 // choices, of a field with Choices, those of each of its definitions,
-// else nil.
+// else nil; lens, each length that one of them has, once.
 type entry struct {
 	typ, input string
 	mixed      bool
 	choices    map[string]struct{}
+	lens       []int
 }
 
 // isChoice reports whether v, with the spaces at its ends trimmed as
@@ -231,10 +235,22 @@ func (t *Table) Add(form string, fields []Field) {
 			}
 			for _, c := range f.Choices {
 				e.choices[c] = struct{}{}
+				if !slices.Contains(e.lens, len(c)) {
+					e.lens = append(e.lens, len(c))
+				}
 			}
 		}
 		m[f.Key] = e
 	}
+}
+
+// isChoice reports whether v, one reading of an entry value of the field
+// e, is a choice of it, in a form in which the reader's plugin stores one.
+func (t *Table) isChoice(e entry, v string) bool {
+	if t.reader == packs.GravityForms {
+		return gravityIsChoice(e, v)
+	}
+	return e.isChoice(v)
 }
 
 // Lookup returns the field of an entry value of the form that sits at
@@ -243,7 +259,11 @@ func (t *Table) Add(form string, fields []Field) {
 // field's own (Contact Form 7's autocomplete:); a non-empty value
 // (w.Value) of a field with choices whose readings (w.Value, and w.Alt
 // if any) are none of them, with the spaces at their ends trimmed as
-// Gravity Forms trims a posted value (gfTrim), has the input OtherInput.
+// Gravity Forms trims a posted value (gfTrim), has the input OtherInput,
+// in place of the one of where it sits. Each reading is compared whole,
+// never a part of one with a part of the other. A Gravity Forms value is
+// a choice too with a price after it, or as choices joined by commas
+// (gravityIsChoice).
 // Where the storage alone gives the type (a Gravity Forms file row), the
 // value is Found with no field key, the form's definition read or not.
 // Where each reader's entry values sit:
@@ -297,7 +317,7 @@ func (t *Table) Lookup(form string, w Where) (Field, Status) {
 	if in == "" {
 		in = e.input
 	}
-	if e.choices != nil && w.Value != "" && !e.isChoice(w.Value) && (w.Alt == "" || !e.isChoice(w.Alt)) {
+	if e.choices != nil && w.Value != "" && !t.isChoice(e, w.Value) && (w.Alt == "" || !t.isChoice(e, w.Alt)) {
 		in = OtherInput
 	}
 	return Field{Key: r.field, Type: e.typ, Input: in}, Found

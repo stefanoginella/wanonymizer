@@ -23,15 +23,15 @@
 # its country (D-13); free text becomes filler (D-01); a file upload's
 # URL, path, or name gets a new file name of the run in the same folder
 # with the same extension, a signature's file name too (D-04); choices,
-# numbers, consents, and dates are kept and swept (D-10), but a radio
-# value that is no choice of its field, such as a typed Other answer,
-# becomes filler (Q-005 D-01); card fragments and stored passwords are
-# emptied (D-08). The form definitions keep every byte; the
-# notifications' literal addresses get the run's email replacement and
-# the sender's name a name, their merge tags kept. The feed messages
-# are emptied (D-09), the secrets are emptied, and the payment tables
-# and gateway IDs are kept (D-08). The legacy pre-2.3 rg_ tables have no
-# rule and are kept and swept.
+# numbers, consents, and dates are kept and swept (D-10), but a value of
+# a choice field that is no choice of it, such as a typed Other answer or
+# a choice that was renamed later, becomes filler (Q-005 D-01, Q-008
+# D-01); card fragments and stored passwords are emptied (D-08). The
+# form definitions keep every byte; the notifications' literal addresses
+# get the run's email replacement and the sender's name a name, their
+# merge tags kept. The feed messages are emptied (D-09), the secrets are
+# emptied, and the payment tables and gateway IDs are kept (D-08). The
+# legacy pre-2.3 rg_ tables have no rule and are kept and swept.
 format: 1
 
 tables:
@@ -290,24 +290,34 @@ tables:
           fileupload: file-url
           signature: file-url
           # Choices, numbers, consents, dates, times, and products: kept
-          # and swept (D-10). A radio value that is no choice of its field
-          # (the value or the text of a choice of display_meta), such as
-          # a typed Other answer, has the input other: filler of its byte
-          # length, whether the field's Other choice is on or not (Q-005
-          # D-01).
-          select: keep
-          multiselect: keep
-          checkbox: keep
+          # and swept (D-10). A value of a choice field that is no choice
+          # of it (the value or the text of a choice of display_meta) has
+          # the input other, also where it sits under an input ID (4.2):
+          # filler of its byte length. It is a typed Other answer of a
+          # radio field, whether its Other choice is on or not (Q-005
+          # D-01), a choice that was renamed or removed later, or a choice
+          # of a list that a plugin fills at page load, which no dump
+          # holds (Q-008 D-01). A product, quantity, option, or shipping
+          # field is a choice field when its inputType is select, radio,
+          # or checkbox; without choices it keeps its values. A choice of
+          # a product, option, or shipping field can have a price after it
+          # (value|10.5, Q-008 D-03). A multiselect value joined by commas
+          # is kept when all of it is made of choices, else all of it is
+          # filler (Q-008 D-02); in a JSON list each value is decided
+          # alone.
+          select: {"other": filler, "*": keep}
+          multiselect: {"other": filler, "*": keep}
+          checkbox: {"other": filler, "*": keep}
           radio: {"other": filler, "*": keep}
           consent: keep
           number: keep
           date: keep
           time: keep
           post_category: keep
-          product: keep
-          quantity: keep
-          option: keep
-          shipping: keep
+          product: {"other": filler, "*": keep}
+          quantity: {"other": filler, "*": keep}
+          option: {"other": filler, "*": keep}
+          shipping: {"other": filler, "*": keep}
           total: keep
           # A card: only the masked number (.1) and the card type (.4) are
           # stored; the number and any other input are emptied (D-08).
@@ -387,19 +397,21 @@ tables:
           post_custom_field: filler
           fileupload: file-url
           signature: file-url
-          select: keep
-          multiselect: keep
-          checkbox: keep
+          # A value that is no choice of its field has the input other, as
+          # in gf_entry_meta.
+          select: {"other": filler, "*": keep}
+          multiselect: {"other": filler, "*": keep}
+          checkbox: {"other": filler, "*": keep}
           radio: {"other": filler, "*": keep}
           consent: keep
           number: keep
           date: keep
           time: keep
           post_category: keep
-          product: keep
-          quantity: keep
-          option: keep
-          shipping: keep
+          product: {"other": filler, "*": keep}
+          quantity: {"other": filler, "*": keep}
+          option: {"other": filler, "*": keep}
+          shipping: {"other": filler, "*": keep}
           total: keep
           creditcard: {"4": keep, "*": empty}
           # The Stripe add-on's card field, of the same inputs.

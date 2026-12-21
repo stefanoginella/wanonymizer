@@ -987,7 +987,7 @@ entries (see [The first pass and the names](#the-first-pass-and-the-names)).
 | a website | an address under `https://example.com` |
 | a file or image upload (Gravity Forms' URL and its `{path, url, file_name}` row, WPForms' `file`, `file_original`, and `file_user_name`, Fluent Forms' `ff-<md5>-ff-<name>`), and Gravity Forms' signature file | its scheme, host, and folders kept, its file name a new one of 16 lower-case letters and digits, the same for the same original name everywhere in the run, and its extension kept when it is a known file type, such as `.pdf` or `.jpg`, else dropped; a query or fragment after it dropped. The file is not in the dump, so the link opens nothing on the copy either way |
 | a choice, number, rating, consent, product, quantity, date, or time | kept, and swept |
-| a Gravity Forms radio value that is no choice of its field, such as the answer that a visitor typed in its Other choice, whether the field's Other choice is on or not. The choices come only from the form's current definition (`display_meta` of `gf_form_meta`, not `gf_form_revisions`), so in an older entry the stored value of a choice that was later renamed or removed is no choice either | ASCII filler words of the original's length in bytes |
+| a Gravity Forms value that is no choice of its choice field: a `radio`, `select`, `multiselect`, or `checkbox` field, or a `product`, `option`, `shipping`, or `quantity` field with choices. One example is the answer that a visitor typed in the Other choice of a radio field, whether the field's Other choice is on or not. The choices come only from the form's current definition (`display_meta` of `gf_form_meta`, not `gf_form_revisions`), so in an older entry the stored value of a choice that was later renamed or removed is no choice either, and neither is any value of a list that a plugin fills at page load, such as a list of people. A choice with a price after it (`value\|10.5`) is a choice, whatever the price. A multiselect value whose choices are joined by commas is kept only when all of it is made of choices, else all of it becomes filler; in a JSON list only the values that are no choice do | ASCII filler words of the original's length in bytes |
 | a Contact Form 7 `checkbox`, `radio`, or `select` value that is no choice of its tag, such as the choice with the text that a visitor typed in a `free_text` tag. The choices are the quoted values of the tags of that name in the site's current forms (`_form`), so the stored value of a choice that was later renamed or removed is no choice either, and neither is any value of a tag whose `data:` list a plugin fills at page load, such as a list of countries or of people | ASCII filler words of the original's length in bytes |
 | a password, a card field (the masked number, the cardholder's name, the expiry, and WPForms' whole card block; Gravity Forms' card type is kept), a captcha response, a Ninja Forms signature (a typed name or a drawn image), and WPForms' protection hash of a file | emptied |
 | a value of a type that the pack does not map, such as an add-on's field, of a field deleted from its form, or of a form with no definition in the dump | ASCII filler words of the original's length in bytes; the report counts these values |
@@ -1153,10 +1153,10 @@ and can still point to a person together with other records:
   a name or an address in it too.
 - Choices, numbers, consents, and dates stay, beyond what the sweep
   finds: a date of birth in a date field, or a choice that names a
-  person, stays (a Gravity Forms radio value and a Contact Form 7
-  `checkbox`, `radio`, or `select` value that is no choice of its field
-  becomes filler, also the value of a renamed choice or of a `data:`
-  list that a plugin fills at page load). So do the gateway IDs of the
+  person, stays (a value of a Gravity Forms choice field or of a Contact
+  Form 7 `checkbox`, `radio`, or `select` tag that is no choice of its
+  field becomes filler, also the value of a renamed choice or of a list
+  that a plugin fills at page load). So do the gateway IDs of the
   forms' payments
   (Gravity Forms' transaction and Stripe IDs, WPForms' transaction,
   customer, and subscription IDs, Fluent Forms' charge, intent,
