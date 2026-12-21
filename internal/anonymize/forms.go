@@ -792,7 +792,8 @@ func (r *run) formValue(tok dump.Token, b *formBlock, fv *formVals, key string, 
 // a state are swept as a kept value is, with no name (M-004 D-15).
 func (r *run) formPlain(tok dump.Token, orig []byte, b *formBlock, fv *formVals, key, column string, p place,
 	unreadable func()) (report.Counts, bool, error) {
-	d := r.formLookup(b, fv, forms.Where{Key: key, Field: fv.field, Input: fv.input}, nil)
+	value, alt := choiceText(orig, tok.Charset(r.stmt.Charset()))
+	d := r.formLookup(b, fv, forms.Where{Key: key, Field: fv.field, Input: fv.input, Value: value, Alt: alt}, nil)
 	kept := p
 	kept.name = ""
 	switch d.kind {
@@ -1167,12 +1168,29 @@ func (r *run) formStructured(tok dump.Token, orig []byte, b *formBlock, fv *form
 		unreadable()
 		return report.Counts{}, true, r.writeValue(nil)
 	}
-	decisions := make(map[string]formDecision, len(seen))
+	// A decision by the keys and the value: a radio value that is no
+	// choice of its field has the input other (forms.OtherInput), also
+	// where a JSON object holds its key twice. The value is compared as
+	// UTF-8 text: a JSON string is read in UTF-8 also under latin1, and a
+	// serialized one in the charset of the value (choiceText), with its
+	// second reading, if any.
+	cs := tok.Charset(r.stmt.Charset())
+	where := func(path []string, old []byte) forms.Where {
+		w := forms.Where{Key: key, Field: fv.field, Input: fv.input, Path: path}
+		if json {
+			w.Value = string(old)
+		} else {
+			w.Value, w.Alt = choiceText(old, cs)
+		}
+		return w
+	}
+	type at struct{ path, value string }
+	decisions := make(map[at]formDecision, len(seen))
 	addrs := map[string]*formAddr{}
 	person := fv.person
 	for _, s := range seen {
-		d := r.formLookup(b, fv, forms.Where{Key: key, Field: fv.field, Input: fv.input, Path: s.path}, table)
-		decisions[pathKey(s.path)] = d
+		d := r.formLookup(b, fv, where(s.path, s.old), table)
+		decisions[at{pathKey(s.path), string(s.old)}] = d
 		switch d.kind {
 		case fdUntyped:
 			if len(s.old) > 0 {
@@ -1205,7 +1223,6 @@ func (r *run) formStructured(tok dump.Token, orig []byte, b *formBlock, fv *form
 		}
 		return nil
 	}
-	cs := tok.Charset(r.stmt.Charset())
 	p.cs = cs
 	var kept keptFields
 	var ferr error
@@ -1220,11 +1237,11 @@ func (r *run) formStructured(tok dump.Token, orig []byte, b *formBlock, fv *form
 		vaddrs = r.readValueAddresses(orig, kr)
 	}
 	rules := r.fieldRules(kr, cs, vaddrs, &kept, &ferr)
-	rules = append(rules, r.formRule(json, cs, &kept, &ferr, func(path []string) formDecision {
-		if d, ok := decisions[pathKey(path)]; ok {
+	rules = append(rules, r.formRule(json, cs, &kept, &ferr, func(path []string, old []byte) formDecision {
+		if d, ok := decisions[at{pathKey(path), string(old)}]; ok {
 			return d
 		}
-		return r.formLookup(b, fv, forms.Where{Key: key, Field: fv.field, Input: fv.input, Path: path}, table)
+		return r.formLookup(b, fv, where(path, old), table)
 	}, addrOf, person))
 	v, did, err := ruledValue(r.sw, orig, rules, json, p)
 	did.counts = either(did.counts, kept.total())
@@ -1257,11 +1274,12 @@ func (r *run) formStructured(tok dump.Token, orig []byte, b *formBlock, fv *form
 // formRule returns the rewrite rule of the strings of a serialized or
 // JSON entry value that no rule of its fields names: the empty path with
 // All, so every string with its keys (JSON array indices included), each
-// taking what decide gives at its keys. As fieldRules writes a field: in
-// a JSON value under latin1 a name stays UTF-8 with \u escapes, and in a
-// serialized one under latin1 a name in cp1252 bytes has an s: that
-// counts its UTF-8 bytes (M-010 D-22).
-func (r *run) formRule(json bool, cs dump.Charset, kept *keptFields, ferr *error, decide func([]string) formDecision,
+// taking what decide gives at its keys and value. As fieldRules writes a
+// field: in a JSON value under latin1 a name stays UTF-8 with \u
+// escapes, and in a serialized one under latin1 a name in cp1252 bytes
+// has an s: that counts its UTF-8 bytes (M-010 D-22).
+func (r *run) formRule(json bool, cs dump.Charset, kept *keptFields, ferr *error,
+	decide func(path []string, old []byte) formDecision,
 	addrOf func(string) *formAddr, person *customer) fieldRule {
 	rcs := cs
 	rr := rewrite.Rule{All: true}
@@ -1281,7 +1299,7 @@ func (r *run) formRule(json bool, cs dump.Charset, kept *keptFields, ferr *error
 	}
 	draw := func(old []byte, limit int) ([]byte, error) {
 		cp = false
-		d := decide(path)
+		d := decide(path, old)
 		switch {
 		case d.kind == fdUntyped:
 			return []byte(r.gen.Filler(string(old), limit)), nil
