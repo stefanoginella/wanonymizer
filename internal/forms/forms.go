@@ -104,7 +104,8 @@ func Read(r packs.FormReader, d Definition) ([]Field, error) {
 // for a string inside a serialized or JSON value, the key of each level
 // that holds it, the outermost first, an array's element by its index in
 // decimal (nil for the value itself); and Value, the value itself,
-// decoded, for a field with choices ("" for none or an empty value).
+// decoded, as UTF-8 text, for a field with choices ("" for none or an
+// empty value).
 type Where struct {
 	Key, Field, Input, Value string
 	Path                     []string
