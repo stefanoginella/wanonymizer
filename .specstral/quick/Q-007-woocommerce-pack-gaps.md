@@ -35,6 +35,30 @@ quick
 
 - 2629ec4: go test ./cmd/wanonymizer/ -run '^TestQ007' -count=1 → 11 failing: each rule is missing (the reset proof and `_stripe_multibanco` reference only swept, the CC and BCC and the PayPal session places kept, and the keep options removed under `--strict`)
 
+## Findings
+
+| ID | Severity | Confidence | Pre-existing | Lens | Location | Text | Result |
+|---|---|---|---|---|---|---|---|
+| F-01 | High | high | no | correctness | packs/woocommerce-stripe.yaml:398 | wrong-result: a Konbini store's `payment_code` stays in a stored event; only `confirmation_number` is emptied (R-013 left it out) | fixed in 9564771 (red: 2 failing: each payment_code not emptied, 4 stores in extended_args, 1 in args, and the numeric code) |
+| F-02 | Medium | high | yes | security | packs/woocommerce-stripe.yaml:361 | sensitive-data-exposure: a Boleto's `next_action.boleto_display_details.number` stays, while its PDF and voucher URL are emptied | listed, B-071 (M-007's test `m007_stripe_next_action_urls_test.go:33` pins it as kept; outside AC-02's list) |
+| F-03 | Medium | high | no | spec/intent | packs/woocommerce-stripe.yaml:290 | ac-not-met: a bank transfer's `next_action.display_bank_transfer_instructions.reference` stays; with the kept account it pays the payment | fixed in 9564771 (red: 1 failing: display_bank_transfer_instructions/reference not emptied in extended_args and args) |
+| F-04 | Medium | high | no | correctness | packs/woocommerce-stripe.yaml:78 | wrong-result: `woocommerce_stripe_*_settings: keep` also keeps another Stripe plugin's `woocommerce_stripe_api_settings` (API secrets) under `--strict`, unlisted; `wc_stripe_*oauth_*` is wider than R-013's names too | fixed in 8353fe7 (red: 1 failing: under --strict woocommerce_stripe_api_settings, woocommerce_stripe_cc_settings, and wc_stripe_live_oauth_x kept and not listed) |
+| F-05 | Medium | high | no | test quality | cmd/wanonymizer/q007_woocommerce_subscriptions_places_test.go:18 | missing-ac-test: the CC and BCC rule of `woocommerce_WCSG_Email_Customer_New_Account_settings` has no test | fixed in d412c96 (the new test fails with the rule deleted) |
+| F-06 | Medium | medium | no | test quality | cmd/wanonymizer/q007_paypal_session_test.go:173 | missing-ac-test: `account_username` tested only with a login that has a users row | rejected: a run without the rule fails the test (canary at :129, login at :174); internal/anonymize/anonymize.go:2844 draws from the string with no users-row check |
+| F-07 | Medium | high | yes | security | packs/woocommerce-paypal-payments.yaml:303 | sensitive-data-exposure: another card gateway's `<id>-card-number`, `-card-expiry`, and `-card-cvc` in the PayPal session's checkout form stay byte for byte | fixed in 02c407f (red: 1 failing: the three card values kept byte for byte) |
+| F-08 | Medium | high | no | security | packs/woocommerce-stripe.yaml:376 | sensitive-data-exposure: Swish's `next_action` `mobile_auth_url` stays, where Cash App's is emptied | fixed in 9564771 (red: 1 failing: mobile_auth_url not emptied) |
+| F-09 | Medium | low | no | security | packs/woocommerce-stripe.yaml:291 | sensitive-data-exposure: a bank transfer's `financial_addresses` can be a per-customer virtual account | rejected: D-02 keeps the receiving account (the user's choice); the code matches it |
+| F-10 | Medium | high | no | correctness | README.md:832 | edge-path: the README promises the users table's new login for `account_username`, true only when the typed string equals the stored login (WordPress stores `sanitize_user()` of it) | fixed in 02c407f |
+| F-11 | Low | high | no | documentation quality | README.md:688 | doc-wrong: the reset proof hashes the password reset key, not the verification key | fixed in 01b4043 |
+| F-12 | Low | medium | no | documentation quality | docs/packs.md:1471 | doc-wrong: names a UPI QR "data" that no rule empties | fixed in 9564771 |
+| F-13 | Low | medium | no | documentation quality | docs/packs.md:1495 | doc-unclear: "the new login of that user" names no user | fixed in 02c407f |
+| F-14 | Low | medium | no | spec/intent | README.md:812 | constitution-break: the README's OAuth option names do not match the rule's pattern | fixed in 8353fe7 |
+| F-15 | Low | medium | yes | security | docs/packs.md:1494 | doc-wrong: says the checkout form's fields are replaced, while fields that no rule names stay | fixed in 02c407f |
+| F-16 | Low | low | no | test quality | cmd/wanonymizer/q007_stripe_payment_values_test.go:245 | missing-ac-test: no test of `cards` in `previous_attributes` | fixed in d412c96 (the new test fails with the rule deleted) |
+| F-17 | Low | medium | yes | security | packs/woocommerce-stripe.yaml:353 | sensitive-data-exposure: a wallet card's `dynamic_last4` stays beside an emptied `last4` | listed |
+| F-18 | Low | medium | no | test quality | cmd/wanonymizer/q007_paypal_session_test.go:217 | missing-ac-test: the payment source's `properties` subtree is left out of the structure compare | listed |
+| F-19 | Low | high | no | documentation quality | cmd/wanonymizer/q007_woocommerce_subscriptions_places_test.go:117 | doc-wrong: test comments describe the pre-fix state as "today" | rejected: the fix edits an AC test after the AC-test commit (+9 more Low in the AC test files: names, comments, `join`, a repeated report check, `sqlStrNUL`) |
+
 ## Decisions
 
 | ID | Decision | Why | Rejected alternative |
