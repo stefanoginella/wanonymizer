@@ -3704,11 +3704,28 @@ func (r *run) errName(name string) string {
 }
 
 // stop returns the error of the current statement: its input, line, and
-// kind, and the reason, which is fixed text.
+// kind, and the reason, which is fixed text. In a --config run, the text
+// of err holds each entry of the always or never list as a mask of its
+// length, so a table or column name that err gives at any depth, such as
+// a WordPress column in the text of a users identity draw, holds no
+// entry (Q-006 AC-03).
 func (r *run) stop(reason string, err error) error {
+	if err != nil && r.names != nil {
+		err = &maskedError{text: r.names.Name(err.Error()), err: err}
+	}
 	e := &dump.Error{Input: r.input, Reason: reason, Err: err}
 	if r.stmt != nil {
 		e.Line, e.Kind = r.stmt.Line, r.stmt.Kind
 	}
 	return e
 }
+
+// maskedError is an error whose text is masked by the config's lists,
+// and that unwraps to the error under it.
+type maskedError struct {
+	text string
+	err  error
+}
+
+func (e *maskedError) Error() string { return e.text }
+func (e *maskedError) Unwrap() error { return e.err }
