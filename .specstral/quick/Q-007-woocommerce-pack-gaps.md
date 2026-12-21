@@ -58,6 +58,7 @@ quick
 | F-17 | Low | medium | yes | security | packs/woocommerce-stripe.yaml:353 | sensitive-data-exposure: a wallet card's `dynamic_last4` stays beside an emptied `last4` | listed |
 | F-18 | Low | medium | no | test quality | cmd/wanonymizer/q007_paypal_session_test.go:217 | missing-ac-test: the payment source's `properties` subtree is left out of the structure compare | listed |
 | F-19 | Low | high | no | documentation quality | cmd/wanonymizer/q007_woocommerce_subscriptions_places_test.go:117 | doc-wrong: test comments describe the pre-fix state as "today" | rejected: the fix edits an AC test after the AC-test commit (+9 more Low in the AC test files: names, comments, `join`, a repeated report check, `sqlStrNUL`) |
+| F-20 | Medium | high | yes | security | packs/woocommerce-paypal-payments.yaml:315 | sensitive-data-exposure: the F-07 patterns miss a SkyVerge-framework card gateway's `wc-<id>-account-number` and `wc-<id>-csc`, and the eCheck form's `<id>-account-number` and `<id>-routing-number`, in the PayPal checkout form | fixed in ed65a39 (red: 7 failing: each other-form card, expiry, CSC, account, and routing value kept) |
 
 ## Decisions
 
