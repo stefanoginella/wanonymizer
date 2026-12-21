@@ -50,7 +50,7 @@ type Replacer struct {
 	// the filler in its form and its charset.
 	m, m1   *matcher
 	fillers [][]byte // by entry, in UTF-8
-	// names masks the entries in a name that the report prints (Name).
+	// names masks the always list's entries in a name (Name).
 	names *Names
 }
 
@@ -305,8 +305,10 @@ func (n *Names) Name(name string) string {
 	return string(out)
 }
 
-// Name returns a name of the dump or of the config as the report prints
-// it, with each occurrence of an entry of r masked (Names.Name).
+// Name returns name with each occurrence of an entry of r, the always
+// list only, as a mask of its length (Names.Name). The report and the
+// stop errors of a run do not use it: they mask names with a Names of
+// both the always and the never list.
 func (r *Replacer) Name(name string) string {
 	return r.names.Name(name)
 }
