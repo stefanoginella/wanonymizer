@@ -209,7 +209,8 @@ func TestLookupTypesGravityFormsEntryValues(t *testing.T) {
 // Q-005.AC-01 (D-01), the edge cases of the reader that the golden test
 // does not reach: a Gravity Forms radio value is a choice by the value or
 // by the text of a choice (Gravity Forms stores the text where the value
-// is empty), and by a choice of any definition of its form (a revision);
+// is empty), and by a choice of any display_meta definition of its form
+// that the table holds (the run reads no gf_form_revisions definition);
 // a radio field with no choices list has no choice; an empty value is no
 // typed answer. Any other value has the input other.
 func TestLookupGivesARadioValueThatIsNoChoiceOfItsFieldTheInputOther(t *testing.T) {

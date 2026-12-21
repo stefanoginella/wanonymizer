@@ -971,7 +971,7 @@ entries (see [The first pass and the names](#the-first-pass-and-the-names)).
 | a website | an address under `https://example.com` |
 | a file or image upload (Gravity Forms' URL and its `{path, url, file_name}` row, WPForms' `file`, `file_original`, and `file_user_name`, Fluent Forms' `ff-<md5>-ff-<name>`), and Gravity Forms' signature file | its scheme, host, and folders kept, its file name a new one of 16 lower-case letters and digits, the same for the same original name everywhere in the run, and its extension kept when it is a known file type, such as `.pdf` or `.jpg`, else dropped; a query or fragment after it dropped. The file is not in the dump, so the link opens nothing on the copy either way |
 | a choice, number, rating, consent, product, quantity, date, or time | kept, and swept |
-| a Gravity Forms radio value that is no choice of its field, such as the answer that a visitor typed in its Other choice, whether the field's Other choice is on or not | ASCII filler words of the original's length in bytes |
+| a Gravity Forms radio value that is no choice of its field, such as the answer that a visitor typed in its Other choice, whether the field's Other choice is on or not. The choices come only from the form's current definition (`display_meta` of `gf_form_meta`, not `gf_form_revisions`), so in an older entry the stored value of a choice that was later renamed or removed is no choice either | ASCII filler words of the original's length in bytes |
 | a password, a card field (the masked number, the cardholder's name, the expiry, and WPForms' whole card block; Gravity Forms' card type is kept), a captcha response, a Ninja Forms signature (a typed name or a drawn image), and WPForms' protection hash of a file | emptied |
 | a value of a type that the pack does not map, such as an add-on's field, of a field deleted from its form, or of a form with no definition in the dump | ASCII filler words of the original's length in bytes; the report counts these values |
 
@@ -1026,14 +1026,14 @@ real recipient from the copy.
 | `gf_rest_api_keys` | the key's hash, the secret, and the nonces emptied, so no client can sign a request to the copy; the user, description, and last seven characters of the key kept |
 | options: the license key (`rg_gforms_key`, also in sitemeta, and the setup wizard's copy), `gf_site_secret`, the reCAPTCHA private key, and the secrets of the reCAPTCHA, Web API, Stripe, Mailchimp, and PayPal Checkout add-ons | emptied; the site keys, public and publishable keys, account IDs, and modes kept, and swept. An add-on's settings that Gravity Forms encrypts (with `GF_ENCRYPTION_KEY`) cannot be read: emptied whole, and counted as unreadable |
 
-Every email address that the run writes is at `example.com`. Since
-version 2.9.15, Gravity Forms refuses a form submission whose Email
-field holds an address with `@example.com` or `@domain.com`, in any
-case. It shows the error "The email address entered is invalid." and
-does not save the entry. No setting turns this check off, and the form
-preview page does not run it. So on the copy, a user whose new email
-fills a Gravity Forms Email field, or who types it there, cannot send
-the form. The PHP filter `gform_email_field_rejectable_values` changes
+Every email address that the run replaces gets a new address at
+`example.com`. Since version 2.9.15, Gravity Forms refuses a form
+submission whose Email field holds an address with `@example.com` or
+`@domain.com`, in upper or lower case. It shows the error "The email
+address entered is invalid." and does not save the entry. No setting
+turns this check off, and the form preview page does not run it. So on
+the copy, a user whose new email fills a Gravity Forms Email field, or
+who types it there, cannot send the form. The PHP filter `gform_email_field_rejectable_values` changes
 the list of refused values. To turn the check off on the copy only,
 add a must-use plugin there: a PHP file in `wp-content/mu-plugins/`
 with these two lines.
