@@ -208,8 +208,11 @@ type Report struct {
 	formUntyped int
 	// name, when not nil, gives each name of the dump or the config that
 	// the report prints (a table, a key, a column, a replaced rule) with
-	// each occurrence of an entry of the always list masked (M-006 AC-07).
+	// each occurrence of an entry of the always or the never list masked
+	// (M-006 AC-07, Q-006 AC-02).
 	name func(string) string
+	// alwaysList: the run's always list is in effect (AlwaysList).
+	alwaysList bool
 }
 
 // The whole-table choices of a config table (M-006 D-01), as the report
@@ -350,12 +353,18 @@ func (r *Report) DomainChanged() {
 // Names sets how the report prints each name of the dump or the config,
 // a table, a key, a column, or a built-in rule that the config replaced:
 // f's result, the name with each occurrence of an entry of the config's
-// always list masked, whole word or not (M-006 AC-07), so that no entry
-// is printed. A run calls it when its always list is in effect, so the
-// line on the statements without rows then says that the list read
-// their strings (F-54).
+// always or never list as a mask of its length, whole word or not
+// (M-006 AC-07, Q-006 AC-02), so that no entry, and no filler of an
+// entry, is printed.
 func (r *Report) Names(f func(string) string) {
 	r.name = f
+}
+
+// AlwaysList records that the run's always list is in effect, so the line
+// on the statements without rows says that the list read their strings
+// (F-54).
+func (r *Report) AlwaysList() {
+	r.alwaysList = true
 }
 
 // nm returns a name of the dump or the config as the JSON report prints
@@ -977,7 +986,7 @@ func (r *Report) notChecked() []string {
 	if r.swept() {
 		lines = append(lines, lineSweepLiterals)
 	}
-	if r.name != nil {
+	if r.alwaysList {
 		lines = append(lines, lineStatementsAlways)
 	} else {
 		lines = append(lines, lineStatements)

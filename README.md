@@ -2185,11 +2185,11 @@ names, the key names above, the paths of the config files and the
 names of the rules that the config replaced, and counts. Neither takes
 a word of the always or never list from the local file, but a name of
 the dump can hold one. In a table, key, or column name, and in the
-name of a replaced rule, each occurrence of an entry of the always
-list, whole word or not, such as `zentrino` in `zentrino_banner`,
-shows the entry's filler in its place, or a mask of its length where a
-filler cannot take it, as where two entries overlap. An entry of the
-never list in such a name is not masked: the name is printed as it is.
+name of a replaced rule, each occurrence of an entry of the always or
+the never list, in any ASCII case and whole word or not, shows as a
+mask of its length: `zentrino_banner` shows as `********_banner`. The
+mask is never the entry's filler, which the output's values hold, so a
+reader of both cannot map the filler back to its entry.
 An error that stops a run can name a table or a column of the dump as
 it is, and so can hold a word of either list.
 

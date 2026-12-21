@@ -304,9 +304,13 @@ func Run(opts Options, _ io.Reader, stdout, stderr io.Writer, random io.Reader) 
 		r.always = always.New(opts.Config.Always, gen.Always)
 	}
 	if r.always != nil {
+		rep.AlwaysList()
+	}
+	if r.names != nil {
 		// The names of the dump and the config that the report prints
-		// hold no entry, whole word or not (M-006 AC-07).
-		rep.Names(r.always.Name)
+		// hold no entry of either list, whole word or not, nor a filler
+		// (M-006 AC-07, Q-006 AC-02).
+		rep.Names(r.names.Name)
 	}
 	if err := r.stream(); err != nil {
 		return o.fail(err)
@@ -349,7 +353,17 @@ func newRun(opts Options, in *dump.Input, out *dump.Output, gen *pseudo.Generato
 		absent:    map[string]bool{},
 		forms:     newFormsState(pack.FormPostTypes()),
 		firstStop: -1,
+		names:     configNames(opts.Config),
 	}
+}
+
+// configNames returns the masker of the entries of the always and never
+// lists of c in names, nil for none or for no config.
+func configNames(c *config.Config) *always.Names {
+	if c == nil {
+		return nil
+	}
+	return always.NewNames(slices.Concat(c.Always, c.Never))
 }
 
 // firstPass reads in, the run's input file from its first byte, once
@@ -523,6 +537,10 @@ type run struct {
 	// none. alwaysN counts the occurrences that it replaced.
 	always  *always.Replacer
 	alwaysN int
+	// names masks the entries of the config's always and never lists in
+	// the names that the report and the stop errors give (Q-006 AC-02,
+	// AC-03); nil for none.
+	names *always.Names
 	// neverN counts what the config's never list kept from the sweep:
 	// each detection, and each hinted or known user's value (M-006 D-08).
 	neverN int

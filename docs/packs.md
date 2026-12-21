@@ -1230,14 +1230,14 @@ line can hold a word of a list, while one of its own keys, `format`,
 `always`, or `never`, is named when it is twice in the file. The names
 that the report prints, of a table, a key, or a column of the dump, and
 of a built-in rule that the config replaced, hold no entry of the
-always list: each occurrence of an entry in them, in any ASCII case and
-whole word or not, such as `Zentrino` in `zentrino_banner`, shows the
-entry's filler in its place, or a mask of its length where a filler
-cannot take it, as where two entries overlap. The report masks more
-than the output: the output keeps `zentrino_banner` as it is, as the
-list replaces whole words only, and it does not read table and column
-names. An entry of the never list in such a name is not masked: the
-report prints the name as it is. An error that stops a run can name a
+always or the never list: each occurrence of an entry in them, in any
+ASCII case and whole word or not, such as `Zentrino` in
+`zentrino_banner`, shows as a mask of its length, `********_banner`.
+The mask is never the entry's filler, which the output's values hold,
+so a reader of both cannot map the filler back to its entry. The
+report masks more than the output: the output keeps `zentrino_banner`
+as it is, as the always list replaces whole words only, and it does
+not read table and column names. An error that stops a run can name a
 table or a column of the dump as it is, and so can hold a word of
 either list.
 The output itself holds the values that the never list kept, by design.
