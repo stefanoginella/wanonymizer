@@ -1450,8 +1450,8 @@ for the five extension packs (each value and the risk that stays in
   `empty-all` on a recursive path, its ID and the customer and charge
   IDs inside it included, as these IDs stay at their own places, a
   legacy card's ID (`card_`) in an event's charge (`card.id`) or
-  customer (`default_source`, and the `sources` list whole), and
-  the receipt URLs, the hosted voucher and
+  customer (`default_source` and `default_card`, and the `sources` and
+  `cards` lists whole), and the receipt URLs, the hosted voucher and
   instructions URLs, a cashtag, a tax ID, and the last 4 digits of an
   IBAN; in an event, empties the `next_action` of the event's object:
   a Boleto's voucher PDF (`boleto_display_details.pdf`), the
@@ -1465,11 +1465,24 @@ for the five extension packs (each value and the risk that stays in
   (`alipay_handle_redirect.url`), Cash App's authorization URL and QR
   code images (`cashapp_handle_redirect_or_display_qr_code`
   `mobile_auth_url`, `qr_code.image_url_png`, `qr_code.image_url_svg`),
-  and WeChat Pay's QR code (`wechat_pay_display_qr_code` `data`,
-  `image_url_png`, `image_url_svg`, `image_data_url`); removes its
+  WeChat Pay's QR code (`wechat_pay_display_qr_code` `data`,
+  `image_url_png`, `image_url_svg`, `image_data_url`), Alipay's app
+  values (`alipay_handle_redirect` `native_url`, `native_data`), the QR
+  code data and images of Swish, PayNow, PromptPay, Pix, and UPI,
+  WeChat Pay's app values (`wechat_pay_redirect_to_ios_app.native_url`
+  and each value of `wechat_pay_redirect_to_android_app`), and the
+  Konbini, Multibanco, and OXXO voucher numbers
+  (`konbini_display_details.stores.*.confirmation_number`,
+  `multibanco_display_details.reference`,
+  `oxxo_display_details.number`); empties the `reference` of an
+  order's `_stripe_multibanco` and the `client_secret` of the
+  session's `wc_stripe_checkout_session`; removes its
   caches and transients and the plain-text `account_password` of older
   versions; and keeps the customer, intent, charge, checkout session,
-  mandate, and refund IDs. A city or postcode at a place of an event
+  mandate, and refund IDs, and its webhook and OAuth state
+  (`wc_stripe_wh_*`, `wc_stripe_*oauth_*`) and a payment method's
+  settings (`woocommerce_stripe_<method>_settings`), also with
+  `--strict`. A city or postcode at a place of an event
   that no rule names is left to the sweep, and so is the ID of an event
   whose own object is a payment method or a source.
 - PayPal Payments: it replaces the payer's, contact, and billing
