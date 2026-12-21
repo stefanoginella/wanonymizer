@@ -5,8 +5,9 @@
 - Quick: Form entry leaks (B-067, B-068, B-076)
 - Quick: Prefix leaks (B-065, B-066)
 - Quick: Older database versions (B-077)
-- Quick: Shorter README (B-078)
-- Quick: Tester guide and project files (B-079)
+- Quick: Shorter README (B-078, B-081)
+- Quick: Recipes and plugin guide (B-082, B-083)
+- Quick: Tester guide and project files (B-057, B-079, B-084)
 - Reader and encoding hardening: the dump reader accepts only the statement forms that the dump tools write, and the rewriter, the sweep, and the always lists handle every charset and escape style without losing, leaking, or overflowing a value (B-003, B-004, B-015, B-016, B-017, B-018, B-027).
 
 ## Later
@@ -70,6 +71,10 @@
 - B-078: Shorten the README to the purpose, install, first run, and limits, and move the reference to `docs/`; add what to turn off before starting a restored copy (email, cron, payments) (added 2026-12-21)
 - B-079: Add a tester guide, `CONTRIBUTING.md`, and `SECURITY.md`; update the GitHub description, which still says "[Work In Progress]", and add topics (added 2026-12-21)
 - B-080: Decide whether addresses vary: every address gets the same street (also on line 2), company, and city, so a tester cannot tell two addresses apart or search by city. Idea: pick each from a short made-up list, by the run key and the original country and postcode, so that the copy links no more addresses than the redrawn postcode does; never a city that a tax rate names; with no postcode, the fixed values stay. Changes I-001 D-16 and M-005 D-08, D-11, and AC-02. (added 2026-12-21)
+- B-081: Compare the READMEs and docs folders of a few popular open-source command-line tools, and use what works for the README's opening, its quick start, and the list of `docs/` pages. (added 2026-12-21)
+- B-082: Add a step-by-step guide in `docs/` to support a plugin, a theme, or custom tables: first as a project config for one site, then as a built-in pack contributed to the project (find the data, write the rules, test with made-up data, open a pull request); `docs/packs.md` stays the format reference. (added 2026-12-21)
+- B-083: Add a recipes page in `docs/` with the commands for the most common cases: a local developer copy, a run on the server so that the raw dump never leaves it, a multisite, a shop, a site with a custom plugin, and a run with `--strict`. (added 2026-12-21)
+- B-084: Add `CODE_OF_CONDUCT.md` and a pull request template; the issue templates already exist. (added 2026-12-21)
 
 ## Deferred
 
