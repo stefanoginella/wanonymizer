@@ -28,7 +28,7 @@ quick
 - [x] AC-01: WooCommerce and Subscriptions places get their rules
 - [x] AC-02: Stripe payment values emptied, and the options kept
 - [x] AC-03: PayPal session places and 2.x settings get their rules
-- [ ] review
+- [x] review (skipped: performance: pack data, no per-item or I/O loop changed; UI/a11y: no UI; data/API contract: no format, schema, or config key changed; agent instructions: no prompt or agent file)
 - [ ] verify
 
 ## AC tests
