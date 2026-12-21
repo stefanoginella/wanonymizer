@@ -261,11 +261,20 @@ tables:
   # of the PayPal account that PayPal returns (a name, an email, a
   # phone, an address, the account ID), have every string emptied, the
   # keys and objects kept. The checkout form's fields get the rules of
-  # an order's address; its account_username gets the new login of the
-  # user whose login it is, the same as in the users table; its
+  # an order's address; its account_username gets the new login that
+  # the same string gets in the run, which is the users row's new login
+  # where the typed name is that user's user_login (WordPress stores
+  # sanitize_user() of the typed name, so a name that it changed, such
+  # as one whose accent it removed, gets another new login); its
   # account_password, a password in plain text, and its nonces are
-  # emptied; its order_comments become filler of the same length; and
-  # the card holder's name of the card form gets a name. The rest (the
+  # emptied; its order_comments become filler of the same length; the
+  # card holder's name of the card form gets a name; and the card
+  # number, expiry, and CVC that another card gateway's form posts
+  # (<gateway ID>-card-number, -card-expiry, and -card-cvc, the fields
+  # of WooCommerce's WC_Payment_Gateway_CC form) are emptied, by
+  # key-name patterns. The checkout form's fields that no rule names
+  # (a field of the site or of another plugin, _wp_http_referer) are
+  # kept and swept. The rest (the
   # PayPal order, payer, and status IDs, the intent, the payment method,
   # the terms) is kept and swept. These fields join those that
   # woocommerce.yaml gives the session value; a field that the two rule
@@ -303,6 +312,9 @@ tables:
           ppcp.checkout_form.ppcp-credit-card-gateway-card-name: name
           ppcp.checkout_form.woocommerce-process-checkout-nonce: empty
           ppcp.checkout_form.woocommerce-pay-nonce: empty
+          ppcp.checkout_form.*-card-number: empty
+          ppcp.checkout_form.*-card-expiry: empty
+          ppcp.checkout_form.*-card-cvc: empty
           ppcp.checkout_form.billing_first_name: first-name
           ppcp.checkout_form.billing_last_name: last-name
           ppcp.checkout_form.billing_company: company

@@ -1502,21 +1502,29 @@ for the five extension packs (each value and the risk that stays in
   account's email, and in the session's `ppcp` value the payer, the
   shipping of each purchase unit (`purchase_units.*.shipping`: its
   name, email, phone, and address, read in each unit on its own), and
-  the checkout form's fields, its `account_username` with the new login
-  of that user, its `order_comments` with filler, and the card holder's
-  name (`ppcp-credit-card-gateway-card-name`) with a name;
+  the checkout form's billing and shipping fields, its
+  `account_username` with the new login that the same string gets in
+  the run (the users row's new login where it is that user's
+  `user_login`; WordPress stores `sanitize_user()` of the typed name,
+  so a name that it changed gets a different new login), its
+  `order_comments` with filler, and the card holder's name
+  (`ppcp-credit-card-gateway-card-name`) with a name;
   empties the card digits, nonces, setup tokens, the PayPal
   subscription ID, Express Checkout's billing agreement IDs, the client
   IDs and secrets (also the `_production` and `_sandbox` ones of the
   2.x settings), the OAuth details, the reCAPTCHA secrets, and
   Express Checkout's API credentials, and in the session the checkout
-  form's `account_password` and nonces and each string of the payment
+  form's `account_password` and nonces, another card gateway's card
+  number, expiry, and CVC (the key-name patterns `*-card-number`,
+  `*-card-expiry`, `*-card-cvc`), and each string of the payment
   source's `properties` (`empty-all`); removes the token, bearer,
   return-URL, and cart transients; writes the fixed date 1970-01-01
   into the payer's birth date in the session, a PHP `DateTime` whose
   time zone stays; and keeps the PayPal order, refund, tracking, and
-  customer IDs. The payee of the session's PayPal order, and the
-  session's other PayPal keys, are left to the sweep.
+  customer IDs. The payee of the session's PayPal order, the
+  session's other PayPal keys, and the checkout form's fields that no
+  rule names (a site's or another plugin's own field,
+  `_wp_http_referer`) are kept and left to the sweep.
 - Memberships: it empties the renewal login token; keeps a membership
   note by WooCommerce and its usernames, swept, and gives a staff note
   the core comment rules; and keeps the profile field values, swept.
