@@ -3,7 +3,7 @@ id: Q-004
 title: multisite secret leaks
 type: feature
 rigor: strict
-status: done
+status: released
 spec_hash: 9dff100180dbd1f8d381c7d2605d077a793651d0a0c198387c70d5a78a277032
 ac_test_commits:
   - 5821e321d31bfcdfeae56b1096ee6f7be6eec4c8 9dff100180db

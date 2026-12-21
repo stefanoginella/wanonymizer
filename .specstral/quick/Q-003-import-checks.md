@@ -3,7 +3,7 @@ id: Q-003
 title: import checks
 type: feature
 rigor: strict
-status: done
+status: released
 spec_hash: 26df67e3b27b51dccbd8cedfa2f4c86c67b2172d8f88632c3cec8cafe68ea70e
 ac_test_commits:
   - 5197f7306c44c7e3aebf2735770badee53d8ca74 1b31ec204d02

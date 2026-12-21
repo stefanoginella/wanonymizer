@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.1] - 2026-12-21
+
+A fix release: multisite dumps no longer leak WordPress secrets, and `--strict` output imports into MariaDB again.
+
+### Fixed
+
+- With `--strict`, a key column with no rule now gets a distinct filler per value, so MariaDB imports the output.
+- Where no such filler fits (a bit, date, enum, or number type, a prefix key, or a short column), the run stops with an error naming the table and column.
+
+### Security
+
+- A multisite dump no longer leaks WordPress keys, salts, or the mailbox password: a default run removes them from `wp_sitemeta`, a `--prefix` run from every other prefix's options and sitemeta.
+
 ## [0.3.0] - 2026-12-20
 
 A CI release: checks finish sooner, and the tool itself does not change.
@@ -58,6 +71,7 @@ It ships rule packs for WordPress core, WooCommerce and its extensions, and five
 - Release archives for macOS, Linux, and Windows on amd64 and arm64, .deb and .rpm packages, and a Homebrew cask, with checksums, attestations, and third-party notices.
 - Building from source or with `go install` needs Go 1.27.5 or later.
 
+[0.3.1]: https://github.com/stefanoginella/wanonymizer/releases/tag/v0.3.1
 [0.3.0]: https://github.com/stefanoginella/wanonymizer/releases/tag/v0.3.0
 [0.2.0]: https://github.com/stefanoginella/wanonymizer/releases/tag/v0.2.0
 [0.1.0]: https://github.com/stefanoginella/wanonymizer/releases/tag/v0.1.0
