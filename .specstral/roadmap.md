@@ -2,7 +2,6 @@
 
 ## Next
 
-- Quick: Import checks (B-050)
 - Quick: Multisite secret leaks (B-046, B-047)
 - Quick: Gravity Forms fixes (B-038, B-048)
 - Quick: Report and error leaks (B-029, B-039, B-040, B-041, B-049)
@@ -60,12 +59,16 @@
 - B-047: With `--prefix`, the options table of another prefix keeps `auth_key` and `mailserver_pass`, against the README (`README.md:174-177`): the sweep sees only the column `option_value`, not the row's `option_name` (`internal/anonymize/anonymize.go:1709-1722`), and the golden `wp-multisite-7.1.prefix-wp2.want.sql:361` holds the original key; remove the WordPress secrets of every options and sitemeta table whatever the prefix, or stop the run Source: .specstral/.local/review_external_tmp/wanonymizer-review.md. (added 2026-12-18)
 - B-048: A Gravity Forms radio field with an Other choice keeps the visitor's typed answer in both modes: the pack keeps radio values (`packs/gravity-forms.yaml:295`), and the reader keeps only each field's ID and type (`internal/forms/gravity.go:21-43`); keep a value that is a configured choice and replace the rest, in entries and drafts Source: .specstral/.local/review_external_tmp/wanonymizer-review.md. (added 2026-12-18)
 - B-049: The report's key-name filter masks a digit run only from 6 digits (`internal/report/report.go:684-736`), so an IPv4 address with fewer digits in a key name, such as `llar_blocked_<IP>`, reaches stderr and the JSON report, also when `--strict` removes the row; mask each IPv4 address whatever its digit count Source: .specstral/.local/review_external_tmp/wanonymizer-review.md. (added 2026-12-18)
-- B-050: With `--strict`, an unruled unique string column of a ruled table is emptied in every row (`internal/anonymize/anonymize.go:2364-2377`), and MariaDB refuses the output (error 1062); draw distinct values for a unique column, or stop. Also: the fixture `wp-single-7.1.sql:343` keys `wp_term_relationships` on `object_id` alone and inserts object 1 twice; fix it to core's key (`object_id`, `term_taxonomy_id`), and import each fixture and its outputs into MariaDB in CI Source: .specstral/.local/review_external_tmp/wanonymizer-review.md. (added 2026-12-18)
 - B-052: WooCommerce keeps each order key (`packs/woocommerce.yaml:1044-1058`, M-005 D-01, D-13), which it checks on a guest's order and payment pages, and every order item meta value in both modes (`packs/woocommerce.yaml:1384-1390`), such as a checkout plugin's name, tax ID, or delivery note that `--strict` removes from order meta; decide whether to replace the key in every place and to rule the item meta keys Source: .specstral/.local/review_external_tmp/wanonymizer-review.md. (added 2026-12-18)
 
 - B-056: The Windows CI job `test (windows-latest)` now sets the wait of every full CI run: 13 to 16.5 minutes in the last 4 runs (its `go test -race` step), against 12 for the split Linux jobs; splitting its `-race` run (for example `cmd/wanonymizer` apart from the other packages) would bring the run to about 12 minutes (Q-002 verify, run 50627258736) (added 2026-12-20)
 - B-057: The README's development section describes `make check` but not the new `make test-race` and `make test-memory` targets that run its two test steps on their own (Q-002 implementer) (added 2026-12-20)
 - B-058: Rule: add `scripts/ci-docs-only.sh` to the sensitive paths of `constitution.md`, beside `.github/workflows/**`: it decides which CI checks run, so a careless edit can skip the full checks for its own pull request (Q-002 F-03 verifier) (added 2026-12-20)
+- B-059: `wp-multisite-7.1.sql` and its three templates key `wp_2_term_relationships` on `object_id` alone, not core's (`object_id`, `term_taxonomy_id`); its rows import today, and a fix needs the same key-line normalization in the M-009 and M-011 base compares as `wp-single-7.1` (Q-003 implementer) (added 2026-12-20)
+- B-063: In a default run, the sweep's distinct filler for a UNIQUE column (D-29) ignores a key on a column prefix (`UNIQUE KEY (ref(4))`), so fillers can share their prefix and the import fails with 1062; the same parser gap that Q-003 stops on under `--strict` (Q-003 F-06 verifier lead, pre-existing) (added 2026-12-20)
+- B-064: The `--strict` stop on a key column with no room for a distinct filler (Q-003 D-03) could tell the user the way out: give the column a rule in a project config, or run without `--strict` (Q-003 fix round 1) (added 2026-12-20)
+- B-061: The report line `lineStrict` (`internal/report/report.go` near 69) still says `--strict` empties the strings, hex, and bit values of a column without a rule; a key column now gets a distinct filler (Q-003); the base reports pin its bytes, so a change is a spec change (Q-003 implementer) (added 2026-12-20)
+- B-062: The MariaDB image of CI's `check-import` job is pinned by digest in a `docker run` line that Dependabot does not watch; a new 11.8 patch release needs a manual digest bump (Q-003 implementer) (added 2026-12-20)
 
 ## Deferred
 

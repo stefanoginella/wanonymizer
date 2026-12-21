@@ -10,6 +10,7 @@ import (
 	"crypto/sha256"
 	"net/netip"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -40,6 +41,8 @@ type Sweeper struct {
 	// the same one there; it grows with the distinct values of those
 	// columns.
 	issued map[string][sha256.Size]byte
+	// keyFillers counts the fillers that KeyFiller drew.
+	keyFillers uint64
 	// phones is the run's cache of phone-window matches (M-009 D-02),
 	// bounded at phoneCacheBytes and safe for concurrent use.
 	phones *phoneCache
@@ -171,11 +174,38 @@ func (s *Sweeper) Sweep(value string, f Field) (string, Counts) {
 	v, c := s.sweep(value, f, again)
 	if v == "" && value != "" && f.Unique {
 		// Empty values would clash in a UNIQUE column (D-29).
-		v = s.unique("filler", value, func(n int) (string, bool) {
-			return s.gen.Distinct(value, f.Limit, n), true
-		})
+		v = s.filler(value, f.Limit)
 	}
 	return v, c
+}
+
+// filler returns the filler that a non-empty value of a UNIQUE column
+// gets where Sweep would empty it (D-29), in a column of limit
+// characters (0 for none). It is drawn per original, so equal values
+// get the same one, and recorded with the run's other fillers of UNIQUE
+// columns, so that two originals share one only when maxUniqueDraws
+// draws find no free one, as in a short column.
+func (s *Sweeper) filler(value string, limit int) string {
+	return s.unique(kindFiller, value, func(n int) (string, bool) {
+		return s.gen.Distinct(value, limit, n), true
+	})
+}
+
+// KeyFiller returns the filler of a value of a PRIMARY KEY or UNIQUE
+// column that --strict would empty (Q-003 D-03), in a column of limit
+// characters (0 for none). It is drawn per value, from the run key and
+// a counter of the run, never from the value, so two equal values get
+// two fillers. It is recorded with the fillers of filler, so it equals
+// no other filler of the run, swept ones included. ok is false when
+// maxUniqueDraws draws find no free filler of limit characters; the
+// value then has none.
+func (s *Sweeper) KeyFiller(limit int) (v string, ok bool) {
+	s.keyFillers++
+	draw := "\x00key filler " + strconv.FormatUint(s.keyFillers, 10)
+	owner := sha256.Sum256([]byte(kindKeyFiller + "\x00" + draw))
+	return s.claim(kindFiller, owner, func(n int) (string, bool) {
+		return s.gen.Distinct(draw, limit, n), true
+	})
 }
 
 // sweep sweeps one string value at f, as Sweep does, with no filler.
@@ -580,6 +610,11 @@ const (
 	// uniqueIP is the kind of the IP addresses of a UNIQUE column in
 	// issued.
 	uniqueIP = "ip"
+	// kindFiller is the kind of the fillers of a UNIQUE column in
+	// issued, those of filler and KeyFiller; kindKeyFiller makes the
+	// holder of each KeyFiller one of its own.
+	kindFiller    = "filler"
+	kindKeyFiller = "key filler"
 	// maxUniqueDraws bounds the draws of one value of a UNIQUE column;
 	// the last one is kept.
 	maxUniqueDraws = 64
@@ -590,10 +625,18 @@ const (
 // records orig as its holder (D-29); a draw that is not ok is skipped.
 // After maxUniqueDraws draws it keeps the last ok one, which may clash.
 func (s *Sweeper) unique(kind, orig string, draw func(n int) (string, bool)) string {
+	v, _ := s.claim(kind, sha256.Sum256([]byte(kind+"\x00"+orig)), draw)
+	return v
+}
+
+// claim returns the first of draw(0), draw(1), and so on, that no other
+// holder than owner holds as a replacement of kind, records owner as
+// its holder, and returns true; a draw that is not ok is skipped. After
+// maxUniqueDraws draws it returns the last ok one, unrecorded, and false.
+func (s *Sweeper) claim(kind string, owner [sha256.Size]byte, draw func(n int) (string, bool)) (string, bool) {
 	if s.issued == nil {
 		s.issued = map[string][sha256.Size]byte{}
 	}
-	owner := sha256.Sum256([]byte(kind + "\x00" + orig))
 	last := ""
 	for n := range maxUniqueDraws {
 		v, ok := draw(n)
@@ -604,10 +647,10 @@ func (s *Sweeper) unique(kind, orig string, draw func(n int) (string, bool)) str
 		key := kind + "\x00" + v
 		if o, taken := s.issued[key]; !taken || o == owner {
 			s.issued[key] = owner
-			return v
+			return v, true
 		}
 	}
-	return last
+	return last, false
 }
 
 // hinted returns the replacement of a value whose name holds a hint of

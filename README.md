@@ -195,9 +195,13 @@ Flags:
   statements but loses its rows, the rows of each key without a rule
   are removed, and each string, hex, or bit value of a column that no
   rule names is emptied, as a blob written as hex holds text (numbers
-  and NULL stay). The values with a rule are still
-  swept: a value that a rule keeps, such as post content, as without
-  the flag. The report counts the rows removed and the values emptied.
+  and NULL stay), except in a `PRIMARY KEY` or `UNIQUE` key: there each
+  value gets a filler of its own, and the run stops when the column is
+  not of a string type, a key holds a prefix of it, or it is too short
+  for a free filler (see [The sweep](#the-sweep)). The values with a
+  rule are still swept: a value that a rule keeps, such as post
+  content, as without the flag. The report counts the rows removed and
+  the values emptied.
 - `-h`, `--help`: print the usage of `anonymize` to stdout.
 
 ### Exit codes
@@ -298,7 +302,7 @@ names its license.
 | `user_pass` | one fixed value that matches no password |
 | `user_activation_key` | emptied |
 | `ID`, `user_registered`, `user_status`, `spam`, `deleted` | kept as they are |
-| a column that no rule names, such as a plugin's | swept with its column's name (see [The sweep](#the-sweep)); its strings, hex, and bit values emptied with `--strict` |
+| a column that no rule names, such as a plugin's | swept with its column's name (see [The sweep](#the-sweep)); its strings, hex, and bit values emptied with `--strict`, except in a `PRIMARY KEY` or `UNIQUE` key, where each value gets a filler of its own, or the run stops (see [The sweep](#the-sweep)) |
 
 An empty or NULL value stays as it is. Each replacement fits the length
 that its column declares, counted in characters. Within one run, the
@@ -392,7 +396,9 @@ comment that says why. Under every rule but `remove`, an empty or NULL
 value stays as it is; `remove` drops the row whatever its value. A
 column that a table below does not name, such as a plugin's column, is
 swept with its column's name, and the report names it as swept; with
-`--strict`, its strings, hex, and bit values are emptied. A value
+`--strict`, its strings, hex, and bit values are emptied, except in a
+`PRIMARY KEY` or `UNIQUE` key, where each value gets a filler of its
+own, or the run stops (see [The sweep](#the-sweep)). A value
 that a rule keeps, "kept" below, keeps its rule but is still swept,
 with no name hint from its
 column or key (see [The sweep](#the-sweep)): an email, a phone number,
@@ -1528,9 +1534,35 @@ of `240.0.0.0/4` or of the documentation ranges, counts as taken: no
 later replacement takes it, so a run on an output keeps its addresses
 distinct. One exception: a kept address that an earlier replacement
 in the column already holds is drawn again inside `240.0.0.0/4` and
-counted, so the column stays unique. The sweep reads these keys from the `CREATE TABLE`
-only, not from an `ALTER TABLE ... ADD UNIQUE` after the rows, as
-phpMyAdmin writes them.
+counted, so the column stays unique. The sweep's filler is drawn per
+original and cut to the column's length, and a value that finds no
+free one in 64 draws keeps the last, so in a short column, such as a
+`char(1)` with its 32 fillers, two originals can still share one, and
+the import then fails.
+
+With `--strict`, each non-empty string, hex, or bit value of such a
+column that no rule names gets a filler of its own instead of an empty
+value: 16 lowercase letters and digits drawn per value from the run key
+and a counter, never from the value, and cut to the column's length,
+so two equal values get two fillers. It equals no other filler of the
+run, swept or strict, and it is counted with the column's emptied
+values. Where no such filler can import, the run stops with exit code
+1 and an error that names the table and the column, and writes no
+report:
+
+- the column's type is not a string type (`char`, `varchar`, a text or
+  blob type, `binary`, or `varbinary`): a number type, also with its
+  values quoted, `bit`, `date`, `datetime`, `timestamp`, `time`,
+  `year`, `enum`, `set`, or any other;
+- a key holds a prefix of the column's values only, such as
+  ``UNIQUE KEY (`ref`(2))``, where two fillers can share the prefix;
+- no free filler fits the column's length in 64 draws, as in a
+  `char(1)` column, which has 32 fillers, with more values than that,
+  or nearly that many.
+
+A run without `--strict` sweeps such a column instead. The sweep reads
+these keys from the `CREATE TABLE` only, not from an `ALTER TABLE ...
+ADD UNIQUE` after the rows, as phpMyAdmin writes them.
 
 #### What the sweep finds
 
@@ -1795,7 +1827,10 @@ hex and bit literals, and the last one:
   (`jo@müller.de`);
 - hex and bit literals (`0x...`, `b'...'`), such as a blob that
   `mysqldump --hex-blob` or phpMyAdmin writes as hex: kept as they are,
-  and emptied with `--strict` in a column that no rule names;
+  and emptied with `--strict` in a column that no rule names (in a
+  `PRIMARY KEY` or `UNIQUE` key, a value gets a filler of its own
+  instead, or, in a column not of a string type, such as `bit`, the
+  run stops);
 - statements without rows, such as table definitions, triggers, and
   views.
 
@@ -2312,6 +2347,37 @@ Debian and Ubuntu the `time` package.
   built only for another system is checked, and so is code built only
   with cgo for your system. A file built both only with cgo and only
   for another system is not checked yet.
+- The import tests import each golden fixture of
+  `cmd/wanonymizer/testdata/` and its default and `--strict` outputs
+  into MariaDB 11.8, each into a new database; CI runs them on each
+  full check. They skip while `WANONYMIZER_IMPORT_CONTAINER` is unset,
+  so `make check` needs no Docker. To run them, start a MariaDB 11.8
+  container whose root user has an empty password, wait until it
+  accepts connections, and name it in that variable. CI pins the image
+  by its digest in `.github/workflows/ci.yml`; the `mariadb:11.8` tag
+  below can be a later 11.8 patch release, so use CI's image to run
+  what CI runs:
+
+  ```sh
+  docker run --detach --name wanonymizer-mariadb \
+    --env MARIADB_ALLOW_EMPTY_ROOT_PASSWORD=1 mariadb:11.8
+  ready=no
+  for _ in $(seq 60); do
+    if docker exec wanonymizer-mariadb \
+      healthcheck.sh --connect --innodb_initialized; then
+      ready=yes; break
+    fi
+    sleep 2
+  done
+  if [ "$ready" = yes ]; then
+    WANONYMIZER_IMPORT_CONTAINER=wanonymizer-mariadb \
+      go test -count=1 -run '^TestQ003' ./cmd/wanonymizer/
+  else
+    echo "MariaDB was not ready after 2 minutes" >&2
+  fi
+  docker rm --force wanonymizer-mariadb
+  ```
+
 - `make snapshot` builds the release into `./dist/` (archives,
   packages, checksums, and the cask) and publishes nothing.
 

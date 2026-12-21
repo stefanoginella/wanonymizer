@@ -104,7 +104,7 @@ jobs:
   check-gate:
     name: make check (Linux)
     if: ${{ !cancelled() }}
-    needs: [changes, docs, check-static, check-race, check-memory]
+    needs: [changes, docs, check-static, check-race, check-memory, check-import]
     runs-on: ubuntu-latest
     steps:
       - name: Check the results of the needed jobs
@@ -117,7 +117,7 @@ jobs:
           if [ "$DOCS_ONLY" = true ]; then
             jobs='["docs"]'
           else
-            jobs='["check-static", "check-race", "check-memory"]'
+            jobs='["check-static", "check-race", "check-memory", "check-import"]'
           fi
           failed=$(printf '%s\n' "$NEEDS" | jq -r --argjson jobs "$jobs" \
             '$jobs[] as $j | select(.[$j].result != "success") | $j') ||
@@ -183,6 +183,52 @@ jobs:
           cache-dependency-path: go.mod
       - name: make test-memory
         run: make test-memory
+
+  # The import checks (Q-003): each golden fixture and its default and
+  # --strict outputs must import into MariaDB 11.8 (D-01), so a dump
+  # that MariaDB refuses fails the run. The Go tests pipe each dump into
+  # the mariadb client of the container that WANONYMIZER_IMPORT_CONTAINER
+  # names (D-02); unset, as in make check, they skip. The image comes
+  # from ECR Public's copy of the Docker official images, as in the
+  # release dry run, pinned by digest.
+  check-import:
+    name: 'import checks: MariaDB 11.8 (Linux)'
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
+    runs-on: ubuntu-latest
+    env:
+      WANONYMIZER_IMPORT_CONTAINER: wanonymizer-mariadb
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.mod
+      # A throwaway server: root has an empty password, as the tests
+      # expect.
+      - name: Start MariaDB 11.8
+        run: |
+          docker run --detach --name "$WANONYMIZER_IMPORT_CONTAINER" \
+            --env MARIADB_ALLOW_EMPTY_ROOT_PASSWORD=1 \
+            public.ecr.aws/docker/library/mariadb:11.8@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8
+      # The first start runs a temporary server without networking for
+      # the setup, then restarts: --connect waits for the real one.
+      - name: Wait for MariaDB to accept connections
+        run: |
+          for _ in $(seq 60); do
+            if docker exec "$WANONYMIZER_IMPORT_CONTAINER" \
+              healthcheck.sh --connect --innodb_initialized; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs "$WANONYMIZER_IMPORT_CONTAINER"
+          echo "::error::MariaDB was not ready after 2 minutes"
+          exit 1
+      - name: go test -run TestQ003 ./cmd/wanonymizer/
+        run: go test -count=1 -timeout 15m -run '^TestQ003' ./cmd/wanonymizer/
 
   # One job per OS, not a matrix: a matrix job skipped by its if: reports
   # its name with the matrix value unexpanded, not a required check's.

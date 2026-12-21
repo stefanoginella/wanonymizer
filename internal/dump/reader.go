@@ -64,6 +64,10 @@ type Statement struct {
 	// them. It is complete when the statement's TokDelimiter token is
 	// returned.
 	Unique []string
+	// Prefix names the columns of Unique that a key holds by a prefix of
+	// their values only, such as ref of UNIQUE KEY (`ref`(2)). It is
+	// complete when the statement's TokDelimiter token is returned.
+	Prefix []string
 	// IfNotExists is set for a CREATE TABLE IF NOT EXISTS.
 	IfNotExists bool
 	// Like is set for a CREATE TABLE ... LIKE, whose columns are those of
@@ -1384,10 +1388,14 @@ type createState struct {
 	def    defaultCapture
 	// The PRIMARY KEY and UNIQUE items of the column list: key is where
 	// the current item is in one, part that the next token at depth 2
-	// starts a key part, and keyCols the columns that they name.
-	key     uint8
-	part    bool
-	keyCols []string
+	// starts a key part, and keyCols the columns that they name;
+	// named that the last token named one, and prefixCols those whose
+	// name a prefix length follows.
+	key        uint8
+	part       bool
+	named      bool
+	keyCols    []string
+	prefixCols []string
 }
 
 const (
@@ -1568,8 +1576,11 @@ func (r *Reader) defItem(t TokenType, raw []byte) error {
 // keyTok follows a token of an item of the column list that is no
 // column, after its first word, and keeps the columns of a PRIMARY KEY
 // or a UNIQUE key: the name that starts each of its key parts, at depth
-// 2 (a prefix length or an expression is deeper).
+// 2 (a prefix length or an expression is deeper), and those of them
+// that a prefix length follows.
 func (c *createState) keyTok(t TokenType, raw []byte) {
+	named := c.named
+	c.named = false
 	switch c.key {
 	case keyConstraint:
 		if c.depth == 1 && t == TokWord {
@@ -1594,7 +1605,11 @@ func (c *createState) keyTok(t TokenType, raw []byte) {
 			c.part = false
 			if t == TokName || t == TokWord {
 				c.keyCols = append(c.keyCols, nameOf(t, raw))
+				c.named = true
 			}
+		case c.depth == 3 && named && isPunct(t, raw, '('):
+			// The ( of a prefix length, as in `ref`(2).
+			c.prefixCols = append(c.prefixCols, c.keyCols[len(c.keyCols)-1])
 		}
 	}
 }
@@ -1642,6 +1657,7 @@ func (r *Reader) createEnd() error {
 		return stop(reasonDefs)
 	}
 	r.st.Unique = r.ct.keyCols
+	r.st.Prefix = r.ct.prefixCols
 	return nil
 }
 
