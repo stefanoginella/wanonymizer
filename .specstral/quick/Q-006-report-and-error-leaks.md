@@ -3,8 +3,10 @@ id: Q-006
 title: report and error leaks
 type: feature
 rigor: lean
-status: defined
+status: building
 spec_hash: 23da6b7b227c5f4db0e9adc592583dcf83c3eed79a949bc002cfcc2516d4710c
+ac_test_commits:
+  - a7dac4e1f29cd84153785fe71a1b32f3a8a193a4 23da6b7b227c
 ---
 
 ## Spec
@@ -20,6 +22,18 @@ The reports and the errors of a run still show some original values, against the
 ## Route
 
 quick
+
+## Checklist
+
+- [x] AC-01: the reports mask every IPv4 address and every ID-like run of 8+ in a key name
+- [x] AC-02: the reports mask every always or never entry in a printed name
+- [x] AC-03: a stop error masks every always or never entry in a table or column name
+- [ ] review
+- [ ] verify
+
+## AC tests
+
+- a7dac4e: go test -count=1 -run 'TestQ006|TestANameThatTheReportPrintsHoldsNoEntry' ./cmd/wanonymizer/ ./internal/always/ → 4 failing: the reports print `llar_blocked_10.0.0.1` and the ID runs in full, a never entry as it is and the always filler in names, and each stop error the entry in its table or column name; `always.Name` returns the filler, not the mask
 
 ## Decisions
 

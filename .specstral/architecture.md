@@ -55,4 +55,4 @@
 
 ## Logs and monitoring
 
-- None: errors and the text run report go to stderr, and `--report FILE` also writes the report as JSON: what was replaced, emptied, kept, swept, removed, and not checked. Neither holds an original value, nor a word of the always or never lists (M-006). A run that met a form entry value also counts those with no known field type (M-008 D-12). There is no progress output.
+- None: errors and the text run report go to stderr, and `--report FILE` also writes the report as JSON: what was replaced, emptied, kept, swept, removed, and not checked. Neither holds an original value, nor a word of the always or never lists (M-006): a printed name shows each list entry as a mask of its length, and so does a stop error that names a table or column; a key name without a rule shows each IPv4 address and each ID-like run as `*` (Q-006). A run that met a form entry value also counts those with no known field type (M-008 D-12). There is no progress output.
