@@ -105,10 +105,12 @@ func Read(r packs.FormReader, d Definition) ([]Field, error) {
 // that holds it, the outermost first, an array's element by its index in
 // decimal (nil for the value itself); and Value, the value itself,
 // decoded, as UTF-8 text, for a field with choices ("" for none or an
-// empty value).
+// empty value), with Alt, a second reading of it where its bytes have
+// two (under latin1: cp1252 in Value, the bytes as they are in Alt), ""
+// for none. The value is a choice when either reading is one.
 type Where struct {
-	Key, Field, Input, Value string
-	Path                     []string
+	Key, Field, Input, Value, Alt string
+	Path                          []string
 }
 
 // Status tells what Lookup found of an entry value.
@@ -177,6 +179,13 @@ type entry struct {
 	choices    map[string]struct{}
 }
 
+// isChoice reports whether v, with the spaces at its ends trimmed as
+// Gravity Forms trims a posted value (gfTrim), is one of e's choices.
+func (e entry) isChoice(v string) bool {
+	_, ok := e.choices[gfTrim(v)]
+	return ok
+}
+
 // NewTable returns an empty table of the reader.
 func NewTable(r packs.FormReader) *Table {
 	return &Table{reader: r, forms: map[string]map[string]entry{}}
@@ -224,11 +233,12 @@ func (t *Table) Add(form string, fields []Field) {
 // w, with its type and input, and Found; or a status that tells why it
 // has none. The input is the one of where the value sits, else the
 // field's own (Contact Form 7's autocomplete:); a non-empty value
-// (w.Value) of a field with choices that is none of them, with the
-// spaces at its ends trimmed as Gravity Forms trims a posted value
-// (gfTrim), has the input OtherInput. Where the storage alone gives the type (a Gravity Forms
-// file row), the value is Found with no field key, the form's definition
-// read or not. Where each reader's entry values sit:
+// (w.Value) of a field with choices whose readings (w.Value, and w.Alt
+// if any) are none of them, with the spaces at their ends trimmed as
+// Gravity Forms trims a posted value (gfTrim), has the input OtherInput.
+// Where the storage alone gives the type (a Gravity Forms file row), the
+// value is Found with no field key, the form's definition read or not.
+// Where each reader's entry values sit:
 //
 //   - gravity-forms: a key N or N.k of gf_entry_meta is field N, input
 //     k; a key of 128 hex digits, a file's {path, url, file_name} row,
@@ -279,10 +289,8 @@ func (t *Table) Lookup(form string, w Where) (Field, Status) {
 	if in == "" {
 		in = e.input
 	}
-	if e.choices != nil && w.Value != "" {
-		if _, ok := e.choices[gfTrim(w.Value)]; !ok {
-			in = OtherInput
-		}
+	if e.choices != nil && w.Value != "" && !e.isChoice(w.Value) && (w.Alt == "" || !e.isChoice(w.Alt)) {
+		in = OtherInput
 	}
 	return Field{Key: r.field, Type: e.typ, Input: in}, Found
 }

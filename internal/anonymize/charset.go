@@ -79,17 +79,26 @@ func cp1252Len[T string | []byte](b T) int {
 // choiceText returns b, a plain or serialized value that the server
 // reads in cs, as UTF-8 text, to compare it with a Gravity Forms radio
 // choice, which the run reads from display_meta JSON in UTF-8 (Q-005
-// D-01): latin1 bytes as MySQL reads them, cp1252; UTF-8 bytes, and the
-// bytes of any other charset or none declared, as they are, so that
-// there only the UTF-8 bytes of a choice match it (fail closed).
-func choiceText(b []byte, cs dump.Charset) string {
+// D-01), and a second reading of it, "" for none (forms.Where's Alt).
+// Latin1 bytes have two: as MySQL reads them, cp1252; and the bytes as
+// they are, for a choice stored as UTF-8 bytes in a latin1 table (a
+// double-encoded site, B-027). Both are the admin's choice text when
+// they match one, so neither keeps a typed value. UTF-8 bytes, and the
+// bytes of any other charset or none declared, have one, as they are,
+// so that there only the UTF-8 bytes of a choice match it (fail closed).
+func choiceText(b []byte, cs dump.Charset) (string, string) {
 	if cs != dump.CharsetLatin1 {
-		return string(b)
+		return string(b), ""
 	}
 	var s strings.Builder
 	s.Grow(len(b))
+	ascii := true
 	for _, c := range b {
 		s.WriteRune(cp1252.Rune(c))
+		ascii = ascii && c < 0x80
 	}
-	return s.String()
+	if ascii {
+		return s.String(), ""
+	}
+	return s.String(), string(b)
 }

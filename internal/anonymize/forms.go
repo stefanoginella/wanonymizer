@@ -792,8 +792,8 @@ func (r *run) formValue(tok dump.Token, b *formBlock, fv *formVals, key string, 
 // a state are swept as a kept value is, with no name (M-004 D-15).
 func (r *run) formPlain(tok dump.Token, orig []byte, b *formBlock, fv *formVals, key, column string, p place,
 	unreadable func()) (report.Counts, bool, error) {
-	d := r.formLookup(b, fv, forms.Where{Key: key, Field: fv.field, Input: fv.input,
-		Value: choiceText(orig, tok.Charset(r.stmt.Charset()))}, nil)
+	value, alt := choiceText(orig, tok.Charset(r.stmt.Charset()))
+	d := r.formLookup(b, fv, forms.Where{Key: key, Field: fv.field, Input: fv.input, Value: value, Alt: alt}, nil)
 	kept := p
 	kept.name = ""
 	switch d.kind {
@@ -1172,21 +1172,24 @@ func (r *run) formStructured(tok dump.Token, orig []byte, b *formBlock, fv *form
 	// choice of its field has the input other (forms.OtherInput), also
 	// where a JSON object holds its key twice. The value is compared as
 	// UTF-8 text: a JSON string is read in UTF-8 also under latin1, and a
-	// serialized one in the charset of the value (choiceText).
+	// serialized one in the charset of the value (choiceText), with its
+	// second reading, if any.
 	cs := tok.Charset(r.stmt.Charset())
-	value := func(old []byte) string {
+	where := func(path []string, old []byte) forms.Where {
+		w := forms.Where{Key: key, Field: fv.field, Input: fv.input, Path: path}
 		if json {
-			return string(old)
+			w.Value = string(old)
+		} else {
+			w.Value, w.Alt = choiceText(old, cs)
 		}
-		return choiceText(old, cs)
+		return w
 	}
 	type at struct{ path, value string }
 	decisions := make(map[at]formDecision, len(seen))
 	addrs := map[string]*formAddr{}
 	person := fv.person
 	for _, s := range seen {
-		d := r.formLookup(b, fv, forms.Where{Key: key, Field: fv.field, Input: fv.input, Value: value(s.old), Path: s.path},
-			table)
+		d := r.formLookup(b, fv, where(s.path, s.old), table)
 		decisions[at{pathKey(s.path), string(s.old)}] = d
 		switch d.kind {
 		case fdUntyped:
@@ -1238,8 +1241,7 @@ func (r *run) formStructured(tok dump.Token, orig []byte, b *formBlock, fv *form
 		if d, ok := decisions[at{pathKey(path), string(old)}]; ok {
 			return d
 		}
-		return r.formLookup(b, fv, forms.Where{Key: key, Field: fv.field, Input: fv.input, Value: value(old), Path: path},
-			table)
+		return r.formLookup(b, fv, where(path, old), table)
 	}, addrOf, person))
 	v, did, err := ruledValue(r.sw, orig, rules, json, p)
 	did.counts = either(did.counts, kept.total())
