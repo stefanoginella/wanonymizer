@@ -90,9 +90,25 @@ func gfHasChoices(typ, inputType string, choices json.RawMessage) bool {
 	case !gfProductTypes[typ]:
 		return false
 	case inputType == "":
-		return len(array(choices)) > 0
+		return len(gfList(choices)) > 0
 	}
 	return gfProductInputs[packs.LowerASCII(inputType)]
+}
+
+// gfList returns the elements of a field's choices list: of a JSON array,
+// or of a JSON object, as PHP's json_encode writes a list with a gap in
+// its keys, in the order of the text.
+func gfList(raw json.RawMessage) []json.RawMessage {
+	keys, ok := orderedKeys(raw)
+	if !ok {
+		return array(raw)
+	}
+	m := object(raw)
+	out := make([]json.RawMessage, 0, len(keys))
+	for _, k := range keys {
+		out = append(out, m[k])
+	}
+	return out
 }
 
 // gravityIsChoice reports whether v, one reading of an entry value of the
@@ -186,7 +202,7 @@ func ChoiceList(r packs.FormReader, typ, value string) bool {
 // fills at page load, has no choice, so each of its values is none.
 func gravityChoices(list json.RawMessage) []string {
 	out := []string{}
-	for _, raw := range array(list) {
+	for _, raw := range gfList(list) {
 		c := object(raw)
 		for _, k := range []string{"value", "text"} {
 			v, ok := text(c[k])
