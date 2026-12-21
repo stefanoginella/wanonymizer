@@ -155,7 +155,14 @@ func TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGoldenFixture(t *testing.T) 
 					continue
 				}
 				if part.entry == "dump.sql" {
-					assertBaseDump(t, entry+" against the base tree", w, part.got, readTestdata(t, c.fixture+".sql"), strict)
+					got := part.got
+					if c.fixture == "wp-single-7.1" {
+						// Q-003 gives the fixture's wp_term_relationships
+						// core's key: both sides compare with the key of
+						// the base.
+						w, got = withTermRelationshipsKeyOfTheBase(w), withTermRelationshipsKeyOfTheBase(got)
+					}
+					assertBaseDump(t, entry+" against the base tree", w, got, readTestdata(t, c.fixture+".sql"), strict)
 					continue
 				}
 				text := part.entry == "stderr.txt"

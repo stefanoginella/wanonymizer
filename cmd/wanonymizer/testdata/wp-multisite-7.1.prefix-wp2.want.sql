@@ -358,7 +358,7 @@ CREATE TABLE `wp_options` (
 
 LOCK TABLES `wp_options` WRITE;
 /*!40000 ALTER TABLE `wp_options` DISABLE KEYS */;
-INSERT INTO `wp_options` VALUES (1,'auth_key','xcnry-auth','on'),(2,'siteurl','https://kcnry-net.test','on'),(3,'home','https://kcnry-net.test','on'),(4,'blogname','Kcnry Network','on'),(5,'admin_email','rcnry.net.admin@mail.test','on'),(6,'wp_user_roles','a:2:{s:13:\"administrator\";a:2:{s:4:\"name\";s:13:\"Administrator\";s:12:\"capabilities\";a:2:{s:13:\"switch_themes\";b:1;s:10:\"edit_posts\";b:1;}}s:10:\"subscriber\";a:2:{s:4:\"name\";s:10:\"Subscriber\";s:12:\"capabilities\";a:1:{s:4:\"read\";b:1;}}}','on'),(7,'acme_network_option','xcnry','on');
+INSERT INTO `wp_options` VALUES (2,'siteurl','https://kcnry-net.test','on'),(3,'home','https://kcnry-net.test','on'),(4,'blogname','Kcnry Network','on'),(5,'admin_email','rcnry.net.admin@mail.test','on'),(6,'wp_user_roles','a:2:{s:13:\"administrator\";a:2:{s:4:\"name\";s:13:\"Administrator\";s:12:\"capabilities\";a:2:{s:13:\"switch_themes\";b:1;s:10:\"edit_posts\";b:1;}}s:10:\"subscriber\";a:2:{s:4:\"name\";s:10:\"Subscriber\";s:12:\"capabilities\";a:1:{s:4:\"read\";b:1;}}}','on'),(7,'acme_network_option','xcnry','on');
 /*!40000 ALTER TABLE `wp_options` ENABLE KEYS */;
 UNLOCK TABLES;
 

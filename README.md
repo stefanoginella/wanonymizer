@@ -171,11 +171,14 @@ Flags:
   for them: `--prefix wp_2_` keeps the logins, display names, and URLs
   of `wp_users` as they are, and replaces only what the sweep finds,
   such as each `user_email`, which a name hint covers, and each
-  `user_pass`, which the password hint `pass` empties. In the options
-  of another prefix, the secrets whose names hold a hint, such as
-  `auth_key` and `mailserver_pass`, are emptied, while the other keys
-  and salts of WordPress, such as `nonce_key` and `auth_salt`, stay.
-  Add `--strict` to remove those rows. The comment authors of
+  `user_pass`, which the password hint `pass` empties. The options and
+  `sitemeta` tables of another prefix, such as `wp_options` and
+  `wp_sitemeta` with `--prefix wp_2_`, still lose the rows of the
+  WordPress secrets: the keys and salts, such as `auth_key` and
+  `nonce_salt`, `secret_key`, the recovery mode key, salt, and tokens,
+  and `mailserver_pass`. Their other rows are kept and swept, and the
+  report counts the removed rows under the table without a rule. Add
+  `--strict` to remove every row of these tables. The comment authors of
   `wp_2_comments` get names of their own (see
   [The first pass and the names](#the-first-pass-and-the-names)), and only
   the users tables of PREFIX give known users to the sweep.
@@ -195,9 +198,13 @@ Flags:
   statements but loses its rows, the rows of each key without a rule
   are removed, and each string, hex, or bit value of a column that no
   rule names is emptied, as a blob written as hex holds text (numbers
-  and NULL stay). The values with a rule are still
-  swept: a value that a rule keeps, such as post content, as without
-  the flag. The report counts the rows removed and the values emptied.
+  and NULL stay), except in a `PRIMARY KEY` or `UNIQUE` key: there each
+  value gets a filler of its own, and the run stops when the column is
+  not of a string type, a key holds a prefix of it, or it is too short
+  for a free filler (see [The sweep](#the-sweep)). The values with a
+  rule are still swept: a value that a rule keeps, such as post
+  content, as without the flag. The report counts the rows removed and
+  the values emptied.
 - `-h`, `--help`: print the usage of `anonymize` to stdout.
 
 ### Exit codes
@@ -298,7 +305,7 @@ names its license.
 | `user_pass` | one fixed value that matches no password |
 | `user_activation_key` | emptied |
 | `ID`, `user_registered`, `user_status`, `spam`, `deleted` | kept as they are |
-| a column that no rule names, such as a plugin's | swept with its column's name (see [The sweep](#the-sweep)); its strings, hex, and bit values emptied with `--strict` |
+| a column that no rule names, such as a plugin's | swept with its column's name (see [The sweep](#the-sweep)); its strings, hex, and bit values emptied with `--strict`, except in a `PRIMARY KEY` or `UNIQUE` key, where each value gets a filler of its own, or the run stops (see [The sweep](#the-sweep)) |
 
 An empty or NULL value stays as it is. Each replacement fits the length
 that its column declares, counted in characters. Within one run, the
@@ -392,7 +399,9 @@ comment that says why. Under every rule but `remove`, an empty or NULL
 value stays as it is; `remove` drops the row whatever its value. A
 column that a table below does not name, such as a plugin's column, is
 swept with its column's name, and the report names it as swept; with
-`--strict`, its strings, hex, and bit values are emptied. A value
+`--strict`, its strings, hex, and bit values are emptied, except in a
+`PRIMARY KEY` or `UNIQUE` key, where each value gets a filler of its
+own, or the run stops (see [The sweep](#the-sweep)). A value
 that a rule keeps, "kept" below, keeps its rule but is still swept,
 with no name hint from its
 column or key (see [The sweep](#the-sweep)): an email, a phone number,
@@ -462,7 +471,7 @@ removed with `--strict`.
 |---|---|
 | `admin_email`, `new_admin_email`, `mailserver_login` | the new address that the same address gets everywhere in the run |
 | `moderation_keys`, `disallowed_keys` | emptied |
-| the salts and keys (`auth_key`, `auth_salt`, and the others), `recovery_mode_auth_*`, `recovery_keys`, `mailserver_pass`, `adminhash`, `delete_blog_hash`, `auto_core_update_notified`, `ftp_credentials` | the row is removed; WordPress makes new salts and keys when they are missing |
+| the salts and keys (`auth_key`, `auth_salt`, and the others), `secret_key`, `recovery_mode_auth_*`, `recovery_keys`, `mailserver_pass`, `adminhash`, `delete_blog_hash`, `auto_core_update_notified`, `ftp_credentials` | the row is removed; WordPress makes new salts and keys when they are missing |
 | every transient: `_transient_*`, `_site_transient_*`, and their `_timeout_` rows | the row is removed; WordPress fetches or computes them again |
 | `siteurl`, `home` | kept (see [The site domain](#the-site-domain)) |
 | `wp_user_roles` (under the table's prefix), `widget_*`, `theme_mods_*`, and every other option that core writes, such as `blogname`, `active_plugins`, `sidebars_widgets`, and `cron` | kept |
@@ -509,7 +518,7 @@ such as `wp_2_capabilities`, which are kept.
 |---|---|
 | blogs, site | kept |
 | blogmeta | core writes no key there, so every row is kept and swept; removed with `--strict` |
-| sitemeta | `admin_email`, `new_admin_email`, and `first_comment_email` get the new address that the same address gets everywhere in the run; in `site_admins`, each login becomes the new login that the same login gets in the users table, so the super admins keep their rights; the rows of `network_admin_hash`, `auto_core_update_notified`, and every `_site_transient_*` are removed; every other key that core writes, such as `site_name` and `siteurl`, is kept; the rows of any other key are kept and swept, or removed with `--strict` |
+| sitemeta | `admin_email`, `new_admin_email`, and `first_comment_email` get the new address that the same address gets everywhere in the run; in `site_admins`, each login becomes the new login that the same login gets in the users table, so the super admins keep their rights; the rows of the WordPress secrets that the options rules remove (the salts and keys, which WordPress reads here as fallbacks on a network, `secret_key`, `recovery_mode_auth_*`, `recovery_keys`, and `mailserver_pass`, one list for both tables), of `network_admin_hash`, `auto_core_update_notified`, and of every `_site_transient_*` are removed; every other key that core writes, such as `site_name` and `siteurl`, is kept; the rows of any other key are kept and swept, or removed with `--strict` |
 | signups | `user_login` and `user_email` get the new login and address that the same originals get in the users table; `activation_key` is emptied; the other columns, the domain, path, and title of the new site included, are kept |
 | registration_log | `email` gets the new address that the same address gets everywhere in the run, and `IP` an address as in the comments (see [comments and commentmeta](#comments-and-commentmeta)); `ID`, `blog_id`, and `date_registered` are kept |
 
@@ -1431,7 +1440,12 @@ A run stops with exit 1 when the input holds:
   table whose values, up to the last one that its rules need (such as
   the key of a usermeta row, the `post_type` of a post, or the
   `user_id` of a comment), take more
-  than 64 MiB; or an `INSERT` whose bytes outside its rows, before a
+  than 64 MiB; with `--prefix`, a row of an options or sitemeta table
+  of another prefix whose values before its key column take more than
+  64 MiB, since the run holds the row until its key tells whether it is
+  a WordPress secret (only a column order that puts the value before
+  the key, in the `INSERT` column list or the `CREATE TABLE`, does
+  that); or an `INSERT` whose bytes outside its rows, before a
   row that stays, take more than 64 MiB. So a posts row whose values
   before its `post_type`, such as a long `post_content`, take more
   than 64 MiB stops the run: the run holds each posts row until its
@@ -1484,6 +1498,9 @@ sweep:
 - the rows of each table without a rule, such as a plugin's or a
   theme's table, or, with `--prefix`, a core table of another prefix:
   the rows are kept, and each value is swept with its column's name;
+  but an options or sitemeta table of another prefix, such as
+  `wp_options` with `--prefix wp_2_`, first loses the rows of the
+  WordPress secrets (see `--prefix` in [anonymize](#anonymize));
 - the rows of each key without a rule in each table of keys (usermeta,
   commentmeta, options, postmeta, termmeta, sitemeta, and blogmeta):
   the rows are kept, and each value is swept with its key's name;
@@ -1528,9 +1545,35 @@ of `240.0.0.0/4` or of the documentation ranges, counts as taken: no
 later replacement takes it, so a run on an output keeps its addresses
 distinct. One exception: a kept address that an earlier replacement
 in the column already holds is drawn again inside `240.0.0.0/4` and
-counted, so the column stays unique. The sweep reads these keys from the `CREATE TABLE`
-only, not from an `ALTER TABLE ... ADD UNIQUE` after the rows, as
-phpMyAdmin writes them.
+counted, so the column stays unique. The sweep's filler is drawn per
+original and cut to the column's length, and a value that finds no
+free one in 64 draws keeps the last, so in a short column, such as a
+`char(1)` with its 32 fillers, two originals can still share one, and
+the import then fails.
+
+With `--strict`, each non-empty string, hex, or bit value of such a
+column that no rule names gets a filler of its own instead of an empty
+value: 16 lowercase letters and digits drawn per value from the run key
+and a counter, never from the value, and cut to the column's length,
+so two equal values get two fillers. It equals no other filler of the
+run, swept or strict, and it is counted with the column's emptied
+values. Where no such filler can import, the run stops with exit code
+1 and an error that names the table and the column, and writes no
+report:
+
+- the column's type is not a string type (`char`, `varchar`, a text or
+  blob type, `binary`, or `varbinary`): a number type, also with its
+  values quoted, `bit`, `date`, `datetime`, `timestamp`, `time`,
+  `year`, `enum`, `set`, or any other;
+- a key holds a prefix of the column's values only, such as
+  ``UNIQUE KEY (`ref`(2))``, where two fillers can share the prefix;
+- no free filler fits the column's length in 64 draws, as in a
+  `char(1)` column, which has 32 fillers, with more values than that,
+  or nearly that many.
+
+A run without `--strict` sweeps such a column instead. The sweep reads
+these keys from the `CREATE TABLE` only, not from an `ALTER TABLE ...
+ADD UNIQUE` after the rows, as phpMyAdmin writes them.
 
 #### What the sweep finds
 
@@ -1795,7 +1838,10 @@ hex and bit literals, and the last one:
   (`jo@müller.de`);
 - hex and bit literals (`0x...`, `b'...'`), such as a blob that
   `mysqldump --hex-blob` or phpMyAdmin writes as hex: kept as they are,
-  and emptied with `--strict` in a column that no rule names;
+  and emptied with `--strict` in a column that no rule names (in a
+  `PRIMARY KEY` or `UNIQUE` key, a value gets a filler of its own
+  instead, or, in a column not of a string type, such as `bit`, the
+  run stops);
 - statements without rows, such as table definitions, triggers, and
   views.
 
@@ -1955,8 +2001,10 @@ failed run prints only its error. The report lists:
   detector changed in the whole table; and the keys without a rule
   (see below), each with its rows and, without `--strict`, the values
   that each detector changed in them;
-- each table without a rule, with the rows removed (none without
-  `--strict`), and, without `--strict`, the rows swept and the values
+- each table without a rule, with the rows removed (without
+  `--strict`, none, but for the rows of the WordPress secrets that,
+  with `--prefix`, an options or sitemeta table of another prefix
+  loses), and, without `--strict`, the rows swept and the values
   that each detector changed; a table whose whole-table choice is
   `sweep` and that no rule names is listed the same way, with its rows
   swept also with `--strict`;
@@ -2068,8 +2116,10 @@ that the report does not name is counted under
 
 With `--report FILE`, the JSON report holds the facts of the text
 report but four, under the keys below. It has no key for whether the
-run had `--strict` (the run's `not_checked` lines and its rows removed
-show it), none for how many values `--strict` emptied in each column
+run had `--strict` (the run's `not_checked` lines show it; rows removed
+from a table without a rule do not, since with `--prefix` an options or
+sitemeta table of another prefix loses the rows of the WordPress
+secrets also without `--strict`), none for how many values `--strict` emptied in each column
 (a column that it emptied is listed under `emptied`, and those of a
 table of keys in a `not_checked` line), none for the rows of a
 table of keys swept without a rule in all (`keys_without_rule` and
@@ -2091,7 +2141,10 @@ table and its choice). The keys:
   a column that the dump does not name, as in an `INSERT` without a
   column list and no `CREATE TABLE` before it, is named by its place
   in the row, such as `(value 2)`;
-- `tables_without_rule`, each with `name` and `rows_removed`;
+- `tables_without_rule`, each with `name` and `rows_removed`, which,
+  with `--prefix`, also without `--strict`, counts the rows of the
+  WordPress secrets that an options or sitemeta table of another prefix
+  lost;
 - `swept_tables`, each with `name`, `rows`, and `values_changed`
   (with `--strict`, only the tables whose whole-table choice is
   `sweep`; a run with one also keeps the `not_checked` line on the hex
@@ -2312,6 +2365,37 @@ Debian and Ubuntu the `time` package.
   built only for another system is checked, and so is code built only
   with cgo for your system. A file built both only with cgo and only
   for another system is not checked yet.
+- The import tests import each golden fixture of
+  `cmd/wanonymizer/testdata/` and its default and `--strict` outputs
+  into MariaDB 11.8, each into a new database; CI runs them on each
+  full check. They skip while `WANONYMIZER_IMPORT_CONTAINER` is unset,
+  so `make check` needs no Docker. To run them, start a MariaDB 11.8
+  container whose root user has an empty password, wait until it
+  accepts connections, and name it in that variable. CI pins the image
+  by its digest in `.github/workflows/ci.yml`; the `mariadb:11.8` tag
+  below can be a later 11.8 patch release, so use CI's image to run
+  what CI runs:
+
+  ```sh
+  docker run --detach --name wanonymizer-mariadb \
+    --env MARIADB_ALLOW_EMPTY_ROOT_PASSWORD=1 mariadb:11.8
+  ready=no
+  for _ in $(seq 60); do
+    if docker exec wanonymizer-mariadb \
+      healthcheck.sh --connect --innodb_initialized; then
+      ready=yes; break
+    fi
+    sleep 2
+  done
+  if [ "$ready" = yes ]; then
+    WANONYMIZER_IMPORT_CONTAINER=wanonymizer-mariadb \
+      go test -count=1 -run '^TestQ003' ./cmd/wanonymizer/
+  else
+    echo "MariaDB was not ready after 2 minutes" >&2
+  fi
+  docker rm --force wanonymizer-mariadb
+  ```
+
 - `make snapshot` builds the release into `./dist/` (archives,
   packages, checksums, and the cask) and publishes nothing.
 

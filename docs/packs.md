@@ -202,7 +202,13 @@ fits (see
 [Taking a built-in table whole](#taking-a-built-in-table-whole)).
 
 A dump table that no pack table fits has no rule: its rows are kept and
-swept, or removed with `--strict`. A dump table whose name ends in a
+swept, or removed with `--strict`. One exception: with `--prefix`, an
+options or sitemeta table of another prefix, such as `wp_options` with
+`--prefix wp_2_`, also loses the rows of the WordPress secrets (the
+keys and salts, `secret_key`, the recovery mode key, salt, and tokens,
+and `mailserver_pass`). That list is the core pack's own, not the key
+rules of a config: a config's key rules neither add a key to it nor
+take one out. A dump table whose name ends in a
 suffix but whose columns the dump does not give (an `INSERT` without a
 column list, and no `CREATE TABLE` before it) stops the run, since the
 tool cannot tell whether the rules apply. A table with an `action` and
@@ -214,8 +220,12 @@ PREFIX plus the suffix, and whose columns the dump does not give, still
 stops the run, as for any other suffix.
 
 In a table that a pack rules, a column that the pack does not name is
-kept and swept with its name, or emptied with `--strict`. A value that a
-rule keeps is still swept.
+kept and swept with its name, or emptied with `--strict`, except in a
+`PRIMARY KEY` or `UNIQUE` key: there each value gets a filler of its
+own, and the run stops when the column is not of a string type, a key
+holds a prefix of it, or it is too short for a free filler (see
+[The sweep](../README.md#the-sweep)). A value that a rule keeps is
+still swept.
 
 ## The pack format
 
@@ -1044,7 +1054,10 @@ its own `match`, which it needs when it has rules (see
 `wp_users` whose `match` and rules name only a plugin's phone column,
 the dump table `wp_users` gets that phone rule and none of core's
 `users` rules: its other columns, the logins and emails included, are
-swept as the columns that no rule names (emptied with `--strict`).
+swept as the columns that no rule names (with `--strict`, emptied, or
+in a `PRIMARY KEY` or `UNIQUE` key given a filler per value or stopping
+the run, as [How a dump table gets its rules](#how-a-dump-table-gets-its-rules)
+says).
 
 **Taking `users` takes its protection.** Core's `users` rules replace
 each login, email, and display name and set every `user_pass` to a

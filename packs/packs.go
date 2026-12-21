@@ -398,6 +398,9 @@ var userOnlyRules = map[Rule]bool{Nickname: true}
 type Pack struct {
 	tables []*Table
 	names  []string // the names of the built-in packs that it holds (Names)
+	// secrets: core.yaml's list of WordPress secrets (secrets.go), nil
+	// for a pack of Load or LoadWithConfig.
+	secrets *secrets
 }
 
 // Names returns the names of the built-in packs that the pack holds, as
@@ -773,7 +776,10 @@ func Builtin() (*Pack, error) {
 		return nil, err
 	}
 	p, _, err := load(docs)
-	return p, err
+	if err != nil {
+		return nil, err
+	}
+	return p, p.withSecrets(docs[0].data)
 }
 
 // BuiltinWithConfig returns the built-in packs, loaded as Builtin loads
@@ -786,7 +792,11 @@ func BuiltinWithConfig(config []byte) (*Pack, []Override, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	return load(append(docs, packDoc{data: config, config: true}))
+	p, ov, err := load(append(docs, packDoc{data: config, config: true}))
+	if err != nil {
+		return nil, nil, err
+	}
+	return p, ov, p.withSecrets(docs[0].data)
 }
 
 // builtinDocs returns the built-in packs in their load order, that of
@@ -969,32 +979,35 @@ func linesOf(data []byte) docLines {
 	if yaml.Load(data, &root) != nil || root.Kind != yaml.DocumentNode || len(root.Content) == 0 {
 		return out
 	}
-	value := func(n *yaml.Node, key string) *yaml.Node {
-		if n.Kind != yaml.MappingNode {
-			return nil
-		}
-		for i := 0; i+1 < len(n.Content); i += 2 {
-			if n.Content[i].Value == key {
-				return n.Content[i+1]
-			}
-		}
-		return nil
-	}
 	doc := root.Content[0]
-	if f := value(doc, "format"); f != nil {
+	if f := mappingValue(doc, "format"); f != nil {
 		out.format = f.Line
 	}
-	if tables := value(doc, "tables"); tables != nil && tables.Kind == yaml.SequenceNode {
+	if tables := mappingValue(doc, "tables"); tables != nil && tables.Kind == yaml.SequenceNode {
 		for _, t := range tables.Content {
 			out.tables = append(out.tables, t.Line)
 			line := 0
-			if a := value(t, "action"); a != nil {
+			if a := mappingValue(t, "action"); a != nil {
 				line = a.Line
 			}
 			out.actions = append(out.actions, line)
 		}
 	}
 	return out
+}
+
+// mappingValue returns the value of a key in a YAML mapping node, or
+// nil when n is nil, is no mapping, or does not hold the key.
+func mappingValue(n *yaml.Node, key string) *yaml.Node {
+	if n == nil || n.Kind != yaml.MappingNode {
+		return nil
+	}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		if n.Content[i].Value == key {
+			return n.Content[i+1]
+		}
+	}
+	return nil
 }
 
 // yamlError returns the error of the YAML library rebuilt at its line,

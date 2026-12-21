@@ -126,6 +126,11 @@ const (
 	// M-005 D-42: the rows of a shop's location rules link by their
 	// columns.
 	reasonLocationColumn = "an INSERT into a table of a shop's tax or shipping rules whose column list leaves out a column that the rules read"
+
+	// Q-003 D-03: with --strict, a key column that no rule names gets a
+	// filler per value.
+	reasonKeyFiller = "with --strict, a value of a PRIMARY KEY or UNIQUE column that no rule names needs a filler of its own, " +
+		"and the column has no room for one"
 )
 
 // stopWait is how long a signal waits for the output to come free, so
@@ -450,6 +455,10 @@ type column struct {
 	name   string
 	length int
 	unique bool
+	// typ is the column's type in lower case, such as "varchar", and
+	// prefix that a key holds it by a prefix of its values only.
+	typ    string
+	prefix bool
 	rule   packs.Rule // "" for a column that no rule names (D-09), or whose fields hold its rules
 	// fields: the rules of the fields of its values, when its rule is
 	// serialized: or json: (Fields not nil), or the literal rule with its
@@ -590,6 +599,12 @@ type run struct {
 	// a table of the pack, by value position (M-004 D-01).
 	sweptRows report.Counts
 	sweptCols []sweptColumn
+	// sweepKey: in the current INSERT of a table without a rule that is
+	// the options or sitemeta table of another prefix, the position of
+	// its key column, whose rows of a WordPress secret leave the output
+	// (Q-004 D-01); else -1. sweepRemoved counts those rows.
+	sweepKey     int
+	sweepRemoved int
 
 	// The current INSERT of a table of the pack.
 	table    *packs.Table
@@ -914,6 +929,9 @@ func (r *run) start(st *dump.Statement) error {
 			return nil
 		}
 		r.sweepInsert(st, defs)
+		if r.prefix != "" {
+			r.sweepSecrets(st.Table, names)
+		}
 		return nil
 	}
 	if r.first {
@@ -1001,6 +1019,7 @@ func (r *run) start(st *dump.Statement) error {
 func (r *run) sweepInsert(st *dump.Statement, defs []column) {
 	r.mode = modeSweep
 	r.sweptRows = report.Counts{}
+	r.sweepKey, r.sweepRemoved = -1, 0
 	byName := make(map[string]column, len(defs))
 	for _, d := range defs {
 		byName[strings.ToLower(d.name)] = d
@@ -1012,8 +1031,118 @@ func (r *run) sweepInsert(st *dump.Statement, defs []column) {
 	r.cols = r.cols[:0]
 	for _, name := range names {
 		d := byName[strings.ToLower(name)]
-		r.cols = append(r.cols, column{name: name, length: d.length, unique: d.unique})
+		r.cols = append(r.cols, column{name: name, length: d.length, unique: d.unique, typ: d.typ, prefix: d.prefix})
 	}
+}
+
+// sweepSecrets begins, after sweepInsert, an INSERT of a table without
+// a rule of another prefix that is an options or sitemeta table without
+// the prefix (packs.Pack.SecretKeyColumn), from the dump table's name
+// and column names: a row whose key is a WordPress secret of core.yaml's
+// list leaves the output, and every other row is kept and swept (Q-004
+// D-01). An INSERT that leaves out the key column is swept whole.
+func (r *run) sweepSecrets(table string, names []string) {
+	key := r.pack.SecretKeyColumn(table, names)
+	if key == "" {
+		return
+	}
+	for i, c := range r.cols {
+		if strings.EqualFold(c.name, key) {
+			r.sweepKey = i
+			break
+		}
+	}
+	r.head.reset()
+	r.between.reset()
+	r.sawRow, r.written = false, 0
+}
+
+// sweepKeyToken handles a token of an INSERT whose rows of a secret key
+// leave the output (sweepSecrets): the tokens outside its rows are held
+// as outside holds them, and a row's tokens until its key, then the row
+// leaves, or its tokens are written as those of any swept row.
+func (r *run) sweepKeyToken(tok dump.Token) error {
+	if tok.Row < 0 {
+		return r.outside(tok)
+	}
+	row := &r.row
+	switch {
+	case tok.Type == dump.TokRowOpen:
+		row.decided, row.drop = false, false
+		row.toks.reset()
+		// The tokens since the row before are this row's separator.
+		row.sep, r.between = r.between, row.sep
+		r.between.reset()
+		r.sawRow = true
+	case tok.Type == dump.TokRowClose:
+		if !row.decided {
+			// A row with no key value: kept and swept.
+			if err := r.keepSweptRow(); err != nil {
+				return err
+			}
+		}
+		if row.drop {
+			r.sweepRemoved++
+			return nil
+		}
+		r.rows++
+		return r.writeToken(tok)
+	case tok.Column == r.sweepKey && !row.decided:
+		if r.pack.Secret(string(tok.Decode())) {
+			row.decided, row.drop = true, true
+			row.toks.reset()
+			row.sep.reset()
+			return nil
+		}
+		if err := r.keepSweptRow(); err != nil {
+			return err
+		}
+	}
+	switch {
+	case row.drop:
+		return nil
+	case !row.decided:
+		if len(row.toks.arena)+len(tok.Raw) > maxHeld {
+			return r.stop(reasonHeldRow, nil)
+		}
+		row.toks.add(tok)
+		return nil
+	case tok.Column >= 0:
+		return r.sweepRowValue(tok)
+	}
+	return r.writeToken(tok)
+}
+
+// keepSweptRow keeps the row of sweepKeyToken that its key keeps:
+// writes the tokens held before it, after the INSERT's head for its
+// first kept row, else after its separator, and then its tokens held so
+// far, each value swept.
+func (r *run) keepSweptRow() error {
+	row := &r.row
+	row.decided = true
+	before := &row.sep
+	if r.written == 0 {
+		before = &r.head
+	}
+	if err := r.flush(before); err != nil {
+		return err
+	}
+	row.sep.reset()
+	r.written++
+	for i, h := range row.toks.toks {
+		tok := row.toks.token(i)
+		var err error
+		if h.col >= 0 {
+			err = r.sweepRowValue(tok)
+		} else {
+			err = r.writeToken(tok)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	row.toks.reset()
+	return nil
 }
 
 // insert sets the rules of the values of an INSERT of a pack table of
@@ -1058,7 +1187,8 @@ func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column, k ki
 		kr, _ := table.Column(name)
 		rule := kr.Rule
 		lower := strings.ToLower(name)
-		c := column{name: name, length: byName[lower].length, unique: byName[lower].unique, rule: rule}
+		d := byName[lower]
+		c := column{name: name, length: d.length, unique: d.unique, typ: d.typ, prefix: d.prefix, rule: rule}
 		if kr.Fields != nil || rule == packs.Literal || rule == packs.EmailSlug {
 			c.fields = kr
 		}
@@ -1347,6 +1477,9 @@ func (r *run) end(st *dump.Statement) {
 		r.rep.RowsEmptiedByChoice(st.Table, r.rows)
 	case r.mode == modeSweep:
 		r.rep.RowsSwept(st.Table, r.rows, r.sweptRows)
+		// The rows of a WordPress secret that left the output (Q-004
+		// D-01).
+		r.rep.RowsRemoved(st.Table, r.sweepRemoved)
 	case r.mode == modeRules && r.kind == kindUsers:
 		r.rep.Rows(st.Table, r.rows)
 	case r.mode == modeRules && r.kind == kindRuled, r.mode == modeKeep:
@@ -1437,8 +1570,9 @@ func (r *run) createTable(st *dump.Statement) {
 	case len(st.Defs) > 0:
 		defs, known = make([]column, len(st.Defs)), true
 		for i, d := range st.Defs {
-			defs[i] = column{name: d.Name, length: d.Length,
-				unique: slices.ContainsFunc(st.Unique, func(u string) bool { return strings.EqualFold(u, d.Name) })}
+			named := func(u string) bool { return strings.EqualFold(u, d.Name) }
+			defs[i] = column{name: d.Name, length: d.Length, typ: d.Type,
+				unique: slices.ContainsFunc(st.Unique, named), prefix: slices.ContainsFunc(st.Prefix, named)}
 		}
 	}
 	if st.IfNotExists && !r.absent[key] || !st.IfNotExists && r.present[key] {
@@ -1680,6 +1814,9 @@ func (r *run) modeToken(tok dump.Token) error {
 		}
 		return nil
 	case modeSweep:
+		if r.sweepKey >= 0 {
+			return r.sweepKeyToken(tok)
+		}
 		if tok.Type == dump.TokRowClose {
 			r.rows++
 		}
@@ -2360,7 +2497,12 @@ func emailSlug(email string) string {
 // emptyColumn writes, with --strict, the value of column c of a decided
 // row that no rule names: a string, a hex literal, or a bit literal
 // empty, as a blob written as hex holds text (M-004 D-02, D-33); a
-// number and NULL as they are.
+// number and NULL as they are. In a column that a PRIMARY KEY or UNIQUE
+// key holds, where empty values would clash, a value gets a filler of
+// its own instead, drawn per value and cut to the column's length
+// (sweep.KeyFiller; Q-003 D-03); where no such filler can import, the
+// run stops (keyFillerRoom). It is counted with the emptied values, as
+// its original is gone.
 func (r *run) emptyColumn(tok dump.Token, c int) error {
 	s := &r.sweptCols[c]
 	s.emptied = true
@@ -2373,7 +2515,44 @@ func (r *run) emptyColumn(tok dump.Token, c int) error {
 		return r.writeToken(tok)
 	}
 	s.empties++
-	return r.writeValue(nil)
+	col := r.cols[c]
+	if !col.unique {
+		return r.writeValue(nil)
+	}
+	if why := keyFillerRoom(col); why != "" {
+		return r.stop(reasonKeyFiller, fmt.Errorf("table %s: column %s: %s", r.stmt.Table, col.name, why))
+	}
+	v, ok := r.sw.KeyFiller(col.length)
+	if !ok {
+		return r.stop(reasonKeyFiller, fmt.Errorf("table %s: column %s: no free filler fits its %d characters",
+			r.stmt.Table, col.name, col.length))
+	}
+	return r.writeValue([]byte(v))
+}
+
+// keyFillerRoom returns why key column col has no room for a filler of
+// sweep.KeyFiller that imports, or "" when it has (Q-003 D-03): a type
+// other than a string type, which would turn the filler into another
+// value or refuse it, or a key on a prefix of its values, where two
+// fillers can share the prefix.
+func keyFillerRoom(col column) string {
+	switch {
+	case col.typ == "":
+		return "its type is unknown"
+	case !stringTypes[col.typ]:
+		return "its type " + col.typ + " is not a string type"
+	case col.prefix:
+		return "a key holds a prefix of its values"
+	}
+	return ""
+}
+
+// stringTypes are the column types whose values a filler of lowercase
+// letters and digits can be (Q-003 D-03).
+var stringTypes = map[string]bool{
+	"char": true, "varchar": true, "binary": true, "varbinary": true,
+	"tinytext": true, "text": true, "mediumtext": true, "longtext": true,
+	"tinyblob": true, "blob": true, "mediumblob": true, "longblob": true,
 }
 
 // sweepColumn writes the value of column c of a decided row, whose rule
