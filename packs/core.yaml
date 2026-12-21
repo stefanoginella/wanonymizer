@@ -374,23 +374,29 @@ tables:
         # of visitors, one per line. Emptied: the copy moderates nothing.
         moderation_keys: empty
         disallowed_keys: empty
-        # The salts and keys, the recovery mode key, salt, and tokens,
-        # the mailbox password, a pending admin email change, the last
-        # update email, and the FTP host and user: secrets or personal
-        # data that core regenerates or needs no more, so their rows are
-        # removed (D-08).
-        auth_key: remove
-        auth_salt: remove
-        secure_auth_key: remove
-        secure_auth_salt: remove
-        logged_in_key: remove
-        logged_in_salt: remove
-        nonce_key: remove
-        nonce_salt: remove
-        secret_key: remove
-        recovery_mode_auth_*: remove
-        recovery_keys: remove
-        mailserver_pass: remove
+        # The WordPress secrets: the salts and keys, the recovery mode
+        # key, salt, and tokens, and the mailbox password. Core
+        # regenerates them or needs them no more, so their rows are
+        # removed (D-08). The list is anchored here (&secrets) and
+        # merged into the sitemeta rules (<<: *secrets), where core
+        # reads the keys and salts as fallbacks on a network: one list
+        # for both tables, so the two cannot drift apart (Q-004).
+        <<: &secrets
+          auth_key: remove
+          auth_salt: remove
+          secure_auth_key: remove
+          secure_auth_salt: remove
+          logged_in_key: remove
+          logged_in_salt: remove
+          nonce_key: remove
+          nonce_salt: remove
+          secret_key: remove
+          recovery_mode_auth_*: remove
+          recovery_keys: remove
+          mailserver_pass: remove
+        # A pending admin email change, the last update email, and the
+        # FTP host and user: personal data that core needs no more, so
+        # their rows are removed (D-08).
         adminhash: remove
         auto_core_update_notified: remove
         ftp_credentials: remove
@@ -943,6 +949,12 @@ tables:
         site_admins:
           serialized:
             "*": login
+        # The WordPress secrets of the options rules (&secrets): the
+        # keys and salts that core reads here as fallbacks on a
+        # network, secret_key, the recovery mode key, salt, and tokens,
+        # and the mailbox password. Their rows are removed (D-08,
+        # Q-004).
+        <<: *secrets
         # A pending admin email change (its hash and the new email), the
         # last update email, and the site transients: removed, each
         # transient with its timeout (D-08).
