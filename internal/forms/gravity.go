@@ -12,12 +12,18 @@ import (
 // file's serialized {path, url, file_name} (R-011, fileupload.php).
 const gfFileType = "fileupload"
 
+// gfRadioType is the type of a Gravity Forms radio field, whose entry
+// value is what it stores for one of its choices, or the answer that the
+// visitor typed in its Other choice (class-gf-field-radio.php).
+const gfRadioType = "radio"
+
 // The keys of a Gravity Forms draft's submission JSON whose properties
 // are input IDs (R-011, forms_model.php:4290-4310).
 var gfDraftKeys = map[string]bool{"submitted_values": true, "partial_entry": true}
 
 // readGravity reads a form's display_meta JSON: each field of its
-// fields list, and of a nested fields list (a repeater's), by its id.
+// fields list, and of a nested fields list (a repeater's), by its id; a
+// radio field with its choices (gravityChoices).
 func readGravity(value []byte) ([]Field, error) {
 	form := object(value)
 	if form == nil {
@@ -31,7 +37,11 @@ func readGravity(value []byte) ([]Field, error) {
 			id, ok := text(f["id"])
 			typ, ok2 := text(f["type"])
 			if ok && ok2 && isDigits(id) {
-				out = append(out, Field{Key: id, Type: typ})
+				field := Field{Key: id, Type: typ}
+				if packs.LowerASCII(typ) == gfRadioType {
+					field.Choices = gravityChoices(f["choices"])
+				}
+				out = append(out, field)
 			}
 			if nested, ok := f["fields"]; ok {
 				walk(nested)
@@ -40,6 +50,25 @@ func readGravity(value []byte) ([]Field, error) {
 	}
 	walk(form["fields"])
 	return out, nil
+}
+
+// gravityChoices returns what an entry stores for each choice of a radio
+// field's choices list: its value, and its text, which Gravity Forms
+// stores where the value is empty and the field's choice values are off
+// (class-gf-field-radio.php, get_radio_choices); both are admin text. It
+// is never nil: a radio field with no choices list has no choice, so
+// each of its values is a typed answer.
+func gravityChoices(list json.RawMessage) []string {
+	out := []string{}
+	for _, raw := range array(list) {
+		c := object(raw)
+		for _, k := range []string{"value", "text"} {
+			if v, ok := text(c[k]); ok && v != "" {
+				out = append(out, v)
+			}
+		}
+	}
+	return out
 }
 
 // locateGravity reads where a Gravity Forms entry value sits: an entry

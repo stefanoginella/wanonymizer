@@ -971,6 +971,7 @@ entries (see [The first pass and the names](#the-first-pass-and-the-names)).
 | a website | an address under `https://example.com` |
 | a file or image upload (Gravity Forms' URL and its `{path, url, file_name}` row, WPForms' `file`, `file_original`, and `file_user_name`, Fluent Forms' `ff-<md5>-ff-<name>`), and Gravity Forms' signature file | its scheme, host, and folders kept, its file name a new one of 16 lower-case letters and digits, the same for the same original name everywhere in the run, and its extension kept when it is a known file type, such as `.pdf` or `.jpg`, else dropped; a query or fragment after it dropped. The file is not in the dump, so the link opens nothing on the copy either way |
 | a choice, number, rating, consent, product, quantity, date, or time | kept, and swept |
+| a Gravity Forms radio value that is no choice of its field, such as the answer that a visitor typed in its Other choice, whether the field's Other choice is on or not | ASCII filler words of the original's length in bytes |
 | a password, a card field (the masked number, the cardholder's name, the expiry, and WPForms' whole card block; Gravity Forms' card type is kept), a captcha response, a Ninja Forms signature (a typed name or a drawn image), and WPForms' protection hash of a file | emptied |
 | a value of a type that the pack does not map, such as an add-on's field, of a field deleted from its form, or of a form with no definition in the dump | ASCII filler words of the original's length in bytes; the report counts these values |
 
@@ -1114,7 +1115,8 @@ and can still point to a person together with other records:
   a name or an address in it too.
 - Choices, numbers, consents, and dates stay, beyond what the sweep
   finds: a date of birth in a date field, or a choice that names a
-  person, stays. So do the gateway IDs of the forms' payments
+  person, stays (a Gravity Forms radio value that is no choice of its
+  field becomes filler). So do the gateway IDs of the forms' payments
   (Gravity Forms' transaction and Stripe IDs, WPForms' transaction,
   customer, and subscription IDs, Fluent Forms' charge, intent,
   customer, and subscription IDs, Ninja Forms' PayPal IDs), and the

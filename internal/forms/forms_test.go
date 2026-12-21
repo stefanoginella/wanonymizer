@@ -1,6 +1,7 @@
 package forms_test
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -113,7 +114,7 @@ func TestReadGivesEachFieldOfADefinitionItsKeyAndType(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Read: %v", err)
 			}
-			if !slices.Equal(got, tc.want) {
+			if !slices.EqualFunc(got, tc.want, func(a, b forms.Field) bool { return reflect.DeepEqual(a, b) }) {
 				t.Errorf("Read:\n got %+v\nwant %+v", got, tc.want)
 			}
 		})
@@ -160,7 +161,7 @@ func runLookups(t *testing.T, table *forms.Table, cases []lookupCase) {
 	t.Helper()
 	for _, tc := range cases {
 		got, status := table.Lookup(tc.form, tc.where)
-		if got != tc.want || status != tc.status {
+		if !reflect.DeepEqual(got, tc.want) || status != tc.status {
 			t.Errorf("%s: Lookup = %+v, %d; want %+v, %d", tc.name, got, status, tc.want, tc.status)
 		}
 	}
@@ -202,6 +203,35 @@ func TestLookupTypesGravityFormsEntryValues(t *testing.T) {
 		{"three-part key", "1", forms.Where{Key: "1.3.1"}, forms.Field{}, forms.NotEntry},
 		{"deleted field", "1", forms.Where{Key: "99"}, forms.Field{}, forms.NoField},
 		{"form with no definition", "2", forms.Where{Key: "1.3"}, forms.Field{}, forms.NoForm},
+	})
+}
+
+// Q-005.AC-01 (D-01), the edge cases of the reader that the golden test
+// does not reach: a Gravity Forms radio value is a choice by the value or
+// by the text of a choice (Gravity Forms stores the text where the value
+// is empty), and by a choice of any definition of its form (a revision);
+// a radio field with no choices list has no choice; an empty value is no
+// typed answer. Any other value has the input other.
+func TestLookupGivesARadioValueThatIsNoChoiceOfItsFieldTheInputOther(t *testing.T) {
+	table := forms.NewTable(packs.GravityForms)
+	table.Add("1", mustRead(t, packs.GravityForms, forms.Definition{Value: []byte(`{"fields":[` +
+		`{"type":"radio","id":3,"choices":[{"text":"Kcnry morning","value":""},{"text":"Kcnry evening","value":"kcnry-evening"}]},` +
+		`{"type":"Radio","id":4},{"type":"text","id":5}]}`)}))
+	table.Add("1", mustRead(t, packs.GravityForms, forms.Definition{Value: []byte(`{"fields":[` +
+		`{"type":"radio","id":3,"choices":[{"text":"Kcnry night","value":"kcnry-night"}]}]}`)}))
+	radio3 := forms.Field{Key: "3", Type: "radio"}
+	other3 := forms.Field{Key: "3", Type: "radio", Input: forms.OtherInput}
+	runLookups(t, table, []lookupCase{
+		{"choice by its text", "1", forms.Where{Key: "3", Value: "Kcnry morning"}, radio3, forms.Found},
+		{"choice by its value", "1", forms.Where{Key: "3", Value: "kcnry-evening"}, radio3, forms.Found},
+		{"text of a choice with a value", "1", forms.Where{Key: "3", Value: "Kcnry evening"}, radio3, forms.Found},
+		{"choice of the other definition", "1", forms.Where{Path: []string{"partial_entry", "3"}, Value: "kcnry-night"}, radio3, forms.Found},
+		{"typed answer", "1", forms.Where{Key: "3", Value: "Rcnry typed"}, other3, forms.Found},
+		{"typed answer in a draft", "1", forms.Where{Path: []string{"submitted_values", "3"}, Value: "Rcnry typed"}, other3, forms.Found},
+		{"empty value", "1", forms.Where{Key: "3"}, radio3, forms.Found},
+		{"radio with no choices list", "1", forms.Where{Key: "4", Value: "Rcnry typed"},
+			forms.Field{Key: "4", Type: "Radio", Input: forms.OtherInput}, forms.Found},
+		{"field with no choices", "1", forms.Where{Key: "5", Value: "Rcnry typed"}, forms.Field{Key: "5", Type: "text"}, forms.Found},
 	})
 }
 
