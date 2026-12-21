@@ -2189,9 +2189,9 @@ name of a replaced rule, each occurrence of an entry of the always or
 the never list, in any ASCII case and whole word or not, shows as a
 mask of its length: `zentrino_banner` shows as `********_banner`. The
 mask is never the entry's filler, which the output's values hold, so a
-reader of both cannot map the filler back to its entry.
-An error that stops a run can name a table or a column of the dump as
-it is, and so can hold a word of either list.
+reader of both cannot map the filler back to its entry. An error that
+stops a run and names a table or a column of the dump masks each entry
+of either list in that name the same way.
 
 ### What it does not cover yet
 

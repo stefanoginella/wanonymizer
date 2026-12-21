@@ -1237,9 +1237,9 @@ The mask is never the entry's filler, which the output's values hold,
 so a reader of both cannot map the filler back to its entry. The
 report masks more than the output: the output keeps `zentrino_banner`
 as it is, as the always list replaces whole words only, and it does
-not read table and column names. An error that stops a run can name a
-table or a column of the dump as it is, and so can hold a word of
-either list.
+not read table and column names. An error that stops a run and names
+a table or a column of the dump masks each entry of either list in
+that name the same way.
 The output itself holds the values that the never list kept, by design.
 
 ## What the report shows

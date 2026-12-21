@@ -1006,7 +1006,7 @@ func (r *run) start(st *dump.Statement) error {
 		// fit every address (D-42).
 		for _, c := range []string{l.ID, l.Country, l.State, l.Code, l.Type} {
 			if c != "" && !slices.ContainsFunc(values, func(n string) bool { return strings.EqualFold(n, c) }) {
-				return r.stop(reasonLocationColumn, fmt.Errorf("table %s: column %s", st.Table, c))
+				return r.stop(reasonLocationColumn, fmt.Errorf("table %s: column %s", r.errName(st.Table), r.errName(c)))
 			}
 		}
 		if !r.first {
@@ -1336,7 +1336,7 @@ func elseHash(kr packs.KeyRule, tok dump.Token) bool {
 func (r *run) hashValue(tok dump.Token, column string, limit int) error {
 	v, err := r.replace(packs.Hash, tok.Decode(), limit, r.stmt.Charset())
 	if err != nil {
-		return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", column, err))
+		return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", r.errName(column), err))
 	}
 	return r.writeValue(v)
 }
@@ -2122,7 +2122,7 @@ func (r *run) decide() error {
 			if forms.FileRowKey(r.fcols.blocks[fkey].f.Reader, string(key)) {
 				fk, err := r.fileRowKey(string(key))
 				if err != nil {
-					return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", r.cols[r.keyCol].name, err))
+					return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", r.errName(r.cols[r.keyCol].name), err))
 				}
 				row.fileKey = fk
 			}
@@ -2432,7 +2432,7 @@ func (r *run) value(tok dump.Token, c int) error {
 	// connection charset.
 	v, err := r.replaceText(rule, fields.Value, tok.Decode(), r.cols[c].length, r.stmt.Charset())
 	if err != nil {
-		return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", r.cols[c].name, err))
+		return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", r.errName(r.cols[c].name), err))
 	}
 	return r.writeValue(v)
 }
@@ -2449,7 +2449,7 @@ func (r *run) sweptTextColumn(tok dump.Token, c int, rule packs.Rule) error {
 	p := place{limit: col.length, kept: true, unique: col.unique, cs: r.stmt.Charset()}
 	v, counts, err := r.sweptText(rule, tok.Decode(), p, func() { r.rep.UnreadableColumn(r.stmt.Table, col.name) })
 	if err != nil {
-		return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", col.name, err))
+		return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", r.errName(col.name), err))
 	}
 	s := &r.sweptCols[c]
 	if tok.Type == dump.TokString {
@@ -2476,7 +2476,7 @@ func (r *run) emailSlugColumn(c int, source string) error {
 	}
 	email, err := r.email(string(orig), r.cols[src].length)
 	if err != nil {
-		return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", r.cols[c].name, err))
+		return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", r.errName(r.cols[c].name), err))
 	}
 	v := emailSlug(email)
 	if limit := r.cols[c].length; limit > 0 && len(v) > limit {
@@ -2538,12 +2538,12 @@ func (r *run) emptyColumn(tok dump.Token, c int) error {
 		return r.writeValue(nil)
 	}
 	if why := keyFillerRoom(col); why != "" {
-		return r.stop(reasonKeyFiller, fmt.Errorf("table %s: column %s: %s", r.stmt.Table, col.name, why))
+		return r.stop(reasonKeyFiller, fmt.Errorf("table %s: column %s: %s", r.errName(r.stmt.Table), r.errName(col.name), why))
 	}
 	v, ok := r.sw.KeyFiller(col.length)
 	if !ok {
 		return r.stop(reasonKeyFiller, fmt.Errorf("table %s: column %s: no free filler fits its %d characters",
-			r.stmt.Table, col.name, col.length))
+			r.errName(r.stmt.Table), r.errName(col.name), col.length))
 	}
 	return r.writeValue([]byte(v))
 }
@@ -2632,7 +2632,7 @@ func (r *run) keyValue(tok dump.Token) error {
 		v, counts, err := r.sweptText(kr.Rule, tok.Decode(), p, func() { r.rep.Unreadable(r.stmt.Table, r.row.keyName) })
 		r.valueUser, r.formNames = nil, false
 		if err != nil {
-			return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", col.name, err))
+			return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", r.errName(col.name), err))
 		}
 		r.row.swept.Add(counts)
 		r.row.sweptInside = true
@@ -2646,7 +2646,7 @@ func (r *run) keyValue(tok dump.Token) error {
 		v, err := r.replaceText(kr.Rule, kr.Value, tok.Decode(), col.length, r.stmt.Charset())
 		r.valueUser, r.formNames = nil, false
 		if err != nil {
-			return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", col.name, err))
+			return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", r.errName(col.name), err))
 		}
 		return r.writeValue(v)
 	}
@@ -2752,7 +2752,7 @@ func (r *run) fieldsValue(tok dump.Token, column string, kr packs.KeyRule, p pla
 		ferr = err
 	}
 	if ferr != nil {
-		return report.Counts{}, false, r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", column, ferr))
+		return report.Counts{}, false, r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", r.errName(column), ferr))
 	}
 	for range did.unreadable {
 		unreadable()
@@ -3691,6 +3691,16 @@ func (r *run) reasonReplace() string {
 		return reasonReplace
 	}
 	return reasonReplaceRow
+}
+
+// errName returns a table or column name of the dump as a stop error
+// gives it: with each occurrence of an entry of the config's always or
+// never list as a mask of its length, whole word or not (Q-006 AC-03).
+func (r *run) errName(name string) string {
+	if r.names == nil {
+		return name
+	}
+	return r.names.Name(name)
 }
 
 // stop returns the error of the current statement: its input, line, and
