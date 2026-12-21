@@ -272,24 +272,28 @@ tables:
   # WeChat Pay's QR code (wechat_pay_display_qr_code data,
   # image_url_png, image_url_svg, and image_data_url); and since Q-007
   # (D-02, R-013) Alipay's app values (alipay_handle_redirect native_url
-  # and native_data), the QR data and images of Swish
-  # (swish_handle_redirect_or_display_qr_code qr_code.data,
-  # qr_code.image_url_png, qr_code.image_url_svg), of PayNow, PromptPay,
-  # and Pix (paynow_display_qr_code, promptpay_display_qr_code, and
+  # and native_data), Swish's mobile authorization URL and QR data and
+  # images (swish_handle_redirect_or_display_qr_code mobile_auth_url,
+  # qr_code.data, qr_code.image_url_png, qr_code.image_url_svg), the QR
+  # data and images of PayNow, PromptPay, and Pix
+  # (paynow_display_qr_code, promptpay_display_qr_code, and
   # pix_display_qr_code data, image_url_png, image_url_svg), and of UPI
   # (upi_handle_redirect_or_display_qr_code qr_code.image_url_png and
   # image_url_svg), WeChat Pay's app values (wechat_pay_redirect_to_ios_app
   # native_url, and each value of wechat_pay_redirect_to_android_app:
   # app_id, nonce_str, package, partner_id, prepay_id, sign, timestamp),
-  # and the voucher numbers of Konbini
-  # (konbini_display_details.stores.*.confirmation_number, every store),
-  # Multibanco (multibanco_display_details.reference), and OXXO
-  # (oxxo_display_details.number): on fixed paths at the event's object,
-  # where Stripe puts next_action, as a recursive pdf, url, data, or
-  # number would empty other values. Alipay's return_url is the shop's
-  # URL, and a bank transfer's financial_addresses name the account that
-  # receives the transfer, not the payer's: both are kept and swept
-  # (D-02). The request of the metadata hook holds no next_action.
+  # the voucher numbers of Konbini (konbini_display_details.stores.*
+  # confirmation_number and payment_code, every store), Multibanco
+  # (multibanco_display_details.reference), and OXXO
+  # (oxxo_display_details.number), and a bank transfer's reference
+  # (display_bank_transfer_instructions.reference), the code that
+  # matches a transfer to the payment: on fixed paths at the event's
+  # object, where Stripe puts next_action, as a recursive pdf, url, data,
+  # number, or reference would empty other values. Alipay's return_url
+  # is the shop's URL, and a bank transfer's financial_addresses name
+  # the account that receives the transfer, not the payer's: both are
+  # kept and swept (D-02). The request of the metadata hook holds no
+  # next_action.
   # The rest (event, charge, intent, customer IDs, the order ID and
   # key, the signature) is kept and swept.
   - suffix: actionscheduler_actions
@@ -373,6 +377,7 @@ tables:
               notification.data.object.next_action.wechat_pay_display_qr_code.image_data_url: empty
               notification.data.object.next_action.alipay_handle_redirect.native_url: empty
               notification.data.object.next_action.alipay_handle_redirect.native_data: empty
+              notification.data.object.next_action.swish_handle_redirect_or_display_qr_code.mobile_auth_url: empty
               notification.data.object.next_action.swish_handle_redirect_or_display_qr_code.qr_code.data: empty
               notification.data.object.next_action.swish_handle_redirect_or_display_qr_code.qr_code.image_url_png: empty
               notification.data.object.next_action.swish_handle_redirect_or_display_qr_code.qr_code.image_url_svg: empty
@@ -396,8 +401,10 @@ tables:
               notification.data.object.next_action.wechat_pay_redirect_to_android_app.sign: empty
               notification.data.object.next_action.wechat_pay_redirect_to_android_app.timestamp: empty
               notification.data.object.next_action.konbini_display_details.stores.*.confirmation_number: empty
+              notification.data.object.next_action.konbini_display_details.stores.*.payment_code: empty
               notification.data.object.next_action.multibanco_display_details.reference: empty
               notification.data.object.next_action.oxxo_display_details.number: empty
+              notification.data.object.next_action.display_bank_transfer_instructions.reference: empty
               notification.data.object.charges.data.*.card.id: empty
               notification.data.object.card.id: empty
               notification.data.object.billing_details.address.country: keep
@@ -493,6 +500,7 @@ tables:
               notification.data.object.next_action.wechat_pay_display_qr_code.image_data_url: empty
               notification.data.object.next_action.alipay_handle_redirect.native_url: empty
               notification.data.object.next_action.alipay_handle_redirect.native_data: empty
+              notification.data.object.next_action.swish_handle_redirect_or_display_qr_code.mobile_auth_url: empty
               notification.data.object.next_action.swish_handle_redirect_or_display_qr_code.qr_code.data: empty
               notification.data.object.next_action.swish_handle_redirect_or_display_qr_code.qr_code.image_url_png: empty
               notification.data.object.next_action.swish_handle_redirect_or_display_qr_code.qr_code.image_url_svg: empty
@@ -516,8 +524,10 @@ tables:
               notification.data.object.next_action.wechat_pay_redirect_to_android_app.sign: empty
               notification.data.object.next_action.wechat_pay_redirect_to_android_app.timestamp: empty
               notification.data.object.next_action.konbini_display_details.stores.*.confirmation_number: empty
+              notification.data.object.next_action.konbini_display_details.stores.*.payment_code: empty
               notification.data.object.next_action.multibanco_display_details.reference: empty
               notification.data.object.next_action.oxxo_display_details.number: empty
+              notification.data.object.next_action.display_bank_transfer_instructions.reference: empty
               notification.data.object.charges.data.*.card.id: empty
               notification.data.object.card.id: empty
               notification.data.object.billing_details.address.country: keep
