@@ -3,8 +3,10 @@ id: Q-007
 title: WooCommerce pack gaps
 type: feature
 rigor: strict
-status: defined
+status: building
 spec_hash: 7f96c783be6b90186965e1cce153b6c371fa8e2a0f802974afbda65514ae8314
+ac_test_commits:
+  - 2629ec4eb22cebc91acfd90797e18429585e0642 7f96c783be6b
 ---
 
 ## Spec
@@ -20,6 +22,18 @@ The WooCommerce, Subscriptions, Stripe, and PayPal Payments packs leave some pla
 ## Route
 
 quick
+
+## Checklist
+
+- [ ] AC-01: WooCommerce and Subscriptions places get their rules
+- [ ] AC-02: Stripe payment values emptied, and the options kept
+- [ ] AC-03: PayPal session places and 2.x settings get their rules
+- [ ] review
+- [ ] verify
+
+## AC tests
+
+- 2629ec4: go test ./cmd/wanonymizer/ -run '^TestQ007' -count=1 → 11 failing: each rule is missing (the reset proof and `_stripe_multibanco` reference only swept, the CC and BCC and the PayPal session places kept, and the keep options removed under `--strict`)
 
 ## Decisions
 
