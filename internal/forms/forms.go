@@ -224,8 +224,9 @@ func (t *Table) Add(form string, fields []Field) {
 // w, with its type and input, and Found; or a status that tells why it
 // has none. The input is the one of where the value sits, else the
 // field's own (Contact Form 7's autocomplete:); a non-empty value
-// (w.Value) of a field with choices that is none of them has the input
-// OtherInput. Where the storage alone gives the type (a Gravity Forms
+// (w.Value) of a field with choices that is none of them, with the
+// spaces at its ends trimmed as Gravity Forms trims a posted value
+// (gfTrim), has the input OtherInput. Where the storage alone gives the type (a Gravity Forms
 // file row), the value is Found with no field key, the form's definition
 // read or not. Where each reader's entry values sit:
 //
@@ -278,8 +279,10 @@ func (t *Table) Lookup(form string, w Where) (Field, Status) {
 	if in == "" {
 		in = e.input
 	}
-	if _, ok := e.choices[w.Value]; e.choices != nil && w.Value != "" && !ok {
-		in = OtherInput
+	if e.choices != nil && w.Value != "" {
+		if _, ok := e.choices[gfTrim(w.Value)]; !ok {
+			in = OtherInput
+		}
 	}
 	return Field{Key: r.field, Type: e.typ, Input: in}, Found
 }

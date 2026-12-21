@@ -2,6 +2,7 @@ package forms
 
 import (
 	"encoding/json"
+	"html"
 	"strings"
 
 	"github.com/stefanoginella/wanonymizer/packs"
@@ -55,20 +56,116 @@ func readGravity(value []byte) ([]Field, error) {
 // gravityChoices returns what an entry stores for each choice of a radio
 // field's choices list: its value, and its text, which Gravity Forms
 // stores where the value is empty and the field's choice values are off
-// (class-gf-field-radio.php, get_radio_choices); both are admin text. It
-// is never nil: a radio field with no choices list has no choice, so
-// each of its values is a typed answer.
+// (class-gf-field-radio.php, get_radio_choices); both are admin text.
+// Each is in two forms, the spaces at its ends trimmed (gfTrim): as
+// display_meta holds it, which Gravity Forms' own matcher compares
+// (forms_model.php, maybe_trim_input of the choice value); and with its
+// HTML entities decoded (gfEntities), as the browser posts it from the
+// form's value attribute (kses stores a text's & as &amp;). It is never
+// nil: a radio field with no choices list has no choice, so each of its
+// values is a typed answer.
 func gravityChoices(list json.RawMessage) []string {
 	out := []string{}
 	for _, raw := range array(list) {
 		c := object(raw)
 		for _, k := range []string{"value", "text"} {
-			if v, ok := text(c[k]); ok && v != "" {
-				out = append(out, v)
+			v, ok := text(c[k])
+			if !ok {
+				continue
+			}
+			for _, f := range []string{gfTrim(v), gfTrim(gfEntities(v))} {
+				if f != "" && (len(out) == 0 || out[len(out)-1] != f) {
+					out = append(out, f)
+				}
 			}
 		}
 	}
 	return out
+}
+
+// gfTrim returns s without the characters that PHP's trim() strips at
+// its ends, as Gravity Forms trims a posted value before it stores it
+// (forms_model.php, maybe_trim_input).
+func gfTrim(s string) string {
+	return strings.Trim(s, " \t\n\r\x00\x0b")
+}
+
+// gfEntities returns s with each HTML character reference that ends in
+// a semicolon decoded, as the browser decodes the value attribute that
+// WordPress writes with esc_attr: esc_attr keeps such a reference and
+// writes any other & as &amp;, so the browser posts that & as it is.
+func gfEntities(s string) string {
+	if !strings.Contains(s, "&") {
+		return s
+	}
+	var b strings.Builder
+	for {
+		i := strings.IndexByte(s, '&')
+		if i < 0 {
+			b.WriteString(s)
+			return b.String()
+		}
+		b.WriteString(s[:i])
+		s = s[i:]
+		n := entityLen(s)
+		if n == 0 {
+			b.WriteByte('&')
+			s = s[1:]
+			continue
+		}
+		ref := s[:n]
+		d := html.UnescapeString(ref)
+		// A name that HTML does not know whole stays as it is: a known
+		// shorter name at its start (&notit; reads as &not;) is no
+		// reference here, as esc_attr would escape its &.
+		if d == ref || strings.HasSuffix(d, ";") && ref != "&semi;" {
+			b.WriteByte('&')
+			s = s[1:]
+			continue
+		}
+		b.WriteString(d)
+		s = s[n:]
+	}
+}
+
+// entityLen returns the length of the character reference at the start
+// of s that ends in a semicolon (&name;, &#digits;, &#xhex;), else 0.
+func entityLen(s string) int {
+	i := 1
+	switch {
+	case strings.HasPrefix(s, "&#x") || strings.HasPrefix(s, "&#X"):
+		i = 3
+		for i < len(s) && isHexDigit(s[i]) {
+			i++
+		}
+		if i == 3 {
+			return 0
+		}
+	case strings.HasPrefix(s, "&#"):
+		i = 2
+		for i < len(s) && isDigit(s[i]) {
+			i++
+		}
+		if i == 2 {
+			return 0
+		}
+	default:
+		for i < len(s) && (isDigit(s[i]) || s[i]|0x20 >= 'a' && s[i]|0x20 <= 'z') {
+			i++
+		}
+		if i == 1 {
+			return 0
+		}
+	}
+	if i < len(s) && s[i] == ';' {
+		return i + 1
+	}
+	return 0
+}
+
+// isHexDigit reports whether c is a hex digit.
+func isHexDigit(c byte) bool {
+	return isDigit(c) || c|0x20 >= 'a' && c|0x20 <= 'f'
 }
 
 // locateGravity reads where a Gravity Forms entry value sits: an entry
