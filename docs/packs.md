@@ -678,7 +678,7 @@ What each reader reads, and what it calls a field's type and input:
 
 | Reader | Definitions | Entries | Type and input |
 |---|---|---|---|
-| `gravity-forms` | `display_meta` of `gf_form_meta`, by `form` | the keys of `gf_entry_meta`, by `form` and `entry`: a key `N` or `N.k` is field N, input k, and a key of 128 hex digits is a file's `{path, url, file_name}` row, of the type `fileupload`, whose key, the SHA-512 of its URL, becomes the SHA-512 of its new URL; the `submission` JSON of `gf_draft_submissions` (an input ID under `submitted_values` or `partial_entry`, or under `submitted_values` a field ID whose object holds its inputs); and the submitter of each `gf_entry` | the field's `type`; the input is the part of the input ID after the dot (`3` of `1.3`) |
+| `gravity-forms` | `display_meta` of `gf_form_meta`, by `form` | the keys of `gf_entry_meta`, by `form` and `entry`: a key `N` or `N.k` is field N, input k, and a key of 128 hex digits is a file's `{path, url, file_name}` row, of the type `fileupload`, whose key, the SHA-512 of its URL, becomes the SHA-512 of its new URL; the `submission` JSON of `gf_draft_submissions` (an input ID under `submitted_values` or `partial_entry`, or under `submitted_values` a field ID whose object holds its inputs); and the submitter of each `gf_entry` | the field's `type`; the input is the part of the input ID after the dot (`3` of `1.3`); a non-empty value of a `radio` field that is no choice of its field (neither the `value` nor the `text` of a choice in the field's `choices`, both sides with the spaces at their ends trimmed and a choice also with its HTML entities such as `&amp;` decoded, as Gravity Forms stores a posted choice), such as a typed Other answer, has the input `other`. The choices come only from the form's current `display_meta`, not from `gf_form_revisions`, so in an older entry the stored value of a choice that was later renamed or removed has the input `other` too |
 | `ninja-forms` | a row of `nf3_fields` (`field` its ID, `value` its type), and a repeater's `fields` setting in `nf3_field_meta` (`field` the repeater's ID; the pack reads every key of `nf3_field_meta`, so each setting is kept byte for byte) | the postmeta keys `_field_<digits>` of a submission (`nf_sub` post) | the type of `nf3_fields`, of a repeater's child in its repeater's setting; no input |
 | `fluent-forms` | `form_fields` of `fluentform_forms`, by `form` | the `response` JSON of `fluentform_submissions` and of the drafts, and the rows of `fluentform_entry_details` (`field`, `input`), by `form` | the field's `element`; the input is the sub-field name (`first_name`, `address_line_1`) |
 | `contact-form-7` | the form tags of the `_form` key of each contact form (`wpcf7_contact_form` post) in postmeta, one table of tag names per site | Flamingo's postmeta keys `_field_<name>` of a message (`flamingo_inbound` post), and the values by name of its `_fields` key, which an older Flamingo kept | the tag's type without its `*` (`text`, `email`, `tel`); the input is the value of its `autocomplete:` option (`name` in `[text* your-name autocomplete:name]`) |
@@ -1230,16 +1230,16 @@ line can hold a word of a list, while one of its own keys, `format`,
 `always`, or `never`, is named when it is twice in the file. The names
 that the report prints, of a table, a key, or a column of the dump, and
 of a built-in rule that the config replaced, hold no entry of the
-always list: each occurrence of an entry in them, in any ASCII case and
-whole word or not, such as `Zentrino` in `zentrino_banner`, shows the
-entry's filler in its place, or a mask of its length where a filler
-cannot take it, as where two entries overlap. The report masks more
-than the output: the output keeps `zentrino_banner` as it is, as the
-list replaces whole words only, and it does not read table and column
-names. An entry of the never list in such a name is not masked: the
-report prints the name as it is. An error that stops a run can name a
-table or a column of the dump as it is, and so can hold a word of
-either list.
+always or the never list: each occurrence of an entry in them, in any
+ASCII case and whole word or not, such as `Zentrino` in
+`zentrino_banner`, shows as a mask of its length, `********_banner`.
+The mask is never the entry's filler, which the output's values hold,
+so a reader of both cannot map the filler back to its entry. The
+report masks more than the output: the output keeps `zentrino_banner`
+as it is, as the always list replaces whole words only, and it does
+not read table and column names. An error that stops a run and names
+a table or a column of the dump masks each entry of either list in
+that name the same way.
 The output itself holds the values that the never list kept, by design.
 
 ## What the report shows
@@ -1428,15 +1428,17 @@ for the five extension packs (each value and the risk that stays in
 
 - Subscriptions: a subscription (`shop_subscription`, in HPOS and as a
   legacy post) gets the order rules of the WooCommerce pack. It
-  replaces a gift recipient's email and the recipients of its admin
-  emails; empties the external trigger token, the PayPal API usernames
-  and profile IDs it keeps in options, PayPal Standard subscription
+  replaces a gift recipient's email, the recipients of its admin
+  emails, and the CC and BCC of each of its emails; empties the
+  external trigger token, the PayPal API usernames and profile IDs it
+  keeps in options, PayPal Standard subscription
   profile IDs, and a deleted gift recipient's data; writes the fixed
   `https://example_[wc_subscriptions_siteurl]_.invalid` into its
   staging lock (the literal rule), so that every copy is a duplicate
   site whose renewals are manual; and keeps the schedule dates, the
-  statuses, the links between subscriptions and orders, and its
-  tables, swept.
+  statuses, the links between subscriptions and orders, its failed
+  scheduled actions and early renewal locks (also with `--strict`),
+  and its tables, swept.
 - Stripe: it empties the payment method IDs (`pm_`, `src_`, `card_`),
   the API keys, webhook secrets, and OAuth refresh tokens, and a saved
   method's fingerprint, birth date, and cashtag; replaces a saved
@@ -1448,8 +1450,8 @@ for the five extension packs (each value and the risk that stays in
   `empty-all` on a recursive path, its ID and the customer and charge
   IDs inside it included, as these IDs stay at their own places, a
   legacy card's ID (`card_`) in an event's charge (`card.id`) or
-  customer (`default_source`, and the `sources` list whole), and
-  the receipt URLs, the hosted voucher and
+  customer (`default_source` and `default_card`, and the `sources` and
+  `cards` lists whole), and the receipt URLs, the hosted voucher and
   instructions URLs, a cashtag, a tax ID, and the last 4 digits of an
   IBAN; in an event, empties the `next_action` of the event's object:
   a Boleto's voucher PDF (`boleto_display_details.pdf`), the
@@ -1463,26 +1465,71 @@ for the five extension packs (each value and the risk that stays in
   (`alipay_handle_redirect.url`), Cash App's authorization URL and QR
   code images (`cashapp_handle_redirect_or_display_qr_code`
   `mobile_auth_url`, `qr_code.image_url_png`, `qr_code.image_url_svg`),
-  and WeChat Pay's QR code (`wechat_pay_display_qr_code` `data`,
-  `image_url_png`, `image_url_svg`, `image_data_url`); removes its
+  WeChat Pay's QR code (`wechat_pay_display_qr_code` `data`,
+  `image_url_png`, `image_url_svg`, `image_data_url`), Alipay's app
+  values (`alipay_handle_redirect` `native_url`, `native_data`), Swish's
+  authorization URL
+  (`swish_handle_redirect_or_display_qr_code.mobile_auth_url`), the QR
+  code data and images of Swish, PayNow, PromptPay, and Pix, only the
+  QR code images of UPI (`qr_code.image_url_png` and `image_url_svg`),
+  WeChat Pay's app values
+  (`wechat_pay_redirect_to_ios_app.native_url` and each value of
+  `wechat_pay_redirect_to_android_app`), the Konbini, Multibanco, and
+  OXXO voucher numbers (`konbini_display_details.stores.*`
+  `confirmation_number` and `payment_code`,
+  `multibanco_display_details.reference`,
+  `oxxo_display_details.number`), and a bank transfer's reference
+  (`display_bank_transfer_instructions.reference`), the code that
+  matches the transfer to the payment, while the account that receives
+  the transfer (`financial_addresses`) is kept and swept; empties the
+  `reference` of an
+  order's `_stripe_multibanco` and the `client_secret` of the
+  session's `wc_stripe_checkout_session`; removes its
   caches and transients and the plain-text `account_password` of older
   versions; and keeps the customer, intent, charge, checkout session,
-  mandate, and refund IDs. A city or postcode at a place of an event
+  mandate, and refund IDs, and its webhook and OAuth state
+  (`wc_stripe_wh_*`, `wc_stripe_oauth_*`, `wc_stripe_test_oauth_*`)
+  and a payment method's settings
+  (`woocommerce_stripe_<method>_settings`, named exactly for each of
+  the 19 methods that Stripe 11.3.0 deletes when it is uninstalled),
+  also with `--strict`; another plugin's option of the same shape has
+  no rule. A city or postcode at a place of an event
   that no rule names is left to the sweep, and so is the ID of an event
   whose own object is a payment method or a source.
 - PayPal Payments: it replaces the payer's, contact, and billing
-  emails and phones, the merchant email, a saved account's email, and
-  the payer and checkout form fields of the session's `ppcp` value;
+  emails and phones, the merchant emails (also the `_production` and
+  `_sandbox` ones of the 2.x `woocommerce-ppcp-settings`), a saved
+  account's email, and in the session's `ppcp` value the payer, the
+  shipping of each purchase unit (`purchase_units.*.shipping`: its
+  name, email, phone, and address, read in each unit on its own), and
+  the checkout form's billing and shipping fields, its
+  `account_username` with the new login that the same string gets in
+  the run (the users row's new login where it is that user's
+  `user_login`; WordPress stores `sanitize_user()` of the typed name,
+  so a name that it changed gets a different new login), its
+  `order_comments` with filler, and the card holder's name
+  (`ppcp-credit-card-gateway-card-name`) with a name;
   empties the card digits, nonces, setup tokens, the PayPal
   subscription ID, Express Checkout's billing agreement IDs, the client
-  IDs and secrets, the OAuth details, the reCAPTCHA secrets, and
-  Express Checkout's API credentials; removes the token, bearer,
+  IDs and secrets (also the `_production` and `_sandbox` ones of the
+  2.x settings), the OAuth details, the reCAPTCHA secrets, and
+  Express Checkout's API credentials, and in the session the checkout
+  form's `account_password` and nonces, the card and bank fields that
+  another payment form posts (the key-name patterns `*-card-number`,
+  `*-expiry`, `*-exp-month`, `*-exp-year`, `*-card-cvc`, `*-csc`,
+  `*-account-number`, `*-routing-number`: the card number, expiry, and
+  security code of WooCommerce's card form and of a SkyVerge framework
+  gateway's form, and the account and routing numbers of an eCheck
+  form; a card or bank field under any other name is only swept), and
+  each string of the payment source's `properties` (`empty-all`);
+  removes the token, bearer,
   return-URL, and cart transients; writes the fixed date 1970-01-01
   into the payer's birth date in the session, a PHP `DateTime` whose
   time zone stays; and keeps the PayPal order, refund, tracking, and
-  customer IDs. The shipping name and payee of the
-  session's PayPal order, and the session's other PayPal keys, are
-  left to the sweep.
+  customer IDs. The payee of the session's PayPal order, the
+  session's other PayPal keys, and the checkout form's fields that no
+  rule names (a site's or another plugin's own field,
+  `_wp_http_referer`) are kept and left to the sweep.
 - Memberships: it empties the renewal login token; keeps a membership
   note by WooCommerce and its usernames, swept, and gives a staff note
   the core comment rules; and keeps the profile field values, swept.
@@ -1512,8 +1559,9 @@ equal to the account name the user's new name; an address with its
 country and state kept, `1 Example Street`, `Example City`, and a
 postcode drawn again valid for its country; free text, and a value of
 no known type, filler; a file's URL or name `file-url`; choices,
-numbers, and dates kept and swept; passwords, card fields, and captcha
-responses emptied. Each value and the risk that stays are in
+numbers, and dates kept and swept, except a Gravity Forms radio value
+that is no choice of its field, which becomes filler; passwords, card
+fields, and captcha responses emptied. Each value and the risk that stays are in
 [What a run changes with the form plugins](../README.md#what-a-run-changes-with-the-form-plugins).
 In short:
 

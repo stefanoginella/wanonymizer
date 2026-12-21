@@ -27,7 +27,8 @@ format: 1
 
 tables:
   # wp_options: the staging lock, the external trigger token, the PayPal
-  # API accounts, and the recipients of the admin emails.
+  # API accounts, the recipients, CC, and BCC of the emails, and the
+  # scheduler's options.
   - suffix: options
     keys:
       rules:
@@ -54,28 +55,125 @@ tables:
         wcs_paypal_credentials_error_affected_profiles:
           serialized:
             "*": empty
-        # The recipients of the six admin emails of Subscriptions, each a
-        # list of addresses separated by commas, as WooCommerce's own: each
-        # address gets the run's email replacement, the commas and spaces
-        # kept (M-005 D-45). The other settings are kept and swept.
+        # The recipients of the six admin emails of Subscriptions, and the
+        # CC and BCC of every Subscriptions email (WC_Email,
+        # woocommerce_<id>_settings; Q-007 D-01, R-013), each a list of
+        # addresses separated by commas, as WooCommerce's own: each address
+        # gets the run's email replacement, the commas and spaces kept
+        # (M-005 D-45). Most of the emails inherit the CC and BCC fields
+        # from WooCommerce; the four admin emails of a subscription's
+        # status and the five customer notifications do not, and get the
+        # rule too, as it costs nothing on an email without them. The
+        # other settings are kept and swept.
         woocommerce_new_renewal_order_settings:
           serialized:
             recipient: email-list
+            cc: email-list
+            bcc: email-list
         woocommerce_new_switch_order_settings:
           serialized:
             recipient: email-list
+            cc: email-list
+            bcc: email-list
         woocommerce_cancelled_subscription_settings:
           serialized:
             recipient: email-list
+            cc: email-list
+            bcc: email-list
         woocommerce_expired_subscription_settings:
           serialized:
             recipient: email-list
+            cc: email-list
+            bcc: email-list
         woocommerce_suspended_subscription_settings:
           serialized:
             recipient: email-list
+            cc: email-list
+            bcc: email-list
         woocommerce_reactivated_subscription_settings:
           serialized:
             recipient: email-list
+            cc: email-list
+            bcc: email-list
+        # The payment retry email, the customer emails, and the gifting
+        # emails: their CC and BCC. A customer email sends to the
+        # subscription's customer, but its CC and BCC are the shop's
+        # addresses. The gifting email of a new recipient's account has
+        # the ID WCSG_Email_Customer_New_Account.
+        woocommerce_payment_retry_settings:
+          serialized:
+            cc: email-list
+            bcc: email-list
+        woocommerce_customer_processing_renewal_order_settings:
+          serialized:
+            cc: email-list
+            bcc: email-list
+        woocommerce_customer_completed_renewal_order_settings:
+          serialized:
+            cc: email-list
+            bcc: email-list
+        woocommerce_customer_completed_switch_order_settings:
+          serialized:
+            cc: email-list
+            bcc: email-list
+        woocommerce_customer_on_hold_renewal_order_settings:
+          serialized:
+            cc: email-list
+            bcc: email-list
+        woocommerce_customer_renewal_invoice_settings:
+          serialized:
+            cc: email-list
+            bcc: email-list
+        woocommerce_customer_payment_retry_settings:
+          serialized:
+            cc: email-list
+            bcc: email-list
+        woocommerce_customer_cancelled_subscription_settings:
+          serialized:
+            cc: email-list
+            bcc: email-list
+        woocommerce_customer_notification_auto_renewal_settings:
+          serialized:
+            cc: email-list
+            bcc: email-list
+        woocommerce_customer_notification_auto_trial_expiry_settings:
+          serialized:
+            cc: email-list
+            bcc: email-list
+        woocommerce_customer_notification_manual_renewal_settings:
+          serialized:
+            cc: email-list
+            bcc: email-list
+        woocommerce_customer_notification_manual_trial_expiry_settings:
+          serialized:
+            cc: email-list
+            bcc: email-list
+        woocommerce_customer_notification_subscription_expiry_settings:
+          serialized:
+            cc: email-list
+            bcc: email-list
+        woocommerce_recipient_completed_renewal_order_settings:
+          serialized:
+            cc: email-list
+            bcc: email-list
+        woocommerce_gift_recipient_processing_renewal_order_settings:
+          serialized:
+            cc: email-list
+            bcc: email-list
+        woocommerce_recipient_completed_order_settings:
+          serialized:
+            cc: email-list
+            bcc: email-list
+        woocommerce_WCSG_Email_Customer_New_Account_settings:
+          serialized:
+            cc: email-list
+            bcc: email-list
+        # The renewals that Action Scheduler failed to run (an array keyed
+        # by action ID of {args, type}, the args a subscription or order
+        # ID) and the lock of an early renewal (<unix expiry>:<uuid4>):
+        # no person and no secret, kept, also with --strict (R-013).
+        woocommerce_subscriptions_failed_scheduled_actions: keep
+        woocommerce_subscriptions_early_renewal_lock_*: keep
 
   # wp_posts: a legacy subscription is a post of the type
   # shop_subscription. The title (Subscription and its date), status,

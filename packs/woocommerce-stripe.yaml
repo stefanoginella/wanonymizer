@@ -63,6 +63,42 @@ tables:
         _transient_timeout_stripe_sources_*: remove
         _transient_stripe_payment_methods_*: remove
         _transient_timeout_stripe_payment_methods_*: remove
+        # The webhook state wc_stripe_wh_* and wc_stripe_wh_test_* (times,
+        # a fixed error code, pending counts), the OAuth state
+        # wc_stripe_oauth_* and wc_stripe_test_oauth_* (times, counts, the
+        # modes whose deauthorization failed, the required flag), and the
+        # settings of one payment method,
+        # woocommerce_stripe_<method>_settings (enabled, title,
+        # description, Boleto's expiration): no person and no secret
+        # (Q-007, R-013), kept, so --strict does not remove them.
+        # The payment methods' settings are the 19 that Stripe 11.3.0's
+        # uninstall.php deletes, named exactly, never by a
+        # woocommerce_stripe_* pattern, so that an option of another
+        # Stripe plugin (such as woocommerce_stripe_api_settings, which
+        # holds API secrets) stays without a rule. The OAuth patterns
+        # are the two prefixes that R-013 names.
+        wc_stripe_wh_*: keep
+        wc_stripe_oauth_*: keep
+        wc_stripe_test_oauth_*: keep
+        woocommerce_stripe_affirm_settings: keep
+        woocommerce_stripe_afterpay_clearpay_settings: keep
+        woocommerce_stripe_alipay_settings: keep
+        woocommerce_stripe_bancontact_settings: keep
+        woocommerce_stripe_boleto_settings: keep
+        woocommerce_stripe_cashapp_settings: keep
+        woocommerce_stripe_card_settings: keep
+        woocommerce_stripe_eps_settings: keep
+        woocommerce_stripe_giropay_settings: keep
+        woocommerce_stripe_ideal_settings: keep
+        woocommerce_stripe_klarna_settings: keep
+        woocommerce_stripe_link_settings: keep
+        woocommerce_stripe_multibanco_settings: keep
+        woocommerce_stripe_oxxo_settings: keep
+        woocommerce_stripe_p24_settings: keep
+        woocommerce_stripe_sepa_settings: keep
+        woocommerce_stripe_sepa_debit_settings: keep
+        woocommerce_stripe_sofort_settings: keep
+        woocommerce_stripe_wechat_pay_settings: keep
 
   # wp_postmeta: the legacy copy of each order and subscription, and the
   # stored events. The address, name, email, phone, and IP keys are
@@ -86,6 +122,14 @@ tables:
         _stripe_mandate_id: keep
         _stripe_refund_id: keep
         _stripe_unexpected_charge_flagged_*: keep
+        # A Multibanco payment's voucher, {amount, entity, reference},
+        # copied from the intent's next_action: the reference, with which
+        # anyone pays the order at an ATM or in online banking, is emptied
+        # (Q-007 D-02, R-013); the amount and the entity are kept and
+        # swept.
+        _stripe_multibanco:
+          serialized:
+            reference: empty
         # The fee, net, currency, card brand, statuses, flags, locks, and
         # reconciliation state of a payment: no person (R-010), kept.
         _stripe_fee: keep
@@ -135,6 +179,10 @@ tables:
         _stripe_mandate_id: keep
         _stripe_refund_id: keep
         _stripe_unexpected_charge_flagged_*: keep
+        # A Multibanco voucher's reference: emptied (Q-007 D-02).
+        _stripe_multibanco:
+          serialized:
+            reference: empty
         # The fee, net, currency, card brand, statuses, flags, locks, and
         # reconciliation state: kept.
         _stripe_fee: keep
@@ -187,6 +235,22 @@ tables:
         dob: empty
         email: email
 
+  # wp_woocommerce_sessions: the session value wc_stripe_checkout_session,
+  # a serialized array in the session, holds the Checkout Session of the
+  # cart: {session_id, client_secret, revision, status, message,
+  # save_payment_method_enabled, expires_at, exclusions}. The client
+  # secret, with which a client finishes that Checkout Session, is emptied
+  # (Q-007, R-013); the session ID (cs_) and the rest are kept and swept,
+  # as a checkout session ID opens a record only with the shop's Stripe
+  # account (D-01). This field joins those that woocommerce.yaml and the
+  # PayPal Payments pack give the session value; a field that two packs
+  # rule differently fails the load.
+  - suffix: woocommerce_sessions
+    columns:
+      session_value:
+        serialized:
+          wc_stripe_checkout_session.client_secret: empty
+
   # wp_actionscheduler_actions: two hooks of Stripe hold a Stripe event
   # or a request as JSON in their args (in extended_args over 191
   # characters, with the MD5 in args, which gets a hash of the run key).
@@ -229,10 +293,30 @@ tables:
   # and QR code images (cashapp_handle_redirect_or_display_qr_code
   # mobile_auth_url, qr_code.image_url_png and image_url_svg), and
   # WeChat Pay's QR code (wechat_pay_display_qr_code data,
-  # image_url_png, image_url_svg, and image_data_url): on fixed paths at
-  # the event's object, where Stripe puts next_action, as a recursive
-  # pdf or url would empty other values. The request of the metadata
-  # hook holds no next_action.
+  # image_url_png, image_url_svg, and image_data_url); and since Q-007
+  # (D-02, R-013) Alipay's app values (alipay_handle_redirect native_url
+  # and native_data), Swish's mobile authorization URL and QR data and
+  # images (swish_handle_redirect_or_display_qr_code mobile_auth_url,
+  # qr_code.data, qr_code.image_url_png, qr_code.image_url_svg), the QR
+  # data and images of PayNow, PromptPay, and Pix
+  # (paynow_display_qr_code, promptpay_display_qr_code, and
+  # pix_display_qr_code data, image_url_png, image_url_svg), and of UPI
+  # (upi_handle_redirect_or_display_qr_code qr_code.image_url_png and
+  # image_url_svg), WeChat Pay's app values (wechat_pay_redirect_to_ios_app
+  # native_url, and each value of wechat_pay_redirect_to_android_app:
+  # app_id, nonce_str, package, partner_id, prepay_id, sign, timestamp),
+  # the voucher numbers of Konbini (konbini_display_details.stores.*
+  # confirmation_number and payment_code, every store), Multibanco
+  # (multibanco_display_details.reference), and OXXO
+  # (oxxo_display_details.number), and a bank transfer's reference
+  # (display_bank_transfer_instructions.reference), the code that
+  # matches a transfer to the payment: on fixed paths at the event's
+  # object, where Stripe puts next_action, as a recursive pdf, url, data,
+  # number, or reference would empty other values. Alipay's return_url
+  # is the shop's URL, and a bank transfer's financial_addresses name
+  # the account that receives the transfer, not the payer's: both are
+  # kept and swept (D-02). The request of the metadata hook holds no
+  # next_action.
   # The rest (event, charge, intent, customer IDs, the order ID and
   # key, the signature) is kept and swept.
   - suffix: actionscheduler_actions
@@ -259,7 +343,13 @@ tables:
       # object, and its sources list, a list of payment methods, emptied
       # whole with empty-all as an expanded source is (record D-16), as a
       # fixed path through customer would meet the string ID that a
-      # payment intent holds there.
+      # payment intent holds there. The same for a customer of the API
+      # versions from 2013-07-05 to 2015-02-18 (Q-007, R-013): its cards,
+      # a list object of card objects, emptied whole with empty-all, and
+      # its default_card, a card_ ID, emptied wherever they sit (at the
+      # event's object, in an expanded customer, in previous_attributes);
+      # and the card of a charge of that time, an object at the event's
+      # object, loses its ID on a fixed path, as in the charges list.
       - column: hook
         value: wc_stripe_deferred_webhook
         columns:
@@ -283,6 +373,8 @@ tables:
               '**.source': empty-all
               '**.default_source': empty-all
               '**.sources': empty-all
+              '**.cards': empty-all
+              '**.default_card': empty
               '**.generated_sepa_debit': empty
               '**.generated_card': empty
               '**.last4': empty
@@ -306,7 +398,38 @@ tables:
               notification.data.object.next_action.wechat_pay_display_qr_code.image_url_png: empty
               notification.data.object.next_action.wechat_pay_display_qr_code.image_url_svg: empty
               notification.data.object.next_action.wechat_pay_display_qr_code.image_data_url: empty
+              notification.data.object.next_action.alipay_handle_redirect.native_url: empty
+              notification.data.object.next_action.alipay_handle_redirect.native_data: empty
+              notification.data.object.next_action.swish_handle_redirect_or_display_qr_code.mobile_auth_url: empty
+              notification.data.object.next_action.swish_handle_redirect_or_display_qr_code.qr_code.data: empty
+              notification.data.object.next_action.swish_handle_redirect_or_display_qr_code.qr_code.image_url_png: empty
+              notification.data.object.next_action.swish_handle_redirect_or_display_qr_code.qr_code.image_url_svg: empty
+              notification.data.object.next_action.paynow_display_qr_code.data: empty
+              notification.data.object.next_action.paynow_display_qr_code.image_url_png: empty
+              notification.data.object.next_action.paynow_display_qr_code.image_url_svg: empty
+              notification.data.object.next_action.promptpay_display_qr_code.data: empty
+              notification.data.object.next_action.promptpay_display_qr_code.image_url_png: empty
+              notification.data.object.next_action.promptpay_display_qr_code.image_url_svg: empty
+              notification.data.object.next_action.pix_display_qr_code.data: empty
+              notification.data.object.next_action.pix_display_qr_code.image_url_png: empty
+              notification.data.object.next_action.pix_display_qr_code.image_url_svg: empty
+              notification.data.object.next_action.upi_handle_redirect_or_display_qr_code.qr_code.image_url_png: empty
+              notification.data.object.next_action.upi_handle_redirect_or_display_qr_code.qr_code.image_url_svg: empty
+              notification.data.object.next_action.wechat_pay_redirect_to_ios_app.native_url: empty
+              notification.data.object.next_action.wechat_pay_redirect_to_android_app.app_id: empty
+              notification.data.object.next_action.wechat_pay_redirect_to_android_app.nonce_str: empty
+              notification.data.object.next_action.wechat_pay_redirect_to_android_app.package: empty
+              notification.data.object.next_action.wechat_pay_redirect_to_android_app.partner_id: empty
+              notification.data.object.next_action.wechat_pay_redirect_to_android_app.prepay_id: empty
+              notification.data.object.next_action.wechat_pay_redirect_to_android_app.sign: empty
+              notification.data.object.next_action.wechat_pay_redirect_to_android_app.timestamp: empty
+              notification.data.object.next_action.konbini_display_details.stores.*.confirmation_number: empty
+              notification.data.object.next_action.konbini_display_details.stores.*.payment_code: empty
+              notification.data.object.next_action.multibanco_display_details.reference: empty
+              notification.data.object.next_action.oxxo_display_details.number: empty
+              notification.data.object.next_action.display_bank_transfer_instructions.reference: empty
               notification.data.object.charges.data.*.card.id: empty
+              notification.data.object.card.id: empty
               notification.data.object.billing_details.address.country: keep
               notification.data.object.billing_details.address.state: keep
               notification.data.object.billing_details.address.city: city
@@ -373,6 +496,8 @@ tables:
               '**.source': empty-all
               '**.default_source': empty-all
               '**.sources': empty-all
+              '**.cards': empty-all
+              '**.default_card': empty
               '**.generated_sepa_debit': empty
               '**.generated_card': empty
               '**.last4': empty
@@ -396,7 +521,38 @@ tables:
               notification.data.object.next_action.wechat_pay_display_qr_code.image_url_png: empty
               notification.data.object.next_action.wechat_pay_display_qr_code.image_url_svg: empty
               notification.data.object.next_action.wechat_pay_display_qr_code.image_data_url: empty
+              notification.data.object.next_action.alipay_handle_redirect.native_url: empty
+              notification.data.object.next_action.alipay_handle_redirect.native_data: empty
+              notification.data.object.next_action.swish_handle_redirect_or_display_qr_code.mobile_auth_url: empty
+              notification.data.object.next_action.swish_handle_redirect_or_display_qr_code.qr_code.data: empty
+              notification.data.object.next_action.swish_handle_redirect_or_display_qr_code.qr_code.image_url_png: empty
+              notification.data.object.next_action.swish_handle_redirect_or_display_qr_code.qr_code.image_url_svg: empty
+              notification.data.object.next_action.paynow_display_qr_code.data: empty
+              notification.data.object.next_action.paynow_display_qr_code.image_url_png: empty
+              notification.data.object.next_action.paynow_display_qr_code.image_url_svg: empty
+              notification.data.object.next_action.promptpay_display_qr_code.data: empty
+              notification.data.object.next_action.promptpay_display_qr_code.image_url_png: empty
+              notification.data.object.next_action.promptpay_display_qr_code.image_url_svg: empty
+              notification.data.object.next_action.pix_display_qr_code.data: empty
+              notification.data.object.next_action.pix_display_qr_code.image_url_png: empty
+              notification.data.object.next_action.pix_display_qr_code.image_url_svg: empty
+              notification.data.object.next_action.upi_handle_redirect_or_display_qr_code.qr_code.image_url_png: empty
+              notification.data.object.next_action.upi_handle_redirect_or_display_qr_code.qr_code.image_url_svg: empty
+              notification.data.object.next_action.wechat_pay_redirect_to_ios_app.native_url: empty
+              notification.data.object.next_action.wechat_pay_redirect_to_android_app.app_id: empty
+              notification.data.object.next_action.wechat_pay_redirect_to_android_app.nonce_str: empty
+              notification.data.object.next_action.wechat_pay_redirect_to_android_app.package: empty
+              notification.data.object.next_action.wechat_pay_redirect_to_android_app.partner_id: empty
+              notification.data.object.next_action.wechat_pay_redirect_to_android_app.prepay_id: empty
+              notification.data.object.next_action.wechat_pay_redirect_to_android_app.sign: empty
+              notification.data.object.next_action.wechat_pay_redirect_to_android_app.timestamp: empty
+              notification.data.object.next_action.konbini_display_details.stores.*.confirmation_number: empty
+              notification.data.object.next_action.konbini_display_details.stores.*.payment_code: empty
+              notification.data.object.next_action.multibanco_display_details.reference: empty
+              notification.data.object.next_action.oxxo_display_details.number: empty
+              notification.data.object.next_action.display_bank_transfer_instructions.reference: empty
               notification.data.object.charges.data.*.card.id: empty
+              notification.data.object.card.id: empty
               notification.data.object.billing_details.address.country: keep
               notification.data.object.billing_details.address.state: keep
               notification.data.object.billing_details.address.city: city

@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.2] - 2026-12-21
+
+A privacy fix release: Gravity Forms "Other" answers, report and error names, and more WooCommerce, Stripe, and PayPal places no longer leak personal data, secrets, or payment values.
+
+### Fixed
+
+- The WooCommerce and Subscriptions packs now rule the email-verification reset proof, a disconnected WooCommerce.com account, and the CC and BCC of every Subscriptions email.
+- The Stripe pack now empties the values that pay a payment, such as voucher numbers and QR data, and legacy Stripe cards.
+- The PayPal Payments pack now rules the session's shipping details, checkout form, and card fields.
+- With `--strict`, the WooCommerce, Subscriptions, and Stripe option rows that hold no person now stay.
+- The README explains why Gravity Forms refuses the copy's `example.com` emails, and names the filter that allows them.
+
+### Security
+
+- A Gravity Forms radio answer typed in the Other choice no longer stays in the copy: a radio value that is no choice of its field becomes filler.
+- The reports hide every IPv4 address and every run that looks like a gateway ID in a key name.
+- With `--config`, the reports and stop errors mask each always or never entry in a name, and never show its filler.
+
 ## [0.3.1] - 2026-12-21
 
 A fix release: multisite dumps no longer leak WordPress secrets, and `--strict` output imports into MariaDB again.
@@ -71,6 +89,7 @@ It ships rule packs for WordPress core, WooCommerce and its extensions, and five
 - Release archives for macOS, Linux, and Windows on amd64 and arm64, .deb and .rpm packages, and a Homebrew cask, with checksums, attestations, and third-party notices.
 - Building from source or with `go install` needs Go 1.27.5 or later.
 
+[0.3.2]: https://github.com/stefanoginella/wanonymizer/releases/tag/v0.3.2
 [0.3.1]: https://github.com/stefanoginella/wanonymizer/releases/tag/v0.3.1
 [0.3.0]: https://github.com/stefanoginella/wanonymizer/releases/tag/v0.3.0
 [0.2.0]: https://github.com/stefanoginella/wanonymizer/releases/tag/v0.2.0
