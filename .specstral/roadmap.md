@@ -2,6 +2,11 @@
 
 ## Next
 
+- Quick: Form entry leaks (B-067, B-068, B-076)
+- Quick: Prefix leaks (B-065, B-066)
+- Quick: Older database versions (B-077)
+- Quick: Shorter README (B-078)
+- Quick: Tester guide and project files (B-079)
 - Reader and encoding hardening: the dump reader accepts only the statement forms that the dump tools write, and the rewriter, the sweep, and the always lists handle every charset and escape style without losing, leaking, or overflowing a value (B-003, B-004, B-015, B-016, B-017, B-018, B-027).
 
 ## Later
@@ -61,6 +66,9 @@
 - B-069: `errName` in `internal/anonymize/anonymize.go` is now redundant: `run.stop` masks the whole cause of a `--config` run's stop error (Q-006 F-01 fix, 7830192), so the per-name masks at the 14 error sites can go (Q-006 fix round 1) (added 2026-12-21)
 - B-070: `always.Names` picks its mask byte from `*#~+=%^|` with `freeByte`, which falls back to a letter or a digit when the list entries together hold all 8; keeping the fallback to punctuation would keep a masked name from looking like text (Q-006 implementer) (added 2026-12-21)
 - B-076: Add a test that a typed Gravity Forms radio answer with a non-ASCII byte under `SET NAMES latin1` still becomes filler: a `wp_gf_entry_meta` value `M\xfcller` beside the kept choice `Caf\xe9` of a radio field whose choices are `Café` and `Bar`. No test catches the code change `w.Alt == ""` in the raw-bytes reading of `internal/forms/forms.go` (`Where.Alt`), which keeps such an answer (Q-005 F-15, a blocker listed at the v0.3.2 release) (added 2026-12-21)
+- B-077: Test and document dumps from MySQL 5.7 and 8.0 and MariaDB 10.6 and 10.11, and fix what fails; the README lists only MySQL 8.4 and 9.x and MariaDB 11.4 and 11.8 (added 2026-12-21)
+- B-078: Shorten the README to the purpose, install, first run, and limits, and move the reference to `docs/`; add what to turn off before starting a restored copy (email, cron, payments) (added 2026-12-21)
+- B-079: Add a tester guide, `CONTRIBUTING.md`, and `SECURITY.md`; update the GitHub description, which still says "[Work In Progress]", and add topics (added 2026-12-21)
 
 ## Deferred
 
