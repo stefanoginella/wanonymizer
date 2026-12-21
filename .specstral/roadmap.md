@@ -4,14 +4,15 @@
 
 - Quick: Form entry leaks (B-067, B-068, B-076)
 - Quick: Prefix leaks (B-065, B-066)
+- Quick: Payment pack gaps (B-071, B-072, B-073, B-074, B-075)
 - Quick: Older database versions (B-077)
 - Quick: Shorter README (B-078, B-081)
 - Quick: Recipes and plugin guide (B-082, B-083)
 - Quick: Tester guide and project files (B-057, B-079, B-084)
-- Reader and encoding hardening: the dump reader accepts only the statement forms that the dump tools write, and the rewriter, the sweep, and the always lists handle every charset and escape style without losing, leaking, or overflowing a value (B-003, B-004, B-015, B-016, B-017, B-018, B-027).
 
 ## Later
 
+- Reader and encoding hardening: the dump reader accepts only the statement forms that the dump tools write, and the rewriter, the sweep, and the always lists handle every charset and escape style without losing, leaking, or overflowing a value (B-003, B-004, B-015, B-016, B-017, B-018, B-027).
 - Reversible pseudonymization: a mode that keeps an encrypted map of original and replacement values, and a command that restores them. The output of this mode stays personal data (R-002).
 - Companion logs and files: debug.log, WooCommerce logs, Nginx and Apache access and error logs, and any text or CSV file, rewritten with the same replacements as the dump and packed with it.
 - More plugin packs: email, security, and log plugins (MailPoet, WP Mail SMTP, Wordfence, Redirection, activity logs); Easy Digital Downloads, Goose Commerce, LearnDash, MemberPress, BuddyPress, bbPress; the forms of Elementor, Divi, Oxygen builder, and Bricks; also Teams for WooCommerce Memberships and Gravity Forms' legacy tables (B-028, B-037).
