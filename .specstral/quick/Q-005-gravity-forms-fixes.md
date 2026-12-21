@@ -33,6 +33,24 @@ quick
 
 - 616944a: go test -count=1 -run 'TestAGravityFormsRadioValueThatIsNoChoiceOfItsFieldBecomesFiller|TestTheReadmeGravityFormsPartNamesTheEmailCheckAndItsFilter' ./cmd/wanonymizer/ → 2 failing: AC-01, default and --strict, the 7 radio values that are no choice stay as they were, no filler; AC-02, the README's Gravity Forms section names neither example.com nor gform_email_field_rejectable_values
 
+## Findings
+
+| ID | Severity | Confidence | Pre-existing | Lens | Location | Text | Result |
+|---|---|---|---|---|---|---|---|
+| F-01 | Medium | high | no | correctness | internal/forms/forms.go:280 | edge-path: under SET NAMES latin1, a gf_entry_meta radio value that is a choice with a non-ASCII character becomes filler: the entry's cp1252 bytes are compared with the UTF-8 choices of display_meta (also reported by spec/intent, data/API contract, test quality) | fixed in f196783 (red: entry 1 (choice Café): "Inci", want it kept as "Caf\xe9") |
+| F-02 | Medium | low | no | correctness | internal/forms/gravity.go:66 | edge-path: a choice is matched by exact bytes, but Gravity Forms trims a posted value and stores `&` where kses wrote `&amp;` in display_meta, so a real choice can become filler (also reported by spec/intent, data/API contract) | fixed in a5512bb (red: 2 failing: a trimmed choice value and a choice text with its entity decoded gave Input other; tags refuted: class-gf-field-radio.php allow_html() returns true) |
+| F-03 | Low | high | no | documentation quality | README.md:974 | doc-missing: the docs do not say that a choice the admin later renamed or removed becomes filler in older entries, as the choices come only from the current gf_form_meta definition (also data/API contract) | fixed in 838df51 (verifier: confirmed, lowered from Medium: D-01 intends it, no leak) |
+| F-04 | Low | high | no | documentation quality | README.md:1029 | doc-wrong: "every email address that the run writes is at example.com"; a kept address at a reserved domain is written too | fixed in 838df51 |
+| F-05 | Low | medium | no | documentation quality | README.md:1031 | doc-unclear: "in any case" reads as letter case or as every situation | fixed in 838df51 |
+| F-06 | Low | low | no | documentation quality | README.md:1033 | doc-wrong: the claims on case, no setting, the preview page, and the filter variants are not in the spec's source | rejected: the research of 2026-12-21 read them in `class-gf-field-email.php` 2.9.15 and 3.2.3.1: `stripos`, an empty list under `GFCommon::is_preview()`, `gf_apply_filters` with the form and field variants, no setting |
+| F-07 | Low | medium | no | documentation quality | docs/packs.md:1515 | doc-missing: the "In short" summary still says choices are kept, with no word on the radio filler | fixed in 838df51 |
+| F-08 | Low | high | no | documentation quality | internal/forms/forms_test.go:212 | doc-wrong: the test comment says a choice of "a revision" counts; the run reads no gf_form_revisions definition | fixed in 838df51 |
+| F-09 | Low | medium | no | performance | internal/anonymize/forms.go:795 | unbounded-read: every plain form entry value of every reader is copied once more for the choice check | listed (no memory target missed: peaks within noise) |
+| F-10 | Low | medium | no | performance | internal/anonymize/forms.go:1180 | unbounded-read: the draft decisions map keys hold a copy of each string leaf | listed |
+| F-11 | Low | high | no | test quality | internal/anonymize/forms.go:1180 | missing-ac-test: no test of a JSON object that holds a radio key twice (a mutant keyed by path only survives) | listed |
+| F-12 | Medium | medium | yes | security | packs/contact-form-7.yaml:147 | sensitive-data-exposure: a Contact Form 7 radio or checkbox tag with `free_text` keeps the typed text | listed, B-067 |
+| F-13 | Low | low | yes | correctness | internal/anonymize/forms.go:774 | edge-path: a typed answer that parses as JSON or serialized data with no string (`[612345678]`) is not filled | listed |
+
 ## Decisions
 
 | ID | Decision | Why | Rejected alternative |
