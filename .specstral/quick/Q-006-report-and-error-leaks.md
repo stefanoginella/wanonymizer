@@ -3,10 +3,12 @@ id: Q-006
 title: report and error leaks
 type: feature
 rigor: lean
-status: building
+status: done
 spec_hash: 23da6b7b227c5f4db0e9adc592583dcf83c3eed79a949bc002cfcc2516d4710c
 ac_test_commits:
   - a7dac4e1f29cd84153785fe71a1b32f3a8a193a4 23da6b7b227c
+changelog:
+  - "Security: the reports hide every IPv4 address and gateway-ID-like run in a key name, and with `--config` the reports and stop errors mask each always or never entry in a name, never showing its filler."
 ---
 
 ## Spec
@@ -28,12 +30,22 @@ quick
 - [x] AC-01: the reports mask every IPv4 address and every ID-like run of 8+ in a key name
 - [x] AC-02: the reports mask every always or never entry in a printed name
 - [x] AC-03: a stop error masks every always or never entry in a table or column name
-- [ ] review
-- [ ] verify
+- [x] review (lenses: combined, documentation quality; skipped: security: no sensitive path; 1 fix round, re-reviewed: F-01, F-04, F-05 closed)
+- [x] verify (`make check` exit 0 at 83df117: gofmt, vet and golangci-lint on 6 targets and the host, tidy, `go test -race ./...` and the memory tests without -race, build, check-deps; DoD: no rule changed, so no golden-dump change; README and docs/packs.md match the code (documentation reviewer); `specstral check` clean; visual check skipped: no UI; CI green on draft PR #14, run 50835091663, after one rerun of `test (macos-latest)`, which GitHub cancelled after 15 minutes with no step run)
 
 ## AC tests
 
 - a7dac4e: go test -count=1 -run 'TestQ006|TestANameThatTheReportPrintsHoldsNoEntry' ./cmd/wanonymizer/ ./internal/always/ → 4 failing: the reports print `llar_blocked_10.0.0.1` and the ID runs in full, a never entry as it is and the always filler in names, and each stop error the entry in its table or column name; `always.Name` returns the filler, not the mask
+
+## Findings
+
+| ID | Severity | Confidence | Pre-existing | Lens | Location | Text | Result |
+|---|---|---|---|---|---|---|---|
+| F-01 | Medium | medium | no | spec/intent | internal/anonymize/anonymize.go:2169 | ac-not-met: a stop error of the users identity draw names a fixed column (`user_login`, `user_email`, …) unmasked in its inner text, so a list entry such as `login` shows | fixed in 7830192 (red: 1 failing: stderr held the entry "Login" in `pseudo: user_login declares 2 characters`) |
+| F-02 | Low | high | no | simplicity | internal/always/always.go:311 | unneeded-code: `Replacer.Name` and its matcher are used only by a unit test | rejected: that unit test is an AC test of a7dac4e (internal/always/name_test.go:26), and removing the method changes it |
+| F-03 | Low | high | yes | correctness | internal/report/report.go:855 | edge-path: two key names that differ only in a list entry's case print as two rows of the same masked name | listed |
+| F-04 | Low | high | no | documentation quality | .specstral/architecture/structure.md:13 | doc-wrong: the module map says `Replacer.Name` masks report names, with no never list or stop errors | fixed in 83df117 |
+| F-05 | Low | medium | no | documentation quality | internal/always/always.go:308 | doc-wrong: the `Replacer.Name` comments say the report prints names through it | fixed in 6eaf0bd |
 
 ## Decisions
 
