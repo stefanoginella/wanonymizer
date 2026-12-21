@@ -3,10 +3,12 @@ id: Q-005
 title: gravity forms fixes
 type: feature
 rigor: strict
-status: building
+status: done
 spec_hash: 5b2c84fb2e1b71fc2518b4a73f2488cf61d1370c4ad7582ca23b091f0efbd98c
 ac_test_commits:
   - 616944aff3afd64368258b53cd4dd5b6baeffb06 5b2c84fb2e1b
+changelog:
+  - "Security: A Gravity Forms radio answer that a visitor typed in the Other choice no longer stays in the copy: a radio value that is not a choice of its field becomes filler, and the README explains why Gravity Forms refuses the copy's `example.com` emails and names the filter that allows them."
 ---
 
 ## Spec
@@ -27,7 +29,7 @@ quick
 - [x] AC-01: a radio value that is no choice of its field becomes filler, a choice is kept (2a62258)
 - [x] AC-02: the README names the Gravity Forms email check and its filter (e29233e)
 - [x] review (skipped: UI/a11y: no UI; agent instructions: no prompt, skill, agent, AGENTS.md, or CLAUDE.md change)
-- [x] verify (checker at d817a8b: `make check` exit 0, also `go test -race -count=1 ./...` uncached; the Definition of Done met; `specstral check Q-005` 0 errors; AC-test commit 616944a red, 2 failing as recorded; no running-environment check applies: the DDEV import checks are `uat`'s)
+- [x] verify (CI green on PR #13, run 50809098394; checker at d817a8b: `make check` exit 0, also `go test -race -count=1 ./...` uncached; the Definition of Done met; `specstral check Q-005` 0 errors; AC-test commit 616944a red, 2 failing as recorded; no running-environment check applies: the DDEV import checks are `uat`'s)
 
 ## AC tests
 
@@ -62,3 +64,9 @@ quick
 | ID | Decision | Why | Rejected alternative |
 |---|---|---|---|
 | D-01 | Every radio field: any value that is no configured choice becomes filler | The user's choice: it also catches a typed answer of a form whose Other choice was turned off later | Only fields whose Other choice is on: such a typed answer would stay |
+| D-02 | The radio rule stays in the pack: the reader gives a value that is no choice the input `other`, and the pack maps `radio: {"other": filler, "*": keep}` | The pack format and the reader table already allow a named input; no format change | A fixed filler in the engine for a radio value that is no choice: a rule in code, against "a pack is data" |
+
+## Learnings
+
+- A check that compares an entry value with text from a definition must read both in one charset: display_meta JSON decodes to UTF-8, while a latin1 entry value holds cp1252 bytes, or UTF-8 bytes on a double-encoded site.
+- Gravity Forms trims a posted value and can store `&` where display_meta holds `&amp;`, so a choice match must trim both sides and decode the choice's entities.
