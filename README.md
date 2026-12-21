@@ -2130,7 +2130,18 @@ shows as `*` too when it holds 6 or more digits in total, so that an
 IP address or a phone number in a name does not show:
 `llar_blocked_203.0.113.45` shows as `llar_blocked_*`, and
 `callback_555-867-5309` as `callback_*`, while `ver_12.345` stays as
-it is. A name with any other character, such as an `@`,
+it is. Each IPv4 address of 4 groups of digits split by `.` shows as
+`*` whatever its digit count: `llar_blocked_10.0.0.1` shows as
+`llar_blocked_*`. A run of 8 or more letters and digits between `_`,
+`-`, or `.` shows as `*` when it holds a digit, or when it is not
+camelCase, that is, when one of its capitals does not start a word of
+one capital and 2 or more lowercase letters. So a gateway ID does not
+show: `_stripe_cus_NffrFeUfNVHib` shows as `_stripe_cus_*`, and
+`_stripe_pi_3MtwBwLkdIwHu7ix` as `_stripe_pi_*`. A camelCase or
+lowercase run stays: `acme_lastLoginDate` and `acme_WooCommerce_notice`
+show as they are, and `acme_getHTTPResponse` shows as `acme_*`. A
+short ID of a gateway can still look like a camelCase word, and then
+shows. A name with any other character, such as an `@`,
 is only counted, among the other keys. The text report names the 50
 keys with the most rows in each table, and says how many more there
 are; the JSON report names them all. An unreadable value under a key
@@ -2197,13 +2208,13 @@ names, the key names above, the paths of the config files and the
 names of the rules that the config replaced, and counts. Neither takes
 a word of the always or never list from the local file, but a name of
 the dump can hold one. In a table, key, or column name, and in the
-name of a replaced rule, each occurrence of an entry of the always
-list, whole word or not, such as `zentrino` in `zentrino_banner`,
-shows the entry's filler in its place, or a mask of its length where a
-filler cannot take it, as where two entries overlap. An entry of the
-never list in such a name is not masked: the name is printed as it is.
-An error that stops a run can name a table or a column of the dump as
-it is, and so can hold a word of either list.
+name of a replaced rule, each occurrence of an entry of the always or
+the never list, in any ASCII case and whole word or not, shows as a
+mask of its length: `zentrino_banner` shows as `********_banner`. The
+mask is never the entry's filler, which the output's values hold, so a
+reader of both cannot map the filler back to its entry. An error that
+stops a run and names a table or a column of the dump masks each entry
+of either list in that name the same way.
 
 ### What it does not cover yet
 

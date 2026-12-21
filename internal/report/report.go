@@ -15,6 +15,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"io"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -207,8 +208,11 @@ type Report struct {
 	formUntyped int
 	// name, when not nil, gives each name of the dump or the config that
 	// the report prints (a table, a key, a column, a replaced rule) with
-	// each occurrence of an entry of the always list masked (M-006 AC-07).
+	// each occurrence of an entry of the always or the never list masked
+	// (M-006 AC-07, Q-006 AC-02).
 	name func(string) string
+	// alwaysList: the run's always list is in effect (AlwaysList).
+	alwaysList bool
 }
 
 // The whole-table choices of a config table (M-006 D-01), as the report
@@ -349,12 +353,18 @@ func (r *Report) DomainChanged() {
 // Names sets how the report prints each name of the dump or the config,
 // a table, a key, a column, or a built-in rule that the config replaced:
 // f's result, the name with each occurrence of an entry of the config's
-// always list masked, whole word or not (M-006 AC-07), so that no entry
-// is printed. A run calls it when its always list is in effect, so the
-// line on the statements without rows then says that the list read
-// their strings (F-54).
+// always or never list as a mask of its length, whole word or not
+// (M-006 AC-07, Q-006 AC-02), so that no entry, and no filler of an
+// entry, is printed.
 func (r *Report) Names(f func(string) string) {
 	r.name = f
+}
+
+// AlwaysList records that the run's always list is in effect, so the line
+// on the statements without rows says that the list read their strings
+// (F-54).
+func (r *Report) AlwaysList() {
+	r.alwaysList = true
 }
 
 // nm returns a name of the dump or the config as the JSON report prints
@@ -687,7 +697,13 @@ func (r *Report) unreadable(table, key, column string) {
 // a plugin builds from an ID or a hash group into one, and each run of
 // digits and the . or - between them that holds 6 or more digits in
 // total as * too, so that an IPv4 address or a phone number in a name
-// does not show (D-37). Runs that touch or overlap show as one *.
+// does not show (D-37). Each dotted IPv4 address, whatever its digit
+// count, shows as * too (llar_blocked_10.0.0.1 as llar_blocked_*), and
+// so does each run of 8 or more ASCII letters and digits between other
+// bytes that holds a digit or is not camelCase (idRun), so that a base62
+// gateway ID does not show (Q-006 D-01: _stripe_cus_NffrFeUfNVHib as
+// _stripe_cus_*, acme_k7m2q9zx as acme_*, lastLoginDate as it is). Runs
+// that touch or overlap show as one *.
 func keyName(key []byte) (string, bool) {
 	if len(key) == 0 {
 		return "", false
@@ -698,6 +714,23 @@ func keyName(key []byte) (string, bool) {
 		}
 	}
 	masked := make([]bool, len(key))
+	for _, m := range ipv4.FindAllIndex(key, -1) {
+		for k := m[0]; k < m[1]; k++ {
+			masked[k] = true
+		}
+	}
+	for i := 0; i < len(key); {
+		j := i
+		for j < len(key) && isAlnum(key[j]) {
+			j++
+		}
+		if idRun(key[i:j]) {
+			for k := i; k < j; k++ {
+				masked[k] = true
+			}
+		}
+		i = j + 1
+	}
 	for i := 0; i < len(key); {
 		j := i
 		for j < len(key) && isHex(key[j]) {
@@ -759,8 +792,42 @@ func groupEnd(key []byte, i int) (end, digits int) {
 	return end, digits
 }
 
+// ipv4 finds a dotted IPv4 address in a key name: 4 groups of 1 to 3
+// digits split by . (Q-006 D-01).
+var ipv4 = regexp.MustCompile(`[0-9]{1,3}(?:\.[0-9]{1,3}){3}`)
+
+// idRun reports whether a run of ASCII letters and digits in a key name
+// looks like an ID (Q-006 D-01): 8 or more bytes, and a digit, or a
+// capital that does not start a word of one capital and 2 or more
+// lowercase letters (camelCase: lastLoginDate and WooCommerce are no ID
+// runs; NffrFeUfNVHib and getHTTPResponse are).
+func idRun(run []byte) bool {
+	if len(run) < 8 {
+		return false
+	}
+	for i, c := range run {
+		switch {
+		case isDigit(c):
+			return true
+		case 'A' <= c && c <= 'Z':
+			if i+2 >= len(run) || !isLower(run[i+1]) || !isLower(run[i+2]) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func isDigit(c byte) bool {
 	return '0' <= c && c <= '9'
+}
+
+func isLower(c byte) bool {
+	return 'a' <= c && c <= 'z'
+}
+
+func isAlnum(c byte) bool {
+	return isDigit(c) || isLower(c) || 'A' <= c && c <= 'Z'
 }
 
 func isNameByte(c byte) bool {
@@ -919,7 +986,7 @@ func (r *Report) notChecked() []string {
 	if r.swept() {
 		lines = append(lines, lineSweepLiterals)
 	}
-	if r.name != nil {
+	if r.alwaysList {
 		lines = append(lines, lineStatementsAlways)
 	} else {
 		lines = append(lines, lineStatements)

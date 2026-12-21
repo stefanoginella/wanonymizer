@@ -27,7 +27,7 @@ type pattern struct {
 	hint bool
 	// latin1: the entry in cp1252 bytes, whose replacement is in cp1252
 	// bytes too, and which only a name that is not UTF-8 can hold
-	// (Replacer.Name).
+	// (Names.Name).
 	latin1 bool
 }
 

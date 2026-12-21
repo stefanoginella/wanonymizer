@@ -825,7 +825,7 @@ func (r *run) formPlain(tok dump.Token, orig []byte, b *formBlock, fv *formVals,
 		v, counts, err := r.sweptText(d.rule, orig, kept, unreadable)
 		r.valueUser, r.formNames = user, names
 		if err != nil {
-			return counts, true, r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", column, err))
+			return counts, true, r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", r.errName(column), err))
 		}
 		return counts, true, r.writeValue(v)
 	}
@@ -833,7 +833,7 @@ func (r *run) formPlain(tok dump.Token, orig []byte, b *formBlock, fv *formVals,
 	// charset.
 	v, err := r.formReplace(d.rule, orig, p.limit, r.stmt.Charset(), fv.person)
 	if err != nil {
-		return report.Counts{}, true, r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", column, err))
+		return report.Counts{}, true, r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", r.errName(column), err))
 	}
 	return report.Counts{}, true, r.writeValue(v)
 }
@@ -1254,7 +1254,7 @@ func (r *run) formStructured(tok dump.Token, orig []byte, b *formBlock, fv *form
 		ferr = err
 	}
 	if ferr != nil {
-		return report.Counts{}, true, r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", column, ferr))
+		return report.Counts{}, true, r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", r.errName(column), ferr))
 	}
 	for range did.unreadable {
 		unreadable()
