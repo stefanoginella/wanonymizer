@@ -15,6 +15,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"io"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -687,7 +688,13 @@ func (r *Report) unreadable(table, key, column string) {
 // a plugin builds from an ID or a hash group into one, and each run of
 // digits and the . or - between them that holds 6 or more digits in
 // total as * too, so that an IPv4 address or a phone number in a name
-// does not show (D-37). Runs that touch or overlap show as one *.
+// does not show (D-37). Each dotted IPv4 address, whatever its digit
+// count, shows as * too (llar_blocked_10.0.0.1 as llar_blocked_*), and
+// so does each run of 8 or more ASCII letters and digits between other
+// bytes that holds a digit or is not camelCase (idRun), so that a base62
+// gateway ID does not show (Q-006 D-01: _stripe_cus_NffrFeUfNVHib as
+// _stripe_cus_*, acme_k7m2q9zx as acme_*, lastLoginDate as it is). Runs
+// that touch or overlap show as one *.
 func keyName(key []byte) (string, bool) {
 	if len(key) == 0 {
 		return "", false
@@ -698,6 +705,23 @@ func keyName(key []byte) (string, bool) {
 		}
 	}
 	masked := make([]bool, len(key))
+	for _, m := range ipv4.FindAllIndex(key, -1) {
+		for k := m[0]; k < m[1]; k++ {
+			masked[k] = true
+		}
+	}
+	for i := 0; i < len(key); {
+		j := i
+		for j < len(key) && isAlnum(key[j]) {
+			j++
+		}
+		if idRun(key[i:j]) {
+			for k := i; k < j; k++ {
+				masked[k] = true
+			}
+		}
+		i = j + 1
+	}
 	for i := 0; i < len(key); {
 		j := i
 		for j < len(key) && isHex(key[j]) {
@@ -759,8 +783,42 @@ func groupEnd(key []byte, i int) (end, digits int) {
 	return end, digits
 }
 
+// ipv4 finds a dotted IPv4 address in a key name: 4 groups of 1 to 3
+// digits split by . (Q-006 D-01).
+var ipv4 = regexp.MustCompile(`[0-9]{1,3}(?:\.[0-9]{1,3}){3}`)
+
+// idRun reports whether a run of ASCII letters and digits in a key name
+// looks like an ID (Q-006 D-01): 8 or more bytes, and a digit, or a
+// capital that does not start a word of one capital and 2 or more
+// lowercase letters (camelCase: lastLoginDate and WooCommerce are no ID
+// runs; NffrFeUfNVHib and getHTTPResponse are).
+func idRun(run []byte) bool {
+	if len(run) < 8 {
+		return false
+	}
+	for i, c := range run {
+		switch {
+		case isDigit(c):
+			return true
+		case 'A' <= c && c <= 'Z':
+			if i+2 >= len(run) || !isLower(run[i+1]) || !isLower(run[i+2]) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func isDigit(c byte) bool {
 	return '0' <= c && c <= '9'
+}
+
+func isLower(c byte) bool {
+	return 'a' <= c && c <= 'z'
+}
+
+func isAlnum(c byte) bool {
+	return isDigit(c) || isLower(c) || 'A' <= c && c <= 'Z'
 }
 
 func isNameByte(c byte) bool {

@@ -2107,7 +2107,18 @@ shows as `*` too when it holds 6 or more digits in total, so that an
 IP address or a phone number in a name does not show:
 `llar_blocked_203.0.113.45` shows as `llar_blocked_*`, and
 `callback_555-867-5309` as `callback_*`, while `ver_12.345` stays as
-it is. A name with any other character, such as an `@`,
+it is. Each IPv4 address of 4 groups of digits split by `.` shows as
+`*` whatever its digit count: `llar_blocked_10.0.0.1` shows as
+`llar_blocked_*`. A run of 8 or more letters and digits between `_`,
+`-`, or `.` shows as `*` when it holds a digit, or when it is not
+camelCase, that is, when one of its capitals does not start a word of
+one capital and 2 or more lowercase letters. So a gateway ID does not
+show: `_stripe_cus_NffrFeUfNVHib` shows as `_stripe_cus_*`, and
+`_stripe_pi_3MtwBwLkdIwHu7ix` as `_stripe_pi_*`. A camelCase or
+lowercase run stays: `acme_lastLoginDate` and `acme_WooCommerce_notice`
+show as they are, and `acme_getHTTPResponse` shows as `acme_*`. A
+short ID of a gateway can still look like a camelCase word, and then
+shows. A name with any other character, such as an `@`,
 is only counted, among the other keys. The text report names the 50
 keys with the most rows in each table, and says how many more there
 are; the JSON report names them all. An unreadable value under a key
