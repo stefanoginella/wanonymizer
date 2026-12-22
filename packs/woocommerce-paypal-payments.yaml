@@ -268,12 +268,12 @@ tables:
   # as one whose accent it removed, gets another new login); its
   # account_password, a password in plain text, and its nonces are
   # emptied; its order_comments become filler of the same length; the
-  # card holder's name of the card form gets a name; and the card and
-  # bank fields that another payment form posts are emptied, by
-  # key-name patterns: the card number, expiry, and CVC of WooCommerce's
-  # WC_Payment_Gateway_CC form (<gateway ID>-card-number, -card-expiry,
-  # and -card-cvc); the card number, expiry, and security code of a
-  # SkyVerge (GoDaddy) framework gateway's form (wc-<gateway
+  # card holder's name of the card form gets a name; and the card, bank,
+  # and driver's license fields that another payment form posts are
+  # emptied, by key-name patterns: the card number, expiry, and CVC of
+  # WooCommerce's WC_Payment_Gateway_CC form (<gateway ID>-card-number,
+  # -card-expiry, and -card-cvc); the card number, expiry, and security
+  # code of a SkyVerge (GoDaddy) framework gateway's form (wc-<gateway
   # ID>-account-number, -expiry or -exp-month and -exp-year, and -csc);
   # the account and routing numbers of WooCommerce's
   # WC_Payment_Gateway_eCheck form and of a SkyVerge eCheck form
