@@ -29,6 +29,16 @@ quick
 - [ ] review
 - [ ] verify
 
+## Findings
+
+| ID | Severity | Confidence | Pre-existing | Lens | Location | Text | Result |
+|---|---|---|---|---|---|---|---|
+| F-01 | Low | high | no | correctness | cmd/wanonymizer/secret_settings_repro_test.go:12 | doc-wrong: the comment above the test states the old defect as the behavior, against the new function name and the assertions; the same in `hint_last_word`, `setting_suffix`, `token_cut_whole` (`internal/sweep/`), and `nf_addon_license` (`cmd/wanonymizer/`) (also reported by spec/intent, simplicity, documentation quality) | fixed in daad97d (4 more files with the same defect fixed too, and 3 comments that called the code before Q-007 "today") |
+| F-02 | Low | high | no | correctness | internal/sweep/phone_outranks_nested_repro_test.go:12 | naming: the file name says that the phone hint outranks the nested hints, and the test checks the opposite (also reported by spec/intent) | fixed in 7f37862 (now `nearest_hint_decides_repro_test.go`; `hint_last_word_repro_test.go` had the same defect and is now `hint_before_last_word_repro_test.go`) |
+| F-03 | Low | medium | no | correctness | .github/workflows/ci.yml:231 | edge-path: nothing says that the name of a new import test must match `^Test(MariaDBImport\|StrictKey)`; with another name, its import runs in no CI job and no check fails (also reported by spec/intent, simplicity, documentation quality) | fixed in 70bbf60 (the comment of `importContainer`) and 7f942a6 (`testing.md`) |
+| F-04 | Low | medium | no | simplicity | .specstral/testing.md:13 | unneeded-code: the rule that a reproduction test's file ends in `_repro_test.go` is in no AC, and 13 older files do not follow it | fixed in 7f942a6 (the sentence is removed) |
+| F-05 | Low | high | no | documentation quality | internal/sweep/nested_setting_repro_test.go:26 | doc-unclear: `F-82` stands there without its milestone, against the new naming rule | fixed in daad97d |
+
 ## Decisions
 
 | ID | Decision | Why | Rejected alternative |
