@@ -5,7 +5,8 @@ import (
 	"testing"
 )
 
-// Q-004.AC-02, edge (review finding F-15): with --prefix wp_2_, a
+// Q-010.AC-01 (supersedes Q-004.AC-02), edge (review finding F-15):
+// with --prefix wp_2_, a
 // secret key in another case in an options or sitemeta table of another
 // prefix (MySQL's _ci collation makes WordPress read AUTH_KEY as
 // auth_key) is still a WordPress secret: its row leaves the output, and
