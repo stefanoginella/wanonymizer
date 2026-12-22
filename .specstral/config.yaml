@@ -16,8 +16,19 @@ version_scheme: semver
 #   - package.json
 
 # The docs that stay after the brownfield doc fates. A setup rerun asks only about the others.
-# kept_docs:
-#   - README.md
+kept_docs:
+  - README.md
+  - THIRD_PARTY_NOTICES
+  - docs/packs.md
+  - internal/phonenumbers/UPSTREAM.md
+  - scripts/upstreamwatch/testdata/UPSTREAM.md
+  - cmd/wanonymizer/testdata/uat/M-002.AC-06-import-check.md
+  - cmd/wanonymizer/testdata/uat/M-003.AC-09-import-check.md
+  - cmd/wanonymizer/testdata/uat/M-004.AC-08-import-check.md
+  - cmd/wanonymizer/testdata/uat/M-005.AC-08-import-check.md
+  - cmd/wanonymizer/testdata/uat/M-007.AC-07-import-check.md
+  - cmd/wanonymizer/testdata/uat/M-008.AC-07-import-check.md
+  - cmd/wanonymizer/testdata/uat/M-010.AC-07-import-check.md
 
 # Model and effort per agent role: "<model family alias> <effort>".
 # Efforts: low, medium, high, xhigh, max. The session uses your own model.
