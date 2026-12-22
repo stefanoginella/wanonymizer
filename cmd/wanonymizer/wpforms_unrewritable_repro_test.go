@@ -7,7 +7,7 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
 )
 
-// F-40: a WPForms entry's fields JSON that the reader reads but the
+// M-008 F-40: a WPForms entry's fields JSON that the reader reads but the
 // rewriter rejects (a lone \ud800 escape) must not keep its name and
 // message: entry 2 is the same JSON without the lone surrogate.
 func TestF40WPFormsFieldsWithALoneSurrogateKeepNoName(t *testing.T) {

@@ -7,8 +7,9 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/sweep"
 )
 
-// F-85: a nested name that names a setting must not keep a personal name
-// or an address part under an address- or email-hinted container (AC-04).
+// M-004 F-85: a nested name that names a setting must not keep a personal
+// name or an address part under an address- or email-hinted container
+// (AC-04).
 func TestReproF85OuterHintCoversSettingNamedFields(t *testing.T) {
 	s, _ := newSweeper(t, pseudo.Realistic, "repro f85")
 	for _, c := range []struct {

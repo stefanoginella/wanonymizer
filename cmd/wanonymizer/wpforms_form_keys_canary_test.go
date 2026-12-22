@@ -8,14 +8,14 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
 )
 
-// F-123 (D-34): a golden-dump canary in each key of a WPForms form JSON
-// that the pack rules outside settings.notifications, on the form post
-// (100, post type wpforms) and the form template (110, wpforms-template):
-// the legacy notification of a form before 1.4.3, the PayPal Standard
-// receiver address, and each key of WPForms' redaction list at any
-// depth. Addresses get the run's email replacement, the sender's name a
-// name, secrets are emptied, and an unread add-on's other key keeps its
-// bytes (sweep: false), on a file and with --strict.
+// M-008 F-123 (D-34): a golden-dump canary in each key of a WPForms form
+// JSON that the pack rules outside settings.notifications, on the form
+// post (100, post type wpforms) and the form template (110,
+// wpforms-template): the legacy notification of a form before 1.4.3, the
+// PayPal Standard receiver address, and each key of WPForms' redaction
+// list at any depth. Addresses get the run's email replacement, the
+// sender's name a name, secrets are emptied, and an unread add-on's other
+// key keeps its bytes (sweep: false), on a file and with --strict.
 func TestF123WPFormsD34Canaries(t *testing.T) {
 	const (
 		wantEmail = "email" // a new address, not the canary

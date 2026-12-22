@@ -6,7 +6,7 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/pseudo"
 )
 
-// F-66: a name whose hint word is not its last word gets no hint
+// M-004 F-66: a name whose hint word is not its last word gets no hint
 // (D-32), so a secret, an address part, or a digit-only phone stays.
 func TestReproF66HintWordBeforeTheLastWord(t *testing.T) {
 	s, _ := newSweeper(t, pseudo.Realistic, "repro f66")

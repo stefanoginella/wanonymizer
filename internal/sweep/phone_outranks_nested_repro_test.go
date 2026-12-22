@@ -7,7 +7,7 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/sweep"
 )
 
-// F-76: a phone hint on an outer name must not keep the name and
+// M-004 F-76: a phone hint on an outer name must not keep the name and
 // address fields nested under it (AC-04).
 func TestReproF76PhoneHintOutranksNestedNameAndAddressHints(t *testing.T) {
 	s, _ := newSweeper(t, pseudo.Realistic, "repro f76")

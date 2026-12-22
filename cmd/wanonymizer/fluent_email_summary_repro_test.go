@@ -19,7 +19,7 @@ func f116ser(kv ...string) string {
 	return b.String()
 }
 
-// F-116: the Fluent Forms 7.0.1 email summary option holds status,
+// M-008 F-116: the Fluent Forms 7.0.1 email summary option holds status,
 // send_to_type, custom_recipients, and sending_day
 // (GlobalSettingsHelper::storeEmailSummarySettings). Only the recipients
 // are personal data; the three settings must stay.

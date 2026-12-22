@@ -7,10 +7,10 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/sweep"
 )
 
-// F-79, F-80: a lead word before the first hint, or an ending override,
-// force, or only, marks a setting only for the email, phone, IP, and
-// name kinds; a name that holds a secret or an address hint keeps it
-// (AC-04, D-31), as an outer name of a path does.
+// M-004 F-79, F-80: a lead word before the first hint, or an ending
+// override, force, or only, marks a setting only for the email, phone,
+// IP, and name kinds; a name that holds a secret or an address hint keeps
+// it (AC-04, D-31), as an outer name of a path does.
 func TestReproF79F80SecretAndAddressHintsOutrankLeadWordsAndEndings(t *testing.T) {
 	s, _ := newSweeper(t, pseudo.Realistic, "repro f79 f80")
 	for _, c := range []struct {

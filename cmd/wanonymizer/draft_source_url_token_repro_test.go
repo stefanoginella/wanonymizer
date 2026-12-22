@@ -20,11 +20,12 @@ func draftTokenURLs(param, tok string) [][2]string {
 	}
 }
 
-// F-46: Gravity Forms 3.2.3.1 saves a resumed draft through its Ajax
-// handler with source_url = the Referer, the page with ?gf_token=<uuid>,
-// also in the submission's partial_entry. The token must not stay,
-// wherever it sits in the URL: the page URL keeps its folders with no
-// query or fragment (file-url), and the uuid gets the hash rule (D-24).
+// M-008 F-46: Gravity Forms 3.2.3.1 saves a resumed draft through its
+// Ajax handler with source_url = the Referer, the page with
+// ?gf_token=<uuid>, also in the submission's partial_entry. The token
+// must not stay, wherever it sits in the URL: the page URL keeps its
+// folders with no query or fragment (file-url), and the uuid gets the
+// hash rule (D-24).
 func TestF46GravityFormsDraftSourceURLDropsTheResumeToken(t *testing.T) {
 	const tok = "4b1d0c0ffee04a11b0a7d2a1f00dcafe"
 	for _, c := range draftTokenURLs("gf_token", tok) {

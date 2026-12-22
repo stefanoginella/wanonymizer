@@ -8,10 +8,11 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
 )
 
-// F-21: a WPForms legacy provider field map (providers.<slug>.<conn>.fields)
-// whose key is "email" holds a field reference such as "2.value.email",
-// not an address; AC-03 keeps every byte of a form definition outside
-// the notification, confirmation, routing, and approval settings.
+// M-008 F-21: a WPForms legacy provider field map
+// (providers.<slug>.<conn>.fields) whose key is "email" holds a field
+// reference such as "2.value.email", not an address; AC-03 keeps every
+// byte of a form definition outside the notification, confirmation,
+// routing, and approval settings.
 func TestReproF21ProviderFieldMapEmailKept(t *testing.T) {
 	golden := readTestdata(t, formsFixture+".sql")
 	old := []byte(",\\\"meta\\\":{\\\"template\\\":\\\"blank\\\"}}")

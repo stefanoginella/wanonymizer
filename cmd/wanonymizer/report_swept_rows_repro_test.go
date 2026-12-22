@@ -11,10 +11,10 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
 )
 
-// F-04 repro: a kept column of a ruled table (post_content, post_title,
-// post_excerpt) is swept in every row (D-01), so swept_columns lists it
-// with the rows swept (AC-07), the same whether the rows come in one
-// INSERT or in two.
+// M-004 F-04 repro: a kept column of a ruled table (post_content,
+// post_title, post_excerpt) is swept in every row (D-01), so
+// swept_columns lists it with the rows swept (AC-07), the same whether
+// the rows come in one INSERT or in two.
 func TestF04SweptKeptColumnRowsAcrossInserts(t *testing.T) {
 	bq := string(rune(96))
 	fx := readTestdata(t, "wp-single-7.1.sql")

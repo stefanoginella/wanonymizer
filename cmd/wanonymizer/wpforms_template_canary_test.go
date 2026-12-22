@@ -8,11 +8,12 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
 )
 
-// F-125 (D-34): a golden-dump canary in each text key of a notification
-// and a confirmation of the WPForms form template (post 110, post type
-// wpforms-template): the subject and the message of a notification, and
-// the message of a confirmation. Each keeps its text and gets the run's
-// email replacement for its address, on a file and with --strict.
+// M-008 F-125 (D-34): a golden-dump canary in each text key of a
+// notification and a confirmation of the WPForms form template (post 110,
+// post type wpforms-template): the subject and the message of a
+// notification, and the message of a confirmation. Each keeps its text
+// and gets the run's email replacement for its address, on a file and
+// with --strict.
 func TestF125WPFormsTemplateTextCanaries(t *testing.T) {
 	type canary struct{ path, orig string }
 	cs := []canary{

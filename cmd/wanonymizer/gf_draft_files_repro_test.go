@@ -7,11 +7,11 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
 )
 
-// F-38: a Gravity Forms 3.2.3.1 draft's submission JSON holds a files
-// member, {"input_N": [{uploaded_filename, temp_filename, id, hash}]}
-// (forms_model.php:4299, class-gf-field-fileupload.php:1949-1954), whose
-// uploaded_filename is the submitter's original file name. D-04: no name
-// in a file name stays.
+// M-008 F-38: a Gravity Forms 3.2.3.1 draft's submission JSON holds a
+// files member, {"input_N": [{uploaded_filename, temp_filename, id,
+// hash}]} (forms_model.php:4299,
+// class-gf-field-fileupload.php:1949-1954), whose uploaded_filename is
+// the submitter's original file name. D-04: no name in a file name stays.
 func TestF38GravityDraftFilesKeepsTheOriginalFileName(t *testing.T) {
 	const form = `(1,'{\"title\":\"Kcnry\",\"id\":1,\"fields\":[{\"type\":\"fileupload\",\"id\":6,\"label\":\"CV\"}]}',NULL,'{}','{}')`
 	const sub = `{\"submitted_values\":{\"6\":\"\"},\"partial_entry\":{\"id\":null,\"form_id\":1,\"6\":\"\"},` +

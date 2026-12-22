@@ -8,9 +8,10 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
 )
 
-// F-33: a _form postmeta value of a post that is no contact form (another
-// plugin's key) is kept byte for byte, unswept, also with --strict, while
-// the same value under a key without a rule is swept or dropped.
+// M-008 F-33: a _form postmeta value of a post that is no contact form
+// (another plugin's key) is kept byte for byte, unswept, also with
+// --strict, while the same value under a key without a rule is swept or
+// dropped.
 func TestF33OtherPluginFormKeyKeptUnswept(t *testing.T) {
 	golden := readTestdata(t, formsFixture+".sql")
 	const leak = "scnry.leak@scnry-mail.it"

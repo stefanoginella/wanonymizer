@@ -6,12 +6,12 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
 )
 
-// F-37, D-32: from a FILE, a _field_<letters> postmeta key of another
-// plugin on a post that the dump's wp_posts holds as a page (after
-// postmeta, in mysqldump order) keeps its bytes and is not counted, with
-// or without a Contact Form 7 _form; on post 50, which has no wp_posts
-// row, the run does not know the post's type, so the key fails closed:
-// filler, counted as having no known type.
+// M-008 F-37, D-32: from a FILE, a _field_<letters> postmeta key of
+// another plugin on a post that the dump's wp_posts holds as a page
+// (after postmeta, in mysqldump order) keeps its bytes and is not
+// counted, with or without a Contact Form 7 _form; on post 50, which has
+// no wp_posts row, the run does not know the post's type, so the key
+// fails closed: filler, counted as having no known type.
 // M-011.AC-04: neither report counts values filled before their
 // definition.
 func TestF37OtherPluginFieldKeyWithNoCF7Form(t *testing.T) {

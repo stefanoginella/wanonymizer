@@ -7,8 +7,8 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
 )
 
-// docs/packs.md (forms): "Inside a serialized or JSON entry value, each
-// string takes the rule of its field's type, and the value keeps its
+// Q-008, docs/packs.md (forms): "Inside a serialized or JSON entry value,
+// each string takes the rule of its field's type, and the value keeps its
 // structure". That holds too for a Gravity Forms choice field whose type
 // a config gives a rule other than keep or filler, when the value is no
 // choice of its field.

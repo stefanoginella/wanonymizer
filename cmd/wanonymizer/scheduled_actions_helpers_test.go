@@ -9,7 +9,7 @@ import (
 )
 
 // extAction is a scheduled action that a test adds to the extensions
-// fixture: its ID, its hook, and its args as JSON. Args over 191
+// fixture (M-007): its ID, its hook, and its args as JSON. Args over 191
 // characters sit in extended_args with their MD5 in args, as Action
 // Scheduler stores them.
 type extAction struct {

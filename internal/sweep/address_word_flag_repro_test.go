@@ -6,9 +6,9 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/pseudo"
 )
 
-// F-86: the word address in email_address and ip_address names makes no
-// address hint of them (the email or IP kind wins), so lead words and
-// the endings override, force, only still mark them as settings
+// M-004 F-86: the word address in email_address and ip_address names
+// makes no address hint of them (the email or IP kind wins), so lead
+// words and the endings override, force, only still mark them as settings
 // (D-37): their flag values are kept.
 func TestReproF86AddressWordKeepsLeadWordsForEmailAndIP(t *testing.T) {
 	s, _ := newSweeper(t, pseudo.Realistic, "repro f86")

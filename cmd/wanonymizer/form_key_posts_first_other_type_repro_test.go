@@ -6,7 +6,7 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
 )
 
-// F-119, D-32 and D-25: from a FILE, with wp_posts before or after
+// M-008 F-119, D-32 and D-25: from a FILE, with wp_posts before or after
 // wp_postmeta, a _field_ key of a post that wp_posts holds as a page is a
 // post known to be of another type: it keeps its bytes.
 func TestF119PostsFirstOtherTypeFieldKept(t *testing.T) {

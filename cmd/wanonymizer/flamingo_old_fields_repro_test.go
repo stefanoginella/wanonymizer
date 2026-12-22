@@ -8,8 +8,8 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
 )
 
-// F-41 repro: a Flamingo message saved by an older Flamingo holds its
-// posted values in _fields (R-011: an old dump may hold values, which
+// M-008 F-41 repro: a Flamingo message saved by an older Flamingo holds
+// its posted values in _fields (R-011: an old dump may hold values, which
 // Flamingo 2.7.0 reads as a fallback). The values must not survive.
 func TestF41FlamingoOldFieldsValuesAreReplaced(t *testing.T) {
 	in := string(readTestdata(t, formsFixture+".sql"))

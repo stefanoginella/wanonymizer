@@ -7,9 +7,9 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
 )
 
-// F-29: a Ninja Forms field setting (a placeholder) and a repeater fields
-// setting that hold a real-domain email keep their bytes (AC-03), and the
-// value and meta_value copies stay equal.
+// M-008 F-29: a Ninja Forms field setting (a placeholder) and a repeater
+// fields setting that hold a real-domain email keep their bytes (AC-03),
+// and the value and meta_value copies stay equal.
 func TestF29NinjaFieldMetaKeepsBytes(t *testing.T) {
 	in := readTestdata(t, formsFixture+".sql")
 	old := insertOf(t, in, "wp_nf3_field_meta")

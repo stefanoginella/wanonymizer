@@ -131,7 +131,7 @@ func readBaseOutputs(t *testing.T) map[string][]byte {
 // names the packs with rules, which names the core and WooCommerce packs,
 // the five extension packs of M-007, and the five form packs of M-008
 // (wooBaseReport). The outputs of
-// the generator's mixes are in m009_mixes_test.go.
+// the generator's mixes are in base_mixes_test.go.
 func TestAnonymizeWritesTheBytesOfTheBaseTreeForEachGoldenFixture(t *testing.T) {
 	want := readBaseOutputs(t)
 	seen := map[string]bool{}

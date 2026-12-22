@@ -7,9 +7,9 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
 )
 
-// F-122: keys outside settings.notifications in a WPForms form JSON:
-// PayPal Standard receiver email, Form Locker password (add-ons), and
-// the legacy notification_email of forms before 1.4.3 (core).
+// M-008 F-122: keys outside settings.notifications in a WPForms form
+// JSON: PayPal Standard receiver email, Form Locker password (add-ons),
+// and the legacy notification_email of forms before 1.4.3 (core).
 func TestF122WPFormsKeysOutsideNotifications(t *testing.T) {
 	for _, strict := range []bool{false, true} {
 		in := readTestdata(t, formsFixture+".sql")

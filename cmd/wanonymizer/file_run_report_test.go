@@ -64,7 +64,7 @@ func assertNoOnePassReport(t *testing.T, stderr, raw []byte) map[string]json.Raw
 // M-011.AC-04 (I-002 D-02, D-03; supersedes M-003.AC-07, M-005.AC-07,
 // M-008.AC-04; risk: a report line or key that tells the user nothing):
 // a FILE run of the WooCommerce, forms, and wp-single-7.1 fixtures (the
-// small M-008 count dump: m008_counts_test.go), which
+// small M-008 count dump: forms_untyped_counts_test.go), which
 // meet users, shop addresses, and form entry values, prints no line of a
 // one-pass read in the text report or among the JSON report's
 // not-checked lines, and its JSON report has no

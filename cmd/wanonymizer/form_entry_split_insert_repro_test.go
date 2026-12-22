@@ -8,8 +8,8 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
 )
 
-// F-13: one Gravity Forms entry whose meta rows mysqldump splits across
-// two INSERTs of one table: the postcode row in the first, its
+// M-008 F-13: one Gravity Forms entry whose meta rows mysqldump splits
+// across two INSERTs of one table: the postcode row in the first, its
 // country's row in the second. The entry set goes on through the second
 // INSERT, so the postcode is drawn for GB, not with no country (letters
 // kept, digits drawn again).

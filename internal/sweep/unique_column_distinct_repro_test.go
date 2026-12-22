@@ -7,7 +7,7 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/sweep"
 )
 
-// F-74: in a UNIQUE column, two distinct originals must not get one
+// M-004 F-74: in a UNIQUE column, two distinct originals must not get one
 // replacement (D-29), else the import fails on a duplicate key.
 func TestF74UniqueColumnTokenOnlyValuesStayDistinct(t *testing.T) {
 	s, _ := newSweeper(t, pseudo.Realistic, "f74 token")

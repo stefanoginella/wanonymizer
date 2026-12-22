@@ -7,7 +7,7 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/sweep"
 )
 
-// F-29: AC-02 keeps hex digests inside longer text; a provider word
+// M-004 F-29: AC-02 keeps hex digests inside longer text; a provider word
 // before a SHA-1 digest must not make it a token.
 func TestF29SweepKeepsAHexDigestAfterAProviderWord(t *testing.T) {
 	s, _ := newSweeper(t, pseudo.Realistic, "f29")

@@ -7,9 +7,9 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/sweep"
 )
 
-// F-82, accepted (F-85, D-36): a Fluent Forms validation message under
-// an email field takes the email hint, as every name with no hint of its
-// own does, until the pack of the form plugins names those fields.
+// M-004 F-82, accepted (F-85, D-36): a Fluent Forms validation message
+// under an email field takes the email hint, as every name with no hint
+// of its own does, until the pack of the form plugins names those fields.
 func TestReproNestedSettingNameUnderEmailHintTakesIt(t *testing.T) {
 	s, _ := newSweeper(t, pseudo.Realistic, "repro nested setting")
 	const msg = "This field must contain a valid email"
