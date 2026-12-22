@@ -13,9 +13,9 @@ import (
 
 // Review repro, M-011.AC-02 ("or a symlink to one of them"): a relative
 // symlink, given as a relative FILE, to /dev/fd/N of a regular dump file
-// must be refused like /dev/fd/N itself. filepath.EvalSymlinks of a
-// relative path returns a relative path ("../../…/dev/fd/N"), which the
-// /dev check of descriptorPath never makes absolute.
+// must be refused like /dev/fd/N itself. It used to be read:
+// filepath.EvalSymlinks of a relative path returns a relative path
+// ("../../…/dev/fd/N"), which the old /dev check did not make absolute.
 func TestReproRelativeSymlinkToDevFdIsRefused(t *testing.T) {
 	dir := t.TempDir()
 	f, err := os.Open(filepath.Clean(writeFile(t, dir, "dump.sql", []byte(stopBase))))
@@ -35,7 +35,8 @@ func TestReproRelativeSymlinkToDevFdIsRefused(t *testing.T) {
 }
 
 // Control: the same relative symlink given by its absolute path is
-// refused, since EvalSymlinks then returns "/dev/fd/N".
+// refused. On macOS the old check refused it too, since EvalSymlinks then
+// returns "/dev/fd/N".
 func TestReproControlAbsolutePathOfTheSameLinkIsRefused(t *testing.T) {
 	dir := t.TempDir()
 	f, err := os.Open(filepath.Clean(writeFile(t, dir, "dump.sql", []byte(stopBase))))
@@ -52,9 +53,10 @@ func TestReproControlAbsolutePathOfTheSameLinkIsRefused(t *testing.T) {
 }
 
 // Finding part (b): an absolute symlink to /dev/fd/N of a regular dump
-// file, given by its absolute path. On Linux, EvalSymlinks follows
-// /dev/fd -> /proc/self/fd and /proc/self/fd/N -> the dump file itself,
-// so no spelling that descriptorPath checks is under /dev or /proc.
+// file, given by its absolute path, is refused. On Linux it used to be
+// read: EvalSymlinks follows /dev/fd -> /proc/self/fd and
+// /proc/self/fd/N -> the dump file itself, so no path that the old check
+// compared was under /dev or /proc.
 func TestReproAbsoluteSymlinkToDevFdIsRefused(t *testing.T) {
 	dir := t.TempDir()
 	f, err := os.Open(filepath.Clean(writeFile(t, dir, "dump.sql", []byte(stopBase))))

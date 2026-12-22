@@ -23,7 +23,7 @@ func TestReproNestedSettingNameUnderEmailHintTakesIt(t *testing.T) {
 	}
 }
 
-// F-82: a secret hint anywhere in the path still covers every string
+// M-004 F-82: a secret hint anywhere in the path still covers every string
 // under it, a setting name inside included (D-31).
 func TestReproNestedSettingNameUnderSecretHintIsEmptied(t *testing.T) {
 	s, _ := newSweeper(t, pseudo.Realistic, "repro nested setting secret")

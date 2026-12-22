@@ -7,8 +7,9 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/pseudo"
 )
 
-// M-004 F-17: a token rule whose first non-empty group is not the secret
-// cuts only a fragment of the token (AC-02, D-08).
+// M-004 F-17: a token is cut out whole, also by a token rule whose first
+// non-empty group is not the secret (AC-02, D-08). Such a rule used to cut
+// only a fragment of the token.
 func TestTokenCutWhole(t *testing.T) {
 	s, _ := newSweeper(t, pseudo.Realistic, "f17")
 	cases := []struct{ name, token, secret string }{

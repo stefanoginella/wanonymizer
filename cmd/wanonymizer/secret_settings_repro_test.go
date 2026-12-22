@@ -9,8 +9,9 @@ import (
 func f66ser(s string) string { return fmt.Sprintf("s:%d:\"%s\";", len(s), s) }
 
 // M-004 F-66: plugin settings whose secret hint word is not the last word
-// of their name keep their value (D-32), against M-004.AC-08 (keys and
-// passwords empty). client_secret is the control: it ends with secret.
+// of their name, such as secret_key, lose their value (D-32), as
+// M-004.AC-08 says (keys and passwords empty). They used to keep it.
+// client_secret is the control: it ends with secret.
 func TestSecretSettingsLoseTheirValue(t *testing.T) {
 	const (
 		wpformsCanary = "6LdRcnryProbeWpformsSecret00000000000001"

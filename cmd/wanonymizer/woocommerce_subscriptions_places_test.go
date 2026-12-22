@@ -39,8 +39,8 @@ func q007Hash(seed string) string {
 // serialized {key_hash, email_hash} under the blog's table prefix
 // without its trailing _ (wp, and wp_2 on a network), is emptied: every
 // string of it is empty, no hash of it is in the output, and the sweep
-// changes nothing in wp_usermeta (today the key has no rule, and the
-// sweep's email hint turns email_hash into an email address).
+// changes nothing in wp_usermeta (before Q-007, the key had no rule, and
+// the sweep's email hint turned email_hash into an email address).
 func TestEmailVerificationResetProofIsEmptied(t *testing.T) {
 	woo := readTestdata(t, wooFixture+".sql")
 	keys := map[string]string{"23": "_wc_email_verification_reset_proof_wp", "24": "_wc_email_verification_reset_proof_wp_2"}
@@ -114,8 +114,9 @@ func TestHelperDataLastDisconnectedUserGetsANameAndTheRunsEmail(t *testing.T) {
 // address, the commas and spaces kept: the same replacement as the same
 // address gets in the options that an email rule names. The sweep
 // changes nothing in wp_options, and no settings option is a key
-// without a rule: today six of them rule only the recipient, and the
-// others have no rule, so the sweep alone replaces their addresses.
+// without a rule. Before Q-007, six of them had a rule for the recipient
+// only, and the others had no rule, so the sweep alone replaced their
+// addresses.
 func TestSubscriptionsEmailsCCAndBCCGetTheRunsEmail(t *testing.T) {
 	const (
 		cc1 = "rcnry.cc1@mail.test"

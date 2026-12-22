@@ -64,8 +64,9 @@ func q007PurchaseUnit(ref, name, email, phone, address string) string {
 // PHP still reads the session: the output has the same structure, class
 // names, private-property prefixes, keys, and scalars, and only the
 // strings at these places change. The sweep changes nothing in the
-// session, so each value is a rule's work (today the sweep's name hint
-// empties account_password and its known-user check replaces the login).
+// session, so each value is a rule's work (before Q-007, the sweep's name
+// hint emptied account_password and its known-user check replaced the
+// login).
 func TestPayPalSessionPurchaseUnitsAndCheckoutFormGetTheirRules(t *testing.T) {
 	const (
 		payerEmail   = "rcnry.payer@mail.test"

@@ -6,8 +6,9 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/pseudo"
 )
 
-// M-004 F-66: a name whose hint word is not its last word gets no hint
-// (D-32), so a secret, an address part, or a digit-only phone stays.
+// M-004 F-66: a name whose hint word is not its last word still gets the
+// hint (D-32), so a secret or an address part is emptied and a digit-only
+// phone is replaced. Such a name used to get no hint, and its value stayed.
 func TestHintWordBeforeTheLastWordStillGivesAHint(t *testing.T) {
 	s, _ := newSweeper(t, pseudo.Realistic, "repro f66")
 	cases := []struct{ name, value, want string }{

@@ -71,9 +71,10 @@ func TestReproDevPathInAnotherCaseIsRefused(t *testing.T) {
 
 // Finding repro, the wrong result: a run on /DEV/fd/N of a regular dump
 // file is refused; one that is not must give the dump and the report of
-// a plain FILE run under the same seeded run key. The open of /DEV/fd/N
-// shares the read offset, so the first pass finds no user and the
-// known-user values of sweep-known-users.sql stay in the output.
+// a plain FILE run under the same seeded run key. Such a run used to be
+// read with a wrong result: the open of /DEV/fd/N shares the read offset,
+// so the first pass found no user and the known-user values of
+// sweep-known-users.sql stayed in the output.
 func TestReproDevPathInAnotherCaseKeepsTheFirstPass(t *testing.T) {
 	caseInsensitiveDev(t)
 	file := writeFile(t, t.TempDir(), "dump.sql", readTestdata(t, "sweep-known-users.sql"))
