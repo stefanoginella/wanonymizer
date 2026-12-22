@@ -25,9 +25,9 @@ quick
 
 ## Checklist
 
-- [ ] AC-01: a stored Stripe event's Boleto number and bank transfer account are empty
-- [ ] AC-02: each recipient of the "Payment Retry" email gets the run's email
-- [ ] AC-03: the PayPal checkout form's driver's license and check number are empty
+- [x] AC-01: a stored Stripe event's Boleto number and bank transfer account are empty
+- [x] AC-02: each recipient of the "Payment Retry" email gets the run's email
+- [x] AC-03: the PayPal checkout form's driver's license and check number are empty
 - [ ] review
 - [ ] verify
 
