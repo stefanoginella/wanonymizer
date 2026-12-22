@@ -1540,13 +1540,17 @@ for the five extension packs (each value and the risk that stays in
   IDs and secrets (also the `_production` and `_sandbox` ones of the
   2.x settings), the OAuth details, the reCAPTCHA secrets, and
   Express Checkout's API credentials, and in the session the checkout
-  form's `account_password` and nonces, the card and bank fields that
-  another payment form posts (the key-name patterns `*-card-number`,
-  `*-expiry`, `*-exp-month`, `*-exp-year`, `*-card-cvc`, `*-csc`,
-  `*-account-number`, `*-routing-number`: the card number, expiry, and
-  security code of WooCommerce's card form and of a SkyVerge framework
-  gateway's form, and the account and routing numbers of an eCheck
-  form; a card or bank field under any other name is only swept), and
+  form's `account_password` and nonces, the card, bank, and driver's
+  license fields that another payment form posts (the key-name patterns
+  `*-card-number`, `*-expiry`, `*-exp-month`, `*-exp-year`,
+  `*-card-cvc`, `*-csc`, `*-account-number`, `*-routing-number`,
+  `*-drivers-license-number`, `*-drivers-license-state`,
+  `*-check-number`: the card number, expiry, and security code of
+  WooCommerce's card form and of a SkyVerge framework gateway's form,
+  the account and routing numbers of an eCheck form, and the driver's
+  license number, its state, and the check number of a SkyVerge
+  framework gateway's eCheck form; a card, bank, or license field under
+  any other name is only swept), and
   each string of the payment source's `properties` (`empty-all`);
   removes the token, bearer,
   return-URL, and cart transients; writes the fixed date 1970-01-01
