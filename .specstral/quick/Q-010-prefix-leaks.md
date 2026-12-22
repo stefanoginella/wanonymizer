@@ -25,9 +25,9 @@ quick
 
 ## Checklist
 
-- [ ] AC-01: built-in remove and empty rules, and the sweep by key name, in another prefix's options and sitemeta
-- [ ] AC-02: config remove and empty rules there too
-- [ ] AC-03: no config choice or rule turns a built-in one off there
+- [x] AC-01: built-in remove and empty rules, and the sweep by key name, in another prefix's options and sitemeta
+- [x] AC-02: config remove and empty rules there too
+- [x] AC-03: no config choice or rule turns a built-in one off there
 - [ ] review
 - [ ] verify
 
@@ -42,3 +42,5 @@ quick
 | D-01 | In the options and sitemeta tables of another prefix, the built-in rules that remove or empty apply, and each other value is swept with its key's name. The rules that replace a value do not apply. | The user's choice (2026-12-22): it takes out the same secrets as a run without `--prefix`, tokens in cached transients included. | Only the rules that empty (a token in a transient, or `delete_blog_hash`, can stay); every rule (`site_admins` gets new logins while `wp_users` of another prefix keeps the old ones, so the super admins lose their rights). |
 | D-02 | A config's key rules that remove or empty apply there too, and nothing in a config turns a built-in removal or emptied value off there. | The user's choice (2026-12-22): a secret that only the config names must not stay, and `docs/packs.md` already says that a config takes no key out of the WordPress secrets. | A config changes only the tables of PREFIX (a secret that only the config names stays readable). |
 | D-03 | The template `wp-multisite-7.1.prefix-wp2.want.sql` loses four `wp_sitemeta` rows whose keys a built-in rule removes (`network_admin_hash`, two `_site_transient_*` rows, `auto_core_update_notified`), in the AC-test commit. M-004.AC-01, which its test also names, stays in force. | M-004.AC-01 still holds for plugin tables and plugin keys, and only its `--prefix` case for options and sitemeta changes, as in Q-004. | Supersede M-004.AC-01 (its other tests would lose their AC). |
+| D-04 | A config's `empty-list` rule, on a value or on a field, counts as a rule that empties (D-02): it becomes `[]` there too. | It takes the whole value out, as `empty` does, and no built-in options or sitemeta key uses it. | Count only `empty` and `empty-all` (a value that the config empties would stay readable). |
+| D-05 | When the built-in rule and the config rule of one key empty fields in different forms (`serialized:` and `json:`), the value is emptied whole there. | No value reads in both forms, and a rule that cannot read a value already empties it whole, so nothing that either rule empties stays. | Apply only the built-in rule (a field that the config empties could stay). |
