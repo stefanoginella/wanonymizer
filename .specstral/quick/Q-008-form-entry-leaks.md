@@ -3,10 +3,12 @@ id: Q-008
 title: form entry leaks
 type: feature
 rigor: strict
-status: building
+status: done
 spec_hash: 1acb300040128585469916906d93d5430a45be3b4f0df573f1a9878711ded3dd
 ac_test_commits:
   - 8263c5ae178e83ca49487a1ff41924b4c3474100 1acb30004012
+changelog:
+  - "Security: A form value that is not in the form's list of choices now becomes filler, such as the text that a visitor typed beside the last option of a Contact Form 7 field with `free_text`: in Contact Form 7 checkbox, radio, and select fields, and in Gravity Forms select, multiselect, and checkbox fields and option, shipping, product, and quantity fields with choices."
 ---
 
 ## Spec
@@ -29,7 +31,7 @@ quick
 - [x] AC-02: a Gravity Forms choice value that is no choice of its field becomes filler, a choice is kept (aa6dbb6)
 - [x] AC-03: in a latin1 dump, a typed non-ASCII answer becomes filler, a non-ASCII choice is kept (3f651b0 for Contact Form 7, aa6dbb6 for Gravity Forms)
 - [x] review (8 lenses, 2 fix rounds, 3 re-reviews; skipped: UI/a11y: no UI; agent instructions: no prompt, skill, agent, AGENTS.md, or CLAUDE.md change)
-- [ ] verify
+- [x] verify (checker at cc39b07: `make check` exit 0, also uncached under `-race`; the Definition of Done met; `specstral check Q-008` 0 errors; AC-test commit 8263c5a red, 5 of 6 as recorded; CI on PR #18, run 50985679636: every job green but `test (macos-latest)` skipped: GitHub gave it no runner in 2 attempts ("not acquired by Runner of type hosted"), and its commands `go test -short ./...` and `go build ./...` pass on a local macOS arm64; no session check applies: the DDEV import checks are `uat`'s)
 
 ## AC tests
 
@@ -82,3 +84,9 @@ quick
 | D-03 | A Gravity Forms `value\|price` is a choice when the part before the last pipe is a choice and the part after it is a plain number; the number is not compared with the choice's price | A price that the admin changed later, or one in another currency format, is still the admin's data, and a plain number holds no typed text | Compare the price too: an old entry of a choice whose price changed would become filler |
 | D-04 | A value that is no choice has the input `other` only where its type's map names `other`; with any other map or a plain rule, it keeps its own input and its structure | A project config written for v0.3.2 keeps its rules (F-02, F-03), and the pack format stays `format: 1` | `other` always, falling to the map's `*`: a config that empties an input would keep a value that is no choice |
 | D-05 | A value that is a choice is decided whole before its strings are read; a Contact Form 7 value is a list of values only when it is a serialized list of strings, and one that cannot be read is emptied and counted | A choice can itself be JSON text (F-11), and each other value that the run cannot read is emptied and counted (README) | Always string by string: a choice of JSON text changes, and numbers and names in a typed answer stay |
+
+## Learnings
+
+- A check that compares a stored value with a form's definition needs a test per stored form: plain, serialized list, JSON list, JSON text inside JSON, joined by commas, with a price, and each in latin1. Most review findings were a form that no test had.
+- WordPress and the plugins change a value between the definition and the entry: `stripslashes` on save, `wp_kses` entities, no-break spaces, PHP lists with a gap that become JSON objects ([R-015](../research/R-015-form-choice-corrections.md)).
+- A new input name in a reader (`other`) must not take a value away from a config's own input rule: the config was written for the old names.

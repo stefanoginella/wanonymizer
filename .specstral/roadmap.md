@@ -2,7 +2,6 @@
 
 ## Next
 
-- Quick: Form entry leaks (B-067, B-068, B-076)
 - Quick: Prefix leaks (B-065, B-066)
 - Quick: Payment pack gaps (B-071, B-072, B-073, B-074, B-075)
 - Quick: Older database versions (B-077)
@@ -63,11 +62,8 @@
 - B-062: The MariaDB image of CI's `check-import` job is pinned by digest in a `docker run` line that Dependabot does not watch; a new 11.8 patch release needs a manual digest bump (Q-003 implementer) (added 2026-12-20)
 - B-065: With `--prefix`, the options and sitemeta tables of another prefix write every secret that is not on core's `&secrets` list as it is: the plugin secrets that the packs empty (`rg_gforms_key` in sitemeta and options, `_fluentform_encryption_key`), config key rules, and keys whose name holds a secret hint (`*_password`, `*_api_key`), which a run without `--prefix` empties; the sweep of a kept row reads the column name, not the row's key (`internal/anonymize/anonymize.go` `sweepRowValue`); pre-existing (Q-004 F-19) (added 2026-12-20)
 - B-066: Check whether a project config that takes the options or sitemeta table whole (`suffix: wp_options` with `action: keep`, or `suffix: options` with `action: sweep`) turns off the `--prefix` secret removal of Q-004 for another prefix's table: `packs/secrets.go` `SecretKeyColumn` returns "" when the matched table has no keys or another suffix; a reviewer's run kept `auth_key` in `wp_options` with `--prefix wp_2_` (Q-004 F-01, rejected only on the quote check) (added 2026-12-20)
-- B-067: A Contact Form 7 radio or checkbox tag with the `free_text` option stores the visitor's typed text in the posted value of its last option ("Other <typed text>"), and the pack keeps it (`packs/contact-form-7.yaml:146-147`, `checkbox: keep`, `radio: keep`), only swept; the same leak that Q-005 fixed for Gravity Forms radio fields; traced from Contact Form 7's `modules/checkbox.php`, not in the repo (Q-005 F-12, pre-existing) (added 2026-12-21)
-- B-068: Check whether the other Gravity Forms choice types can store a value that is no choice, and give them the radio choice check of Q-005 where they can: `select`, `multiselect`, the `checkbox` inputs, and the `option` and `shipping` fields of radio or select type, which store `value|price` (`packs/gravity-forms.yaml` keeps them all) (Q-005 implementer) (added 2026-12-21)
 - B-069: `errName` in `internal/anonymize/anonymize.go` is now redundant: `run.stop` masks the whole cause of a `--config` run's stop error (Q-006 F-01 fix, 7830192), so the per-name masks at the 14 error sites can go (Q-006 fix round 1) (added 2026-12-21)
 - B-070: `always.Names` picks its mask byte from `*#~+=%^|` with `freeByte`, which falls back to a letter or a digit when the list entries together hold all 8; keeping the fallback to punctuation would keep a masked name from looking like text (Q-006 implementer) (added 2026-12-21)
-- B-076: Add a test that a typed Gravity Forms radio answer with a non-ASCII byte under `SET NAMES latin1` still becomes filler: a `wp_gf_entry_meta` value `M\xfcller` beside the kept choice `Caf\xe9` of a radio field whose choices are `Café` and `Bar`. No test catches the code change `w.Alt == ""` in the raw-bytes reading of `internal/forms/forms.go` (`Where.Alt`), which keeps such an answer (Q-005 F-15, a blocker listed at the v0.3.2 release) (added 2026-12-21)
 - B-077: Test and document dumps from MySQL 5.7 and 8.0 and MariaDB 10.6 and 10.11, and fix what fails; the README lists only MySQL 8.4 and 9.x and MariaDB 11.4 and 11.8 (added 2026-12-21)
 - B-078: Shorten the README to the purpose, install, first run, and limits, and move the reference to `docs/`; add what to turn off before starting a restored copy (email, cron, payments) (added 2026-12-21)
 - B-079: Add a tester guide, `CONTRIBUTING.md`, and `SECURITY.md`; update the GitHub description, which still says "[Work In Progress]", and add topics (added 2026-12-21)
