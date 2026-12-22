@@ -3,8 +3,10 @@ id: Q-010
 title: secrets of another prefix
 type: feature
 rigor: strict
-status: defined
+status: building
 spec_hash: 1bea66d784b280c748d34763f9869510edc52e84359b278562124613e8e27ad6
+ac_test_commits:
+  - ac27e1e57c1502b69de60203b68fb8fef8e7a8b2 1bea66d784b2
 ---
 
 ## Spec
@@ -21,9 +23,22 @@ A run with `--prefix wp_2_` leaves secrets in the options and sitemeta tables of
 
 quick
 
+## Checklist
+
+- [ ] AC-01: built-in remove and empty rules, and the sweep by key name, in another prefix's options and sitemeta
+- [ ] AC-02: config remove and empty rules there too
+- [ ] AC-03: no config choice or rule turns a built-in one off there
+- [ ] review
+- [ ] verify
+
+## AC tests
+
+- ac27e1e: go test -count=1 -run 'OtherPrefix|Q004|TestAnonymizePrefix' ./cmd/wanonymizer → 8 failing: removed keys' rows and emptied values of another prefix stay in the output, and a config choice or rule keeps `auth_key` there
+
 ## Decisions
 
 | ID | Decision | Why | Rejected alternative |
 |---|---|---|---|
 | D-01 | In the options and sitemeta tables of another prefix, the built-in rules that remove or empty apply, and each other value is swept with its key's name. The rules that replace a value do not apply. | The user's choice (2026-12-22): it takes out the same secrets as a run without `--prefix`, tokens in cached transients included. | Only the rules that empty (a token in a transient, or `delete_blog_hash`, can stay); every rule (`site_admins` gets new logins while `wp_users` of another prefix keeps the old ones, so the super admins lose their rights). |
 | D-02 | A config's key rules that remove or empty apply there too, and nothing in a config turns a built-in removal or emptied value off there. | The user's choice (2026-12-22): a secret that only the config names must not stay, and `docs/packs.md` already says that a config takes no key out of the WordPress secrets. | A config changes only the tables of PREFIX (a secret that only the config names stays readable). |
+| D-03 | The template `wp-multisite-7.1.prefix-wp2.want.sql` loses four `wp_sitemeta` rows whose keys a built-in rule removes (`network_admin_hash`, two `_site_transient_*` rows, `auto_core_update_notified`), in the AC-test commit. M-004.AC-01, which its test also names, stays in force. | M-004.AC-01 still holds for plugin tables and plugin keys, and only its `--prefix` case for options and sitemeta changes, as in Q-004. | Supersede M-004.AC-01 (its other tests would lose their AC). |
