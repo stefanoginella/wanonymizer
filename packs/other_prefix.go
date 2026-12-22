@@ -12,13 +12,12 @@ var otherPrefixSuffixes = map[string]bool{"options": true, "sitemeta": true}
 // OtherPrefixKeys returns the key rules for a dump table that, read
 // without a prefix, is an options or sitemeta table of the built-in
 // packs, from its name and its column names as Match takes them; nil for
-// any other table, and for every table of a pack of Load or
-// LoadWithConfig. With --prefix, such a table of another prefix is a
-// table without a rule, where only OtherPrefixRule applies. The rules
-// are those of the built-in packs as they load without a config, and,
-// as the first tier (ConfigRule), those that a project's config gives
-// under the same suffix (Q-010 D-02): so no table or rule of the config
-// takes a built-in one away.
+// any other table, and for every table of a pack of Load. With --prefix,
+// such a table of another prefix is a table without a rule, where only
+// OtherPrefixRule applies. The rules are those of the built-in packs as
+// they load without a config, and, as the first tier (ConfigRule), those
+// that a project's config gives under the same suffix (Q-010 D-02): so
+// no table or rule of the config takes a built-in one away.
 func (p *Pack) OtherPrefixKeys(name string, columns []string) *Keys {
 	if p.base == nil {
 		return nil
