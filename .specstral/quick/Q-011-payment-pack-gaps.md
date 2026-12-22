@@ -3,10 +3,12 @@ id: Q-011
 title: payment pack gaps
 type: feature
 rigor: strict
-status: building
+status: done
 spec_hash: 711672afd365174a490f2488b907f3beee51ee8731bb98ba43fb05262b804462
 ac_test_commits:
   - d29531ea99d628a0a0e869d2bdda93d7cb064c32 711672afd365
+changelog:
+  - "Security: The Stripe, Subscriptions, and PayPal Payments packs now empty or replace values that a run only swept: in a stored Stripe event, the number that pays a Boleto and the bank account that Stripe gives a customer for transfers; the recipients of the Subscriptions email \"Payment Retry\"; and the driver's license and check number of an eCheck form in the PayPal session."
 ---
 
 ## Spec
@@ -29,7 +31,7 @@ quick
 - [x] AC-02: each recipient of the "Payment Retry" email gets the run's email
 - [x] AC-03: the PayPal checkout form's driver's license and check number are empty
 - [x] review (round 1: six lenses, only Low findings; fix round 1: F-01, closed by the re-reviews `combined` and `security`; skipped: performance: only pack rules, no code; UI/a11y: no UI; data/API contract: no format or interface changes; agent instructions: none changed)
-- [ ] verify
+- [x] verify (checker at bebda11: make check pass; DoD canary tests and README/pack docs pass; specstral check 0 errors; d29531e red, 6 failing as recorded. No session check: each result is in the output dump, which the AC tests read. CI run 51105113606: every other job green, `check-import` included; `test (macos-latest)` skipped: GitHub gave it no runner (B-094), and its two commands pass on a local macOS arm64)
 
 ## AC tests
 
