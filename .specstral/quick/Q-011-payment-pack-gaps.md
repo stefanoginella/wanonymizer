@@ -28,12 +28,23 @@ quick
 - [x] AC-01: a stored Stripe event's Boleto number and bank transfer account are empty
 - [x] AC-02: each recipient of the "Payment Retry" email gets the run's email
 - [x] AC-03: the PayPal checkout form's driver's license and check number are empty
-- [ ] review
+- [x] review (round 1: six lenses, only Low findings; fix round 1: F-01, closed by the re-reviews `combined` and `security`; skipped: performance: only pack rules, no code; UI/a11y: no UI; data/API contract: no format or interface changes; agent instructions: none changed)
 - [ ] verify
 
 ## AC tests
 
 - d29531e: `go test -count=1 -run '^(TestStripeBoletoNumberAndBankTransferAccountAreEmptied|TestPaymentRetryEmailRecipientsGetTheRunsEmail|TestPayPalCheckoutFormLicenseAndCheckNumberAreEmptied|TestStripeWebhookArgsEmptyTheNextActionURLs|TestQ007StripeNextActionPaymentValuesAreEmptied|TestQ007BankTransferReferenceIsEmptied)$' ./cmd/wanonymizer/` → 6 failing: the packs have no rule for the Boleto number, `financial_addresses`, the recipient of "Payment Retry", and the three eCheck fields, so each value stays or only the sweep changes it
+
+## Findings
+
+| ID | Severity | Confidence | Pre-existing | Lens | Location | Text | Result |
+|---|---|---|---|---|---|---|---|
+| F-01 | Low | medium | no | documentation quality | README.md:833 | doc-unclear: the row on the session value `ppcp` calls its list "card and bank fields", but the list now also holds the driver's license number and its state | fixed in ea5fceb |
+| F-02 | Low | medium | yes | security | packs/woocommerce-stripe.yaml:438 | sensitive-data-exposure: a charge's `payment_method_details` in an event's older `charges.data` list keeps the Multibanco reference, the OXXO number, and the ACH and SEPA credit transfer account numbers | listed: outside AC-01, which names only `next_action`; it needs a webhook endpoint made by hand on an old Stripe API version (not tested), and a voucher there is already paid |
+| F-03 | Low | medium | no | correctness | packs/woocommerce-paypal-payments.yaml:335 | edge-path: `*-check-number` also empties a field of another form with that ending, such as `vat-check-number` | rejected: README.md and docs/packs.md name the pattern in this form, the older patterns such as `*-account-number` have the same form, and the error removes data and leaks nothing |
+| F-04 | Low | medium | no | test quality | cmd/wanonymizer/stripe_voucher_and_bank_account_test.go:142 | missing-ac-test: the scan of stderr and the JSON report looks for the canary `rcnry`, which the Boleto number and the account numbers do not hold | listed: no leak found; the output is compared string by string; the AC test is locked |
+| F-05 | Low | medium | no | test quality | cmd/wanonymizer/paypal_checkout_form_echeck_fields_test.go:45 | missing-ac-test: the tests of AC-02 and AC-03 scan only stdout for canaries, not stderr or the JSON report | listed: no leak found; the older Q-007 tests do the same; the AC tests are locked |
+| F-06 | Low | medium | no | test quality | cmd/wanonymizer/q007_stripe_payment_values_test.go:149 | test-bloat: the bank account probes of two Q-007 tests now repeat what the AC-01 test checks (also simplicity) | listed: D-03 changes these tests and keeps them (+2 more Low) |
 
 ## Decisions
 
