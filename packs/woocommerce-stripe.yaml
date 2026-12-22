@@ -307,15 +307,23 @@ tables:
   # app_id, nonce_str, package, partner_id, prepay_id, sign, timestamp),
   # the voucher numbers of Konbini (konbini_display_details.stores.*
   # confirmation_number and payment_code, every store), Multibanco
-  # (multibanco_display_details.reference), and OXXO
-  # (oxxo_display_details.number), and a bank transfer's reference
+  # (multibanco_display_details.reference), OXXO
+  # (oxxo_display_details.number), and, since Q-011, Boleto
+  # (boleto_display_details.number, the number that pays the voucher),
+  # and a bank transfer's reference
   # (display_bank_transfer_instructions.reference), the code that
   # matches a transfer to the payment: on fixed paths at the event's
   # object, where Stripe puts next_action, as a recursive pdf, url, data,
   # number, or reference would empty other values. Alipay's return_url
-  # is the shop's URL, and a bank transfer's financial_addresses name
-  # the account that receives the transfer, not the payer's: both are
-  # kept and swept (D-02). The request of the metadata hook holds no
+  # is the shop's URL, kept and swept (D-02). A bank transfer's
+  # financial_addresses, the bank account that the customer sends the
+  # money to, are emptied whole with empty-all (Q-011 D-02, which
+  # replaces that part of Q-007 D-02): Stripe gives each customer an
+  # account of their own, so its number identifies the payer. A line1 or
+  # line2 in them gets the fixed street, by its own rule. Their path is
+  # recursive, as a fixed path ruled empty-all fails the load beside a
+  # recursive path such as **.line1. The transfer's amount, currency, and
+  # kind are kept and swept. The request of the metadata hook holds no
   # next_action.
   # The rest (event, charge, intent, customer IDs, the order ID and
   # key, the signature) is kept and swept.
@@ -385,7 +393,9 @@ tables:
               '**.cashtag': empty
               '**.tax_id': empty
               '**.iban_last4': empty
+              '**.financial_addresses': empty-all
               notification.data.object.next_action.boleto_display_details.pdf: empty
+              notification.data.object.next_action.boleto_display_details.number: empty
               notification.data.object.next_action.verify_with_microdeposits.hosted_verification_url: empty
               notification.data.object.next_action.redirect_to_url.url: empty
               notification.data.object.next_action.use_stripe_sdk.three_d_secure_2_source: empty
@@ -508,7 +518,9 @@ tables:
               '**.cashtag': empty
               '**.tax_id': empty
               '**.iban_last4': empty
+              '**.financial_addresses': empty-all
               notification.data.object.next_action.boleto_display_details.pdf: empty
+              notification.data.object.next_action.boleto_display_details.number: empty
               notification.data.object.next_action.verify_with_microdeposits.hosted_verification_url: empty
               notification.data.object.next_action.redirect_to_url.url: empty
               notification.data.object.next_action.use_stripe_sdk.three_d_secure_2_source: empty
