@@ -26,7 +26,7 @@ func draftTokenURLs(param, tok string) [][2]string {
 // must not stay, wherever it sits in the URL: the page URL keeps its
 // folders with no query or fragment (file-url), and the uuid gets the
 // hash rule (D-24).
-func TestF46GravityFormsDraftSourceURLDropsTheResumeToken(t *testing.T) {
+func TestGravityFormsDraftSourceURLDropsTheResumeToken(t *testing.T) {
 	const tok = "4b1d0c0ffee04a11b0a7d2a1f00dcafe"
 	for _, c := range draftTokenURLs("gf_token", tok) {
 		dump := formsDumpOf(t, [][2]string{
@@ -49,10 +49,10 @@ func TestF46GravityFormsDraftSourceURLDropsTheResumeToken(t *testing.T) {
 	}
 }
 
-// F-46, Fluent Forms Pro: a draft's page URL holds its resume token
+// M-008 F-46, Fluent Forms Pro: a draft's page URL holds its resume token
 // (?fluent_state=, the base64 of the draft's hash), wherever it sits in
 // the query: the page URL keeps its folders with no query or fragment.
-func TestF46FluentDraftSourceURLDropsTheResumeToken(t *testing.T) {
+func TestFluentDraftSourceURLDropsTheResumeToken(t *testing.T) {
 	const st = "NGIxZDBjMGYtZmVlMC00YTExLWIwYTctZDJhMWYwMGRjYWZl"
 	for _, c := range draftTokenURLs("fluent_state", st) {
 		dump := formsDumpOf(t, [][2]string{

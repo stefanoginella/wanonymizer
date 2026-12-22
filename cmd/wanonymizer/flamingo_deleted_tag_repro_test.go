@@ -6,12 +6,12 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
 )
 
-// F-04 reproduction (M-008 D-12, AC-04): a Flamingo message's
+// M-008 F-04 reproduction (M-008 D-12, AC-04): a Flamingo message's
 // _field_<name> whose tag no contact form of the site has any more (a
 // deleted or renamed tag) is an entry value with no known type: filler,
 // counted in both reports, from a FILE; M-011.AC-04: no count of values
 // filled before their definition.
-func TestF04FlamingoDeletedTagValueIsFillerAndCounted(t *testing.T) {
+func TestFlamingoDeletedTagValueIsFillerAndCounted(t *testing.T) {
 	const orig = "Rcnry Ann Byrne lives at 12 Elm Row"
 	const msg = "Rcnry typed message text"
 	rows := "(1,300,\x27_form\x27,\x27[text* your-name autocomplete:name] [textarea your-message]\x27)," +
@@ -34,13 +34,13 @@ func TestF04FlamingoDeletedTagValueIsFillerAndCounted(t *testing.T) {
 	checkFormCounts(t, in, r.stderr, raw, 1)
 }
 
-// F-04 (X1) reproduction (M-008 D-06, AC-04), M-011.AC-04 (supersedes
+// M-008 F-04 (X1) reproduction (M-008 D-06, AC-04), M-011.AC-04 (supersedes
 // M-008.AC-04): from a FILE, a Flamingo message's _field_<name> whose tag
 // is in a contact form whose _form comes later, after another contact
 // form's _form, takes the rule of its tag, a textarea's filler, and
 // neither report counts it as filled before its definition or as having
 // no known type.
-func TestF04FlamingoValueBeforeItsOwnFormIsFillerByItsTag(t *testing.T) {
+func TestFlamingoValueBeforeItsOwnFormIsFillerByItsTag(t *testing.T) {
 	const orig = "Rcnry Ann Byrne lives at 12 Elm Row"
 	rows := "(1,300,\x27_form\x27,\x27[text* your-name autocomplete:name]\x27)," +
 		"(2,400,\x27_field_your-question\x27,\x27" + orig + "\x27)," +

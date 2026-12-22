@@ -10,7 +10,7 @@ import "testing"
 // whole event) and in args (the value alone); the receiving account
 // (financial_addresses) keeps its bytes (D-02), and the sweep changes
 // nothing.
-func TestQ007BankTransferReferenceIsEmptied(t *testing.T) {
+func TestBankTransferReferenceIsEmptied(t *testing.T) {
 	const hook = "wc_stripe_deferred_webhook"
 	const o = "notification/data/object/"
 	const b = o + "next_action/display_bank_transfer_instructions/"

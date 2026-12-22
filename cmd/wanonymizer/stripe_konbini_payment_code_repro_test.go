@@ -8,7 +8,7 @@ import "testing"
 // <store>.payment_code). AC-02 empties the Konbini voucher numbers, so
 // each payment_code must hold the empty string, in extended_args (the
 // whole event) and in args (the value alone), with no sweep change.
-func TestQ007ReproKonbiniPaymentCodeIsEmptied(t *testing.T) {
+func TestKonbiniPaymentCodeIsEmptied(t *testing.T) {
 	const hook = "wc_stripe_deferred_webhook"
 	const o = "notification/data/object/"
 	const k = o + "next_action/konbini_display_details/stores/"
@@ -35,8 +35,8 @@ func TestQ007ReproKonbiniPaymentCodeIsEmptied(t *testing.T) {
 	assertColumnsNotSwept(t, raw, "wp_actionscheduler_actions")
 }
 
-// The same with a numeric payment code, the form a store reads.
-func TestQ007ReproKonbiniNumericPaymentCodeIsEmptied(t *testing.T) {
+// Q-007 F-01, the same with a numeric payment code, the form a store reads.
+func TestKonbiniNumericPaymentCodeIsEmptied(t *testing.T) {
 	const k = "notification/data/object/next_action/konbini_display_details/stores/"
 	rows := []stripeProbeRow{
 		{"wc_stripe_deferred_webhook", []stripeProbe{{k + "familymart/payment_code", "758203914627", probeEmptied}}, false},

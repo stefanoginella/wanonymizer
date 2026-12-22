@@ -14,7 +14,7 @@ import (
 // notification, and the message of a confirmation. Each keeps its text
 // and gets the run's email replacement for its address, on a file and
 // with --strict.
-func TestF125WPFormsTemplateTextCanaries(t *testing.T) {
+func TestWPFormsTemplateTextAddressesAreReplaced(t *testing.T) {
 	type canary struct{ path, orig string }
 	cs := []canary{
 		{"settings/notifications/2/subject", "New rcnry.tplsubj@mail.test"},

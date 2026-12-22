@@ -12,7 +12,7 @@ import (
 // (another plugin's key) is kept byte for byte, unswept, also with
 // --strict, while the same value under a key without a rule is swept or
 // dropped.
-func TestF33OtherPluginFormKeyKeptUnswept(t *testing.T) {
+func TestOtherPluginFormKeyKeptUnswept(t *testing.T) {
 	golden := readTestdata(t, formsFixture+".sql")
 	const leak = "scnry.leak@scnry-mail.it"
 	for _, extra := range [][]string{nil, {"--strict"}} {

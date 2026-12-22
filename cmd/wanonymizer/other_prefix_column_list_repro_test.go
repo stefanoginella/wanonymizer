@@ -7,7 +7,7 @@ import "testing"
 // option_id: the key column is option_name by the INSERT's list, not by
 // the CREATE TABLE order, so the secret row leaves and the row whose
 // value is a secret's name stays.
-func TestQ004ColumnListedOptionsOfAnotherPrefixRemoveTheSecretRow(t *testing.T) {
+func TestColumnListedOptionsOfAnotherPrefixRemoveTheSecretRow(t *testing.T) {
 	d := stopHeader + stopUsersTable + stopUsersRow + q004OptionsTable("wp_options") +
 		"INSERT INTO `wp_options` (`option_name`, `option_value`, `autoload`) VALUES " +
 		"('auth_key','xcnry-q4-auth-key','off'),('blogname','auth_key','on');\n"

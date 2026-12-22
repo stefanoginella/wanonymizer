@@ -48,7 +48,7 @@ func q003UserRow(n int, extra ...string) string {
 // sweep"), none equal to another or a prefix of another, so no two rows
 // are linked by their filler; no original reaches the output, stderr,
 // or the report; and the output imports into MariaDB.
-func TestQ003StrictDrawsAKeyFillerPerValueSoEqualOriginalsShareNoFiller(t *testing.T) {
+func TestStrictKeyFillerIsDrawnPerValueSoEqualOriginalsShareNoFiller(t *testing.T) {
 	const (
 		colRef    = 10
 		colLegacy = 11
@@ -208,7 +208,7 @@ func q003StopDump(t *testing.T, c q003StopCase, keyed bool) string {
 // canary on stderr, the failure line at the end of stdout, and no report
 // file. The same column held by no key does not stop the run: the stop
 // is tied to the key.
-func TestQ003StrictStopsOnAKeyColumnWithNoRoomForADistinctFiller(t *testing.T) {
+func TestStrictKeyColumnWithNoRoomForADistinctFillerStopsTheRun(t *testing.T) {
 	for _, c := range q003StopCases() {
 		t.Run(c.name+" in a key stops the run", func(t *testing.T) {
 			file := writeFile(t, t.TempDir(), "dump.sql", []byte(q003StopDump(t, c, true)))
@@ -247,7 +247,7 @@ func TestQ003StrictStopsOnAKeyColumnWithNoRoomForADistinctFiller(t *testing.T) {
 // one written 0x… and one X'…', of a varbinary column with no rule in a
 // UNIQUE key of wp_users come out as two distinct non-empty fillers that
 // hold neither original, and the output imports into MariaDB.
-func TestQ003StrictGivesHexValuesOfAUniqueVarbinaryColumnDistinctFillers(t *testing.T) {
+func TestStrictKeyFillersOfHexValuesInAUniqueVarbinaryColumnAreDistinct(t *testing.T) {
 	const colBlob = 10
 	originals := []string{"rcnry-hex-0001", "rcnry-hex-0002"}
 	hexOf := func(s string) string { return fmt.Sprintf("%x", s) }

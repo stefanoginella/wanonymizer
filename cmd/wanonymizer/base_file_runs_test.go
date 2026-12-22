@@ -257,7 +257,7 @@ func assertM011Base(t *testing.T, base map[string][]byte, folder string, got bas
 // entries, the WooCommerce addresses before their rules, and
 // wp-single-7.1's usermeta and comments before their users. Every entry
 // of the base is compared.
-func TestAFileRunWritesTheOutputsOfTheTreeBeforeM011(t *testing.T) {
+func TestAFileRunWritesTheOutputsOfTheRecordedBase(t *testing.T) {
 	base := readM011Base(t)
 	seen := map[string]bool{}
 	for _, c := range m011Cases() {
@@ -280,7 +280,7 @@ func TestAFileRunWritesTheOutputsOfTheTreeBeforeM011(t *testing.T) {
 // --strict, write the same dump and reports as a gzip FILE and with -o
 // FILE in place of stdout as the base of the plain FILE run, with the
 // lines and keys of M-011.AC-04 taken out of the base copy.
-func TestAGzipFileOrAnOutputFileWritesTheOutputsOfTheTreeBeforeM011(t *testing.T) {
+func TestAGzipFileOrAnOutputFileWritesTheOutputsOfTheRecordedBase(t *testing.T) {
 	base := readM011Base(t)
 	for _, name := range []string{formsFixture, wooFixture, "wp-single-7.1"} {
 		c := m011Fixture(name)

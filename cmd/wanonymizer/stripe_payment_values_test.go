@@ -15,7 +15,7 @@ import (
 // an ATM: the reference is emptied, and the amount (an HTML price
 // string) and the entity stay byte for byte, in wp_postmeta and in
 // wp_wc_orders_meta. The sweep changes nothing in either table.
-func TestQ007StripeMultibancoReferenceIsEmptied(t *testing.T) {
+func TestStripeMultibancoReferenceIsEmptied(t *testing.T) {
 	const (
 		amount    = `<span class="woocommerce-Price-amount amount"><bdi>29,00&nbsp;<span class="woocommerce-Price-currencySymbol">&euro;</span></bdi></span>`
 		entity    = "11249"
@@ -46,7 +46,7 @@ func TestQ007StripeMultibancoReferenceIsEmptied(t *testing.T) {
 // client finishes the Checkout Session: it is emptied, and session_id
 // and the other fields stay byte for byte. The sweep changes nothing in
 // wp_woocommerce_sessions, so the secret is emptied by a rule.
-func TestQ007StripeCheckoutSessionClientSecretIsEmptied(t *testing.T) {
+func TestStripeCheckoutSessionClientSecretIsEmptied(t *testing.T) {
 	sessionID := "cs_" + "test_" + "kcnrySession01"
 	secret := stripeClientSecret(sessionID, "rcnryCsSecret01")
 	inner := phpArr([]phpElem{
@@ -161,7 +161,7 @@ func q007NextActionProbes(n string) map[string][]stripeProbe {
 // action's type, Alipay's return URL, and the bank account of a bank
 // transfer keep their bytes, no original is in the output, and the sweep
 // changes nothing in the args, so each value is emptied by a rule.
-func TestQ007StripeNextActionPaymentValuesAreEmptied(t *testing.T) {
+func TestStripeNextActionPaymentValuesAreEmptied(t *testing.T) {
 	const hook = "wc_stripe_deferred_webhook"
 	const o = "notification/data/object/"
 	event := []stripeProbe{
@@ -201,7 +201,7 @@ func TestQ007StripeNextActionPaymentValuesAreEmptied(t *testing.T) {
 // in extended_args (the whole event, over 191 characters) and in args
 // (each place alone, under 191 characters), and the sweep changes
 // nothing in the args.
-func TestQ007StripeLegacyCustomerCardsAndChargeCardAreEmptied(t *testing.T) {
+func TestStripeLegacyCustomerCardsAndChargeCardAreEmptied(t *testing.T) {
 	const (
 		hook = "wc_stripe_deferred_webhook"
 		o    = "notification/data/object/"
@@ -267,7 +267,7 @@ func TestQ007StripeLegacyCustomerCardsAndChargeCardAreEmptied(t *testing.T) {
 // deauthorization failed, the required flag), and the settings of a
 // payment method woocommerce_stripe_<method>_settings (enabled, title,
 // description, Boleto's expiration).
-func TestQ007StripeStateOptionsStayUnderStrict(t *testing.T) {
+func TestStripeStateOptionsStayUnderStrict(t *testing.T) {
 	method := func(title string, extra ...phpElem) string {
 		return phpArr(append([]phpElem{
 			{"enabled", phpStr("no")}, {"title", phpStr(title)}, {"description", phpStr("Pay with " + title + ".")},

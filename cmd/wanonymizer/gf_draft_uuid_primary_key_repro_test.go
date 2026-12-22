@@ -5,10 +5,10 @@ import (
 	"testing"
 )
 
-// F-03 reproduction: Gravity Forms 3.2.3.1 creates wp_gf_draft_submissions
+// M-008 F-03 reproduction: Gravity Forms 3.2.3.1 creates wp_gf_draft_submissions
 // with PRIMARY KEY (uuid). The pack empties uuid, so two drafts come out
 // with the same key value and the import stops on a duplicate entry.
-func TestF03GravityDraftUUIDsStayDistinct(t *testing.T) {
+func TestGravityDraftUUIDsStayDistinct(t *testing.T) {
 	q := strings.NewReplacer("^", "\x27", "~", "\x60").Replace
 	dump := stopBase + q("CREATE TABLE ~wp_gf_draft_submissions~ (\n"+
 		"  ~uuid~ char(32) NOT NULL,\n"+

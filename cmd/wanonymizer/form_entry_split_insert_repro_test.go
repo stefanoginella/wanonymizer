@@ -13,7 +13,7 @@ import (
 // country's row in the second. The entry set goes on through the second
 // INSERT, so the postcode is drawn for GB, not with no country (letters
 // kept, digits drawn again).
-func TestF13EntrySetGoesOnAcrossSplitInserts(t *testing.T) {
+func TestFormEntrySetGoesOnAcrossSplitInserts(t *testing.T) {
 	cfg := writeFile(t, t.TempDir(), "wanonymizer.yaml", []byte(gfEngineConfig))
 	golden := readTestdata(t, formsFixture+".sql")
 	var b bytes.Buffer

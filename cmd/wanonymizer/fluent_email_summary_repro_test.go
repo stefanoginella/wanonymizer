@@ -23,7 +23,7 @@ func f116ser(kv ...string) string {
 // send_to_type, custom_recipients, and sending_day
 // (GlobalSettingsHelper::storeEmailSummarySettings). Only the recipients
 // are personal data; the three settings must stay.
-func TestF116EmailSummaryKeepsItsSettings(t *testing.T) {
+func TestFluentEmailSummaryKeepsItsSettings(t *testing.T) {
 	q, bt := "\x27", "\x60"
 	v := f116ser("status", "yes", "send_to_type", "admin_email",
 		"custom_recipients", "rcnry.ffreport@mail.test", "sending_day", "Mon")

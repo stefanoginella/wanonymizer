@@ -66,7 +66,7 @@ func q007PurchaseUnit(ref, name, email, phone, address string) string {
 // strings at these places change. The sweep changes nothing in the
 // session, so each value is a rule's work (today the sweep's name hint
 // empties account_password and its known-user check replaces the login).
-func TestQ007PayPalSessionPurchaseUnitsAndCheckoutFormGetTheirRules(t *testing.T) {
+func TestPayPalSessionPurchaseUnitsAndCheckoutFormGetTheirRules(t *testing.T) {
 	const (
 		payerEmail   = "rcnry.payer@mail.test"
 		billingEmail = "rcnry.billing@mail.test"
@@ -228,7 +228,7 @@ func TestQ007PayPalSessionPurchaseUnitsAndCheckoutFormGetTheirRules(t *testing.T
 // the address, the same as the unsuffixed merchant_email's replacement
 // of that address, or woocommerce_email_from_address's. The sweep
 // changes nothing in wp_options.
-func TestQ007PayPal2xSettingsCopiesAreEmptiedAndEmailed(t *testing.T) {
+func TestPayPal2xSettingsCopiesAreEmptiedAndEmailed(t *testing.T) {
 	const (
 		production = "rcnry.merchant@mail.test"
 		sandbox    = "rcnry.sandbox@mail.test"

@@ -11,7 +11,7 @@ import (
 // override, force, or only, marks a setting only for the email, phone,
 // IP, and name kinds; a name that holds a secret or an address hint keeps
 // it (AC-04, D-31), as an outer name of a path does.
-func TestReproF79F80SecretAndAddressHintsOutrankLeadWordsAndEndings(t *testing.T) {
+func TestSecretAndAddressHintsOutrankLeadWordsAndEndings(t *testing.T) {
 	s, _ := newSweeper(t, pseudo.Realistic, "repro f79 f80")
 	for _, c := range []struct {
 		path  []string

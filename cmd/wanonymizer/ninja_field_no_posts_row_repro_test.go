@@ -8,7 +8,7 @@ import (
 
 // M-008 F-117: a Ninja Forms _field_7 of a post with no wp_posts row in
 // the dump, from a FILE: filler.
-func TestF117NinjaFieldWithNoPostsRow(t *testing.T) {
+func TestNinjaFieldWithNoPostsRowIsFiller(t *testing.T) {
 	const d = "\x272026-12-01 10:00:00\x27"
 	dump := formsDumpOf(t, [][2]string{
 		{"wp_nf3_fields", "(7,\x27Text\x27,\x27text_7\x27,\x27textbox\x27,1," + d + "," + d + ",\x27Text\x27,\x27text_7\x27,0,0,\x27\x27,\x27above\x27,0)"},

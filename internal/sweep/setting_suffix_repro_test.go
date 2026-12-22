@@ -8,7 +8,7 @@ import (
 
 // M-004 F-75: setting names whose last word is not a setting word take a
 // hint.
-func TestReproF75SettingNamesKeepTheirValues(t *testing.T) {
+func TestSettingNamesKeepTheirValues(t *testing.T) {
 	s, _ := newSweeper(t, pseudo.Realistic, "repro f75")
 	for _, c := range []struct{ name, value string }{
 		{"woocommerce_myaccount_lost_password_endpoint", "lost-password"},

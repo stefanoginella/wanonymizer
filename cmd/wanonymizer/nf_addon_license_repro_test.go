@@ -6,10 +6,10 @@ import (
 	"testing"
 )
 
-// F-07 repro (M-008 Scope: ninja_forms_settings add-on licenses
+// M-008 F-07 repro (M-008 Scope: ninja_forms_settings add-on licenses
 // emptied): an add-on license under <product>_license other than the
 // Mailchimp one stays in the output, by default and with --strict.
-func TestF07NinjaFormsAddOnLicensesAreEmptied(t *testing.T) {
+func TestNinjaFormsAddOnLicensesAreEmptied(t *testing.T) {
 	q := "\x27"
 	bt := "\x60"
 	ser := func(s string) string { return fmt.Sprintf("s:%d:\"%s\";", len(s), s) }

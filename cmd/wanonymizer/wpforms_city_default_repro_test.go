@@ -7,11 +7,11 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
 )
 
-// F-28 (M-008.AC-03): a WPForms form definition keeps every byte but its
+// M-008 F-28 (M-008.AC-03): a WPForms form definition keeps every byte but its
 // notification addresses and sender name: an address field's default
 // values (city_default, address1_default, postal_default) and its
 // placeholders are part of the definition and keep their bytes.
-func TestF28WPFormsAddressDefaultsKept(t *testing.T) {
+func TestWPFormsAddressDefaultsKept(t *testing.T) {
 	in := readTestdata(t, formsFixture+".sql")
 	old := []byte(`\"format\":\"first-last\"},`)
 	add := []byte(`\"format\":\"first-last\"},\"4\":{\"id\":\"4\",\"type\":\"address\",\"label\":\"Address\",` +

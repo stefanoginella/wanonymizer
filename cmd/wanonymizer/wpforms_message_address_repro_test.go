@@ -7,10 +7,10 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
 )
 
-// F-121 (M-008.AC-03): a literal address that an admin types into a
+// M-008 F-121 (M-008.AC-03): a literal address that an admin types into a
 // WPForms notification's message or subject, or a confirmation's
 // message, gets the run's email replacement.
-func TestF121WPFormsMessageAddressReplaced(t *testing.T) {
+func TestWPFormsMessageAddressReplaced(t *testing.T) {
 	in := readTestdata(t, formsFixture+".sql")
 	edits := [][2]string{
 		{`\"subject\":\"New Entry: Kcnry contact\"`, `\"subject\":\"New Entry for rcnry.subj@mail.test\"`},

@@ -20,8 +20,8 @@ var (
 	// golden fixtures and their outputs (AC-02), and the --strict output
 	// of a key column with no rule (AC-01).
 	importTests = []string{
-		"TestQ003EachGoldenFixtureAndItsOutputsImportIntoMariaDB",
-		"TestQ003StrictGivesAKeyColumnWithNoRuleADistinctFillerAndTheOutputImports",
+		"TestMariaDBImportsEachGoldenFixtureAndItsOutputs",
+		"TestStrictKeyColumnWithNoRuleGetsADistinctFillerAndTheOutputImports",
 	}
 	// reMariaDB118 is the MariaDB 11.8 image, from Docker Hub or ECR
 	// Public's copy of the Docker official images, pinned by digest
@@ -189,7 +189,7 @@ func startsMariaDB118(job ciJobYML, container string, before int) string {
 // full-check jobs (check-race), so the Markdown-only path skips it; and
 // the gate make check (Linux) needs it and counts it among the Linux
 // jobs that must pass, so a failed import fails the run.
-func TestQ003CIRunsTheImportTestsAndAFailedImportFailsTheGate(t *testing.T) {
+func TestCIRunsTheImportTestsAndAFailedImportFailsTheGate(t *testing.T) {
 	for _, name := range importTests {
 		files, err := filepath.Glob(filepath.Join(root, "cmd", "wanonymizer", "*_test.go"))
 		if err != nil {

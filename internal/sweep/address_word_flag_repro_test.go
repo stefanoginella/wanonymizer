@@ -10,7 +10,7 @@ import (
 // makes no address hint of them (the email or IP kind wins), so lead
 // words and the endings override, force, only still mark them as settings
 // (D-37): their flag values are kept.
-func TestReproF86AddressWordKeepsLeadWordsForEmailAndIP(t *testing.T) {
+func TestAddressWordKeepsLeadWordsForEmailAndIP(t *testing.T) {
 	s, _ := newSweeper(t, pseudo.Realistic, "repro f86")
 	for _, c := range []struct{ name, value string }{
 		{"hide_email_address", "yes"},

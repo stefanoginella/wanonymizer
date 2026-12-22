@@ -9,9 +9,9 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
 )
 
-// F-118 repro (M-008 Scope line 36: from_name a name): a literal sender
+// M-008 F-118 repro (M-008 Scope line 36: from_name a name): a literal sender
 // name in brackets or braces, with no @, gets a name.
-func TestReproF118BracketedSenderNameReplaced(t *testing.T) {
+func TestBracketedSenderNameReplaced(t *testing.T) {
 	const q, bt = "\x27", "\x60"
 	golden := readTestdata(t, formsFixture+".sql")
 	var b bytes.Buffer

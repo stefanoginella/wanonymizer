@@ -13,7 +13,7 @@ import (
 // reference such as "2.value.email", not an address; AC-03 keeps every
 // byte of a form definition outside the notification, confirmation,
 // routing, and approval settings.
-func TestReproF21ProviderFieldMapEmailKept(t *testing.T) {
+func TestWPFormsProviderFieldMapEmailKept(t *testing.T) {
 	golden := readTestdata(t, formsFixture+".sql")
 	old := []byte(",\\\"meta\\\":{\\\"template\\\":\\\"blank\\\"}}")
 	providers := ",\\\"providers\\\":{\\\"constant-contact\\\":{\\\"connection_1\\\":{\\\"connection_name\\\":\\\"Kcnry list\\\",\\\"list_id\\\":\\\"1\\\",\\\"fields\\\":{\\\"email\\\":\\\"2.value.email\\\",\\\"first_name\\\":\\\"1.first.name\\\"}}}}"

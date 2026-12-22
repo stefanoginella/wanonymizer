@@ -6,12 +6,12 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
 )
 
-// F-04 reproduction (M-008 D-12, D-32, AC-04), in mysqldump order:
+// M-008 F-04 reproduction (M-008 D-12, D-32, AC-04), in mysqldump order:
 // postmeta before posts. A _field_<name> whose tag no contact form has
 // (a deleted tag) fails closed: filler, counted as having no known type,
 // from a FILE, where the posts row gives the type; M-011.AC-04: no count
 // of values filled before their definition.
-func TestF04FlamingoDeletedTagIsFillerInDumpOrder(t *testing.T) {
+func TestFlamingoDeletedTagIsFillerInDumpOrder(t *testing.T) {
 	const orig = "Rcnry Ann Byrne lives at 12 Elm Row"
 	const msg = "Rcnry typed message text"
 	rows := "(1,300,\x27_form\x27,\x27[text* your-name autocomplete:name] [textarea your-message]\x27)," +

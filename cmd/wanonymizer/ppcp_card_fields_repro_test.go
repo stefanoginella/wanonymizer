@@ -11,7 +11,7 @@ import (
 // <id>-card-expiry, and <id>-card-cvc (WC_Payment_Gateway_CC::form
 // without tokenization). Each is emptied, and PHP still reads the
 // session.
-func TestQ007ReproPPCPCheckoutFormCardFieldsAreEmptied(t *testing.T) {
+func TestPPCPCheckoutFormCardFieldsAreEmptied(t *testing.T) {
 	bt := string(rune(96))
 	card := map[string]string{"acme-card-number": "4111 1111 1111 1111", "acme-card-expiry": "12 / 30", "acme-card-cvc": "123"}
 	form := phpArr([]phpElem{

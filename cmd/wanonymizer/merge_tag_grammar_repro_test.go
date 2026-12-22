@@ -9,14 +9,14 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
 )
 
-// F-120 (M-008.AC-03): a sender name keeps each real merge tag of the
+// M-008 F-120 (M-008.AC-03): a sender name keeps each real merge tag of the
 // four plugins whose sender names the sender-name rule takes, as each
 // plugin's own pattern reads it, and the text beside it gets a name:
 // Gravity Forms 3.2.3.1 field tags whose label holds a colon and date
 // tags with a format (common.php:1469, :1705), Fluent Forms 7.0.1
 // smartcodes with a date format (ShortCodeParser.php getOtherData),
 // Ninja Forms tags, and WPForms tags with attributes.
-func TestF120SenderNameKeepsEachPluginsRealMergeTags(t *testing.T) {
+func TestSenderNameKeepsEachPluginsRealMergeTags(t *testing.T) {
 	const q, bt = "\x27", "\x60"
 	golden := readTestdata(t, formsFixture+".sql")
 	var b bytes.Buffer
@@ -50,12 +50,12 @@ func TestF120SenderNameKeepsEachPluginsRealMergeTags(t *testing.T) {
 	}
 }
 
-// F-120 (M-008 Scope: from_name a name): braced text that has the shape
+// M-008 F-120 (M-008 Scope: from_name a name): braced text that has the shape
 // of a plugin's tag but not its values is no tag, so its text gets a
 // name: a Fluent Forms date. whose format is no PHP date format, a
 // Gravity Forms field tag whose modifier is none of Gravity Forms', and
 // a creator tag whose property holds a space.
-func TestF120SenderNameNamesBracedTextOutsideThePluginsTagValues(t *testing.T) {
+func TestSenderNameNamesBracedTextOutsideThePluginsTagValues(t *testing.T) {
 	const q, bt = "\x27", "\x60"
 	golden := readTestdata(t, formsFixture+".sql")
 	var b bytes.Buffer

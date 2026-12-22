@@ -9,7 +9,7 @@ import (
 
 // M-004 F-17: a token rule whose first non-empty group is not the secret
 // cuts only a fragment of the token (AC-02, D-08).
-func TestReproF17TokenCutWhole(t *testing.T) {
+func TestTokenCutWhole(t *testing.T) {
 	s, _ := newSweeper(t, pseudo.Realistic, "f17")
 	cases := []struct{ name, token, secret string }{
 		{"microsoft-teams-webhook", "https://acme.webhook.office.com/webhookb2/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee@ffffffff-abab-cdcd-efef-abcdefabcdef/IncomingWebhook/scnryabcdefabcdefabcdefabcdefabc/bbbbbbbb-cccc-dddd-eeee-ffffffffffff", "IncomingWebhook/scnryabcdefabcdefabcdefabcdefabc"},

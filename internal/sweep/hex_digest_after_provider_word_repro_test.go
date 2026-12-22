@@ -9,7 +9,7 @@ import (
 
 // M-004 F-29: AC-02 keeps hex digests inside longer text; a provider word
 // before a SHA-1 digest must not make it a token.
-func TestF29SweepKeepsAHexDigestAfterAProviderWord(t *testing.T) {
+func TestSweepKeepsAHexDigestAfterAProviderWord(t *testing.T) {
 	s, _ := newSweeper(t, pseudo.Realistic, "f29")
 	for _, text := range []string{
 		"Bitly link checksum (sha1, access log): da39a3ee5e6b4b0d3255bfef95601890afd80709",

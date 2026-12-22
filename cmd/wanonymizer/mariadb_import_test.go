@@ -121,7 +121,7 @@ const (
 // the dump, and the client's error. With the variable unset, the test
 // checks only that its list holds every golden fixture, and skips the
 // import (D-02: make check needs no Docker).
-func TestQ003EachGoldenFixtureAndItsOutputsImportIntoMariaDB(t *testing.T) {
+func TestMariaDBImportsEachGoldenFixtureAndItsOutputs(t *testing.T) {
 	var listed, found []string
 	for _, f := range importFixtures() {
 		listed = append(listed, f.name)
@@ -184,7 +184,7 @@ var reFiller = regexp.MustCompile(`^[a-z0-9]+$`)
 // stays empty and NULL stays NULL; no original reaches the output or the
 // report; and the output imports into MariaDB, where empty values of
 // three rows would clash in the UNIQUE key (MariaDB error 1062).
-func TestQ003StrictGivesAKeyColumnWithNoRuleADistinctFillerAndTheOutputImports(t *testing.T) {
+func TestStrictKeyColumnWithNoRuleGetsADistinctFillerAndTheOutputImports(t *testing.T) {
 	const (
 		colRef    = 10
 		colLegacy = 11

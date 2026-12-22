@@ -19,7 +19,7 @@ import (
 // 7 (with a digit, or not camelCase), and two digit groups that are no
 // IPv4 address (ver_12.345, tel_12-345) stay as they are. Neither
 // report holds the hidden runs.
-func TestQ006ReportMasksIPv4AndIDRunsInKeyNames(t *testing.T) {
+func TestReportMasksIPv4AndIDRunsInKeyNames(t *testing.T) {
 	const usermeta = "CREATE TABLE `wp_usermeta` (\n" +
 		"  `umeta_id` bigint unsigned NOT NULL AUTO_INCREMENT,\n" +
 		"  `user_id` bigint unsigned NOT NULL DEFAULT '0',\n" +
@@ -182,7 +182,7 @@ func q006HasMasked(b []byte, name string, entries []string) bool {
 // table takes (the replaced rules). Neither report holds an entry in
 // any ASCII case, nor the filler that the run gave the always entry in
 // the output's values.
-func TestQ006ReportMasksAlwaysAndNeverEntriesInNames(t *testing.T) {
+func TestReportMasksAlwaysAndNeverEntriesInNames(t *testing.T) {
 	cfg := q006Config(t, "tables:\n"+
 		"  - suffix: zorblex_users\n    action: keep\n"+
 		"  - suffix: quillon_comments\n    action: keep\n")
@@ -262,7 +262,7 @@ func q006CheckStop(t *testing.T, r result, name string, entries []string) {
 // name holds the always or the never entry, and a shop's tax-rate
 // locations table, whose INSERT leaves out a column that the rules read
 // (M-005 D-42), whose name holds either entry.
-func TestQ006StopErrorMasksAlwaysAndNeverEntriesInNames(t *testing.T) {
+func TestStopErrorMasksAlwaysAndNeverEntriesInNames(t *testing.T) {
 	entries := []string{q006Always, q006Never}
 	cfg := q006Config(t, "")
 

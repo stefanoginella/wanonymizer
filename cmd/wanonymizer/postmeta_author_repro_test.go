@@ -12,7 +12,7 @@ import (
 // post_author 1, the admin) of customer 23. M-005 D-05: a billing first
 // name equal to the order customer's account first name gets that
 // customer's new first name; any other name a name of its own.
-func TestReproF17LegacyOrderNamesFollowTheCustomerNotThePostAuthor(t *testing.T) {
+func TestLegacyOrderNamesFollowTheCustomerNotThePostAuthor(t *testing.T) {
 	golden := readTestdata(t, formsFixture+".sql")
 	var b bytes.Buffer
 	b.Write(golden[:bytes.Index(golden, []byte("\n--\n-- Table structure"))])

@@ -9,7 +9,7 @@ import "testing"
 // whole, every string in it, in extended_args (the whole event, over 191
 // characters) and in args (a card ID alone, under 191 characters); the
 // event's own IDs stay, and the sweep changes nothing in the args.
-func TestQ007StripeLegacyCardsInPreviousAttributesAreEmptied(t *testing.T) {
+func TestStripeLegacyCardsInPreviousAttributesAreEmptied(t *testing.T) {
 	const (
 		hook = "wc_stripe_deferred_webhook"
 		o    = "notification/data/object/"

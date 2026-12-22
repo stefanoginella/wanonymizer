@@ -14,7 +14,7 @@ import (
 // fails closed: filler, counted as having no known type.
 // M-011.AC-04: neither report counts values filled before their
 // definition.
-func TestF37OtherPluginFieldKeyWithNoCF7Form(t *testing.T) {
+func TestOtherPluginFieldKeyIsKeptOnAPageAndFillerOnAnUnknownPost(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		form string

@@ -13,7 +13,7 @@ import (
 // BCC address, the commas and spaces kept, as the other Subscriptions
 // emails do. The option is no key without a rule, and the sweep changes
 // nothing in wp_options.
-func TestQ007GiftingNewAccountEmailCCAndBCCGetTheRunsEmail(t *testing.T) {
+func TestGiftingNewAccountEmailCCAndBCCGetTheRunsEmail(t *testing.T) {
 	const (
 		name = "woocommerce_WCSG_Email_Customer_New_Account_settings"
 		cc1  = "rcnry.wcsg.cc1@mail.test"

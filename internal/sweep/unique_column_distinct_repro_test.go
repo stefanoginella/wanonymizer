@@ -9,7 +9,7 @@ import (
 
 // M-004 F-74: in a UNIQUE column, two distinct originals must not get one
 // replacement (D-29), else the import fails on a duplicate key.
-func TestF74UniqueColumnTokenOnlyValuesStayDistinct(t *testing.T) {
+func TestUniqueColumnTokenOnlyValuesStayDistinct(t *testing.T) {
 	s, _ := newSweeper(t, pseudo.Realistic, "f74 token")
 	a := "sk_" + "test_" + "FakeScnryEq9K1lT2VNjfYGvf0ho82ReC"
 	b := "ghp_" + "FakeScnrymvK9Q6A7QEWqayCOv4cxGjEXw1n"
@@ -22,7 +22,9 @@ func TestF74UniqueColumnTokenOnlyValuesStayDistinct(t *testing.T) {
 	}
 }
 
-func TestF74UniqueColumnEmailThatDoesNotFitStaysDistinct(t *testing.T) {
+// M-004 F-74, the same for two emails whose replacements do not fit the
+// column.
+func TestUniqueColumnEmailThatDoesNotFitStaysDistinct(t *testing.T) {
 	s, _ := newSweeper(t, pseudo.Realistic, "f74 fit")
 	a := "a@scnry1.io"
 	b := "b@scnry2.io"

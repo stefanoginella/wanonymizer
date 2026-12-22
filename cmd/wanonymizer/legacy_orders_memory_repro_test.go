@@ -86,7 +86,7 @@ func writeLegacyOrdersDump(t *testing.T, path, emailKey string) {
 // post meta set, so memory does not grow with the orders. Skipped under
 // -short, and under the race detector, as the other first-pass memory
 // tests.
-func TestF34LegacyOrdersFirstPassStaysInBoundedMemory(t *testing.T) {
+func TestLegacyOrdersFirstPassStaysInBoundedMemory(t *testing.T) {
 	if testing.Short() {
 		t.Skip("streams two dumps of about 300 MB twice per run; runs without -short")
 	}

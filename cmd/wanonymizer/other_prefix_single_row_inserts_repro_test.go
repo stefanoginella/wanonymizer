@@ -12,7 +12,7 @@ import (
 // and in several INSERTs of one table: an INSERT whose every row is a
 // secret leaves no statement and no stray "VALUES ;", and the kept rows
 // stay byte for byte, in each INSERT form of the D-06 tools.
-func TestQ004AC02OneRowPerInsertOfAnotherPrefix(t *testing.T) {
+func TestSecretRowsOfAnotherPrefixLeaveNoEmptyInsert(t *testing.T) {
 	for _, f := range insertForms {
 		t.Run(f.name, func(t *testing.T) {
 			kept1 := f.row(2, "blogname", "Kcnry Blog")

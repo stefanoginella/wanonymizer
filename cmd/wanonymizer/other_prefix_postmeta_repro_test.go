@@ -10,7 +10,7 @@ import (
 // core.yaml's secret list, such as a plugin's secret_key meta key,
 // stays in the output (Q-004 D-01 limits removal to options and
 // sitemeta).
-func TestQ004OtherPrefixPostmetaKeepsSecretNamedRow(t *testing.T) {
+func TestOtherPrefixPostmetaKeepsSecretNamedRow(t *testing.T) {
 	dump := stopHeader + stopUsersTable + stopUsersRow +
 		"CREATE TABLE `wp_postmeta` (`meta_id` bigint, `post_id` bigint, `meta_key` varchar(255), `meta_value` longtext);\n" +
 		"INSERT INTO `wp_postmeta` VALUES (1,5,'secret_key','plugin-meta-value'),(2,5,'acme_color','blue');\n"

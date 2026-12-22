@@ -9,7 +9,7 @@ import (
 // M-008 F-119, D-32 and D-25: from a FILE, with wp_posts before or after
 // wp_postmeta, a _field_ key of a post that wp_posts holds as a page is a
 // post known to be of another type: it keeps its bytes.
-func TestF119PostsFirstOtherTypeFieldKept(t *testing.T) {
+func TestFieldKeyOfAPageIsKeptInEitherTableOrder(t *testing.T) {
 	const d = "\x272026-12-01 10:00:00\x27"
 	nf := [2]string{"wp_nf3_fields", "(7,\x27Text\x27,\x27text_7\x27,\x27textbox\x27,1," + d + "," + d + ",\x27Text\x27,\x27text_7\x27,0,0,\x27\x27,\x27above\x27,0)"}
 	posts := [2]string{"wp_posts", formPostRow("300", "wpcf7_contact_form") + "," + formPostRow("51", "page") + "," + formPostRow("52", "page")}

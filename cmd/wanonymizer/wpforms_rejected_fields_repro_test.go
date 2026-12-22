@@ -7,13 +7,13 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
 )
 
-// F-40 (M-008.AC-01, D-05 fails closed): a WPForms fields value that the
+// M-008 F-40 (M-008.AC-01, D-05 fails closed): a WPForms fields value that the
 // reader rejects, a cut JSON or a PHP-serialized array, is emptied and
 // counted as unreadable without --strict, as a value of another forms
 // block that its rules cannot read is: in an entry's fields column and
 // in a payment's fields key. Entry 3, a fields JSON that reads, is the
 // control.
-func TestF40WPFormsFieldsThatTheReaderRejectsAreEmptied(t *testing.T) {
+func TestWPFormsFieldsThatTheReaderRejectsAreEmptied(t *testing.T) {
 	const d = "'2026-12-01 10:00:00'"
 	const good = `{\"1\":{\"name\":\"Message\",\"value\":\"Rcnry kept message\",\"id\":1,\"type\":\"textarea\"}}`
 	row := func(id, f string) string {

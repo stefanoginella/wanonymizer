@@ -13,7 +13,7 @@ import (
 // WooCommerce's eCheck form's <id>-account-number and <id>-routing-number.
 // Each is emptied. The expiry fields use a gateway ID that does not end in
 // card, so the *-card-expiry pattern alone does not reach them.
-func TestQ007ReproPPCPCheckoutFormOtherCardAndBankFieldsAreEmptied(t *testing.T) {
+func TestPPCPCheckoutFormOtherCardAndBankFieldsAreEmptied(t *testing.T) {
 	bt := string(rune(96))
 	card := map[string]string{
 		"wc-acme-credit-card-account-number": "4111 1111 1111 1111",

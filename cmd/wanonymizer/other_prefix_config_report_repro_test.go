@@ -11,7 +11,7 @@ import (
 // and sitemeta tables of another prefix, and keeps their other rows; the
 // text report on stderr and the JSON report count those rows as removed
 // from each table without a rule, and neither holds a secret's canary.
-func TestQ004AC02PrefixRunWithConfigRemovesAndReportsTheSecretRows(t *testing.T) {
+func TestPrefixRunWithConfigRemovesAndReportsTheSecretRows(t *testing.T) {
 	const mainEmail = "scnry.q4.config@scnry-mail.it"
 	cfg := writeFile(t, t.TempDir(), "wanonymizer.yaml", []byte("format: 1\n"+
 		"tables:\n"+

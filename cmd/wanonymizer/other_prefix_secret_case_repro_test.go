@@ -10,7 +10,7 @@ import (
 // prefix (MySQL's _ci collation makes WordPress read AUTH_KEY as
 // auth_key) is still a WordPress secret: its row leaves the output, and
 // the table's other rows stay.
-func TestQ004AC02SecretKeyInAnotherCaseOfAnotherPrefix(t *testing.T) {
+func TestSecretKeyInAnotherCaseOfAnotherPrefixIsRemoved(t *testing.T) {
 	d := stopHeader + stopUsersTable + stopUsersRow +
 		q004OptionsTable("wp_options") +
 		"INSERT INTO `wp_options` VALUES (1,'AUTH_KEY','xcnry-q4-upper-auth-key','off')," +

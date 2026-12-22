@@ -54,7 +54,7 @@ type importStep struct {
 }
 
 // importSteps returns the steps of wf that run the import tests with
-// importContainerEnv set (the steps that TestQ003CIRunsTheImportTests…
+// importContainerEnv set (the steps that TestCIRunsTheImportTests…
 // looks for).
 func importSteps(t *testing.T, wf ciWorkflowYML) []importStep {
 	t.Helper()
@@ -100,7 +100,7 @@ func importGuardFaults(t *testing.T, wf ciWorkflowYML, g guardWorkflowYML, steps
 // || :, || exit 0, ; true, set +e, set +o errexit). The check itself is
 // shown to fail on each of these, written into the workflow's own import
 // job and step.
-func TestQ003TheImportJobNeitherContinuesOnErrorNorSwallowsAFailedImport(t *testing.T) {
+func TestTheImportJobNeitherContinuesOnErrorNorSwallowsAFailedImport(t *testing.T) {
 	b, err := os.ReadFile(ciWorkflowPath)
 	if err != nil {
 		t.Fatalf("the CI workflow: %v", err)

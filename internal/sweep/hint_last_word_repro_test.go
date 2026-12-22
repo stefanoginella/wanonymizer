@@ -8,7 +8,7 @@ import (
 
 // M-004 F-66: a name whose hint word is not its last word gets no hint
 // (D-32), so a secret, an address part, or a digit-only phone stays.
-func TestReproF66HintWordBeforeTheLastWord(t *testing.T) {
+func TestHintWordBeforeTheLastWordStillGivesAHint(t *testing.T) {
 	s, _ := newSweeper(t, pseudo.Realistic, "repro f66")
 	cases := []struct{ name, value, want string }{
 		{"secret_key", "RcnryProbeSecretValue0000000000000000000", "empty"},

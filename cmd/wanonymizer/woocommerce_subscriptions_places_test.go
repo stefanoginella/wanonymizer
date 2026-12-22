@@ -41,7 +41,7 @@ func q007Hash(seed string) string {
 // string of it is empty, no hash of it is in the output, and the sweep
 // changes nothing in wp_usermeta (today the key has no rule, and the
 // sweep's email hint turns email_hash into an email address).
-func TestQ007EmailVerificationResetProofIsEmptied(t *testing.T) {
+func TestEmailVerificationResetProofIsEmptied(t *testing.T) {
 	woo := readTestdata(t, wooFixture+".sql")
 	keys := map[string]string{"23": "_wc_email_verification_reset_proof_wp", "24": "_wc_email_verification_reset_proof_wp_2"}
 	var rows, hashes []string
@@ -77,7 +77,7 @@ func TestQ007EmailVerificationResetProofIsEmptied(t *testing.T) {
 // locale, not the original) and the run's email for its email: the
 // same replacement as the same address gets in woocommerce_email_from_address.
 // The sweep changes nothing in wp_options, so both are the rule's work.
-func TestQ007HelperDataLastDisconnectedUserGetsANameAndTheRunsEmail(t *testing.T) {
+func TestHelperDataLastDisconnectedUserGetsANameAndTheRunsEmail(t *testing.T) {
 	const (
 		name  = "Rcnry-Marta Rcnry-Former"
 		email = "rcnry.former@mail.test"
@@ -116,7 +116,7 @@ func TestQ007HelperDataLastDisconnectedUserGetsANameAndTheRunsEmail(t *testing.T
 // changes nothing in wp_options, and no settings option is a key
 // without a rule: today six of them rule only the recipient, and the
 // others have no rule, so the sweep alone replaces their addresses.
-func TestQ007SubscriptionsEmailsCCAndBCCGetTheRunsEmail(t *testing.T) {
+func TestSubscriptionsEmailsCCAndBCCGetTheRunsEmail(t *testing.T) {
 	const (
 		cc1 = "rcnry.cc1@mail.test"
 		cc2 = "rcnry.cc2@mail.test"
@@ -168,7 +168,7 @@ func TestQ007SubscriptionsEmailsCCAndBCCGetTheRunsEmail(t *testing.T) {
 // subscription or order ID) and an early renewal lock (<unix
 // expiry>:<uuid4>), stay byte for byte with --strict, and the report
 // lists neither as a key without a rule.
-func TestQ007SubscriptionsSchedulerOptionsStayUnderStrict(t *testing.T) {
+func TestSubscriptionsSchedulerOptionsStayUnderStrict(t *testing.T) {
 	failed := "a:2:{i:4021;" + phpArr([]phpElem{
 		{"args", phpArr([]phpElem{{"subscription_id", "i:110;"}})},
 		{"type", phpStr("process renewal payment")},

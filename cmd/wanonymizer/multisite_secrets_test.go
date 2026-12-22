@@ -214,7 +214,7 @@ func q004AssertRow(t *testing.T, table string, rows [][]string, want ...string) 
 // of a WordPress secret (the keys, the salts, secret_key, and the rest
 // of the list that options shares), and the network's other rows stay,
 // kept as they are or swept.
-func TestQ004AC01DefaultRunRemovesTheSecretRowsOfSitemeta(t *testing.T) {
+func TestDefaultRunRemovesTheSecretRowsOfSitemeta(t *testing.T) {
 	tables := []q004Table{
 		{name: "wp_sitemeta", create: q004SitemetaTable, rows: q004SitemetaRows(), keyCol: 2},
 	}
@@ -236,7 +236,7 @@ func TestQ004AC01DefaultRunRemovesTheSecretRowsOfSitemeta(t *testing.T) {
 // kept as they are, and swept (the contact's email no longer in the
 // output), as a run on the same dump without the secret rows gives
 // them.
-func TestQ004AC02PrefixRunRemovesTheSecretRowsOfOptionsAndSitemetaOfAnotherPrefix(t *testing.T) {
+func TestPrefixRunRemovesTheSecretRowsOfOptionsAndSitemetaOfAnotherPrefix(t *testing.T) {
 	const (
 		mainEmail  = "scnry.q4.main@scnry-mail.it"
 		thirdEmail = "scnry.q4.third@scnry-mail.it"

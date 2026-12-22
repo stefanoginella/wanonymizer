@@ -15,7 +15,7 @@ import (
 // OAuth option that R-013 does not name (wc_stripe_live_oauth_x), have
 // no rule: with --strict each row is removed, and the report names each
 // as a key without a rule.
-func TestQ007ReproStripeOtherPluginSettingsUnderStrict(t *testing.T) {
+func TestOtherStripePluginSettingsAreRemovedUnderStrict(t *testing.T) {
 	opts := []q007Option{
 		{"woocommerce_stripe_api_settings", phpArr([]phpElem{
 			{"publishable_key_live", phpStr("canary-publishable-live")},

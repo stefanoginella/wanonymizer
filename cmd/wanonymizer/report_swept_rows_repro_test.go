@@ -15,7 +15,7 @@ import (
 // post_title, post_excerpt) is swept in every row (D-01), so
 // swept_columns lists it with the rows swept (AC-07), the same whether
 // the rows come in one INSERT or in two.
-func TestF04SweptKeptColumnRowsAcrossInserts(t *testing.T) {
+func TestReportCountsSweptKeptColumnRowsAcrossInserts(t *testing.T) {
 	bq := string(rune(96))
 	fx := readTestdata(t, "wp-single-7.1.sql")
 	start := bytes.Index(fx, []byte("CREATE TABLE "+bq+"wp_posts"+bq))

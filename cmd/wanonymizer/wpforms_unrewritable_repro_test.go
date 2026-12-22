@@ -10,7 +10,7 @@ import (
 // M-008 F-40: a WPForms entry's fields JSON that the reader reads but the
 // rewriter rejects (a lone \ud800 escape) must not keep its name and
 // message: entry 2 is the same JSON without the lone surrogate.
-func TestF40WPFormsFieldsWithALoneSurrogateKeepNoName(t *testing.T) {
+func TestWPFormsFieldsWithALoneSurrogateKeepNoName(t *testing.T) {
 	const d = "'2026-12-01 10:00:00'"
 	fields := func(tail string) string {
 		return `{\"1\":{\"name\":\"Name\",\"value\":\"Rcnry-Ann Rcnry-Lee\",\"id\":1,\"type\":\"name\"},` +

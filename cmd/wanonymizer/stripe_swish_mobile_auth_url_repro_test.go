@@ -7,7 +7,7 @@ import "testing"
 // emptied as Cash App's field of the same name is (M-007 D-22), in
 // extended_args (the whole event) and in args (the value alone), with
 // no sweep change.
-func TestQ007SwishMobileAuthURLIsEmptied(t *testing.T) {
+func TestSwishMobileAuthURLIsEmptied(t *testing.T) {
 	const hook = "wc_stripe_deferred_webhook"
 	const na = "notification/data/object/next_action/"
 	const typ = "swish_handle_redirect_or_display_qr_code"

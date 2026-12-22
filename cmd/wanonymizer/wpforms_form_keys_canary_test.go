@@ -16,7 +16,7 @@ import (
 // list at any depth. Addresses get the run's email replacement, the
 // sender's name a name, secrets are emptied, and an unread add-on's other
 // key keeps its bytes (sweep: false), on a file and with --strict.
-func TestF123WPFormsD34Canaries(t *testing.T) {
+func TestWPFormsFormAndTemplateKeysGetTheirRules(t *testing.T) {
 	const (
 		wantEmail = "email" // a new address, not the canary
 		wantText  = "text"  // the text kept, its address replaced

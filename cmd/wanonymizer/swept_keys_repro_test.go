@@ -5,12 +5,12 @@ import (
 	"testing"
 )
 
-// F-05, M-004.AC-02 and AC-05: in every swept value, an email at a
+// M-004 F-05, M-004.AC-02 and AC-05: in every swept value, an email at a
 // domain other than those of D-10 and a public IP address are replaced,
 // also when a plugin uses them as a serialized array key or a JSON
 // object key. The same address as a string value is the control: the
 // detectors replace it there.
-func TestF05SweptKeysThatHoldEmailsAndPublicIPsAreReplaced(t *testing.T) {
+func TestSweptKeysThatHoldEmailsAndPublicIPsAreReplaced(t *testing.T) {
 	const pluginTable = "CREATE TABLE `wp_acme_log` (\n" +
 		"  `id` bigint unsigned NOT NULL AUTO_INCREMENT,\n" +
 		"  `data` longtext NOT NULL,\n" +

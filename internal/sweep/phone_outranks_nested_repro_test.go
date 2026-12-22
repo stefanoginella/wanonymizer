@@ -9,7 +9,7 @@ import (
 
 // M-004 F-76: a phone hint on an outer name must not keep the name and
 // address fields nested under it (AC-04).
-func TestReproF76PhoneHintOutranksNestedNameAndAddressHints(t *testing.T) {
+func TestNestedNameAndAddressHintsOutrankAnOuterPhoneHint(t *testing.T) {
 	s, _ := newSweeper(t, pseudo.Realistic, "repro f76")
 	for _, c := range []struct{ field, value string }{
 		{"first_name", "Marguerite"},
@@ -26,11 +26,11 @@ func TestReproF76PhoneHintOutranksNestedNameAndAddressHints(t *testing.T) {
 	}
 }
 
-// F-76, the bug class: the nearest name of the path that holds a hint
+// M-004 F-76, the bug class: the nearest name of the path that holds a hint
 // gives a nested string its kind, whatever the kind of an outer hint;
 // a string with no hint of its own takes the outer one; and a secret
 // hint covers every string under it, wherever it sits (D-31).
-func TestReproF76NearestHintDecidesTheKind(t *testing.T) {
+func TestNearestHintDecidesTheKind(t *testing.T) {
 	s, _ := newSweeper(t, pseudo.Realistic, "repro f76 class")
 	for _, c := range []struct {
 		outer, inner, value string

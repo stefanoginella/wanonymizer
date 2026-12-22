@@ -6,11 +6,11 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
 )
 
-// Review finding: under SET NAMES latin1, a gf_entry_meta radio value
+// Q-005 F-14: under SET NAMES latin1, a gf_entry_meta radio value
 // that is a configured choice stored as UTF-8 bytes in a latin1 table
 // (a double-encoded site: Café as 43 61 66 C3 A9; Caf\u00e9 in
-// display_meta JSON) must be kept (Q-005 AC-01).
-func TestQ005RadioChoiceAsUTF8BytesUnderLatin1IsKept(t *testing.T) {
+// display_meta JSON) must be kept (Q-005.AC-01).
+func TestRadioChoiceAsUTF8BytesUnderLatin1IsKept(t *testing.T) {
 	golden := readTestdata(t, formsFixture+".sql")
 	form := `(1,'{\"title\":\"Kcnry\",\"id\":1,\"fields\":[` +
 		`{\"type\":\"radio\",\"id\":3,\"label\":\"Kcnry place\",\"choices\":[` +
