@@ -24,8 +24,8 @@ quick
 ## Checklist
 
 - [x] AC-01: no ID in a Go file name, the old ID in a comment, the naming rule in `testing.md` (b8019c0: 143 renames with no other change; e2c13f5: comments only; the rule and the new names in `testing.md` in this commit)
-- [ ] AC-02: no ID in a test function name, and each selection by name runs the same tests
-- [ ] AC-03: the same number of tests per package, all pass, no expectation changed
+- [x] AC-02: no ID in a test function name, and each selection by name runs the same tests (3c84374: 91 functions; `go test -list`: the import pattern `^Test(MariaDBImport|StrictKey)` gives the 5 import tests, the Makefile's pattern 10; CI's `check-import` job in verify)
+- [x] AC-03: the same number of tests per package, all pass, no expectation changed (1,019 test functions in 19 folders, each folder as at 17eb791; `make check` passed on 3c84374's tree; the only changed code lines besides the 91 function names are the 2 test names in `scripts/import_workflow_test.go`; `make check` again in verify)
 - [ ] review
 - [ ] verify
 
