@@ -21,16 +21,17 @@ func stripeClientSecret(intent, part string) string {
 // payment_intent.requires_action) for each of the three actions whose
 // URL D-19 empties: a Boleto's voucher PDF, the page that verifies a
 // bank account by microdeposits, and the redirect URL that carries the
-// intent's client secret. Each comes with the strings beside it that
-// the pack keeps: the action's type, the Boleto number, the kind of
-// microdeposit, and the shop's return URL.
+// intent's client secret. The Boleto number, which pays the voucher, is
+// emptied too (Q-011.AC-01). Each comes with the strings beside it that
+// the pack keeps: the action's type, the kind of microdeposit, and the
+// shop's return URL.
 func stripeNextActionProbes(n string) map[string][]stripeProbe {
 	const na = "notification/data/object/next_action/"
 	return map[string][]stripeProbe{
 		"boleto_display_details": {
 			{na + "type", "boleto_display_details", probeKept},
 			{na + "boleto_display_details/pdf", "https://payments.stripe.com/b/rcnryP" + n + "/pdf", probeEmptied},
-			{na + "boleto_display_details/number", "01234012" + n, probeKept},
+			{na + "boleto_display_details/number", "01234012" + n, probeEmptied},
 		},
 		"verify_with_microdeposits": {
 			{na + "type", "verify_with_microdeposits", probeKept},
@@ -54,9 +55,10 @@ func stripeNextActionProbes(n string) map[string][]stripeProbe {
 // secret: each of the three holds the empty string, in extended_args
 // (each in a whole event, over 191 characters) and in args (each
 // next_action alone, under 191 characters), and no original is in the output,
-// on stderr, or in the --report JSON. The strings beside them keep
-// their bytes, and the sweep changes nothing in the args, so the three
-// are emptied by a rule and nothing else is. The request of
+// on stderr, or in the --report JSON. The Boleto number beside the PDF
+// is emptied too (Q-011.AC-01). The other strings beside them keep their
+// bytes, and the sweep changes nothing in the args, so these values are
+// emptied by a rule and nothing else is. The request of
 // wc_stripe_process_payment_intent_metadata holds no next_action: it is
 // the description and metadata that the plugin sends to Stripe
 // (R-010), and next_action is a field of Stripe's answer.
