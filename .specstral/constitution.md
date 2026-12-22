@@ -13,7 +13,7 @@
 
 ## Definition of Done
 
-- `make check` passes, its steps as the Makefile runs them: `gofmt -l` prints nothing for the `.go` files that `./...` walks; `go vet ./...` and `golangci-lint run` on each release target and on the host; `go mod tidy -diff`; `go test -race ./...` and the swept-table memory test without `-race`; `go build -o /dev/null ./...`; and the dependency check (`scripts/check-deps.sh`) on each release target and on the host.
+- `make check` passes, its steps as the Makefile runs them: `gofmt -l` prints nothing for the `.go` files that `./...` walks; `go vet ./...` and `golangci-lint run` on each release target and on the host; `go mod tidy -diff`; `go test -race ./...` and the memory tests of `make test-memory` without `-race`; `go build -o /dev/null ./...`; and the dependency check (`scripts/check-deps.sh`) on each release target and on the host.
 - A unit that adds or changes a rule has a golden-dump test with canary values for it.
 - The README and the pack docs match the new behavior.
 

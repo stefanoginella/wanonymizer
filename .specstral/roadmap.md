@@ -2,10 +2,17 @@
 
 ## Next
 
-- Reader and encoding hardening: the dump reader accepts only the statement forms that the dump tools write, and the rewriter, the sweep, and the always lists handle every charset and escape style without losing, leaking, or overflowing a value (B-003, B-004, B-015, B-016, B-017, B-018, B-027).
+- Quick: Form entry leaks (B-067, B-068, B-076)
+- Quick: Prefix leaks (B-065, B-066)
+- Quick: Payment pack gaps (B-071, B-072, B-073, B-074, B-075)
+- Quick: Older database versions (B-077)
+- Quick: Shorter README (B-078, B-081)
+- Quick: Recipes and plugin guide (B-082, B-083)
+- Quick: Tester guide and project files (B-057, B-079, B-084)
 
 ## Later
 
+- Reader and encoding hardening: the dump reader accepts only the statement forms that the dump tools write, and the rewriter, the sweep, and the always lists handle every charset and escape style without losing, leaking, or overflowing a value (B-003, B-004, B-015, B-016, B-017, B-018, B-027).
 - Reversible pseudonymization: a mode that keeps an encrypted map of original and replacement values, and a command that restores them. The output of this mode stays personal data (R-002).
 - Companion logs and files: debug.log, WooCommerce logs, Nginx and Apache access and error logs, and any text or CSV file, rewritten with the same replacements as the dump and packed with it.
 - More plugin packs: email, security, and log plugins (MailPoet, WP Mail SMTP, Wordfence, Redirection, activity logs); Easy Digital Downloads, Goose Commerce, LearnDash, MemberPress, BuddyPress, bbPress; the forms of Elementor, Divi, Oxygen builder, and Bricks; also Teams for WooCommerce Memberships and Gravity Forms' legacy tables (B-028, B-037).
@@ -15,6 +22,7 @@
 
 ## Backlog
 
+- B-093: The README's `## Development` says that `make check` runs three memory tests without the race detector, but `make test-memory` runs 10 (`Makefile`): also those of the shop, held options, and forms; correct the list there (found by setup) (added 2026-12-22)
 - B-071: A Boleto's `next_action.boleto_display_details.number` (the digitable line that pays it) stays in a stored Stripe event, while its PDF and voucher URL are emptied; M-007's `m007_stripe_next_action_urls_test.go:33` pins it as kept, so emptying it supersedes an M-007 AC (Q-007 F-02, pre-existing) (added 2026-12-21)
 - B-072: The Subscriptions admin email `payment_retry` (`woocommerce_payment_retry_settings`, extends `WC_Email_Failed_Order`) has no `recipient: email-list` rule, so its shop addresses are only swept; Q-007 gave it CC and BCC only (Q-007 AC-01 implementer) (added 2026-12-21)
 - B-073: The PayPal session's `account_username` gets the new login of its exact string; WordPress stores `sanitize_user()` of the typed name, so a name that it changed (an accent removed) gets a different new login than the users row; match the sanitized form (Q-007 F-10) (added 2026-12-21)
@@ -61,6 +69,14 @@
 - B-069: `errName` in `internal/anonymize/anonymize.go` is now redundant: `run.stop` masks the whole cause of a `--config` run's stop error (Q-006 F-01 fix, 7830192), so the per-name masks at the 14 error sites can go (Q-006 fix round 1) (added 2026-12-21)
 - B-070: `always.Names` picks its mask byte from `*#~+=%^|` with `freeByte`, which falls back to a letter or a digit when the list entries together hold all 8; keeping the fallback to punctuation would keep a masked name from looking like text (Q-006 implementer) (added 2026-12-21)
 - B-076: Add a test that a typed Gravity Forms radio answer with a non-ASCII byte under `SET NAMES latin1` still becomes filler: a `wp_gf_entry_meta` value `M\xfcller` beside the kept choice `Caf\xe9` of a radio field whose choices are `Café` and `Bar`. No test catches the code change `w.Alt == ""` in the raw-bytes reading of `internal/forms/forms.go` (`Where.Alt`), which keeps such an answer (Q-005 F-15, a blocker listed at the v0.3.2 release) (added 2026-12-21)
+- B-077: Test and document dumps from MySQL 5.7 and 8.0 and MariaDB 10.6 and 10.11, and fix what fails; the README lists only MySQL 8.4 and 9.x and MariaDB 11.4 and 11.8 (added 2026-12-21)
+- B-078: Shorten the README to the purpose, install, first run, and limits, and move the reference to `docs/`; add what to turn off before starting a restored copy (email, cron, payments) (added 2026-12-21)
+- B-079: Add a tester guide, `CONTRIBUTING.md`, and `SECURITY.md`; update the GitHub description, which still says "[Work In Progress]", and add topics (added 2026-12-21)
+- B-080: Decide whether addresses vary: every address gets the same street (also on line 2), company, and city, so a tester cannot tell two addresses apart or search by city. Idea: pick each from a short made-up list, by the run key and the original country and postcode, so that the copy links no more addresses than the redrawn postcode does; never a city that a tax rate names; with no postcode, the fixed values stay. Changes I-001 D-16 and M-005 D-08, D-11, and AC-02. (added 2026-12-21)
+- B-081: Compare the READMEs and docs folders of a few popular open-source command-line tools, and use what works for the README's opening, its quick start, and the list of `docs/` pages. (added 2026-12-21)
+- B-082: Add a step-by-step guide in `docs/` to support a plugin, a theme, or custom tables: first as a project config for one site, then as a built-in pack contributed to the project (find the data, write the rules, test with made-up data, open a pull request); `docs/packs.md` stays the format reference. (added 2026-12-21)
+- B-083: Add a recipes page in `docs/` with the commands for the most common cases: a local developer copy, a run on the server so that the raw dump never leaves it, a multisite, a shop, a site with a custom plugin, and a run with `--strict`. (added 2026-12-21)
+- B-084: Add `CODE_OF_CONDUCT.md` and a pull request template; the issue templates already exist. (added 2026-12-21)
 
 ## Deferred
 
