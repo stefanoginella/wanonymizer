@@ -626,7 +626,7 @@ type run struct {
 	// left the output.
 	sweepKey     int
 	sweepVal     int
-	sweepKeys    *packs.Keys
+	sweepKeys    *packs.OtherPrefixKeys
 	sweepRemoved int
 
 	// The current INSERT of a table of the pack.
@@ -1115,7 +1115,7 @@ func (r *run) sweepKeyToken(tok dump.Token) error {
 		// A copy, since the value after the key is read into the token's
 		// buffer.
 		key := string(tok.Decode())
-		kr, ok := r.sweepKeys.OtherPrefixRule(r.stmt.Table, key)
+		kr, ok := r.sweepKeys.Rule(key)
 		row.key, row.keyName, row.noRule = kr, []byte(key), !ok
 		if kr.Rule == packs.Remove {
 			row.decided, row.drop = true, true
@@ -2855,7 +2855,7 @@ func (r *run) fieldRules(kr packs.KeyRule, cs dump.Charset, addrs *valueAddresse
 			}
 			if r.mode == modeSweep && len(old) > 0 {
 				// In a table without a rule, a field's rule only empties
-				// (packs.Keys.OtherPrefixRule), and the value counts as one
+				// (packs.OtherPrefixKeys.Rule), and the value counts as one
 				// that a name hint emptied (sweepKeyRowValue).
 				kept.counts.NameHint = 1
 			}
