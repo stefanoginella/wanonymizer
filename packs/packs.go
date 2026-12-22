@@ -399,8 +399,8 @@ type Pack struct {
 	tables []*Table
 	names  []string // the names of the built-in packs that it holds (Names)
 	// base: the built-in packs without a project's config, whose key
-	// rules OtherPrefixKeys gives; nil for a pack of Load or
-	// LoadWithConfig.
+	// rules OtherPrefixKeys gives beside the config's; nil for a pack of
+	// Load or LoadWithConfig.
 	base *Pack
 }
 

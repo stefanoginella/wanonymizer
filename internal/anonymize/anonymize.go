@@ -620,9 +620,10 @@ type run struct {
 	// sweepKey: in the current INSERT of a table without a rule that is
 	// the options or sitemeta table of another prefix, the position of
 	// its key column, whose keys take rows and values out by sweepKeys,
-	// the rules of the built-in packs (Q-010 D-01); else -1. sweepVal is
-	// the position of its value column, -1 for none, and sweepRemoved
-	// counts the rows that left the output.
+	// the rules of the built-in packs and of the config that remove or
+	// empty (Q-010 D-01, D-02); else -1. sweepVal is the position of its
+	// value column, -1 for none, and sweepRemoved counts the rows that
+	// left the output.
 	sweepKey     int
 	sweepVal     int
 	sweepKeys    *packs.Keys
@@ -1060,11 +1061,11 @@ func (r *run) sweepInsert(st *dump.Statement, defs []column) {
 // sweepByKey begins, after sweepInsert, an INSERT of a table without a
 // rule of another prefix that is an options or sitemeta table without
 // the prefix (packs.Pack.OtherPrefixKeys), from the dump table's name and
-// column names: a row whose key a built-in rule removes leaves the
-// output, a value or field that such a rule empties becomes empty, and
-// every other value is swept, with its key's name when no built-in rule
-// names the key (Q-010 D-01). An INSERT that leaves out the key column is
-// swept whole, by its columns' names.
+// column names: a row whose key a built-in rule or a rule of the config
+// removes leaves the output, a value or field that such a rule empties
+// becomes empty, and every other value is swept, with its key's name when
+// no built-in rule names the key (Q-010 D-01, D-02). An INSERT that
+// leaves out the key column is swept whole, by its columns' names.
 func (r *run) sweepByKey(table string, names []string) {
 	keys := r.pack.OtherPrefixKeys(table, names)
 	if keys == nil {
@@ -1175,32 +1176,39 @@ func (r *run) keepSweptRow() error {
 
 // sweepKeyRowValue writes a value of a kept row of sweepKeyToken: the
 // value of the row's key by what the key's rule takes out, whole or in
-// its fields, the rest of it swept, with the key's name when the key has
-// no rule; every other value as sweepRowValue writes it. The report lists
-// no rule for the table, so a value that a rule empties there counts as a
-// name hint, as one that the sweep empties by its key's name does.
+// its fields, the rest of it swept, with the key's name when no built-in
+// rule names the key, so that a config rule of some fields leaves no
+// string that the name covers (Q-010 AC-03); every other value as
+// sweepRowValue writes it. The report lists no rule for the table, so a
+// value that a rule empties there counts as a name hint, as one that the
+// sweep empties by its key's name does.
 func (r *run) sweepKeyRowValue(tok dump.Token) error {
 	if tok.Column != r.sweepVal {
 		return r.sweepRowValue(tok)
 	}
 	row, col := &r.row, r.cols[r.sweepVal]
-	if row.key.Rule == packs.Empty {
+	if row.key.Rule != "" {
+		// Empty or EmptyList: a removed row has no value to write.
 		if tok.Type == dump.TokNull || tok.Empty() {
 			return r.writeToken(tok)
 		}
+		v, err := r.replace(row.key.Rule, tok.Decode(), col.length, r.stmt.Charset())
+		if err != nil {
+			return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", r.errName(col.name), err))
+		}
 		r.sweptRows.Add(report.Counts{NameHint: 1})
-		return r.writeValue(nil)
+		return r.writeValue(v)
 	}
 	p := place{limit: col.length, unique: col.unique}
+	if row.noRule {
+		p.name = string(row.keyName)
+	}
 	unreadable := func() { r.rep.UnreadableColumn(r.stmt.Table, col.name) }
 	var counts report.Counts
 	var err error
 	if row.key.Fields != nil {
 		counts, _, err = r.fieldsValue(tok, col.name, row.key, p, unreadable)
 	} else {
-		if row.noRule {
-			p.name = string(row.keyName)
-		}
 		counts, err = r.sweepToken(tok, p, unreadable)
 	}
 	r.sweptRows.Add(counts)
@@ -1539,8 +1547,8 @@ func (r *run) end(st *dump.Statement) {
 		r.rep.RowsEmptiedByChoice(st.Table, r.rows)
 	case r.mode == modeSweep:
 		r.rep.RowsSwept(st.Table, r.rows, r.sweptRows)
-		// The rows whose key a built-in rule removes, in a table of
-		// another prefix (Q-010 D-01).
+		// The rows whose key a built-in rule or a rule of the config
+		// removes, in a table of another prefix (Q-010 D-01, D-02).
 		r.rep.RowsRemoved(st.Table, r.sweepRemoved)
 	case r.mode == modeRules && r.kind == kindUsers:
 		r.rep.Rows(st.Table, r.rows)

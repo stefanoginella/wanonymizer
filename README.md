@@ -179,8 +179,13 @@ Flags:
   and each transient. A value, or a field inside a value, that a
   built-in rule empties is emptied, such as `rg_gforms_key`. The rules
   that replace a value do not apply there: `admin_email` and
-  `site_admins` get only what the sweep finds. Every other row is kept
-  and swept. The sweep reads the name of a key that no built-in rule
+  `site_admins` get only what the sweep finds. With `--config`, the key
+  rules that the config gives under `suffix: options` or
+  `suffix: sitemeta` and that remove or empty apply there too, and
+  nothing in the config turns a built-in one off there (see
+  [How a dump table gets its rules](docs/packs.md#how-a-dump-table-gets-its-rules)).
+  Every other row is kept and swept.
+  The sweep reads the name of a key that no built-in rule
   names, so it empties the value of `acme_api_key` (see
   [Name hints](#name-hints)). The report counts the removed rows under
   the table without a rule, and each value that a rule empties there as
@@ -1563,9 +1568,9 @@ sweep:
   the rows are kept, and each value is swept with its column's name;
   but an options or sitemeta table of another prefix, such as
   `wp_options` with `--prefix wp_2_`, first loses the rows and values
-  that the built-in rules remove or empty (see `--prefix` in
-  [anonymize](#anonymize)), and each other value of its keys is swept
-  with its key's name, or with no name when a built-in rule names the
+  that the built-in rules and the config's rules remove or empty (see
+  `--prefix` in [anonymize](#anonymize)), and each other value of its keys
+  is swept with its key's name, or with no name when a built-in rule names the
   key;
 - the rows of each key without a rule in each table of keys (usermeta,
   commentmeta, options, postmeta, termmeta, sitemeta, and blogmeta):
@@ -2070,10 +2075,10 @@ failed run prints only its error. The report lists:
   (see below), each with its rows and, without `--strict`, the values
   that each detector changed in them;
 - each table without a rule, with the rows removed (without
-  `--strict`, none, but for the rows that a built-in rule removes,
-  with `--prefix`, from an options or sitemeta table of another
-  prefix), and, without `--strict`, the rows swept and the values
-  that each detector changed (a value that a built-in rule empties in
+  `--strict`, none, but for the rows that a built-in rule or a config
+  rule removes, with `--prefix`, from an options or sitemeta table of
+  another prefix), and, without `--strict`, the rows swept and the
+  values that each detector changed (a value that such a rule empties in
   such a table of another prefix counts as a name hint); a table whose
   whole-table choice is `sweep` and that no rule names is listed the
   same way, with its rows swept also with `--strict`;
@@ -2198,8 +2203,8 @@ With `--report FILE`, the JSON report holds the facts of the text
 report but four, under the keys below. It has no key for whether the
 run had `--strict` (the run's `not_checked` lines show it; rows removed
 from a table without a rule do not, since with `--prefix` an options or
-sitemeta table of another prefix loses the rows that a built-in rule
-removes also without `--strict`), none for how many values `--strict` emptied in each column
+sitemeta table of another prefix loses the rows that a built-in rule or
+a config rule removes also without `--strict`), none for how many values `--strict` emptied in each column
 (a column that it emptied is listed under `emptied`, and those of a
 table of keys in a `not_checked` line), none for the rows of a
 table of keys swept without a rule in all (`keys_without_rule` and
@@ -2223,14 +2228,14 @@ table and its choice). The keys:
   in the row, such as `(value 2)`;
 - `tables_without_rule`, each with `name` and `rows_removed`, which,
   with `--prefix`, also without `--strict`, counts the rows that a
-  built-in rule removed from an options or sitemeta table of another
-  prefix;
+  built-in rule or a config rule removed from an options or sitemeta
+  table of another prefix;
 - `swept_tables`, each with `name`, `rows`, and `values_changed`
   (with `--strict`, only the tables whose whole-table choice is
   `sweep`; a run with one also keeps the `not_checked` line on the hex
   and bit literals that the sweep does not read); with `--prefix`, the
   `name_hint` of an options or sitemeta table of another prefix also
-  counts the values that a built-in rule emptied there;
+  counts the values that a built-in rule or a config rule emptied there;
 - `swept_columns`, each with `table`, `column`, `rows`, and
   `values_changed`: the columns that no rule names and those whose rule
   keeps their values;

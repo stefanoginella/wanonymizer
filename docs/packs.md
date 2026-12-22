@@ -204,16 +204,29 @@ fits (see
 A dump table that no pack table fits has no rule: its rows are kept and
 swept, or removed with `--strict`. One exception: with `--prefix`, an
 options or sitemeta table of another prefix, such as `wp_options` with
-`--prefix wp_2_`, also follows the built-in key rules that take a value
-out. A rule `remove` removes the row, and the rules `empty` and
-`empty-all` empty the value or the field. No other rule applies there:
-a value or a field that such a rule names is only swept. The sweep
-reads the name of a key that no built-in rule names, and no name for a
-key that one names. These are the rules of the built-in packs, not the
-key rules of a config: a config's key rules neither add a key to them
-nor take one out. The report still lists the table as a table without a
-rule. A dump table whose name ends in a
-suffix but whose columns the dump does not give (an `INSERT` without a
+`--prefix wp_2_`, also follows the key rules that take a value out:
+those of the built-in packs, and those that a config gives under
+`suffix: options` or `suffix: sitemeta`. A rule `remove` removes the
+row, the rules `empty` and `empty-all` empty the value or the field,
+and `empty-list` makes it `[]`. No other rule applies there: a value or
+a field that such a rule names is only swept. The sweep reads the name
+of a key that no built-in rule names, and no name for a key that one
+names.
+
+Where a built-in rule and a config rule name one key of such a table,
+the stronger one applies: `remove`, then `empty`, then `empty-list`,
+then the rules of fields. The field rules of both apply together. When
+one reads the value as `serialized` and the other as `json`, the value
+is emptied whole. Nothing in a config turns a built-in rule off there:
+not a key rule such as `auth_key: keep`, and not a whole-table choice
+on `options` or `sitemeta`. The key rules that stand beside such a
+choice (`action: sweep`) apply there too. The key rules of a longer
+suffix, such as `wp_options`, do not, since that suffix fits no table
+with `--prefix`. The report still lists the table as a table without a
+rule.
+
+A dump table whose name ends in a suffix but whose columns the dump
+does not give (an `INSERT` without a
 column list, and no `CREATE TABLE` before it) stops the run, since the
 tool cannot tell whether the rules apply. A table with an `action` and
 no `match` or column rules (a config `action` on a built-in suffix
@@ -1106,7 +1119,11 @@ config suffix that takes it, among the built-in rules replaced. The
 line names what the config takes, whatever the dump holds: it comes
 from the config's suffixes, also when no dump table is taken, such as
 a full-name suffix like `wp_users` under `--prefix`, which fits no
-table:
+table. With `--prefix`, the line does not cover the options and sitemeta
+tables of another prefix: the built-in rules that remove or empty still
+apply there (see
+[How a dump table gets its rules](#how-a-dump-table-gets-its-rules)).
+For example:
 
 ```yaml wanonymizer.yaml
 format: 1
