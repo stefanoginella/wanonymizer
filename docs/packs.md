@@ -204,11 +204,15 @@ fits (see
 A dump table that no pack table fits has no rule: its rows are kept and
 swept, or removed with `--strict`. One exception: with `--prefix`, an
 options or sitemeta table of another prefix, such as `wp_options` with
-`--prefix wp_2_`, also loses the rows of the WordPress secrets (the
-keys and salts, `secret_key`, the recovery mode key, salt, and tokens,
-and `mailserver_pass`). That list is the core pack's own, not the key
-rules of a config: a config's key rules neither add a key to it nor
-take one out. A dump table whose name ends in a
+`--prefix wp_2_`, also follows the built-in key rules that take a value
+out. A rule `remove` removes the row, and the rules `empty` and
+`empty-all` empty the value or the field. No other rule applies there:
+a value or a field that such a rule names is only swept. The sweep
+reads the name of a key that no built-in rule names, and no name for a
+key that one names. These are the rules of the built-in packs, not the
+key rules of a config: a config's key rules neither add a key to them
+nor take one out. The report still lists the table as a table without a
+rule. A dump table whose name ends in a
 suffix but whose columns the dump does not give (an `INSERT` without a
 column list, and no `CREATE TABLE` before it) stops the run, since the
 tool cannot tell whether the rules apply. A table with an `action` and
