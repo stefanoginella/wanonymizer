@@ -156,7 +156,7 @@ Flags:
   `--style synthetic` it changes nothing: the output and the report
   are the same, byte for byte, as without it. Any other value, such as
   `FR`, `fr_FR`, or `de`, is a usage error.
-- `--prefix PREFIX`: apply the rules only to the core tables of
+- `--prefix PREFIX`: apply the rules in full only to the core tables of
   PREFIX, such as `wp_` or `wp_2_`: the tables named PREFIX plus a core
   table's name, such as `wp_2_posts`, and the same for the tables of
   WooCommerce and its extensions, such as `wp_2_wc_orders`. Without it,
@@ -180,16 +180,23 @@ Flags:
   built-in rule empties is emptied, such as `rg_gforms_key`. The rules
   that replace a value do not apply there: `admin_email` and
   `site_admins` get only what the sweep finds. With `--config`, the key
-  rules that the config gives under `suffix: options` or
-  `suffix: sitemeta` and that remove or empty apply there too, and
-  nothing in the config turns a built-in one off there (see
+  rules of the config that remove or empty apply there too: those under
+  `suffix: options` or `suffix: sitemeta`, and those under a longer
+  suffix that the table's name ends in, such as `wp_options`. The config
+  turns no built-in rule off there, with one exception: a config table
+  whose suffix plus PREFIX is the exact name of the table, such as
+  `suffix: 2_options` with `--prefix wp_` for `wp_2_options`, rules that
+  table in full, so `action: keep` there keeps its secrets (see
   [How a dump table gets its rules](docs/packs.md#how-a-dump-table-gets-its-rules)).
   Every other row is kept and swept.
   The sweep reads the name of a key that no built-in rule
   names, so it empties the value of `acme_api_key` (see
   [Name hints](#name-hints)). The report counts the removed rows under
-  the table without a rule, and each value that a rule empties there as
-  a name hint. Add `--strict` to remove every row of these tables. The
+  the table without a rule, and each value that a rule changes there as
+  a name hint. A value that the rule of one of its fields cannot read is
+  emptied too: the report counts it as an unreadable value, by table and
+  column and not by key, and not as a name hint. Add `--strict` to
+  remove every row of these tables. The
   comment authors of `wp_2_comments` get names of their own (see
   [The first pass and the names](#the-first-pass-and-the-names)), and only
   the users tables of PREFIX give known users to the sweep.
@@ -561,8 +568,9 @@ integer keys. The one field that may take any shape is
 it is emptied, at any depth, and its keys, numbers, booleans, and
 nulls stay, so its list keeps its elements. A field that is missing,
 `NULL`, or a boolean changes nothing. The run goes on,
-and the report counts these values by table and key. WordPress reads
-an empty value as a missing one.
+and the report counts these values by table and key. With `--prefix`,
+in the options and `sitemeta` tables of another prefix, it counts them by
+table and column. WordPress reads an empty value as a missing one.
 
 ### What a run changes in a WooCommerce shop
 
@@ -2078,7 +2086,7 @@ failed run prints only its error. The report lists:
   `--strict`, none, but for the rows that a built-in rule or a config
   rule removes, with `--prefix`, from an options or sitemeta table of
   another prefix), and, without `--strict`, the rows swept and the
-  values that each detector changed (a value that such a rule empties in
+  values that each detector changed (a value that such a rule changes in
   such a table of another prefix counts as a name hint); a table whose
   whole-table choice is `sweep` and that no rule names is listed the
   same way, with its rows swept also with `--strict`;
@@ -2235,7 +2243,7 @@ table and its choice). The keys:
   `sweep`; a run with one also keeps the `not_checked` line on the hex
   and bit literals that the sweep does not read); with `--prefix`, the
   `name_hint` of an options or sitemeta table of another prefix also
-  counts the values that a built-in rule or a config rule emptied there;
+  counts the values that a built-in rule or a config rule changed there;
 - `swept_columns`, each with `table`, `column`, `rows`, and
   `values_changed`: the columns that no rule names and those whose rule
   keeps their values;
