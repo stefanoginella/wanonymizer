@@ -1,0 +1,30 @@
+---
+id: Q-009
+title: Go file names without IDs
+type: guard
+rigor: strict
+status: defined
+spec_hash: b00d69842d204304bf92cf3ca1255702f3ea830f3a6011f3d9ca3da414a31ae8
+---
+
+## Spec
+
+143 Go test files start with the ID of the finding, milestone, or quick that they came from (39 `f…`, 55 `m…`, 49 `q…`), and 91 Go test functions hold such an ID in their name. A reader who does not know the IDs cannot tell from the name what a file tests. Each of these files gets a name that says its area and behavior, for example `f28_wpforms_city_default_repro_test.go` becomes `wpforms_city_default_repro_test.go`, and each of these functions loses its ID. The ID stays in a comment of the file, so the way back to the record is kept. A rule in `.specstral/testing.md` keeps new files the same. The program and what the tests check do not change. Test data files, the names of test helpers, and the old records in `.specstral/initiatives/`, `.specstral/quick/`, and `.specstral/research/` stay as they are. Source: the user's request of 2026-12-21.
+
+### Acceptance criteria
+
+- AC-01: No Go file has the ID of a finding, milestone, quick, or decision in its name, each renamed file names its old ID in a comment, and `.specstral/testing.md` holds the naming rule, when the files of the repository are listed. Check: a search of `git ls-files '*.go'` for an ID finds nothing; a search of each renamed file for its ID finds it; `specstral check` gives 0 errors.
+- AC-02: No Go test function has such an ID in its name, and each command that selects tests by name (the import check in CI and in the README, `make test-memory`) runs the same tests as before, when the tests run. Check: a search of the test functions for an ID finds nothing; `go test -list` with the new patterns gives the same 5 import tests and 10 memory tests; CI's `check-import` job runs the 5 import tests.
+- AC-03: The same number of tests runs in each package, all pass, and no test expectation differs from before, when the full checks run. Check: the test functions counted per package before and after (1,019 in all); `make check`; the diff of the Go files holds only file names, function names, and comments, and the places where a test names a renamed file, function, or test pattern.
+
+## Route
+
+quick
+
+## Decisions
+
+| ID | Decision | Why | Rejected alternative |
+|---|---|---|---|
+| D-01 | This quick changes only the names. The split of the `packs/` folder is a quick of its own, after this one | One quick has one concern. The split also moves the pack loader to `internal/`, so another Go program can no longer import it, and that needs its own decision | Both in one quick: up to 6 ACs, a second session for the build, and a harder review |
+| D-02 | One rule for every ID: no finding, milestone, quick, or decision ID in a Go file name or a test function name. The 86 test helper names with an ID (`q008GFCases`) stay | One rule is easy to follow and to check. The helper names are seen only inside the test code | Only file names; or only finding and quick IDs, which leaves 4 test functions with an ID |
+| D-03 | The naming rule goes in `.specstral/testing.md` | All 143 files are tests, and the agent that writes tests reads this file, not `structure.md` | `.specstral/architecture/structure.md` |
