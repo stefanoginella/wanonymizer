@@ -3,7 +3,7 @@ id: Q-008
 title: form entry leaks
 type: feature
 rigor: strict
-status: done
+status: released
 spec_hash: 1acb300040128585469916906d93d5430a45be3b4f0df573f1a9878711ded3dd
 ac_test_commits:
   - 8263c5ae178e83ca49487a1ff41924b4c3474100 1acb30004012
@@ -84,6 +84,7 @@ quick
 | D-03 | A Gravity Forms `value\|price` is a choice when the part before the last pipe is a choice and the part after it is a plain number; the number is not compared with the choice's price | A price that the admin changed later, or one in another currency format, is still the admin's data, and a plain number holds no typed text | Compare the price too: an old entry of a choice whose price changed would become filler |
 | D-04 | A value that is no choice has the input `other` only where its type's map names `other`; with any other map or a plain rule, it keeps its own input and its structure | A project config written for v0.3.2 keeps its rules (F-02, F-03), and the pack format stays `format: 1` | `other` always, falling to the map's `*`: a config that empties an input would keep a value that is no choice |
 | D-05 | A value that is a choice is decided whole before its strings are read; a Contact Form 7 value is a list of values only when it is a serialized list of strings, and one that cannot be read is emptied and counted | A choice can itself be JSON text (F-11), and each other value that the run cannot read is emptied and counted (README) | Always string by string: a choice of JSON text changes, and numbers and names in a typed answer stay |
+| D-06 | Release v0.3.3 without a result of the CI job `test (macos-latest)` when GitHub gives it no runner; any other CI failure stops the release (the user's choice at the release) | The job got no runner in 2 attempts of run 51010435716 on b5c17c9; every other job is green, `main` does not require it, it was green on 38ddcd5 with the same program code, and its commands pass on a local macOS arm64 | Wait until GitHub has a free macOS runner |
 
 ## Learnings
 

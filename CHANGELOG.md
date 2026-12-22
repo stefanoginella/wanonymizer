@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.3] - 2026-12-22
+
+A privacy fix release: in Contact Form 7 and Gravity Forms entries, a value that is not one of its field's choices now becomes filler.
+
+### Security
+
+- Contact Form 7: a checkbox, radio, or select value that is not in the form's choices, such as text typed in a `free_text` field, now becomes filler.
+- Gravity Forms: a value that is not in the field's choices now becomes filler in select, multiselect, checkbox, and in product, option, shipping, and quantity fields with choices.
+
 ## [0.3.2] - 2026-12-21
 
 A privacy fix release: Gravity Forms "Other" answers, report and error names, and more WooCommerce, Stripe, and PayPal places no longer leak personal data, secrets, or payment values.
@@ -89,6 +98,7 @@ It ships rule packs for WordPress core, WooCommerce and its extensions, and five
 - Release archives for macOS, Linux, and Windows on amd64 and arm64, .deb and .rpm packages, and a Homebrew cask, with checksums, attestations, and third-party notices.
 - Building from source or with `go install` needs Go 1.27.5 or later.
 
+[0.3.3]: https://github.com/stefanoginella/wanonymizer/releases/tag/v0.3.3
 [0.3.2]: https://github.com/stefanoginella/wanonymizer/releases/tag/v0.3.2
 [0.3.1]: https://github.com/stefanoginella/wanonymizer/releases/tag/v0.3.1
 [0.3.0]: https://github.com/stefanoginella/wanonymizer/releases/tag/v0.3.0

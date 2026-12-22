@@ -80,6 +80,7 @@
 - B-089: The Gravity Forms types `multi_choice` and `image_choice` are not in the pack, so each of their values becomes filler, a real choice too; map them with the choice check of Q-008 (also for a config that maps them), and give `post_category` with choices the same check (Q-008 F-21, pre-existing) (added 2026-12-21)
 - B-090: Check whether the choice fields of WPForms, Fluent Forms, and Ninja Forms can store a typed answer (an Other choice) or a value outside the form's list; their packs keep every value of these fields, as Contact Form 7 and Gravity Forms did before Q-008 (added 2026-12-21)
 - B-091: Contact Form 7 turns a dot in a tag name into `_` (`[tel your.phone]` is stored under `_field_your_phone`), but the reader drops the dot (`internal/forms/cf7.go`, `sanitizeKey`), so such a field has no known type and its value becomes filler; read in the plugin's source, not run ([R-015](research/R-015-form-choice-corrections.md)) (Q-008 AC-01 implementer, pre-existing) (added 2026-12-21)
+- B-094: Rule: decide what a release does when the CI job `test (macos-latest)` gets no runner from GitHub ("not acquired by Runner of type hosted"): the run is then red with no failed test, though `main` does not require the job; for example, accept its commands run on a local macOS arm64 (Q-008 D-06, runs 50985679636 and 51010435716) (added 2026-12-22)
 
 ## Deferred
 
