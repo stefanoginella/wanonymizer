@@ -3,8 +3,10 @@ id: Q-011
 title: payment pack gaps
 type: feature
 rigor: strict
-status: defined
+status: building
 spec_hash: 711672afd365174a490f2488b907f3beee51ee8731bb98ba43fb05262b804462
+ac_test_commits:
+  - d29531ea99d628a0a0e869d2bdda93d7cb064c32 711672afd365
 ---
 
 ## Spec
@@ -20,6 +22,18 @@ The Stripe, Subscriptions, and PayPal Payments packs still leave some payment an
 ## Route
 
 quick
+
+## Checklist
+
+- [ ] AC-01: a stored Stripe event's Boleto number and bank transfer account are empty
+- [ ] AC-02: each recipient of the "Payment Retry" email gets the run's email
+- [ ] AC-03: the PayPal checkout form's driver's license and check number are empty
+- [ ] review
+- [ ] verify
+
+## AC tests
+
+- d29531e: `go test -count=1 -run '^(TestStripeBoletoNumberAndBankTransferAccountAreEmptied|TestPaymentRetryEmailRecipientsGetTheRunsEmail|TestPayPalCheckoutFormLicenseAndCheckNumberAreEmptied|TestStripeWebhookArgsEmptyTheNextActionURLs|TestQ007StripeNextActionPaymentValuesAreEmptied|TestQ007BankTransferReferenceIsEmptied)$' ./cmd/wanonymizer/` → 6 failing: the packs have no rule for the Boleto number, `financial_addresses`, the recipient of "Payment Retry", and the three eCheck fields, so each value stays or only the sweep changes it
 
 ## Decisions
 
