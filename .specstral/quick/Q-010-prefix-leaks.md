@@ -3,10 +3,12 @@ id: Q-010
 title: secrets of another prefix
 type: feature
 rigor: strict
-status: building
+status: done
 spec_hash: 1bea66d784b280c748d34763f9869510edc52e84359b278562124613e8e27ad6
 ac_test_commits:
   - ac27e1e57c1502b69de60203b68fb8fef8e7a8b2 1bea66d784b2
+changelog:
+  - "Security: With `--prefix`, the options and sitemeta tables of every other prefix no longer keep plugin secrets, values under secret-like key names, or values that your config removes or empties."
 ---
 
 ## Spec
@@ -29,7 +31,7 @@ quick
 - [x] AC-02: config remove and empty rules there too
 - [x] AC-03: no config choice or rule turns a built-in one off there
 - [x] review (skipped: UI/a11y: no UI; data/API contract: no flag, config key, pack-format key, or report key is added or renamed; agent instructions: no prompts or agent files)
-- [ ] verify
+- [x] verify (checker at cd18fd4: make check pass; DoD canary tests and README/pack docs pass against runs of the tool; specstral check 0 errors; ac27e1e red, 8 failing as recorded. CI run 51085287196: every job green, `check-import` included, but `test (macos-latest)` skipped: GitHub gave it no runner (B-094); its two commands pass on a local macOS arm64)
 
 ## AC tests
 
@@ -77,3 +79,8 @@ quick
 | D-04 | A config's `empty-list` rule, on a value or on a field, counts as a rule that empties (D-02): it becomes `[]` there too. | It takes the whole value out, as `empty` does, and no built-in options or sitemeta key uses it. | Count only `empty` and `empty-all` (a value that the config empties would stay readable). |
 | D-05 | When the built-in rule and the config rule of one key empty fields in different forms (`serialized:` and `json:`), the value is emptied whole there. | No value reads in both forms, and a rule that cannot read a value already empties it whole, so nothing that either rule empties stays. | Apply only the built-in rule (a field that the config empties could stay). |
 | D-06 | D-02 also holds for a config table under a longer suffix that the table's name ends in, such as `wp_options`; of several config tables, the strongest rule wins. | A run without `--prefix` empties such a value, and D-02 says that a secret that only the config names must not stay (F-01). | Keep the limit that a full-name suffix fits no table with `--prefix`, and only document it (the value stays readable, and no report line says so). |
+
+## Learnings
+
+- A config merge in `packs` `load` builds a new table and never changes the pack's, so the tables from before the config can serve as the built-in rules without a second load.
+- A red `test (macos-latest)` with 0 steps ran no test: the job's annotation says whether GitHub gave it a runner.

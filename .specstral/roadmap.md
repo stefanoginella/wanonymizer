@@ -2,7 +2,6 @@
 
 ## Next
 
-- Quick: Prefix leaks (B-065, B-066)
 - Quick: Payment pack gaps (B-071, B-072, B-073, B-074, B-075)
 - Quick: Older database versions (B-077)
 - Quick: Shorter README (B-078, B-081)
@@ -61,8 +60,6 @@
 - B-064: The `--strict` stop on a key column with no room for a distinct filler (Q-003 D-03) could tell the user the way out: give the column a rule in a project config, or run without `--strict` (Q-003 fix round 1) (added 2026-12-20)
 - B-061: The report line `lineStrict` (`internal/report/report.go` near 69) still says `--strict` empties the strings, hex, and bit values of a column without a rule; a key column now gets a distinct filler (Q-003); the base reports pin its bytes, so a change is a spec change (Q-003 implementer) (added 2026-12-20)
 - B-062: The MariaDB image of CI's `check-import` job is pinned by digest in a `docker run` line that Dependabot does not watch; a new 11.8 patch release needs a manual digest bump (Q-003 implementer) (added 2026-12-20)
-- B-065: With `--prefix`, the options and sitemeta tables of another prefix write every secret that is not on core's `&secrets` list as it is: the plugin secrets that the packs empty (`rg_gforms_key` in sitemeta and options, `_fluentform_encryption_key`), config key rules, and keys whose name holds a secret hint (`*_password`, `*_api_key`), which a run without `--prefix` empties; the sweep of a kept row reads the column name, not the row's key (`internal/anonymize/anonymize.go` `sweepRowValue`); pre-existing (Q-004 F-19) (added 2026-12-20)
-- B-066: Check whether a project config that takes the options or sitemeta table whole (`suffix: wp_options` with `action: keep`, or `suffix: options` with `action: sweep`) turns off the `--prefix` secret removal of Q-004 for another prefix's table: `packs/secrets.go` `SecretKeyColumn` returns "" when the matched table has no keys or another suffix; a reviewer's run kept `auth_key` in `wp_options` with `--prefix wp_2_` (Q-004 F-01, rejected only on the quote check) (added 2026-12-20)
 - B-069: `errName` in `internal/anonymize/anonymize.go` is now redundant: `run.stop` masks the whole cause of a `--config` run's stop error (Q-006 F-01 fix, 7830192), so the per-name masks at the 14 error sites can go (Q-006 fix round 1) (added 2026-12-21)
 - B-070: `always.Names` picks its mask byte from `*#~+=%^|` with `freeByte`, which falls back to a letter or a digit when the list entries together hold all 8; keeping the fallback to punctuation would keep a masked name from looking like text (Q-006 implementer) (added 2026-12-21)
 - B-077: Test and document dumps from MySQL 5.7 and 8.0 and MariaDB 10.6 and 10.11, and fix what fails; the README lists only MySQL 8.4 and 9.x and MariaDB 11.4 and 11.8 (added 2026-12-21)
