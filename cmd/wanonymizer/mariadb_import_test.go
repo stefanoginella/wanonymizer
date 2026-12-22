@@ -24,7 +24,11 @@ import (
 const importContainerEnv = "WANONYMIZER_IMPORT_CONTAINER"
 
 // importContainer returns the container that importContainerEnv names,
-// and skips the test when it is unset (Q-003 D-02).
+// and skips the test when it is unset (Q-003 D-02). The name of each test
+// that calls it starts with TestMariaDBImport or TestStrictKey: CI's
+// check-import job, the only one that sets the variable, selects its tests
+// by these prefixes, so with another name the import runs in no CI job and
+// no check fails.
 func importContainer(t *testing.T) string {
 	t.Helper()
 	c := os.Getenv(importContainerEnv)
