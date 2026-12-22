@@ -3,7 +3,7 @@ id: Q-009
 title: Go file names without IDs
 type: guard
 rigor: strict
-status: defined
+status: building
 spec_hash: b00d69842d204304bf92cf3ca1255702f3ea830f3a6011f3d9ca3da414a31ae8
 ---
 
@@ -20,6 +20,14 @@ spec_hash: b00d69842d204304bf92cf3ca1255702f3ea830f3a6011f3d9ca3da414a31ae8
 ## Route
 
 quick
+
+## Checklist
+
+- [x] AC-01: no ID in a Go file name, the old ID in a comment, the naming rule in `testing.md` (b8019c0: 143 renames with no other change; e2c13f5: comments only; the rule and the new names in `testing.md` in this commit)
+- [ ] AC-02: no ID in a test function name, and each selection by name runs the same tests
+- [ ] AC-03: the same number of tests per package, all pass, no expectation changed
+- [ ] review
+- [ ] verify
 
 ## Decisions
 

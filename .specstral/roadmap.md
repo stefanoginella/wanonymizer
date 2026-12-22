@@ -22,7 +22,7 @@
 ## Backlog
 
 - B-093: The README's `## Development` says that `make check` runs three memory tests without the race detector, but `make test-memory` runs 10 (`Makefile`): also those of the shop, held options, and forms; correct the list there (found by setup) (added 2026-12-22)
-- B-071: A Boleto's `next_action.boleto_display_details.number` (the digitable line that pays it) stays in a stored Stripe event, while its PDF and voucher URL are emptied; M-007's `m007_stripe_next_action_urls_test.go:33` pins it as kept, so emptying it supersedes an M-007 AC (Q-007 F-02, pre-existing) (added 2026-12-21)
+- B-071: A Boleto's `next_action.boleto_display_details.number` (the digitable line that pays it) stays in a stored Stripe event, while its PDF and voucher URL are emptied; M-007's `stripe_next_action_urls_test.go:33` pins it as kept, so emptying it supersedes an M-007 AC (Q-007 F-02, pre-existing) (added 2026-12-21)
 - B-072: The Subscriptions admin email `payment_retry` (`woocommerce_payment_retry_settings`, extends `WC_Email_Failed_Order`) has no `recipient: email-list` rule, so its shop addresses are only swept; Q-007 gave it CC and BCC only (Q-007 AC-01 implementer) (added 2026-12-21)
 - B-073: The PayPal session's `account_username` gets the new login of its exact string; WordPress stores `sanitize_user()` of the typed name, so a name that it changed (an accent removed) gets a different new login than the users row; match the sanitized form (Q-007 F-10) (added 2026-12-21)
 - B-074: The PayPal session's checkout form can hold a SkyVerge-framework eCheck gateway's `wc-<id>-drivers-license-number`, `-drivers-license-state`, and `-check-number`, today only swept (Q-007 fix round 2) (added 2026-12-21)
