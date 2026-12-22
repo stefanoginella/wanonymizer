@@ -28,7 +28,7 @@ quick
 - [x] AC-01: built-in remove and empty rules, and the sweep by key name, in another prefix's options and sitemeta
 - [x] AC-02: config remove and empty rules there too
 - [x] AC-03: no config choice or rule turns a built-in one off there
-- [ ] review
+- [x] review (skipped: UI/a11y: no UI; data/API contract: no flag, config key, pack-format key, or report key is added or renamed; agent instructions: no prompts or agent files)
 - [ ] verify
 
 ## AC tests

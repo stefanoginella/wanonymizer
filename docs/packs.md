@@ -226,8 +226,8 @@ table without a rule.
 Where several of these rules name one key, a built-in rule and the rules
 of one or more config tables, the strongest one applies: `remove`, then
 `empty`, then `empty-list`, then the rules of fields. The rules that
-empty a field apply together, and a field that one of them empties and
-another makes `[]` becomes empty. When two rules each empty a field, and
+empty a field apply together. Where two of them name the same field,
+`empty` wins over `empty-list`. When two rules each empty a field, and
 one reads the value as `serialized` and the other as `json`, the value
 is emptied whole.
 
