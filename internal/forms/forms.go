@@ -7,7 +7,7 @@
 // one definition into its fields, and a Table, one per site and reader,
 // keeps the fields read so far and types each entry value (Lookup). A
 // Table grows with the forms and fields of the site, and the choices of
-// their radio fields, never with its entries.
+// their choice fields, never with its entries.
 //
 // No error and no result holds a byte of a value but the field keys,
 // types, inputs, and choices of a definition, which the plugin's admin
@@ -16,6 +16,7 @@ package forms
 
 import (
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/stefanoginella/wanonymizer/packs"
@@ -29,18 +30,24 @@ var errReader = errors.New("unknown form reader")
 // of a multi-input field that a value holds. In a definition, Input is
 // the input of every value of the field (a Contact Form 7 tag's
 // autocomplete: option), else "". In a definition, Choices is what an
-// entry stores for each choice of a field whose every entry value is one
-// of them or a typed answer (a Gravity Forms radio field, Q-005 D-01),
-// an empty list for such a field with no choice; nil for any other
-// field, and in what Lookup returns.
+// entry stores for each choice of a choice field whose entry values are
+// checked against them (a Gravity Forms radio field, Q-005 D-01; its
+// other choice fields, and a Contact Form 7 checkbox, radio, or select
+// tag, Q-008 D-01), an empty list for such a field with no choice; nil
+// for any other field, and in what Lookup returns. Own is, in what Lookup
+// returns with the input OtherInput, the input that the value has for a
+// types map that does not name OtherInput (Q-008 D-04); "" elsewhere.
 type Field struct {
-	Key, Type, Input string
-	Choices          []string
+	Key, Type, Input, Own string
+	Choices               []string
 }
 
 // OtherInput is the input that Lookup gives a non-empty entry value of
 // a field with Choices that is none of them: a typed answer, such as a
-// Gravity Forms radio field's Other choice (Q-005 D-01).
+// Gravity Forms radio field's Other choice (Q-005 D-01) or the text of a
+// Contact Form 7 free_text tag, or the value of a choice that the
+// definition does not hold: one renamed or removed later, or one of a
+// list that a plugin fills at page load (Q-008 D-01).
 const OtherInput = "other"
 
 // Definition is a stored form definition, as a definitions block reads
@@ -58,8 +65,11 @@ type Definition struct {
 //
 //   - gravity-forms: a form's display_meta JSON; each field of its fields
 //     list, and of the fields list of a field that holds one, by its id,
-//     of its type; a radio field with the value and the text of each
-//     choice of its choices list as its Choices.
+//     of its type; a radio, select, multiselect, or checkbox field, and a
+//     product, option, shipping, or quantity field whose inputType is
+//     radio, select, or checkbox, or that has choices and no inputType,
+//     with the value and the text of each choice of its choices list as
+//     its Choices.
 //   - ninja-forms: a row of nf3_fields (Field its ID, Value its type),
 //     or a repeater's serialized fields setting of nf3_field_meta (Key
 //     fields), each child by its id (15.1) with its type.
@@ -71,8 +81,10 @@ type Definition struct {
 //   - contact-form-7: a contact form's _form text; each form tag with a
 //     name, by the name as Flamingo's sanitize_key writes it, of the
 //     tag's type without its *, with the value of its autocomplete:
-//     option as its input. A count or captchac tag names another tag's
-//     field, so it gives none.
+//     option as its input; a checkbox, radio, or select tag with its
+//     quoted values, each the part after its first |, if any, as its
+//     Choices, one with a backslash also as WordPress saves it. A count
+//     or captchac tag names another tag's field, so it gives none.
 //   - wpforms: an entry's fields JSON (WPForms keeps no definition that
 //     entries need): each field object by its ID, of its own type.
 //
@@ -104,10 +116,11 @@ func Read(r packs.FormReader, d Definition) ([]Field, error) {
 // for a string inside a serialized or JSON value, the key of each level
 // that holds it, the outermost first, an array's element by its index in
 // decimal (nil for the value itself); and Value, the value itself,
-// decoded, as UTF-8 text, for a field with choices ("" for none or an
-// empty value), with Alt, a second reading of it where its bytes have
-// two (under latin1: cp1252 in Value, the bytes as they are in Alt), ""
-// for none. The value is a choice when either reading is one.
+// decoded, as UTF-8 text, for a field with choices (HasChoices; "" for
+// any other field and for an empty value), with Alt, a second reading of
+// it where its bytes have two (under latin1: cp1252 in Value, the bytes
+// as they are in Alt), "" for none. The value is a choice when either
+// reading is one.
 type Where struct {
 	Key, Field, Input, Value, Alt string
 	Path                          []string
@@ -131,7 +144,8 @@ const (
 	NoField
 	// Mixed: two definitions give the field two types or inputs (two
 	// contact forms with one tag name, a WPForms field whose type
-	// changed between entries).
+	// changed between entries), and the value is no choice of a field
+	// whose definitions all have choices.
 	Mixed
 	// Found: the field and its type.
 	Found
@@ -170,17 +184,32 @@ type Table struct {
 	forms  map[string]map[string]entry
 }
 
-// entry is a field of a Table: mixed when two definitions disagree;
-// choices, of a field with Choices, those of each of its definitions,
-// else nil.
+// entry is a field of a Table, of one type and input: choices, of a
+// field with Choices, those of each of its definitions, else nil; lens,
+// each length that one of them has, once; next, the same field with
+// another type or input, as another definition gives it (Mixed), nil for
+// none.
 type entry struct {
 	typ, input string
-	mixed      bool
 	choices    map[string]struct{}
+	lens       []int
+	next       *entry
+}
+
+// checked reports whether each definition of the field gives it choices.
+func (e *entry) checked() bool {
+	for ; e != nil; e = e.next {
+		if e.choices == nil {
+			return false
+		}
+	}
+	return true
 }
 
 // isChoice reports whether v, with the spaces at its ends trimmed as
 // Gravity Forms trims a posted value (gfTrim), is one of e's choices.
+// Contact Form 7 strips those spaces, and more, from a value before
+// Flamingo stores it, so for its values the trim changes nothing.
 func (e entry) isChoice(v string) bool {
 	_, ok := e.choices[gfTrim(v)]
 	return ok
@@ -199,7 +228,7 @@ func (t *Table) perSite() bool {
 // Add adds the fields of one definition of a form (Read): the form
 // counts as read even with no field. A field that the table holds with
 // another type or input becomes Mixed; a field's choices are those of
-// each of its definitions.
+// each of its definitions of one type and input.
 func (t *Table) Add(form string, fields []Field) {
 	if t.perSite() {
 		form = ""
@@ -210,12 +239,16 @@ func (t *Table) Add(form string, fields []Field) {
 		t.forms[form] = m
 	}
 	for _, f := range fields {
-		e, ok := m[f.Key]
-		switch {
-		case !ok:
-			e = entry{typ: f.Type, input: f.Input}
-		case e.typ != f.Type || e.input != f.Input:
-			e.mixed = true
+		first, ok := m[f.Key]
+		if !ok {
+			first = entry{typ: f.Type, input: f.Input}
+		}
+		e := &first
+		for e.typ != f.Type || e.input != f.Input {
+			if e.next == nil {
+				e.next = &entry{typ: f.Type, input: f.Input}
+			}
+			e = e.next
 		}
 		if f.Choices != nil {
 			if e.choices == nil {
@@ -223,10 +256,59 @@ func (t *Table) Add(form string, fields []Field) {
 			}
 			for _, c := range f.Choices {
 				e.choices[c] = struct{}{}
+				if !slices.Contains(e.lens, len(c)) {
+					e.lens = append(e.lens, len(c))
+				}
 			}
 		}
-		m[f.Key] = e
+		m[f.Key] = first
 	}
+}
+
+// holds reports whether the value of w, in one of its readings, is a
+// choice of e, in a form in which the reader's plugin stores one.
+func (t *Table) holds(e *entry, w Where) bool {
+	is := e.isChoice
+	if t.reader == packs.GravityForms {
+		is = func(v string) bool { return gravityIsChoice(*e, v) }
+	}
+	return is(w.Value) || w.Alt != "" && is(w.Alt)
+}
+
+// find returns where the entry value of the form at w sits, and its field
+// (the zero entry where the storage alone gives the type), with Found; or
+// a status that tells why it has none.
+func (t *Table) find(form string, w Where) (ref, entry, Status) {
+	r, ok := locate(t.reader, w)
+	switch {
+	case !ok:
+		return r, entry{}, NotEntry
+	case r.typ != "":
+		return r, entry{}, Found
+	}
+	if t.perSite() {
+		form = ""
+	}
+	m, ok := t.forms[form]
+	if !ok {
+		return r, entry{}, NoForm
+	}
+	e, ok := m[r.field]
+	if !ok {
+		return r, entry{}, NoField
+	}
+	return r, e, Found
+}
+
+// HasChoices reports whether the entry value of the form that sits at w
+// is of a field whose values Lookup checks against its choices, so that
+// w needs its Value.
+func (t *Table) HasChoices(form string, w Where) bool {
+	if t.reader != packs.GravityForms && t.reader != packs.ContactForm7 {
+		return false
+	}
+	_, e, st := t.find(form, w)
+	return st == Found && e.checked()
 }
 
 // Lookup returns the field of an entry value of the form that sits at
@@ -235,7 +317,14 @@ func (t *Table) Add(form string, fields []Field) {
 // field's own (Contact Form 7's autocomplete:); a non-empty value
 // (w.Value) of a field with choices whose readings (w.Value, and w.Alt
 // if any) are none of them, with the spaces at their ends trimmed as
-// Gravity Forms trims a posted value (gfTrim), has the input OtherInput.
+// Gravity Forms trims a posted value (gfTrim), has the input OtherInput,
+// in place of the one of where it sits, which is then the field's Own.
+// Each reading is compared whole, never a part of one with a part of the
+// other. A Gravity Forms value is a choice too with a price after it, or
+// as choices joined by commas (gravityIsChoice). A field with two types
+// or inputs is Mixed, but a value that is a choice of it, when each of
+// its definitions has choices, is Found, of the first type and input
+// that has the choice.
 // Where the storage alone gives the type (a Gravity Forms file row), the
 // value is Found with no field key, the form's definition read or not.
 // Where each reader's entry values sit:
@@ -264,35 +353,34 @@ func (t *Table) Add(form string, fields []Field) {
 //     and type are the plugin's. A row of a field column holds the
 //     field's value input.
 func (t *Table) Lookup(form string, w Where) (Field, Status) {
-	r, ok := locate(t.reader, w)
+	r, first, st := t.find(form, w)
 	switch {
-	case !ok:
-		return Field{}, NotEntry
+	case st != Found:
+		return Field{}, st
 	case r.typ != "":
 		return Field{Type: r.typ, Input: r.input}, Found
 	}
-	if t.perSite() {
-		form = ""
+	e, mixed := &first, first.next != nil
+	check := w.Value != "" && first.checked()
+	choice := false
+	if check {
+		for d := e; d != nil && !choice; d = d.next {
+			if choice = t.holds(d, w); choice {
+				e = d
+			}
+		}
 	}
-	m, ok := t.forms[form]
-	if !ok {
-		return Field{}, NoForm
-	}
-	e, ok := m[r.field]
-	switch {
-	case !ok:
-		return Field{}, NoField
-	case e.mixed:
+	if mixed && !choice {
 		return Field{}, Mixed
 	}
-	in := r.input
-	if in == "" {
-		in = e.input
+	f := Field{Key: r.field, Type: e.typ, Input: r.input}
+	if f.Input == "" {
+		f.Input = e.input
 	}
-	if e.choices != nil && w.Value != "" && !e.isChoice(w.Value) && (w.Alt == "" || !e.isChoice(w.Alt)) {
-		in = OtherInput
+	if check && !choice {
+		f.Input, f.Own = OtherInput, f.Input
 	}
-	return Field{Key: r.field, Type: e.typ, Input: in}, Found
+	return f, Found
 }
 
 // isDigits reports whether s is one or more ASCII digits.

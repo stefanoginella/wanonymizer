@@ -678,10 +678,10 @@ What each reader reads, and what it calls a field's type and input:
 
 | Reader | Definitions | Entries | Type and input |
 |---|---|---|---|
-| `gravity-forms` | `display_meta` of `gf_form_meta`, by `form` | the keys of `gf_entry_meta`, by `form` and `entry`: a key `N` or `N.k` is field N, input k, and a key of 128 hex digits is a file's `{path, url, file_name}` row, of the type `fileupload`, whose key, the SHA-512 of its URL, becomes the SHA-512 of its new URL; the `submission` JSON of `gf_draft_submissions` (an input ID under `submitted_values` or `partial_entry`, or under `submitted_values` a field ID whose object holds its inputs); and the submitter of each `gf_entry` | the field's `type`; the input is the part of the input ID after the dot (`3` of `1.3`); a non-empty value of a `radio` field that is no choice of its field (neither the `value` nor the `text` of a choice in the field's `choices`, both sides with the spaces at their ends trimmed and a choice also with its HTML entities such as `&amp;` decoded, as Gravity Forms stores a posted choice), such as a typed Other answer, has the input `other`. The choices come only from the form's current `display_meta`, not from `gf_form_revisions`, so in an older entry the stored value of a choice that was later renamed or removed has the input `other` too |
+| `gravity-forms` | `display_meta` of `gf_form_meta`, by `form` | the keys of `gf_entry_meta`, by `form` and `entry`: a key `N` or `N.k` is field N, input k, and a key of 128 hex digits is a file's `{path, url, file_name}` row, of the type `fileupload`, whose key, the SHA-512 of its URL, becomes the SHA-512 of its new URL; the `submission` JSON of `gf_draft_submissions` (an input ID under `submitted_values` or `partial_entry`, or under `submitted_values` a field ID whose object holds its inputs); and the submitter of each `gf_entry` | the field's `type`; the input is the part of the input ID after the dot (`3` of `1.3`); a non-empty value of a choice field that is no choice of its field (neither the `value` nor the `text` of a choice in the field's `choices`, both sides with the spaces at their ends trimmed, and each also with its HTML entities such as `&amp;` decoded, as Gravity Forms compares them), such as a typed Other answer of a `radio` field, has the input `other` in place of the one of its input ID, where the type's map names `other` (see below). The choice fields are `radio`, `select`, `multiselect`, and `checkbox`, and a `product`, `option`, `shipping`, or `quantity` field whose `inputType` is `select`, `radio`, or `checkbox`, or that has a list of choices and no `inputType`; such a field with another `inputType` is none, and one of these with no choices in the form has no choice, so each of its values is none. In a `product`, `option`, or `shipping` field, not in the others, a choice with a price after it, `value\|10.5`, is a choice too: the price is a plain number, with no currency symbol and no thousands separator, and is not compared with the choice's. A `multiselect` value whose choices are joined by commas is a choice when all of it is made of choices, else all of it has the input `other`; in a JSON list that holds strings only, each string is decided alone. In a dump whose charset is neither UTF-8 nor latin1, a value with a non-ASCII character that is not written as JSON is no choice. The choices come only from the form's current `display_meta`, not from `gf_form_revisions`, so in an older entry the stored value of a choice that was later renamed or removed has the input `other` too, and so has each value of a list that a plugin fills at page load, as no dump holds that list |
 | `ninja-forms` | a row of `nf3_fields` (`field` its ID, `value` its type), and a repeater's `fields` setting in `nf3_field_meta` (`field` the repeater's ID; the pack reads every key of `nf3_field_meta`, so each setting is kept byte for byte) | the postmeta keys `_field_<digits>` of a submission (`nf_sub` post) | the type of `nf3_fields`, of a repeater's child in its repeater's setting; no input |
 | `fluent-forms` | `form_fields` of `fluentform_forms`, by `form` | the `response` JSON of `fluentform_submissions` and of the drafts, and the rows of `fluentform_entry_details` (`field`, `input`), by `form` | the field's `element`; the input is the sub-field name (`first_name`, `address_line_1`) |
-| `contact-form-7` | the form tags of the `_form` key of each contact form (`wpcf7_contact_form` post) in postmeta, one table of tag names per site | Flamingo's postmeta keys `_field_<name>` of a message (`flamingo_inbound` post), and the values by name of its `_fields` key, which an older Flamingo kept | the tag's type without its `*` (`text`, `email`, `tel`); the input is the value of its `autocomplete:` option (`name` in `[text* your-name autocomplete:name]`) |
+| `contact-form-7` | the form tags of the `_form` key of each contact form (`wpcf7_contact_form` post) in postmeta, one table of tag names per site | Flamingo's postmeta keys `_field_<name>` of a message (`flamingo_inbound` post), and the values by name of its `_fields` key, which an older Flamingo kept | the tag's type without its `*` (`text`, `email`, `tel`); the input is the value of its `autocomplete:` option (`name` in `[text* your-name autocomplete:name]`); a non-empty value of a `checkbox`, `radio`, or `select` tag that is no choice of its tag has the input `other`, where the type's map names `other` (see below). The choices are the quoted values of every tag of that name on the site, also beside a `data:` option, each the part after its first `\|` or the whole value, with the spaces at its ends trimmed, its HTML entities as the tag writes them, and its backslashes with or without the removal that WordPress makes when it saves a message. In a serialized list of strings, as Flamingo stores the value, each string is decided alone. So the choice with the typed text of a `free_text` tag has the input `other`, and so do the stored value of a choice that was later renamed or removed, and each value of a `data:` list that a plugin fills at page load, as no dump holds that list. Two tags of one name with two types or two `autocomplete:` options give the name no known type, but a value that is a choice of one of them has that tag's type and input when each of them is a `checkbox`, `radio`, or `select` tag |
 | `wpforms` | none | the `fields` JSON of `wpforms_entries` and of the payment meta, whose field objects carry their `type`; and the rows of `wpforms_entry_fields` (`field`), by `form`, typed by the entries of their form | the field object's `type`; the input is the property that holds the value (`value`, `first`, `last`, `address1`, `file`), a nested one by its path joined by `.`, `*` for each element (`value_raw.*.file`) |
 
 A type's rule is a rule of [The rules](#the-rules), but `remove`,
@@ -696,6 +696,27 @@ letters kept. Give its street lines `street`. In an input map, `*`
 rules each input that the map does not name, and a value with no input.
 Type and input names compare in ASCII without case.
 
+To rule a value that is no choice of its choice field, name the input
+`other` in the map of the field's type, as the built-in packs do:
+`checkbox: {"other": filler, "*": keep}`. With `filler`, such a value
+becomes filler whole, also when it reads as JSON or serialized data: its
+numbers and property names would stay otherwise. With `empty`, it is
+emptied whole. Only a list of strings (a Gravity Forms multiselect's JSON
+list, or a serialized Contact Form 7 list) is ruled string by string. A
+Contact Form 7 value with the input `other` that is serialized and cannot
+be read is emptied, and the report counts it as unreadable. A value that
+is a choice takes its rule whole too, so a choice that is itself a JSON
+text stays as it is under `keep`, and is swept.
+
+A type with one rule for every input, such as `checkbox: keep`, or with a
+map that does not name `other`, such as `checkbox: {"2": empty, "*":
+keep}`, does not tell a choice from another value: a value that is no
+choice then takes the rule of its own input, and `*` alone does not rule
+it as `other`. So a `types` map that you copied from an older version of
+a pack, where the choice types are `keep`, keeps every value of these
+fields, also the text that a visitor typed. Add `other` to each choice
+type of such a map.
+
 A value of a type that the block does not map, of an input that its
 type's map does not name and has no `*` for, of a field that its form's
 definition lacks (a deleted field), or of a form that has no definition
@@ -703,7 +724,8 @@ in the dump becomes filler, and the report counts it. The run reads
 the definitions first, in its first pass, also those that a dump
 writes after their entries. Inside a
 serialized or JSON entry value, each string takes the rule of its
-field's type, and the value keeps its structure; a WPForms `fields`
+field's type, and the value keeps its structure, but a value of a choice
+field that takes its rule whole (above); a WPForms `fields`
 value that its reader rejects (a cut JSON, a serialized array), or
 reads but the run cannot rewrite (a lone `\ud800` escape), is emptied,
 also without `--strict`, and the report counts it as unreadable. A string that the
@@ -805,7 +827,8 @@ its other columns, keys, and types left out:
           address: {"1": street, "2": street, "3": city, "4": state, "5": postcode, "6": country}
           textarea: filler
           fileupload: file-url
-          checkbox: keep
+          # filler for a value that is no choice of its field
+          checkbox: {"other": filler, "*": keep}
 ```
 
 A config can read a form plugin's storage under a suffix of its own,
@@ -1559,8 +1582,12 @@ equal to the account name the user's new name; an address with its
 country and state kept, `1 Example Street`, `Example City`, and a
 postcode drawn again valid for its country; free text, and a value of
 no known type, filler; a file's URL or name `file-url`; choices,
-numbers, and dates kept and swept, except a Gravity Forms radio value
-that is no choice of its field, which becomes filler; passwords, card
+numbers, and dates kept and swept, except a value of a Gravity Forms
+choice field or of a Contact Form 7 `checkbox`, `radio`, or `select` tag
+that is no choice of its field, which becomes filler (whole, but in a
+list of strings, where only the strings that are no choice do), and each
+value of a Gravity Forms `multi_choice` or `image_choice` field, whose
+types the pack does not map, which becomes filler; passwords, card
 fields, and captcha responses emptied. Each value and the risk that stays are in
 [What a run changes with the form plugins](../README.md#what-a-run-changes-with-the-form-plugins).
 In short:

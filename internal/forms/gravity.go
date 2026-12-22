@@ -3,6 +3,7 @@ package forms
 import (
 	"encoding/json"
 	"html"
+	"regexp"
 	"strings"
 
 	"github.com/stefanoginella/wanonymizer/packs"
@@ -13,10 +14,36 @@ import (
 // file's serialized {path, url, file_name} (R-011, fileupload.php).
 const gfFileType = "fileupload"
 
-// gfRadioType is the type of a Gravity Forms radio field, whose entry
-// value is what it stores for one of its choices, or the answer that the
-// visitor typed in its Other choice (class-gf-field-radio.php).
-const gfRadioType = "radio"
+// gfMultiType is the type of a Gravity Forms multiselect field, whose
+// entry value holds all of its selected choices (class-gf-field-multiselect.php).
+const gfMultiType = "multiselect"
+
+// gfChoiceTypes are the types of the Gravity Forms fields whose entry
+// values are checked against their choices: a value is what the field
+// stores for its choices, or the answer that the visitor typed in a radio
+// field's Other choice, or a choice that the form does not hold (R-014).
+var gfChoiceTypes = map[string]bool{"radio": true, "select": true, gfMultiType: true, "checkbox": true}
+
+// gfProductTypes are the types of the fields that are choice fields only
+// when their inputType, which names the class of the field, is one of
+// gfProductInputs (class-gf-fields.php), or when they have choices and no
+// inputType, as an imported form can hold them (R-015). Any other one,
+// such as a single product, a price that the visitor types, or a number,
+// has no choices, also where a list of them stayed in the form.
+var gfProductTypes = map[string]bool{"product": true, "option": true, "shipping": true, "quantity": true}
+
+// gfPriceTypes are the types of the fields that store the price of a
+// choice with it (enablePrice, R-014).
+var gfPriceTypes = map[string]bool{"product": true, "option": true, "shipping": true}
+
+// gfProductInputs are the input types of a product field with choices.
+var gfProductInputs = map[string]bool{"radio": true, "select": true, "checkbox": true}
+
+// gfPrice is a price as an entry stores it after a choice, a plain
+// number with no symbol and no thousands separator (10, 10.5, 0, -5).
+// GFCommon::to_number writes no zeros at the end of its decimals, but an
+// entry from the API can hold them (10.00).
+var gfPrice = regexp.MustCompile(`^-?(0|[1-9][0-9]*)(\.[0-9]+)?$`)
 
 // The keys of a Gravity Forms draft's submission JSON whose properties
 // are input IDs (R-011, forms_model.php:4290-4310).
@@ -24,7 +51,7 @@ var gfDraftKeys = map[string]bool{"submitted_values": true, "partial_entry": tru
 
 // readGravity reads a form's display_meta JSON: each field of its
 // fields list, and of a nested fields list (a repeater's), by its id; a
-// radio field with its choices (gravityChoices).
+// choice field (gfHasChoices) with its choices (gravityChoices).
 func readGravity(value []byte) ([]Field, error) {
 	form := object(value)
 	if form == nil {
@@ -39,7 +66,7 @@ func readGravity(value []byte) ([]Field, error) {
 			typ, ok2 := text(f["type"])
 			if ok && ok2 && isDigits(id) {
 				field := Field{Key: id, Type: typ}
-				if packs.LowerASCII(typ) == gfRadioType {
+				if in, _ := text(f["inputType"]); gfHasChoices(typ, in, f["choices"]) {
 					field.Choices = gravityChoices(f["choices"])
 				}
 				out = append(out, field)
@@ -53,20 +80,129 @@ func readGravity(value []byte) ([]Field, error) {
 	return out, nil
 }
 
-// gravityChoices returns what an entry stores for each choice of a radio
+// gfHasChoices reports whether a field of the type and the inputType
+// given, "" for none, with the choices list given is a choice field.
+func gfHasChoices(typ, inputType string, choices json.RawMessage) bool {
+	typ = packs.LowerASCII(typ)
+	switch {
+	case gfChoiceTypes[typ]:
+		return true
+	case !gfProductTypes[typ]:
+		return false
+	case inputType == "":
+		return len(gfList(choices)) > 0
+	}
+	return gfProductInputs[packs.LowerASCII(inputType)]
+}
+
+// gfList returns the elements of a field's choices list: of a JSON array,
+// or of a JSON object, as PHP's json_encode writes a list with a gap in
+// its keys, in the order of the text.
+func gfList(raw json.RawMessage) []json.RawMessage {
+	keys, ok := orderedKeys(raw)
+	if !ok {
+		return array(raw)
+	}
+	m := object(raw)
+	out := make([]json.RawMessage, 0, len(keys))
+	for _, k := range keys {
+		out = append(out, m[k])
+	}
+	return out
+}
+
+// gravityIsChoice reports whether v, one reading of an entry value of the
+// choice field e, is made of e's choices only: a choice; in a field with
+// prices, also a choice, a pipe, and a price (Q-008 D-03); and in a
+// multiselect, also choices joined by commas (Q-008 D-02). A value of a
+// field with prices that holds none is a choice too: it is the admin's
+// text, as an entry from the API can hold it. The value is compared as it
+// is, and with its HTML entities decoded, as Gravity Forms' own matcher
+// does with both sides: a choice's value keeps a raw &, which a checkbox
+// or radio field stores through wp_kses as &amp; (R-015).
+func gravityIsChoice(e entry, v string) bool {
+	return gravityStores(e, v) || strings.Contains(v, "&") && gravityStores(e, gfEntities(v))
+}
+
+// gravityStores is gravityIsChoice for v in one form.
+func gravityStores(e entry, v string) bool {
+	if e.isChoice(v) {
+		return true
+	}
+	v = gfTrim(v)
+	typ := packs.LowerASCII(e.typ)
+	if gfPriceTypes[typ] {
+		// Gravity Forms splits at the last pipe, so a choice can hold one.
+		// The price is not compared with the one of the choice, which the
+		// admin can have changed since.
+		i := strings.LastIndexByte(v, '|')
+		return i >= 0 && gfPrice.MatchString(v[i+1:]) && e.isChoice(v[:i])
+	}
+	return typ == gfMultiType && e.isJoined(v)
+}
+
+// isJoined reports whether v can be cut at commas into choices of e.
+// Gravity Forms escapes no comma of a choice, so a choice can end at any
+// comma of v: every start that choices before it reach is tried, once,
+// with each length that a choice has. So no order of the choices matters,
+// and the tries are at most the length of v times the number of choices.
+func (e entry) isJoined(v string) bool {
+	starts := make([]bool, len(v)+1) // v[:i-1] is made of choices, v[i-1] a comma
+	starts[0] = true
+	for i := range len(v) {
+		if !starts[i] {
+			continue
+		}
+		for _, n := range e.lens {
+			end := i + n
+			if end > len(v) || end < len(v) && (v[end] != ',' || starts[end+1]) {
+				continue
+			}
+			if _, ok := e.choices[v[i:end]]; !ok {
+				continue
+			}
+			if end == len(v) {
+				return true
+			}
+			starts[end+1] = true
+		}
+	}
+	return false
+}
+
+// ChoiceList reports whether value, an entry value of a field with
+// choices of the type typ that is none of them as a whole, is a list of
+// strings, each of which is to be decided alone: a JSON list, the value
+// of a Gravity Forms multiselect whose storage type is JSON, as the
+// partial_entry of a draft's submission JSON holds it, a JSON text inside
+// a JSON string (R-014); or a serialized list, as Flamingo stores the
+// value of a Contact Form 7 tag (cf7List). A list that holds anything but
+// strings is no such value: no rule would read a number in it.
+func ChoiceList(r packs.FormReader, typ, value string) bool {
+	switch {
+	case r == packs.ContactForm7:
+		return cf7List(value)
+	case r != packs.GravityForms || packs.LowerASCII(typ) != gfMultiType || !strings.HasPrefix(value, "["):
+		return false
+	}
+	var list []string
+	return json.Unmarshal([]byte(value), &list) == nil
+}
+
+// gravityChoices returns what an entry stores for each choice of a
 // field's choices list: its value, and its text, which Gravity Forms
 // stores where the value is empty and the field's choice values are off
-// (class-gf-field-radio.php, get_radio_choices); both are admin text.
+// (class-gf-field.php, class-gf-field-radio.php); both are admin text.
 // Each is in two forms, the spaces at its ends trimmed (gfTrim): as
 // display_meta holds it, which Gravity Forms' own matcher compares
 // (forms_model.php, maybe_trim_input of the choice value); and with its
 // HTML entities decoded (gfEntities), as the browser posts it from the
 // form's value attribute (kses stores a text's & as &amp;). It is never
-// nil: a radio field with no choices list has no choice, so each of its
-// values is a typed answer.
+// nil: a choice field with no choices list, or an empty one that a plugin
+// fills at page load, has no choice, so each of its values is none.
 func gravityChoices(list json.RawMessage) []string {
 	out := []string{}
-	for _, raw := range array(list) {
+	for _, raw := range gfList(list) {
 		c := object(raw)
 		for _, k := range []string{"value", "text"} {
 			v, ok := text(c[k])

@@ -129,6 +129,13 @@ func (f *Forms) Type(typ, input string) (Rule, bool) {
 	return r, ok
 }
 
+// NamesInput reports whether the block maps the type to a map of inputs
+// that names the input itself, not only *.
+func (f *Forms) NamesInput(typ, input string) bool {
+	_, ok := f.types[LowerASCII(typ)].inputs[LowerASCII(input)]
+	return ok
+}
+
 // ReadsKey reports whether the block reads the value of a key in the
 // dump table named table: a name of Keys matches it, exactly or as a
 // pattern, as Keys.Rule matches a key, {prefix} the table's name

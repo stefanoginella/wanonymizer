@@ -91,8 +91,21 @@ func TestReadGivesEachFieldOfADefinitionItsKeyAndType(t *testing.T) {
 		}},
 		{"contact form 7 _form", packs.ContactForm7, forms.Definition{Key: "_form", Value: []byte(cf7Form)}, []forms.Field{
 			{Key: "your-name", Type: "text", Input: "name"}, {Key: "your-email", Type: "email", Input: "email"},
-			{Key: "yourphone", Type: "tel"}, {Key: "your-message", Type: "textarea"}, {Key: "your-topic", Type: "select"},
+			{Key: "yourphone", Type: "tel"}, {Key: "your-message", Type: "textarea"},
+			{Key: "your-topic", Type: "select", Choices: []string{"Kcnry billing", "Kcnry other"}},
 			{Key: "your-consent", Type: "acceptance"},
+		}},
+		// Q-008.AC-01, the edge cases of a tag's choices that the golden test
+		// does not reach (R-014): the spaces that Contact Form 7 strips or
+		// joins (a UTF-8 à holds the byte of a latin1 no-break space), a pipe
+		// with nothing after it, values with no space between them, a value
+		// with no closing quote, and a tag's own input.
+		{"contact form 7 choices", packs.ContactForm7, forms.Definition{Key: "_form", Value: []byte(
+			"[checkbox* a \" Kcnry\u00a0\u200bone \"'Kcnry two| kcnry-2 ' \"Kcnry three|\" \"\" \"Kcnry voilà\"]\n" +
+				"[select b autocomplete:country \"Kcnry four\" \"Kcnry five] [radio c data:kcnry]")}, []forms.Field{
+			{Key: "a", Type: "checkbox", Choices: []string{"Kcnry one", "kcnry-2", "Kcnry voilà"}},
+			{Key: "b", Type: "select", Input: "country", Choices: []string{"Kcnry four"}},
+			{Key: "c", Type: "radio", Choices: []string{}},
 		}},
 		{"contact form 7 tags that name another tag, escaped, or in upper case", packs.ContactForm7, forms.Definition{Key: "_FORM", Value: []byte(
 			"[textarea your-message] [count your-message] [[text escaped-tag]] [captchac cap-1] [captchar cap-1]\n" +
@@ -236,6 +249,74 @@ func TestLookupGivesARadioValueThatIsNoChoiceOfItsFieldTheInputOther(t *testing.
 	})
 }
 
+// Q-008.AC-02 (D-01 to D-03), the edge cases of the Gravity Forms choice
+// check that the golden tests do not reach (R-014): the forms of a price;
+// a price after a value of a field that stores none; a product field
+// without choices; a value joined by commas that choices make only in
+// part; and the two readings of a latin1 value, which are never mixed.
+func TestLookupComparesAGravityFormsValueInTheFormsThatItsFieldStores(t *testing.T) {
+	const choices = `"choices":[{"text":"","value":"Kcnry mug"},{"text":"","value":"Caf\u00e9"},{"text":"","value":"a"},{"text":"","value":"a,b"}]`
+	table := forms.NewTable(packs.GravityForms)
+	table.Add("1", mustRead(t, packs.GravityForms, forms.Definition{Value: []byte(`{"fields":[` +
+		`{"type":"Option","inputType":"Radio","id":1,` + choices + `},{"type":"radio","id":2,` + choices + `},` +
+		`{"type":"quantity","inputType":"select","id":3,` + choices + `},{"type":"multiselect","id":4,` + choices + `},` +
+		`{"type":"product","inputType":"price","id":5,` + choices + `},{"type":"shipping","inputType":"select","id":6}]}`)}))
+	types := map[string]string{"1": "Option", "2": "radio", "3": "quantity", "4": "multiselect", "5": "product", "6": "shipping"}
+	for _, tc := range []struct {
+		name, key, value, alt string
+		choice                bool
+	}{
+		{"no price", "1", "Kcnry mug", "", true},
+		{"a price below one", "1", "Kcnry mug|0.5", "", true},
+		{"a negative price", "1", "Kcnry mug|-5", "", true},
+		{"an empty price", "1", "Kcnry mug|", "", false},
+		{"a price with a symbol", "1", "Kcnry mug|$5", "", false},
+		{"a price with zeros at its end", "1", "Kcnry mug|10.00", "", true},
+		{"a price with no decimals after its point", "1", "Kcnry mug|10.", "", false},
+		{"digits that start with a zero", "1", "Kcnry mug|0555", "", false},
+		{"a price with a line after it", "1", "Kcnry mug|5\nRcnry", "", false},
+		{"two prices", "1", "Kcnry mug|5|5", "", false},
+		{"a price in a radio field", "2", "Kcnry mug|5", "", false},
+		{"a price in a quantity field", "3", "Kcnry mug|5", "", false},
+		{"commas in a radio field", "2", "a,a", "", false},
+		{"the longer choice first", "4", "a,b,a", "", true},
+		{"the shorter choice first", "4", "a,a,b", "", true},
+		{"a comma at the end", "4", "a,", "", false},
+		{"a comma at the start", "4", ",a", "", false},
+		{"a part that starts as a choice", "4", "a,ab", "", false},
+		{"a price that the visitor types", "5", "Rcnry 5", "", true},
+		{"a field with no choices list", "6", "Kcnry mug|5", "", false},
+		{"a price, the second reading", "1", "Caf\u00c3\u00a9|5", "Caf\u00e9|5", true},
+		{"commas, the second reading", "4", "a,Caf\u00c3\u00a9", "a,Caf\u00e9", true},
+		{"a part of each reading", "4", "Caf\u00e9,Caf\u00c3\u00a9", "Caf\xe9,Caf\u00e9", false},
+	} {
+		want := forms.Field{Key: tc.key, Type: types[tc.key]}
+		if !tc.choice {
+			want.Input = forms.OtherInput
+		}
+		runLookups(t, table, []lookupCase{{tc.name, "1", forms.Where{Key: tc.key, Value: tc.value, Alt: tc.alt}, want, forms.Found}})
+	}
+}
+
+// Q-008.AC-02 (D-02; risk: a value that no rule reads stays in the
+// output, P×I 9): only a JSON list of strings of a Gravity Forms
+// multiselect is decided string by string; a list that holds another
+// value, which the rewrite would keep, is decided whole.
+func TestOnlyAJSONListOfStringsIsDecidedStringByString(t *testing.T) {
+	for _, tc := range []struct {
+		name, value string
+		want        bool
+	}{
+		{"no string", `[]`, true},
+		{"a number", `["Kcnry mug",5550100]`, false},
+		{"cut", `["Kcnry mug","Rcn`, false},
+	} {
+		if got := forms.ChoiceList(packs.GravityForms, "multiselect", tc.value); got != tc.want {
+			t.Errorf("%s: ChoiceList(%s) = %v, want %v", tc.name, tc.value, got, tc.want)
+		}
+	}
+}
+
 // M-008 risk "a missed type" (P×I 9), Ninja Forms (R-011): a key
 // _field_<digits> is that field of the site's nf3_fields, a repeater's
 // <child>_<row> value is the child's of the repeater's fields setting,
@@ -322,6 +403,26 @@ func TestLookupTypesFlamingoEntryValuesByTheTagsOfTheSite(t *testing.T) {
 			forms.Field{Key: "your-topic", Type: "select"}, forms.Found},
 		{"fields list, a name of no tag", "", forms.Where{Key: "_fields", Path: []string{"kcnry-gone"}}, forms.Field{}, forms.NoField},
 		{"sender name", "", forms.Where{Key: "_from_name"}, forms.Field{}, forms.NotEntry},
+	})
+}
+
+// Q-008.AC-01 (F-16; risk: personal data stays in the output, P×I 9): a
+// value of a name that two contact forms type differently is typed only
+// when each of the tags has choices and one of them has the value, by the
+// tag that has it; any other value stays Mixed, a typed one too.
+func TestLookupTypesAChoiceOfTwoTagsOfOneNameByTheTagThatHasIt(t *testing.T) {
+	table := forms.NewTable(packs.ContactForm7)
+	for _, form := range []string{
+		`[checkbox your-size "Kcnry small"] [select your-note "Kcnry small"]`,
+		`[radio your-size "Kcnry large"] [text your-note]`,
+	} {
+		table.Add("", mustRead(t, packs.ContactForm7, forms.Definition{Key: "_form", Value: []byte(form)}))
+	}
+	runLookups(t, table, []lookupCase{
+		{"choice of the first tag", "", forms.Where{Key: "_field_your-size", Value: "Kcnry small"}, forms.Field{Key: "your-size", Type: "checkbox"}, forms.Found},
+		{"choice of the second tag", "", forms.Where{Key: "_field_your-size", Value: "Kcnry large"}, forms.Field{Key: "your-size", Type: "radio"}, forms.Found},
+		{"choice of neither tag", "", forms.Where{Key: "_field_your-size", Value: "Rcnry typed"}, forms.Field{}, forms.Mixed},
+		{"choice beside a text tag", "", forms.Where{Key: "_field_your-note", Value: "Kcnry small"}, forms.Field{}, forms.Mixed},
 	})
 }
 
