@@ -809,10 +809,13 @@ type rowState struct {
 	key     packs.KeyRule
 	keyName []byte // the decoded key, for the report's unreadable count
 	// noRule: the row's key has no rule, so its value is swept with the
-	// key's name (M-004 D-01, D-15). swept is what the sweep changed in
-	// the value of a row of a key without a rule or whose rule keeps it,
-	// or in the fields that no rule touched inside a value that rules
-	// rewrite field by field (sweptInside).
+	// key's name (M-004 D-01, D-15). In an options or sitemeta table of
+	// another prefix, it means that no built-in rule names the key: key
+	// can still hold what a rule of the config takes out (sweepKeyToken,
+	// Q-010 D-02). swept is what the sweep changed in the value of a row
+	// of a key without a rule or whose rule keeps it, or in the fields
+	// that no rule touched inside a value that rules rewrite field by
+	// field (sweptInside).
 	noRule      bool
 	swept       report.Counts
 	sweptInside bool
@@ -1180,7 +1183,7 @@ func (r *run) keepSweptRow() error {
 // rule names the key, so that a config rule of some fields leaves no
 // string that the name covers (Q-010 AC-03); every other value as
 // sweepRowValue writes it. The report lists no rule for the table, so a
-// value that a rule empties there counts as a name hint, as one that the
+// value that a rule changes there counts as a name hint, as one that the
 // sweep empties by its key's name does.
 func (r *run) sweepKeyRowValue(tok dump.Token) error {
 	if tok.Column != r.sweepVal {
@@ -1192,9 +1195,14 @@ func (r *run) sweepKeyRowValue(tok dump.Token) error {
 		if tok.Type == dump.TokNull || tok.Empty() {
 			return r.writeToken(tok)
 		}
-		v, err := r.replace(row.key.Rule, tok.Decode(), col.length, r.stmt.Charset())
+		old := tok.Decode()
+		v, err := r.replace(row.key.Rule, old, col.length, r.stmt.Charset())
 		if err != nil {
 			return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", r.errName(col.name), err))
+		}
+		if bytes.Equal(v, old) {
+			// Already []: the value keeps its bytes as written.
+			return r.writeToken(tok)
 		}
 		r.sweptRows.Add(report.Counts{NameHint: 1})
 		return r.writeValue(v)
@@ -2853,12 +2861,6 @@ func (r *run) fieldRules(kr packs.KeyRule, cs dump.Charset, addrs *valueAddresse
 			if rule == packs.Keep {
 				return kept.sweep(r.sw, old, limit, rcs), nil
 			}
-			if r.mode == modeSweep && len(old) > 0 {
-				// In a table without a rule, a field's rule only empties
-				// (packs.OtherPrefixKeys.Rule), and the value counts as one
-				// that a name hint emptied (sweepKeyRowValue).
-				kept.counts.NameHint = 1
-			}
 			if rule == packs.EmailsInText || rule == packs.NameAndEmail {
 				return r.sweptField(rule, old, limit, rcs, kept)
 			}
@@ -2867,7 +2869,14 @@ func (r *run) fieldRules(kr packs.KeyRule, cs dump.Charset, addrs *valueAddresse
 					return []byte(v), nil
 				}
 			}
-			return r.replaceText(rule, text, old, limit, rcs)
+			v, err := r.replaceText(rule, text, old, limit, rcs)
+			if r.mode == modeSweep && err == nil && !bytes.Equal(v, old) {
+				// In a table without a rule, a field's rule only empties
+				// (packs.OtherPrefixKeys.Rule), and a value that it changes
+				// counts as one that a name hint emptied (sweepKeyRowValue).
+				kept.counts.NameHint = 1
+			}
+			return v, err
 		}
 		rr.Replace = func(old []byte) []byte {
 			v, err := draw(old, 0)
