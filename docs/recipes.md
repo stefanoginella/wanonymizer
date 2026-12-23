@@ -40,7 +40,7 @@ You copy the raw dump to your machine, and run the tool there.
    commands print the version and the table prefix, for step 5:
 
    ```sh
-   mkdir -p -m 700 ~/wanonymizer
+   mkdir -p ~/wanonymizer && chmod 700 ~/wanonymizer
    wp db export ~/wanonymizer/dump.sql
    wp core version
    wp db prefix
@@ -49,7 +49,7 @@ You copy the raw dump to your machine, and run the tool there.
 2. On your machine, fetch the dump, then delete it on the server:
 
    ```sh
-   mkdir -p -m 700 ~/wanonymizer
+   mkdir -p ~/wanonymizer && chmod 700 ~/wanonymizer
    cd ~/wanonymizer
    scp <user>@<server>:wanonymizer/dump.sql .
    ssh <user>@<server> rm wanonymizer/dump.sql
@@ -59,12 +59,14 @@ You copy the raw dump to your machine, and run the tool there.
    `report.txt`:
 
    ```sh
-   wanonymizer anonymize dump.sql -o out.sql 2> report.txt
+   wanonymizer anonymize dump.sql -o out.sql 2> report.txt && echo "The run is complete."
    ```
 
-   When there is no `out.sql` afterwards, the run failed, and
-   `report.txt` holds the error (see
-   [What a run stops on](input.md#what-a-run-stops-on)).
+   Go on only when the command prints `The run is complete.` Without
+   this line, the run failed, and `report.txt` holds the error (see
+   [What a run stops on](input.md#what-a-run-stops-on)). A failed run
+   leaves the `out.sql` of an earlier run as it was: do not use that
+   file, as it lacks what you changed since.
 
 4. Read `report.txt` (see
    [What to check in the report](#what-to-check-in-the-report)). Then
@@ -113,6 +115,8 @@ You copy the raw dump to your machine, and run the tool there.
    The `scp` commands leave out must-use plugins and drop-ins, which
    these flags do not stop. Before you copy one, read step 3 of
    [A restored copy](restored-copy.md#turn-off-email-scheduled-tasks-and-payments).
+   When you add plugin files later, list and turn off the plugins again
+   before you open a page.
 
 8. In the folder of the copy, change the domain. Write each URL with
    `https://` or `http://` and without a `/` at the end. The second
@@ -125,6 +129,13 @@ You copy the raw dump to your machine, and run the tool there.
 
    A place that is left is often a setting that holds the domain without
    `https://` (see [The site domain](restored-copy.md#the-site-domain)).
+
+   Choose a new domain that does not contain the old one. With
+   `example.com.test` for `example.com`, the second command also counts
+   each place that is already correct, and a second run of the first
+   command makes `example.com.test.test` of it.
+   [When the new domain contains the old one](#when-the-new-domain-contains-the-old-one)
+   has a command that counts only the places that are left.
 
 9. In the folder of the copy, find an administrator, and set a password:
 
@@ -163,6 +174,19 @@ When a swept table, column, or key can hold personal data, look at its
 values in `out.sql`. If they must change, add rules before you go on:
 see [A site with a custom plugin](#a-site-with-a-custom-plugin).
 
+### When the new domain contains the old one
+
+`wp db search <old-domain>` then also finds the new domain. To count only
+the places that are left, search for the old domain without the part that
+the new one adds. Write a `\` before each dot. The first command is for
+`example.com.test`, and the second one for `local.example.com`, both in
+place of `example.com`:
+
+```sh
+wp db search 'example\.com(?!\.test)' --regex --all-tables-with-prefix --stats --skip-plugins --skip-themes
+wp db search '(?<!local\.)example\.com' --regex --all-tables-with-prefix --stats --skip-plugins --skip-themes
+```
+
 ## A run on the server
 
 The raw dump never leaves the server: you run the tool there, and copy
@@ -172,12 +196,15 @@ only the output. Install wanonymizer on the server first.
    tool:
 
    ```sh
-   mkdir -p -m 700 ~/wanonymizer
+   mkdir -p ~/wanonymizer && chmod 700 ~/wanonymizer
    wp db export ~/wanonymizer/dump.sql
-   wanonymizer anonymize ~/wanonymizer/dump.sql -o ~/wanonymizer/out.sql 2> ~/wanonymizer/report.txt
+   wanonymizer anonymize ~/wanonymizer/dump.sql -o ~/wanonymizer/out.sql 2> ~/wanonymizer/report.txt && echo "The run is complete."
    wp core version
    wp db prefix
    ```
+
+   Go on only when the output holds the line `The run is complete.` (see
+   step 3 of [A local developer copy](#a-local-developer-copy)).
 
 2. On the server, read the report, with the checks of
    [What to check in the report](#what-to-check-in-the-report):
@@ -197,7 +224,7 @@ only the output. Install wanonymizer on the server first.
    the server:
 
    ```sh
-   mkdir -p -m 700 ~/wanonymizer
+   mkdir -p ~/wanonymizer && chmod 700 ~/wanonymizer
    cd ~/wanonymizer
    scp <user>@<server>:wanonymizer/out.sql <user>@<server>:wanonymizer/report.txt .
    ssh <user>@<server> rm wanonymizer/out.sql wanonymizer/report.txt
@@ -251,14 +278,23 @@ them.
    wp site list --field=url --skip-plugins --skip-themes | xargs -t -I % wp plugin list --status=active,active-network --fields=name,title,status --skip-plugins --skip-themes --url=%
    ```
 
-   Turn off each payment plugin. Use the first command for the status
-   `active-network`, and the second one for the status `active`. Then
-   list the plugins again, until no payment plugin is left:
+   Turn off each plugin of the lists that takes payments, or that sends
+   email through a service of its own. Use the first command for the
+   status `active-network`, and the second one for the status `active`.
+   Then list the plugins again, until no such plugin is left:
 
    ```sh
    wp plugin deactivate <plugin> --network --skip-plugins --skip-themes
    wp plugin deactivate <plugin> --url=<site-url> --skip-plugins --skip-themes
    ```
+
+   The `scp` commands leave out must-use plugins and drop-ins, which
+   these flags do not stop. One of them is `wp-content/sunrise.php`,
+   which some networks use for sites with a domain of their own. Before
+   you copy one, read step 3 of
+   [A restored copy](restored-copy.md#turn-off-email-scheduled-tasks-and-payments).
+   When you add plugin files later, list and turn off the plugins again
+   before you open a page.
 
 5. In the folder of the copy, change the domain. Write the domains here
    without `https://`, as the tables `wp_blogs` and `wp_site` hold them
@@ -270,9 +306,17 @@ them.
 
    This changes the domain of the network and of each site on a
    subdomain or in a folder of it. It does not change `https://` or
-   `http://`. It also changes a longer name that holds `<old-domain>`,
-   such as `my-example.com` for `example.com`: add `--dry-run` to see the
-   counts first.
+   `http://` (see step 7). It also changes a longer name that holds
+   `<old-domain>`, such as `my-example.com` for `example.com`: add
+   `--dry-run` to see the counts first.
+
+   When `<new-domain>` contains `<old-domain>`, such as
+   `example.com.test` for `example.com`, run this command only once: a
+   second run changes each place again, to `example.com.test.test`, and
+   WordPress no longer finds the network. To start again, import
+   `out.sql` again, and set `DOMAIN_CURRENT_SITE` to the live domain. A
+   new domain that does not contain the old one, such as `example.test`,
+   avoids this.
 
 6. In the folder of the copy, set the new domain in `wp-config.php`.
    Until then, a `wp` command that loads WordPress does not find the
@@ -283,9 +327,25 @@ them.
    ```
 
    A site of the network can have a domain of its own. Run the command
-   of step 5 again for each of these domains.
+   of step 5 again for each of these domains, with that domain as
+   `<old-domain>` and its local domain as `<new-domain>`.
 
-7. In the folder of the copy, check that each site has its new address,
+7. Do this step only when the live network uses `https://` and your local
+   web server does not. In the folder of the copy, change `https://` to
+   `http://` in the addresses of the network:
+
+   ```sh
+   wp site list --field=domain | sort -u | xargs -t -I % wp search-replace https://% http://% --all-tables-with-prefix
+   ```
+
+   This runs `wp search-replace` once for each domain of the network, and
+   prints each command. A network with subdomains needs one per site, as
+   `https://example.test` is not a part of `https://shop.example.test`.
+   In a network with folders, the sites share one domain, so one command
+   changes them all, and a site with a domain of its own gets another.
+   Links to other websites keep their `https://`.
+
+8. In the folder of the copy, check that each site has its new address,
    and count the places that still hold the old domain:
 
    ```sh
@@ -293,7 +353,12 @@ them.
    wp db search <old-domain> --all-tables-with-prefix --stats
    ```
 
-8. In the folder of the copy, list the new logins of the network
+   When the new domain contains the old one, this also counts the places
+   that are correct. Use the command of
+   [When the new domain contains the old one](#when-the-new-domain-contains-the-old-one)
+   instead.
+
+9. In the folder of the copy, list the new logins of the network
    administrators, find the ID of one, and set its password:
 
    ```sh
@@ -302,8 +367,8 @@ them.
    wp user update <ID> --user_pass=<new>
    ```
 
-9. Do step 10 of [A local developer copy](#a-local-developer-copy). The
-   network admin is at `<new-url>/wp-admin/network/`.
+10. Do step 10 of [A local developer copy](#a-local-developer-copy). The
+    network admin is at `<new-url>/wp-admin/network/`.
 
 ## A shop
 
@@ -336,9 +401,10 @@ shop.
    WooCommerce, such as renewals.
 
 4. In the folder of the copy, do step 7 of
-   [A local developer copy](#a-local-developer-copy). Turn off every
-   payment plugin of the list, not only the one that the shop uses most.
-   For Stripe and PayPal Payments:
+   [A local developer copy](#a-local-developer-copy), with what it says
+   on plugins that send email, must-use plugins, and drop-ins. Turn off
+   every payment plugin of the list, not only the one that the shop uses
+   most. For Stripe and PayPal Payments:
 
    ```sh
    wp plugin deactivate woocommerce-gateway-stripe woocommerce-paypal-payments --skip-plugins --skip-themes
@@ -372,8 +438,12 @@ you import the output.
    config:
 
    ```sh
-   wanonymizer anonymize dump.sql -o out.sql --config wanonymizer.yaml 2> report.txt
+   wanonymizer anonymize dump.sql -o out.sql --config wanonymizer.yaml 2> report.txt && echo "The run is complete."
    ```
+
+   Without the line `The run is complete.`, the run failed, and `out.sql`
+   is still that of an earlier run, without your last rules. Correct the
+   error that `report.txt` holds, and run the command again.
 
    In the report, check that the plugin's tables are now in lines that
    start with `ruled table`, that its keys are no longer among the keys
@@ -399,10 +469,12 @@ without rules.
 2. On your machine, in `~/wanonymizer`, run the tool:
 
    ```sh
-   wanonymizer anonymize dump.sql -o out.sql --strict 2> report.txt
+   wanonymizer anonymize dump.sql -o out.sql --strict 2> report.txt && echo "The run is complete."
    ```
 
-   When the run stops on a key column, see
+   Without the line `The run is complete.`, the run failed, and
+   `report.txt` holds the error. An `out.sql` that is there is then from
+   an earlier run: do not use it. For an error on a key column, see
    [When the run stops on a key column](#when-the-run-stops-on-a-key-column).
 
 3. In `report.txt`, check what the copy lacks:
@@ -435,8 +507,11 @@ without rules.
    Then run the tool again, with the config:
 
    ```sh
-   wanonymizer anonymize dump.sql -o out.sql --strict --config wanonymizer.yaml 2> report.txt
+   wanonymizer anonymize dump.sql -o out.sql --strict --config wanonymizer.yaml 2> report.txt && echo "The run is complete."
    ```
+
+   Check again for the line `The run is complete.`: without it, an
+   `out.sql` that is there is from an earlier run, without these rules.
 
    For a whole table, use `action: sweep` (see
    [Whole-table choices](packs.md#whole-table-choices-action)).
@@ -452,8 +527,9 @@ content, stay with `--strict` too.
 A `UNIQUE` or `PRIMARY KEY` column needs a different value in each row,
 so the run cannot empty it. It writes a filler per row instead, and stops
 when the column cannot hold one, such as a date column that a plugin
-added to the users table. The run then writes no output, and
-`report.txt` holds an error such as this one:
+added to the users table. The run then writes no output, and leaves the
+`out.sql` of an earlier run as it was. `report.txt` holds an error such
+as this one:
 
 ```text
 wanonymizer: dump.sql:651: INSERT: with --strict, a value of a PRIMARY KEY or UNIQUE column that no rule names needs a filler of its own, and the column has no room for one: table wp_users: column acme_slot: its type datetime is not a string type

@@ -1264,8 +1264,11 @@ domain after the import with WP-CLI, which stays the way to move a
 site:
 
 ```sh
-wp search-replace <old-url> <new-url>
+wp search-replace <old-url> <new-url> --all-tables-with-prefix
 ```
+
+[The site domain](restored-copy.md#the-site-domain) tells what to turn
+off before this command, and has the commands for a network.
 
 A run whose list changed `siteurl` or `home` says so in its report, in
 place of the line that the domain was kept: read the new address with

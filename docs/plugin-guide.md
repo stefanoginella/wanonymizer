@@ -26,8 +26,22 @@ settings in the option `theme_mods_<theme>`.
 
 ## Rules for one site
 
-You need wanonymizer and a dump of the site. To try the steps with the
-example, save this made-up dump as `dump.sql`:
+You need wanonymizer and a dump of the site. As written, the commands of
+steps 1 to 6 read a made-up dump, `example.sql`, and write
+`example-out.sql` and `example-report.txt`. The real dump has another
+name, `dump.sql`, as in the [recipes](recipes.md), so that you do not
+overwrite it or test on it by mistake. Step 7 runs the rules on it.
+
+You can do steps 1 to 4 in one of two ways:
+
+- With the example: save the made-up dump below as `example.sql`, and run
+  the commands as they are.
+- With your own site: in the commands of steps 1 to 3, write `dump.sql`
+  for `example.sql`, `out.sql` for `example-out.sql`, and `report.txt`
+  for `example-report.txt`, and the names of your plugin for those of
+  Acme Repairs.
+
+This is the made-up dump:
 
 ```sql
 SET NAMES utf8mb4;
@@ -68,11 +82,14 @@ INSERT INTO `wp_usermeta` VALUES
 
 ### Step 1: find the names in the report
 
-Run the tool without a config:
+Run the tool without a config, here on the made-up dump:
 
 ```sh
-wanonymizer anonymize dump.sql -o out.sql 2> report.txt
+wanonymizer anonymize example.sql -o example-out.sql 2> example-report.txt && echo "The run is complete."
 ```
+
+Without the line `The run is complete.`, the run failed, and
+`example-report.txt` holds the error.
 
 The report names the data without rules. These are its lines for the
 example, without the lines in between:
@@ -101,10 +118,10 @@ look at that option in the output yourself.
 ### Step 2: see what is left
 
 The sweep changed only the email and the phone number. Look at a row in
-the output:
+the output, here that of the made-up dump:
 
 ```sh
-grep -A 1 'INSERT INTO `wp_acme_repairs`' out.sql
+grep -A 1 'INSERT INTO `wp_acme_repairs`' example-out.sql
 ```
 
 ```text
@@ -118,10 +135,11 @@ to see its start.
 
 ### Step 3: learn what each value holds
 
-The `CREATE TABLE` in the dump gives the columns:
+The `CREATE TABLE` in the dump gives the columns, here in the made-up
+dump:
 
 ```sh
-grep -A 11 'CREATE TABLE `wp_acme_repairs`' dump.sql
+grep -A 11 'CREATE TABLE `wp_acme_repairs`' example.sql
 ```
 
 The code of the plugin tells what each column, key, and field holds, also
@@ -224,23 +242,28 @@ keep out of git (see [The project config](usage.md#the-project-config)).
 ### Step 5: test the rules with made-up data
 
 Test on a small dump of made-up values first: there you know every value,
-so you see at once what stays. Copy the `CREATE TABLE` statements of the
-tables from your real dump, and write one row or two of your own under
-each. Fill every column, key, and field. The example dump is already such
-a file. PHP writes a serialized value for you:
+so you see at once what stays. The made-up dump of the example is already
+such a file. For your own plugin, make a new file `example.sql`, never in
+the place of `dump.sql`. Copy the `CREATE TABLE` statements of the tables
+from your real dump into it, and write one row or two of your own under
+each. Fill every column, key, and field. PHP writes a serialized value
+for you:
 
 ```sh
 php -r 'echo serialize(["shop" => "Acme Repairs", "notify" => ["contact" => "Bea Sample"]]);'
 ```
 
-Then run the tool on it with the config:
+Then run the tool on the made-up dump with the config:
 
 ```sh
-wanonymizer anonymize dump.sql -o out.sql --config wanonymizer.yaml 2> report.txt
+wanonymizer anonymize example.sql -o example-out.sql --config wanonymizer.yaml 2> example-report.txt && echo "The run is complete."
 ```
 
-A mistake in the config stops the run with one line in `report.txt`, such
-as this one for a rule that does not exist:
+Go on only when the command prints `The run is complete.` Without this
+line, the run failed, and an `example-out.sql` that is there is from an
+earlier run, without your last rules. A mistake in the config stops the
+run with one line in `example-report.txt`, such as this one for a rule
+that does not exist:
 
 ```text
 wanonymizer: wanonymizer.yaml:10: table 1: acme_repairs: column customer: unknown rule "fullname"
@@ -248,10 +271,11 @@ wanonymizer: wanonymizer.yaml:10: table 1: acme_repairs: column customer: unknow
 
 ### Step 6: check the output and the report
 
-First search the output for every made-up value that must be gone:
+First search the output of the made-up dump for every made-up value that
+must be gone:
 
 ```sh
-grep -nE 'Ada Example|Bea Sample|acme-shop|555-0123|Sample Road|made-up' out.sql
+grep -nE 'Ada Example|Bea Sample|acme-shop|555-0123|Sample Road|made-up' example-out.sql
 ```
 
 It prints nothing. Then look at the rows, which now read, with other new
@@ -299,10 +323,20 @@ serialized and JSON value in the output yourself.
 
 ### Step 7: run it on the real dump
 
-Run the same command on the dump of the site. Check the report again, and
-look at some rows of each table: real data can hold a field or a key that
-your made-up rows do not. [Recipes](recipes.md#a-site-with-a-custom-plugin)
-has the steps from here to a copy that is safe to open.
+Now run the tool on the real dump, `dump.sql`, with the same config:
+
+```sh
+wanonymizer anonymize dump.sql -o out.sql --config wanonymizer.yaml 2> report.txt && echo "The run is complete."
+```
+
+Without the line `The run is complete.`, the run failed, `report.txt`
+holds the error, and an `out.sql` that is there is from an earlier run,
+without these rules: do not use it.
+
+Check `report.txt` as in step 6, and look at some rows of each table in
+`out.sql`: real data can hold a field or a key that your made-up rows do
+not. [Recipes](recipes.md#a-site-with-a-custom-plugin) has the steps from
+here to a copy that is safe to open.
 
 After an update of the plugin, do step 1 again with your config: a new
 table, column, or key shows there.
@@ -463,6 +497,7 @@ A new pack changes these pages:
 | File | What to change |
 |---|---|
 | `docs/packs.md` | Under [The built-in packs](packs.md#the-built-in-packs), a row in the table and an item in the list, on what the pack changes and what it keeps. Under [What the report shows](packs.md#what-the-report-shows), the line that starts with "Only the tables of the core", which names every pack. |
+| `docs/packs.md`, for a pack that is neither for an extension of WooCommerce nor for a form plugin | The two places that list the kinds of packs in their order: the paragraph above that line, under [What the report shows](packs.md#what-the-report-shows), and the load order at the start of [Writing a pack](packs.md#writing-a-pack). |
 | `docs/report.md` | The same line that names every pack, under [The text report](report.md#the-text-report). |
 | `docs/sweep.md` | The first paragraphs, and [What has no rules yet](sweep.md#what-has-no-rules-yet), which name the plugins with rules. |
 | `README.md` | The list under "What it changes". The page has at most 200 lines, so make room for a new line. |

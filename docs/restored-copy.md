@@ -108,7 +108,8 @@ The second one is for a plugin with the status `active-network`, which
 is active on the whole network. The third one is for a plugin with the
 status `active`, on the site that lists it. A plugin can be active in
 both ways, and the list then shows only `active-network`. So run the
-list again, until it shows no payment plugin.
+list again, until it shows no payment plugin and no plugin that sends
+email through a service of its own.
 
 To turn a part on again, remove its lines, or run
 `wp plugin activate <plugin>`, on a network with the same `--network` or
@@ -160,6 +161,10 @@ wp search-replace <old-url> <new-url> --all-tables-with-prefix
 Without `--all-tables-with-prefix`, WP-CLI leaves out the tables that
 WordPress does not know, such as those of most plugins.
 
+Run the command only once when the new domain contains the old one: with
+`example.com.test` for `example.com`, a second run makes
+`example.com.test.test`. This is true for a network too.
+
 On a network, write the two domains without `https://`:
 
 ```sh
@@ -175,8 +180,10 @@ everywhere: in the two tables, in `siteurl` and `home` of every site, in
 content, and in the tables of plugins. After it, a `wp` command that
 loads WordPress does not find the network until the second command has
 run. For a site of the network with a domain of its own, run the first
-command again with that domain. [Recipes](recipes.md#a-multisite-network)
-has all the steps for a network.
+command again with that domain. The first command does not change
+`https://` to `http://`: [Recipes](recipes.md#a-multisite-network) has
+the command for a local web server without HTTPS, and all the steps for
+a network.
 
 We tried these commands on 2026-12-23 with WordPress 7.2 and WP-CLI
 3.0.1, on a single site, on a network with subdomains, and on a network
