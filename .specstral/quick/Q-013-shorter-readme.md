@@ -5,6 +5,8 @@ type: docs
 rigor: strict
 status: building
 spec_hash: 7e77e73674f1ebfae5dc7dc2e4841374c7f3a4b0b708885262c2e398fe8c5955
+changelog:
+  - "Changed: The README is now short: what the tool does, install, a first run, and what stays in the output. The reference moved to pages in `docs/`, and a new part tells how to turn off email, scheduled tasks, and payments in a restored copy."
 ---
 
 ## Spec
@@ -26,7 +28,7 @@ quick
 - [x] AC-02: the reference moved to the pages of docs/, every link live (first, so that no fact leaves the README before its page exists; 8957828, a92188c; a script split the old README into 1,421 sentences, rows, and lines: 23 are in no page, each one a planned change of a link, a heading, or a repeated sentence; `TestEveryLinkOfTheDocsFindsItsFileAndHeading` red with a broken file link and a broken anchor, green now)
 - [x] AC-03: how to turn off email, scheduled tasks, and payments, tried on a test site (db96e16; each line run without and with its effect, then the whole page once in order, on WordPress 7.2 and WooCommerce 11.4.1: [R-017](../research/R-017-restored-copy-off-switches-runs.md), which corrects one finding of R-016)
 - [x] AC-01: README.md in at most 200 lines (63132d9: 200 lines, read from the top; its values and report lines come from one real run on a made-up dump)
-- [ ] review
+- [x] review (lenses of a docs unit, spec/intent and documentation quality; the other lenses do not apply to docs; 16 findings, 5 Medium of this unit confirmed by a verifier each; fix round 1: 710cfd4, 40f76ee, f6ab4e8, e0ad3fd; fix round 2: 548e104; both re-reviews closed their findings)
 - [ ] verify
 
 ## Findings

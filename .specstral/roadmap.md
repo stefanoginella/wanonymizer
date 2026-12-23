@@ -2,7 +2,6 @@
 
 ## Next
 
-- Quick: Shorter README (B-078, B-081)
 - Quick: Recipes and plugin guide (B-082, B-083)
 - Quick: Tester guide and project files (B-057, B-079, B-084)
 
@@ -55,10 +54,8 @@
 - B-062: The MariaDB image of CI's `check-import` job is pinned by digest in a `docker run` line that Dependabot does not watch; a new 11.8 patch release needs a manual digest bump (Q-003 implementer) (added 2026-12-20)
 - B-069: `errName` in `internal/anonymize/anonymize.go` is now redundant: `run.stop` masks the whole cause of a `--config` run's stop error (Q-006 F-01 fix, 7830192), so the per-name masks at the 14 error sites can go (Q-006 fix round 1) (added 2026-12-21)
 - B-070: `always.Names` picks its mask byte from `*#~+=%^|` with `freeByte`, which falls back to a letter or a digit when the list entries together hold all 8; keeping the fallback to punctuation would keep a masked name from looking like text (Q-006 implementer) (added 2026-12-21)
-- B-078: Shorten the README to the purpose, install, first run, and limits, and move the reference to `docs/`; add what to turn off before starting a restored copy (email, cron, payments) (added 2026-12-21)
 - B-079: Add a tester guide, `CONTRIBUTING.md`, and `SECURITY.md`; update the GitHub description, which still says "[Work In Progress]", and add topics (added 2026-12-21)
 - B-080: Decide whether addresses vary: every address gets the same street (also on line 2), company, and city, so a tester cannot tell two addresses apart or search by city. Idea: pick each from a short made-up list, by the run key and the original country and postcode, so that the copy links no more addresses than the redrawn postcode does; never a city that a tax rate names; with no postcode, the fixed values stay. Changes I-001 D-16 and M-005 D-08, D-11, and AC-02. (added 2026-12-21)
-- B-081: Compare the READMEs and docs folders of a few popular open-source command-line tools, and use what works for the README's opening, its quick start, and the list of `docs/` pages. (added 2026-12-21)
 - B-082: Add a step-by-step guide in `docs/` to support a plugin, a theme, or custom tables: first as a project config for one site, then as a built-in pack contributed to the project (find the data, write the rules, test with made-up data, open a pull request); `docs/packs.md` stays the format reference. (added 2026-12-21)
 - B-083: Add a recipes page in `docs/` with the commands for the most common cases: a local developer copy, a run on the server so that the raw dump never leaves it, a multisite, a shop, a site with a custom plugin, and a run with `--strict`. (added 2026-12-21)
 - B-084: Add `CODE_OF_CONDUCT.md` and a pull request template; the issue templates already exist. (added 2026-12-21)
@@ -80,6 +77,7 @@
 - B-102: The import check of M-004 (`cmd/wanonymizer/testdata/uat/M-004.AC-08-import-check.md`) expects that a WPForms entry keeps its name and a digit-only phone, and that Flamingo's fields follow the name hints; since M-008 the form packs rule both, so a right output fails the check; correct the steps 1 and 5 by `docs/forms.md` (Q-013 F-13, F-14, pre-existing) (added 2026-12-23)
 - B-103: `docs/restored-copy.md` says to add `--network` to `wp search-replace <old-url> <new-url>` on a network, but the tables `wp_blogs` and `wp_site` hold the domain without `https://`, so the full URLs may miss them; try it on a network, and correct the page and the report's line on the domain (Q-013 fix round 1, read and not run, pre-existing) (added 2026-12-23)
 - B-104: Check the core pack against WordPress 7.2 and the WooCommerce pack against 11.4.1, the current releases on 2026-12-23; the packs were written for 7.1 and 11.3.1 (Q-013, R-016) (added 2026-12-23)
+- B-105: Rule: the Definition of Done item "The README and the pack docs match the new behavior" of `constitution.md` names the pages of `docs/`, as the reference is there since Q-013 (Q-013) (added 2026-12-23)
 
 ## Deferred
 
