@@ -18,8 +18,9 @@ the live domain (see [The site domain](#the-site-domain)): without the
 lines of steps 1 and 2, a `wp` command or a page load can send a request
 to the live site. `wp db import` does not load WordPress, so you can run
 it before or after steps 1 and 2. Until step 3 is done, add
-`--skip-plugins` to each `wp` command that loads WordPress, as a command
-without it runs the code of the active plugins.
+`--skip-plugins --skip-themes` to each `wp` command that loads
+WordPress: a command without these flags runs the code of the active
+plugins and of the theme.
 
 1. In the copy's `wp-config.php`, add two lines above the line that says
    "That's all, stop editing!". If the file already sets one of the two
@@ -60,14 +61,30 @@ without it runs the code of the active plugins.
 
 3. Import the output, and copy the files of the plugins and the theme
    that the copy needs. A payment plugin that the copy does not need can
-   stay out. Then list the active plugins, and turn off each payment
-   plugin. The same command turns off a plugin that sends email through
-   a service of its own. `--skip-plugins` keeps the code of the plugins
-   from running.
+   stay out. Two kinds of files of the real site run without being
+   activated. Leave out those that the copy does not need, and check what
+   the others do before you copy them:
+
+   - must-use plugins: each PHP file directly in `wp-content/mu-plugins/`
+     (keep your `local-copy.php` there);
+   - drop-ins, directly in `wp-content/`: `object-cache.php`, `db.php`,
+     `advanced-cache.php`, `fatal-error-handler.php`, and on a network
+     `sunrise.php`.
+
+   They can run on each page, and all but `advanced-cache.php` also in
+   each `wp` command. The commands below do not list them or turn them
+   off, and `--skip-plugins --skip-themes` does not stop them. One can
+   call a payment service, or connect to the real site's cache or
+   database server. To turn one off, move its file out of its folder.
+
+   Then list the active plugins, and turn off each payment plugin. The
+   same command turns off a plugin that sends email through a service of
+   its own. The two flags keep the code of these plugins and of the theme
+   from running in the command.
 
    ```sh
-   wp plugin list --status=active,active-network --fields=name,title,status --skip-plugins
-   wp plugin deactivate <plugin> --skip-plugins
+   wp plugin list --status=active,active-network --fields=name,title,status --skip-plugins --skip-themes
+   wp plugin deactivate <plugin> --skip-plugins --skip-themes
    ```
 
    WP-CLI lists and turns off only the plugins whose files are there. A
@@ -82,9 +99,9 @@ use these commands in step 3. The first one lists the active plugins of
 every site:
 
 ```sh
-wp site list --field=url --skip-plugins | xargs -t -I % wp plugin list --status=active,active-network --fields=name,title,status --skip-plugins --url=%
-wp plugin deactivate <plugin> --network --skip-plugins
-wp plugin deactivate <plugin> --url=<site-url> --skip-plugins
+wp site list --field=url --skip-plugins --skip-themes | xargs -t -I % wp plugin list --status=active,active-network --fields=name,title,status --skip-plugins --skip-themes --url=%
+wp plugin deactivate <plugin> --network --skip-plugins --skip-themes
+wp plugin deactivate <plugin> --url=<site-url> --skip-plugins --skip-themes
 ```
 
 The second one is for a plugin with the status `active-network`, which
@@ -98,7 +115,8 @@ To turn a part on again, remove its lines, or run
 `--url=<site-url>`. The tasks that are due then run at the next page
 load.
 
-These lines do not stop everything:
+These lines do not stop everything. In this list, a plugin is also a
+must-use plugin, a drop-in, or the theme:
 
 - Email: a plugin that replaces the `wp_mail()` function of WordPress, or
   that calls PHP's `mail()` or an email service itself, can still send.
@@ -118,8 +136,8 @@ WooCommerce 11.4.1 with Action Scheduler 4.2.0, WP-CLI 3.0.1, and PHP
 8.4. The payment plugins were WooCommerce Stripe Gateway 11.3.0 and
 WooCommerce PayPal Payments 4.2.3. We then ran the three steps in order
 on a blank site and on a blank network, with the same versions of
-WordPress, WP-CLI, and PHP, and with small test plugins in place of the
-payment plugins.
+WordPress, WP-CLI, and PHP, with small test plugins in place of the
+payment plugins, and with a test theme, must-use plugin, and drop-ins.
 
 ## The site domain
 
