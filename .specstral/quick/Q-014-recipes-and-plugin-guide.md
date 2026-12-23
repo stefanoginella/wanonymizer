@@ -26,7 +26,7 @@ quick
 - [x] AC-01: docs/recipes.md, the six cases, each run from the export to a login on a test site (d9165f8; [R-019](../research/R-019-recipe-and-pack-guide-runs.md); `scp` and `ssh` were replaced by copies in one container)
 - [x] AC-02: docs/plugin-guide.md, from finding the data to checking the result (f01870a; one made-up plugin through every step, with the real output of the tool)
 - [x] AC-03: docs/plugin-guide.md, from a config to a built-in pack and a pull request (2c50e7c; the steps followed with a made-up pack in a worktree: its test passes, and fails for each replacing rule set to `keep`)
-- [ ] review
+- [x] review (lean, lens set docs, 1 reviewer: 8 findings, 5 Medium and 3 Low; fix round 1: 058f905; re-review 1 closed them and found F-09; fix round 2: 0a093a0; re-review 2 closed it, no new finding)
 - [ ] verify
 
 ## Findings
@@ -41,6 +41,7 @@ quick
 | F-06 | Low | medium | no | documentation quality | docs/recipes.md:119 | doc-wrong: the count of places that are left is wrong when the new domain contains the old one | fixed in 058f905 (run on a network with folders: R-020) |
 | F-07 | Low | high | no | documentation quality | docs/plugin-guide.md:465 | doc-missing: the table of pages that a new pack changes leaves out the load order in "Writing a pack" and the list of kinds in "What the report shows" of `docs/packs.md` | fixed in 058f905 (read against `docs/packs.md`) |
 | F-08 | Low | medium | no | documentation quality | docs/recipes.md:32 | doc-wrong: `mkdir -p -m 700` does not make an existing folder private | fixed in 058f905 (run on macOS and Linux: R-020); the same line in `README.md` and `docs/input.md` is B-108 |
+| F-09 | Medium | high | no | documentation quality | docs/recipes.md:316 | doc-missing: "To start again, import `out.sql` again" does not say that the import turns the payment and email plugins on again, so later commands and the first page load run them (re-review 1) | fixed in 0a093a0 (read against `docs/restored-copy.md`; the full restart did not run with active plugins) |
 
 ## Decisions
 
