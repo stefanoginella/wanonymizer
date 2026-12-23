@@ -1197,8 +1197,9 @@ strings inside serialized and JSON values (an entry written with `\u`
 escapes in JSON included), the tables with `action: keep`, the location
 rules, and the values that a rule keeps, such as post content,
 `siteurl`, `home`, and `guid`; and the strings of the other statements,
-such as the `COMMENT` and `DEFAULT` strings of a `CREATE TABLE`. A value
-that the never list kept is still checked. Hex and bit literals, such as
+such as the `COMMENT` and `DEFAULT` strings of a `CREATE TABLE` and the
+strings of its partition rule. A value that the never list kept is still
+checked. Hex and bit literals, such as
 a blob that the dump writes as `0x...`, are not read: they keep their
 bytes. Table and column names and the dump's comments, such as its
 `-- Host:` line, are not read either.

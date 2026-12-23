@@ -1469,7 +1469,10 @@ A run stops with exit 1 when the input holds:
   `/*!50100 PARTITION BY ... */` or `/*!50500 PARTITION BY ... */`
   after the column list, as the only conditional comment of the
   statement, with only spaces and plain comments between it and the
-  delimiter;
+  delimiter. So a dump of MySQL 8.0 or 8.4 made with `--all-databases`
+  stops at a system table, and a dump stops at a table with an
+  invisible column or index, a column with an `SRID`, a `CHECK` that is
+  `NOT ENFORCED`, or `PARTITION BY KEY ALGORITHM=1`;
 - a backslash outside a string, a quoted name, or a comment; a
   `/*...*/` comment or a conditional comment inside a conditional
   comment (a `#` or `-- ` comment there is fine); a statement that ends
@@ -1524,11 +1527,18 @@ A dump cut exactly between two statements is not detected: it reads as
 a complete dump that ends early.
 
 A table partitioned by a text column that the run changes may not
-import. The run keeps the partition rule byte for byte, so a changed
-value may fit no partition of a `LIST COLUMNS` or `RANGE COLUMNS` rule,
-and the server then refuses the row. A value that the rule names, such
-as the `IT` of `VALUES IN ('IT')`, stays in the output, also when it is
-personal data: check the partition rules before you share the output.
+import. The run keeps the partition rule byte for byte, but for the
+always list (below), so a changed value may fit no partition of a
+`LIST COLUMNS` or `RANGE COLUMNS` rule. The server then refuses the
+row, or, with `INSERT IGNORE`, leaves it out with no error. A value that
+the rule names, such as the `IT` of `VALUES IN ('IT')`, stays in the
+output, also when it is personal data: check the partition rules before
+you share the output.
+
+The always list of a [project config](#the-project-config) also changes
+its words in the strings of a partition rule. The partitions of a
+`RANGE COLUMNS` rule may then be out of order, and the server refuses
+the `CREATE TABLE`.
 
 `REPLACE INTO`, `INSERT IGNORE`, and an `ON DUPLICATE KEY UPDATE`
 clause of `col = VALUES(col)` items only are read like an `INSERT`.
@@ -2495,9 +2505,22 @@ Debian and Ubuntu the `time` package.
   is skipped:
 
   ```sh
-  WANONYMIZER_IMPORT_MYSQL_8_0=<container name> \
+  docker run --detach --name older-mysql \
+    --env MYSQL_ALLOW_EMPTY_PASSWORD=1 mysql:8.0
+  for _ in $(seq 60); do
+    docker exec older-mysql \
+      mysql -h127.0.0.1 -uroot -e 'SELECT 1' && break
+    sleep 2
+  done
+  WANONYMIZER_IMPORT_MYSQL_8_0=older-mysql \
     go test -count=1 -run '^TestQ012' ./cmd/wanonymizer/
+  docker rm --force older-mysql
   ```
+
+  The check connects over TCP (`-h127.0.0.1`), because during its first
+  start the image runs a temporary server that answers on the socket
+  only. For MariaDB, set `MARIADB_ALLOW_EMPTY_ROOT_PASSWORD=1` and use
+  the client `mariadb`.
 
 - `make snapshot` builds the release into `./dist/` (archives,
   packages, checksums, and the cask) and publishes nothing.
