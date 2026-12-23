@@ -3,8 +3,10 @@ id: Q-015
 title: tester guide and project files
 type: docs
 rigor: lean
-status: building
+status: done
 spec_hash: c6d78373a4533d047701b64c985f88686ba081a22d69e6a53d950791e691c91e
+changelog:
+  - "Added: a guide to test the tool on the dump of a real site, a guide for contributors, a security policy, a code of conduct, and a pull request template."
 ---
 
 ## Spec
@@ -26,14 +28,26 @@ quick
 
 ## Checklist
 
-- [x] AC-01: `docs/tester-guide.md`, linked from `README.md`
-- [x] AC-02: `CONTRIBUTING.md`, linked from `README.md`
-- [x] AC-03: `SECURITY.md`
-- [x] AC-04: `CODE_OF_CONDUCT.md` and `.github/PULL_REQUEST_TEMPLATE.md`
-- [x] AC-05: the test targets and the memory tests in `docs/development.md`
+- [x] AC-01: `docs/tester-guide.md`, linked from `README.md` (78bf0e5, c32f4ec, 2761e33; read against the AC; its commands ran on made-up dumps with the macOS and the GNU tools)
+- [x] AC-02: `CONTRIBUTING.md`, linked from `README.md` (ee5f316, c32f4ec; read against the AC; `go test -short ./...` and `make fmt tidy build` ran in a fresh clone)
+- [x] AC-03: `SECURITY.md` (3b62712; read against the AC, D-02, and D-05; the private report form is turned on)
+- [x] AC-04: `CODE_OF_CONDUCT.md` and `.github/PULL_REQUEST_TEMPLATE.md` (f504f12; read against the AC; the code of conduct differs from the original only in the places that it names)
+- [x] AC-05: the test targets and the memory tests in `docs/development.md` (5cf64ec; the ten names are those of `test-memory` in the `Makefile`)
 - [x] AC-06: the GitHub description and topics: the command of D-09 ran once on 2026-12-23, and `gh repo view --json description,repositoryTopics` shows the text of D-07 and the ten topics of D-08
-- [ ] review
-- [ ] verify
+- [x] review (lean, lens set docs, 1 reviewer: 6 findings, 4 Medium and 2 Low; fix round 1: c32f4ec; re-review 1 closed them and found F-07; fix round 2: 2761e33; re-review 2 closed it, no new finding; F-06 is proven by reading only, no WordPress network ran)
+- [x] verify (`make check` passed: exit 0, started at f5cb367; `go test -short ./...` passed again at 2761e33; `README.md` has 200 lines and links to both pages; Definition of Done: no rule and no behavior changed, so no new golden dump; CI of draft PR #27, run 51432962102 at 2761e33: green, the Markdown-only path; skipped: step 6 of the tester guide, the check of a real copy, as it has no command of its own and links to the recipes that Q-014 ran)
+
+## Findings
+
+| ID | Severity | Confidence | Pre-existing | Lens | Location | Text | Result |
+|---|---|---|---|---|---|---|---|
+| F-01 | Medium | high | no | documentation quality | docs/tester-guide.md:206 | doc-wrong: step 5 says not to report a name, a street, or a phone number in digits only, without the exception for a field that a name hint covers | fixed in c32f4ec |
+| F-02 | Medium | high | no | documentation quality | docs/tester-guide.md:186 | doc-example-broken: the command cuts the definition of a table with more than 8 lines, and step 7 copies from it | fixed in c32f4ec |
+| F-03 | Medium | high | no | documentation quality | docs/tester-guide.md:328 | doc-example-broken: `cut` stops on macOS at a byte that is not valid UTF-8 | fixed in c32f4ec |
+| F-04 | Medium | medium | no | documentation quality | CONTRIBUTING.md:97 | doc-missing: nothing on the tests that compare with recorded outputs, which a contributor must not record again; the fixer saw four or five of them fail in two worktrees with a changed output | fixed in c32f4ec |
+| F-05 | Low | high | no | documentation quality | docs/tester-guide.md:123 | doc-unclear: a value after character 300 of a row does not show | fixed in c32f4ec |
+| F-06 | Low | medium | no | documentation quality | docs/tester-guide.md:246 | doc-wrong: on a network, the Users screen of one site does not list every user | fixed in c32f4ec |
+| F-07 | Medium | high | no | documentation quality | docs/tester-guide.md:301 | doc-wrong: a comment or a default value in a copied `CREATE TABLE` can hold real data, and step 7 did not say so (found by the re-review of c32f4ec) | fixed in 2761e33 |
 
 ## Decisions
 
