@@ -3,10 +3,12 @@ id: Q-012
 title: older database versions
 type: feature
 rigor: strict
-status: building
+status: done
 spec_hash: f6ca511f97d1a6e0d890ff9b55ddf0b4b07ae3604c316fae48cf3747177e7b4a
 ac_test_commits:
   - 675a7d13eb763cedea5c1eeb8d633f0825c89aea f6ca511f97d1
+changelog:
+  - "Fixed: A MySQL dump with a partitioned table no longer stops the run. Dumps of MySQL 5.7 and 8.0 and MariaDB 10.6 and 10.11 are now tested and listed in the README, and a run stops on every query that fills a `CREATE TABLE`, whose rows it does not read."
 ---
 
 ## Spec
@@ -31,28 +33,28 @@ quick
 - [x] AC-03: a partition rule in one conditional comment passes, any other one inside a `CREATE TABLE` stops
 - [x] AC-04: the README names the versions, the partition rule, and the limit of a text partition column
 - [x] review (skipped: performance: nothing runs per row; UI/a11y: no UI; data/API contract: no flag, format, or config key changed; agent instructions: none changed)
-- [x] verify (checker at 94448a9: each part of make check pass: fmt vet lint tidy build deps, test-race, test-memory; specstral check 0 errors; AC-test commit 675a7d1 red, 6 failing with no container and 7 with them, as recorded; DoD: no rule changed, the dumps have canary tests, README and docs/packs.md match by CLI probes; AC-02 session check: both import commands of testing.md with containers of 5.7.44, 8.0.46, 10.6.28, 10.11.20, and 11.8.10: pass, no skip)
+- [x] verify (checker at 94448a9: each part of make check pass: fmt vet lint tidy build deps, test-race, test-memory; specstral check 0 errors; AC-test commit 675a7d1 red, 6 failing with no container and 7 with them, as recorded; DoD: no rule changed, the dumps have canary tests, README and docs/packs.md match by CLI probes; AC-02 session check: both import commands of testing.md with containers of 5.7.44, 8.0.46, 10.6.28, 10.11.20, and 11.8.10: pass, no skip; CI on PR #23, run 51278280920: green, macOS in attempt 2, as attempt 1 got no runner)
 
 ## AC tests
 
-- 675a7d1: go test -count=1 -run '^(TestQ012|TestReaderStopsWhereAServerMaySkipAConditionalComment|TestReaderGivesTheSameTokensThroughASplitReader)' ./cmd/wanonymizer/ ./internal/dump/ → 7 failing (6 with no container named): the run stops on the partition rule of the MySQL dumps, and the README lacks the three facts of AC-04. Green already: the MariaDB dumps of AC-01 and AC-02, which hold the rule with no comment, and the 36 stops of AC-03, which the code must keep
+- 675a7d1: go test -count=1 -run '^(TestQ012|TestReaderStopsWhereAServerMaySkipAConditionalComment|TestReaderGivesTheSameTokensThroughASplitReader)' ./cmd/wanonymizer/ ./internal/dump/ → 7 failing (6 with no container named): the run stops on the partition rule of the MySQL dumps, and the README lacks the three facts of AC-04. Green already: the MariaDB dumps, whose rule has no comment, and the 36 stops of AC-03
 
 ## Findings
 
 | ID | Severity | Confidence | Pre-existing | Lens | Location | Text | Result |
 |---|---|---|---|---|---|---|---|
 | F-01 | Medium | high | no | documentation quality | README.md:1527 | doc-wrong: a config's always list also changes the strings of the partition rule, so "byte for byte" is wrong then, and a RANGE COLUMNS rule can come out of order (error 1493) | fixed in 00b6dca |
-| F-02 | Low | medium | no | test quality | cmd/wanonymizer/q012_partition_test.go:145 | missing-ac-test: no case puts a table option after the rule inside its comment, or leaves the rule empty (reported Medium, lowered by its verifier: every server refuses these forms) | fixed in 14842f9 (red: each form exits 0, want 1) |
-| F-03 | Medium | high | no | test quality | cmd/wanonymizer/q012_readme_test.go:82 | shape-only-assertion: the README tests stay green when the README says the opposite of each fact | fixed in 13f4f25 (each of three README variants that say the opposite turns the new test red) |
-| F-04 | Medium | high | no | test quality | cmd/wanonymizer/q012_older_versions_test.go:38 | missing-ac-test: the leak test does not look for the seed's 10.0.0.1 and 10.0.0.2 (no leak today) | fixed in 13f4f25 (the new test is red with both addresses kept by a changed rule and no name hint) |
+| F-02 | Low | medium | no | test quality | cmd/wanonymizer/q012_partition_test.go:145 | missing-ac-test: no case has a table option after the rule in its comment, or an empty rule (Medium, lowered by its verifier: every server refuses these forms) | fixed in 14842f9 (red: each form exits 0, want 1) |
+| F-03 | Medium | high | no | test quality | cmd/wanonymizer/q012_readme_test.go:82 | shape-only-assertion: the README tests stay green when the README says the opposite of each fact | fixed in 13f4f25 (red for each of three README variants that say the opposite) |
+| F-04 | Medium | high | no | test quality | cmd/wanonymizer/q012_older_versions_test.go:38 | missing-ac-test: the leak test does not look for the seed's 10.0.0.1 and 10.0.0.2 (no leak today) | fixed in 13f4f25 (red with both addresses kept by a changed rule and no name hint) |
 | F-05 | Medium | high | yes | security | internal/dump/lexer.go:587 | sensitive-data-exposure: a number runs across a delimiter that starts with a digit, a dot, or an exponent, so an INSERT hides in the CREATE TABLE before it and its values stay | listed, B-100 |
 | F-06 | Low | high | no | spec/intent | internal/dump/reader.go:572 | ac-not-met: only the first two words of the partition comment are checked, so one that holds more than the rule passes | fixed in 14842f9 (red: each form exits 0, want 1) |
 | F-07 | Low | high | no | documentation quality | README.md:1529 | doc-unclear: with INSERT IGNORE the server leaves out a row that fits no partition, with no import error | fixed in 00b6dca |
 | F-08 | Low | high | yes | documentation quality | README.md:117 | doc-unclear: the README does not name the ordinary MySQL 8 dumps that still stop (B-099) | fixed in 00b6dca |
 | F-09 | Low | medium | no | documentation quality | README.md:2490 | doc-unclear: the import test of the older versions gives no start command and no ready check | fixed in 00b6dca |
-| F-10 | Low | high | no | simplicity | internal/dump/reader.go:1707 | duplicate-logic: `options` looks for TABLE at any depth, which `createTok` already stops | fixed in 14842f9 (red: `UNION=(db.table)` stops as a query) |
+| F-10 | Low | high | no | simplicity | internal/dump/reader.go:1707 | duplicate-logic: `options` repeats the TABLE check of `createTok` | fixed in 14842f9 (red: `UNION=(db.table)` stops as a query) |
 | F-11 | Low | high | no | test quality | internal/dump/create_query_repro_test.go:44 | missing-ac-test: no case proves the WITH check | fixed in 14842f9 (four cases are red with WITH taken out of the check) |
-| F-12 | Low | high | no | test quality | cmd/wanonymizer/q012_older_versions_test.go:43 | missing-ac-test: the row counts leave out six core tables with personal values | fixed in 13f4f25 (the new test is red when a rule removes `_edit_last` or `blogname`) |
+| F-12 | Low | high | no | test quality | cmd/wanonymizer/q012_older_versions_test.go:43 | missing-ac-test: the row counts leave out six core tables with personal values | fixed in 13f4f25 (red when a rule removes `_edit_last` or `blogname`) |
 | F-13 | Low | medium | no | simplicity | internal/dump/reader.go:551 | unneeded-code: other checks cover four conditions of `partitionCond`, and no test does | rejected: without them two broken forms would pass (the finding's own rationale); a direct guard on a sensitive path |
 | F-14 | Low | low | no | test quality | cmd/wanonymizer/q012_partition_test.go:33 | missing-ac-test: nothing shows the partition rule of MySQL 9.x | rejected: mysqldump 9.7.4 wrote nine partition forms with the same words and versions as the test's, and a run kept that dump byte for byte (2026-12-23) |
 | F-15 | Low | medium | no | simplicity | cmd/wanonymizer/q012_older_versions_test.go:129 | duplicate-logic: the import loop repeats the one of `q003_import_test.go` | listed |

@@ -4,7 +4,6 @@
 
 - Quick: Prefix leaks (B-065, B-066)
 - Quick: Payment pack gaps (B-071, B-072, B-073, B-074, B-075)
-- Quick: Older database versions (B-077)
 - Quick: Shorter README (B-078, B-081)
 - Quick: Recipes and plugin guide (B-082, B-083)
 - Quick: Tester guide and project files (B-057, B-079, B-084)
@@ -65,7 +64,6 @@
 - B-066: Check whether a project config that takes the options or sitemeta table whole (`suffix: wp_options` with `action: keep`, or `suffix: options` with `action: sweep`) turns off the `--prefix` secret removal of Q-004 for another prefix's table: `packs/secrets.go` `SecretKeyColumn` returns "" when the matched table has no keys or another suffix; a reviewer's run kept `auth_key` in `wp_options` with `--prefix wp_2_` (Q-004 F-01, rejected only on the quote check) (added 2026-12-20)
 - B-069: `errName` in `internal/anonymize/anonymize.go` is now redundant: `run.stop` masks the whole cause of a `--config` run's stop error (Q-006 F-01 fix, 7830192), so the per-name masks at the 14 error sites can go (Q-006 fix round 1) (added 2026-12-21)
 - B-070: `always.Names` picks its mask byte from `*#~+=%^|` with `freeByte`, which falls back to a letter or a digit when the list entries together hold all 8; keeping the fallback to punctuation would keep a masked name from looking like text (Q-006 implementer) (added 2026-12-21)
-- B-077: Test and document dumps from MySQL 5.7 and 8.0 and MariaDB 10.6 and 10.11, and fix what fails; the README lists only MySQL 8.4 and 9.x and MariaDB 11.4 and 11.8 (added 2026-12-21)
 - B-078: Shorten the README to the purpose, install, first run, and limits, and move the reference to `docs/`; add what to turn off before starting a restored copy (email, cron, payments) (added 2026-12-21)
 - B-079: Add a tester guide, `CONTRIBUTING.md`, and `SECURITY.md`; update the GitHub description, which still says "[Work In Progress]", and add topics (added 2026-12-21)
 - B-080: Decide whether addresses vary: every address gets the same street (also on line 2), company, and city, so a tester cannot tell two addresses apart or search by city. Idea: pick each from a short made-up list, by the run key and the original country and postcode, so that the copy links no more addresses than the redrawn postcode does; never a city that a tax rate names; with no postcode, the fixed values stay. Changes I-001 D-16 and M-005 D-08, D-11, and AC-02. (added 2026-12-21)
