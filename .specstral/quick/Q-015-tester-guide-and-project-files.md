@@ -3,7 +3,7 @@ id: Q-015
 title: tester guide and project files
 type: docs
 rigor: lean
-status: done
+status: released
 spec_hash: c6d78373a4533d047701b64c985f88686ba081a22d69e6a53d950791e691c91e
 changelog:
   - "Added: a guide to test the tool on the dump of a real site, a guide for contributors, a security policy, a code of conduct, and a pull request template."
