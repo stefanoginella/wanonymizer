@@ -46,6 +46,11 @@ Contents:
 
 ## Quick start
 
+To write the rules of a plugin step by step, from finding its data to
+checking the result, follow
+[Write rules for a plugin](plugin-guide.md#rules-for-one-site). This page
+is the reference.
+
 Put a `wanonymizer.yaml` in your project, and run the tool with
 `--config`:
 

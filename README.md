@@ -188,6 +188,7 @@ https://github.com/stefanoginella/wanonymizer/tree/main/docs.
 - [The sweep](docs/sweep.md): what it finds, and what it does not find.
 - [The report](docs/report.md): what the text and the JSON report list.
 - [A restored copy](docs/restored-copy.md): safe start, domain, and login.
+- [Write rules for a plugin](docs/plugin-guide.md), step by step.
 - [Packs and the project config](docs/packs.md): every key of the rule
   files, with examples.
 - [Development](docs/development.md): how to build and check the tool.

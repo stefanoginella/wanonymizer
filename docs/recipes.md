@@ -365,7 +365,8 @@ you import the output.
    `swept:`, and `keys without a rule`.
 
 3. On your machine, write the rules in `~/wanonymizer/wanonymizer.yaml`,
-   as [Packs and the project config](packs.md#quick-start) tells.
+   as [Write rules for a plugin](plugin-guide.md#rules-for-one-site)
+   tells step by step.
 
 4. On your machine, in `~/wanonymizer`, run the tool again with the
    config:
