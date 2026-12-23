@@ -313,10 +313,22 @@ them.
    When `<new-domain>` contains `<old-domain>`, such as
    `example.com.test` for `example.com`, run this command only once: a
    second run changes each place again, to `example.com.test.test`, and
-   WordPress no longer finds the network. To start again, import
-   `out.sql` again, and set `DOMAIN_CURRENT_SITE` to the live domain. A
-   new domain that does not contain the old one, such as `example.test`,
-   avoids this.
+   WordPress no longer finds the network. A new domain that does not
+   contain the old one, such as `example.test`, avoids this.
+
+   To start again, import `out.sql` again, and set the live domain, as
+   WP-CLI finds the network only with the domain that the tables hold:
+
+   ```sh
+   wp db import ~/wanonymizer/out.sql
+   wp config set DOMAIN_CURRENT_SITE <old-domain>
+   ```
+
+   The import also brings back the live site's list of active plugins, so
+   each plugin that you turned off in step 4 is active again. List and
+   turn off the plugins again with the commands of step 4, and only then
+   go on with this step. The plugin files are still there, so you do not
+   need the `scp` commands again.
 
 6. In the folder of the copy, set the new domain in `wp-config.php`.
    Until then, a `wp` command that loads WordPress does not find the
