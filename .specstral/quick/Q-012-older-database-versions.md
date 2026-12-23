@@ -3,8 +3,10 @@ id: Q-012
 title: older database versions
 type: feature
 rigor: strict
-status: defined
+status: building
 spec_hash: f6ca511f97d1a6e0d890ff9b55ddf0b4b07ae3604c316fae48cf3747177e7b4a
+ac_test_commits:
+  - 675a7d13eb763cedea5c1eeb8d633f0825c89aea f6ca511f97d1
 ---
 
 ## Spec
@@ -22,9 +24,23 @@ The README lists only dumps from MySQL 8.4 and 9.x and MariaDB 11.4 and 11.8, an
 
 quick
 
+## Checklist
+
+- [ ] AC-01: dumps of the four older versions leave no original value, default and `--strict`
+- [ ] AC-02: their outputs import into the server version that wrote the dump
+- [ ] AC-03: a partition rule in one conditional comment passes, any other one inside a `CREATE TABLE` stops
+- [ ] AC-04: the README names the versions, the partition rule, and the limit of a text partition column
+- [ ] review
+- [ ] verify
+
+## AC tests
+
+- 675a7d1: go test -count=1 -run '^(TestQ012|TestReaderStopsWhereAServerMaySkipAConditionalComment|TestReaderGivesTheSameTokensThroughASplitReader)' ./cmd/wanonymizer/ ./internal/dump/ → 7 failing (6 with no container named): the run stops on the partition rule of the MySQL dumps, and the README lacks the three facts of AC-04. Green already: the MariaDB dumps of AC-01 and AC-02, which hold the rule with no comment, and the 36 stops of AC-03, which the code must keep
+
 ## Decisions
 
 | ID | Decision | Why | Rejected alternative |
 |---|---|---|---|
 | D-01 | A partitioned MySQL table passes: this quick takes the fix, with rigor `strict` (`internal/dump/**`); it replaces M-002 D-41 for the partition rule only, and the other conditional comments stay a stop (B-099) | User's choice; both servers run a `/*!` comment below 50700 (M-002 D-42), and MariaDB's own dumps hold the same rule with no comment, which the run reads today | A backlog row: such dumps would still stop on every MySQL version |
 | D-02 | The import check into the four older servers is a test that a person starts with the name of a container; CI imports the new dumps into MariaDB 11.8 only, as every golden fixture | User's choice; the probe found no import error that depends on a version | CI on all four servers: four more pinned images, and a change to the CI workflow |
+| D-03 | Spaces and plain comments between the partition rule's conditional comment and the delimiter pass | UpdraftPlus ends each `CREATE TABLE` with ` ;`, so a stop there would refuse its backup of a partitioned MySQL table; both change nothing that a server runs | Only the delimiter right after the comment, as mysqldump writes it |
