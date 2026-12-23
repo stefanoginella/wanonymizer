@@ -75,8 +75,8 @@ jobs:
           echo "docs_only=$docs_only"
           echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
 
-  # The short path: the doc tests of README.md and docs/packs.md are Go
-  # tests that -short keeps; -race and the memory tests find nothing
+  # The short path: the doc tests of README.md and the pages of docs/ are
+  # Go tests that -short keeps; -race and the memory tests find nothing
   # that a Markdown change can break.
   docs:
     name: go test -short (Markdown only)
