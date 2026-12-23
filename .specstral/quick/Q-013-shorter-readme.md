@@ -3,7 +3,7 @@ id: Q-013
 title: shorter README
 type: docs
 rigor: strict
-status: done
+status: released
 spec_hash: 7e77e73674f1ebfae5dc7dc2e4841374c7f3a4b0b708885262c2e398fe8c5955
 changelog:
   - "Changed: The README is now short: what the tool does, install, a first run, and what stays in the output. The reference moved to pages in `docs/`, and a new part tells how to turn off email, scheduled tasks, and payments in a restored copy."
@@ -61,3 +61,4 @@ quick
 | D-03 | The release archives keep `README.md` as their only doc; the README names the full address of the `docs/` folder once. | The links to `docs/` do not work inside an unpacked archive; the one to `docs/packs.md` has this limit today. | Add `docs/` to the archives: a change to the release files (`.goreleaser.yaml`, `ci.yml`), not a docs change. |
 | D-04 | From B-081, the README takes: what the tool does in the first lines, one command with its result before the install section, a short install section, links to a page at the place where its topic comes up, and pages named by topic. It keeps its own limits section and one line per page in the list. It has no contents list of its own, as GitHub makes one from the headings. | The READMEs of ripgrep, gitleaks, age, wal-g, golang-migrate, lazygit, and pynonymizer, read on 2026-12-23: all 7 say first what the tool does, 5 have install in the README (gitleaks in 20 lines), 5 name their pages by topic. Only ripgrep has a limits section and none has a line per page; both stay by judgment: a user of this tool must know what it leaves in the output, and 11 pages need more than their names. | A plain list of links, or links in the text only, as most of the 7 do. |
 | D-05 | `docs/restored-copy.md` gives two constants for `wp-config.php` and one small must-use plugin, which turn off all three, and the `wp plugin deactivate` command for payment plugins. | R-016: the constants alone leave core's email on, and Action Scheduler runs without WP-Cron. | The constants only: shorter, but the copy still sends email. |
+| D-06 | Release v0.5.0 without a passed CI job `test (macos-latest)` when it fails twice: after a first failure, only this job runs again, once; any other CI failure stops the release | The user's choice at the release. On 76cbcf4 GitHub gave the job no runner (run 51354887167) and every other job that ran passed; `main` does not require the job, it passed on 395d6b5, which differs only in this file, and its two commands pass on a local macOS arm64 | Run the job again until it gets a runner |
