@@ -1437,6 +1437,10 @@ the file.
 
 ## Writing a pack
 
+[A built-in pack for everyone](plugin-guide.md#a-built-in-pack-for-everyone)
+tells step by step how to turn a config into a pack and open a pull
+request. This section tells how the packs load together.
+
 A pack is the same YAML as a config file: `format: 1`, and at least one
 table. The built-in packs live in [`packs/`](../packs/), embedded in the
 binary, and load in a fixed order that the code lists: `core.yaml`

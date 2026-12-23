@@ -1,8 +1,10 @@
 # Write rules for a plugin
 
 This page tells step by step how to add rules for a plugin, a theme, or
-a custom table that wanonymizer has no rules for, in the project config
-of one site.
+a custom table that wanonymizer has no rules for. The first part is for
+[one site](#rules-for-one-site), with a project config. The second part
+tells how to turn such a config into
+[a built-in pack](#a-built-in-pack-for-everyone) and open a pull request.
 
 One made-up plugin, Acme Repairs, goes through every step. It takes
 repair requests from the customers of a shop. The reference of each key
@@ -304,3 +306,207 @@ has the steps from here to a copy that is safe to open.
 
 After an update of the plugin, do step 1 again with your config: a new
 table, column, or key shows there.
+
+## A built-in pack for everyone
+
+A pack is a rule file that is built into the tool. It covers a plugin for
+everyone, without a config. A pack for a public plugin or theme is
+useful; the tables of one site stay in the config of that site.
+
+### Before the work: open an issue
+
+Open an issue with the
+[Idea form](https://github.com/stefanoginella/wanonymizer/issues/new?template=idea.yml)
+before you write the pack, and wait for the answer: a pack that does not
+fit the project then costs you no work. Name the plugin, its version, and
+the tables and keys where it keeps personal data. Do not put real data in
+the issue, the pack, or the test, as all of them are public.
+
+### What the pull request holds
+
+A pull request for a new pack holds these four parts:
+
+1. the pack, `packs/acme-repairs.yaml`;
+2. its line in `packs/packs.go`;
+3. a Go test with made-up values,
+   `cmd/wanonymizer/acme_repairs_test.go`;
+4. its docs.
+
+You need Go, `make`, and `curl` (see [Development](development.md)). Fork
+the repository, clone your fork, and make a branch. The commands below
+run in the folder of the clone.
+
+### Step 1: add the pack
+
+Copy your config to `packs/acme-repairs.yaml`: the format is the same.
+Then:
+
+- Start the file with a comment that names the plugin, the version that
+  you read, and where you read it: its public code with the tag, its
+  released zip, or its documentation. The first lines of
+  [`packs/woocommerce-bookings.yaml`](../packs/woocommerce-bookings.yaml)
+  are an example.
+- Give each rule, or each group of rules, a comment that says what the
+  value holds and why it has this rule.
+- Cover each table, key, and field of the plugin, not only those of your
+  site.
+- Take out what belongs to your site only.
+
+A pack cannot change a rule of another pack, as a config can: two packs
+that rule one column or key differently stop every run (see
+[Writing a pack](packs.md#writing-a-pack)).
+
+### Step 2: add its line to the list
+
+In [`packs/packs.go`](../packs/packs.go), add a line at the end of the
+list `builtinPacks`:
+
+```go
+	{file: "acme-repairs.yaml", name: "Acme Repairs"},
+```
+
+`name` is the name that the report prints. A pack for an extension of
+WooCommerce also gets `extension: true`, after the name, and stands after
+the other extensions: the report then says that the IDs of payment
+gateways and the dates were kept.
+
+Without this line, every run stops with
+`pack acme-repairs.yaml: not in the load order of the built-in packs`.
+
+### Step 3: add a test
+
+Add the file `cmd/wanonymizer/acme_repairs_test.go`. The test gives each
+value that must go a made-up mark, here `rcnry` or the phone number
+`555-0199`, and fails when a mark is in the output:
+
+```go
+package main
+
+import (
+	"strings"
+	"testing"
+)
+
+// The Acme Repairs pack: a rule replaces, empties, or removes each value
+// with a canary (rcnry, 555-0199), the sweep changes nothing, and the
+// values that the rules keep stay.
+func TestAcmeRepairsRulesReplaceEachPersonalValue(t *testing.T) {
+	settings := phpArr([]phpElem{
+		{"shop", phpStr("Acme Repairs")},
+		{"notify", phpArr([]phpElem{
+			{"contact", phpStr("Rcnry Contact")},
+			{"email", phpStr("rcnry.notify@mail.test")},
+		})},
+		{"sms_code", phpStr("rcnry-code")},
+	})
+	in := "SET NAMES utf8mb4;\n" +
+		"CREATE TABLE `wp_acme_repairs` (`id` bigint, `customer` varchar(100), `email` varchar(100)," +
+		" `phone` varchar(40), `device` varchar(100), `problem` text, `details` text, `created_at` datetime);\n" +
+		"INSERT INTO `wp_acme_repairs` VALUES (1,'Rcnry Customer','rcnry.customer@mail.test','555-0199','Laptop'," +
+		"'rcnry problem','{\"pickup\":{\"who\":\"Rcnry Who\",\"where\":\"12 Rcnry Road\"}," +
+		"\"parts\":[{\"sku\":\"LCD-15\",\"note\":\"rcnry note\"}]}','2026-12-01 10:00:00');\n" +
+		"CREATE TABLE `wp_options` (`option_id` bigint, `option_name` varchar(191)," +
+		" `option_value` longtext, `autoload` varchar(20));\n" +
+		"INSERT INTO `wp_options` VALUES (1,'acme_repairs_settings'," + sqlStr(settings) + ",'yes');\n" +
+		"CREATE TABLE `wp_usermeta` (`umeta_id` bigint, `user_id` bigint," +
+		" `meta_key` varchar(255), `meta_value` longtext);\n" +
+		"INSERT INTO `wp_usermeta` VALUES (1,7,'acme_home','12 Rcnry Road'),(2,7,'acme_pickup_code','rcnry-pickup');\n"
+
+	r, report, raw := anonymizeDump(t, in)
+
+	assertNoCanary(t, "the output", r.stdout, "rcnry", "555-0199")
+	assertColumnsNotSwept(t, raw, "wp_acme_repairs")
+	assertKeyTableNotSwept(t, raw, "wp_options")
+	assertKeyTableNotSwept(t, raw, "wp_usermeta")
+	if len(report.UnreadableValues) != 0 {
+		t.Errorf("the run could not read, and so emptied: %+v", report.UnreadableValues)
+	}
+	for _, kept := range []string{"Laptop", "LCD-15", "2026-12-01 10:00:00", "Acme Repairs"} {
+		if !strings.Contains(string(r.stdout), kept) {
+			t.Errorf("the output does not hold %q, which a rule keeps", kept)
+		}
+	}
+	if strings.Contains(string(r.stdout), "acme_pickup_code") {
+		t.Error("the output holds the row of acme_pickup_code, which a rule removes")
+	}
+}
+```
+
+The functions that it calls, such as `anonymizeDump` and `phpArr`, are in
+other test files of the same folder. `phpArr` and `phpStr` write a
+serialized value with the right lengths. Use only the domain `mail.test`
+or `example.com` for an email, and only `555` numbers for a phone.
+
+Run the test:
+
+```sh
+go test -run TestAcmeRepairs ./cmd/wanonymizer/
+```
+
+A test is of use only when it fails without the rules. To see that,
+change a rule in the pack to `keep`, for example `customer: keep`, and run
+the test again. It must fail with a line such as this one:
+
+```text
+the output holds the canary "rcnry": "NSERT INTO `wp_acme_repairs` VALUES (1,'Rcnry Customer','doris.ayers.hxxh@exampl"
+```
+
+Change the rule back, and do the same for each other rule but `keep`.
+Then delete a rule for a moment, such as `email: email`. The test must
+fail here too: the sweep replaces the email by its column name, and the
+test says that the value has no rule.
+
+### Step 4: change the docs
+
+A new pack changes these pages:
+
+| File | What to change |
+|---|---|
+| `docs/packs.md` | Under [The built-in packs](packs.md#the-built-in-packs), a row in the table and an item in the list, on what the pack changes and what it keeps. Under [What the report shows](packs.md#what-the-report-shows), the line that starts with "Only the tables of the core", which names every pack. |
+| `docs/report.md` | The same line that names every pack, under [The text report](report.md#the-text-report). |
+| `docs/sweep.md` | The first paragraphs, and [What has no rules yet](sweep.md#what-has-no-rules-yet), which name the plugins with rules. |
+| `README.md` | The list under "What it changes". The page has at most 200 lines, so make room for a new line. |
+| `docs/woocommerce.md` or `docs/forms.md` | For an extension of WooCommerce or a form plugin: what the run changes, and the risk that stays. |
+
+Never write that the output is anonymous, or that it meets a law. Say
+what the pack changes and what stays. The maintainer writes the changelog
+at the release.
+
+### Step 5: run the checks
+
+```sh
+go test -short ./...
+```
+
+With a new pack, two tests fail, and that is expected:
+`TestAFileRunWritesTheOutputsOfTheRecordedBase` and
+`TestAGzipFileOrAnOutputFileWritesTheOutputsOfTheRecordedBase`. They
+compare the reports with recorded ones, and the line that names every
+pack is now longer. Leave these tests and their recorded file as they
+are, and say in the pull request that they fail. Their messages must name
+only `stderr.txt` and `report.json`, and show only that line. A message
+that names `dump.sql` means that your rules change the data of another
+plugin: make `match` or the key names narrower.
+
+Every other test must pass. Then install the tools of the checks, and run
+the other checks:
+
+```sh
+make tools
+make fmt vet lint tidy build deps
+```
+
+`make check` runs these checks and all the tests, but it stops at the two
+tests above.
+
+### Step 6: open the pull request
+
+Commit with a message in the form of
+[Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/),
+such as `feat(packs): add the Acme Repairs pack`. Push the branch to your
+fork, and open a pull request to the `main` branch. In its text:
+
+- link the issue;
+- name the plugin, the version, and where you read its code;
+- say what the pack keeps, and why;
+- name the two tests that fail.
