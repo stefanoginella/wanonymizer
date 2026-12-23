@@ -114,9 +114,11 @@ wanonymizer anonymize ~/wanonymizer/dump.sql -o ~/wanonymizer/out.sql
 rm ~/wanonymizer/dump.sql
 ```
 
-It reads dumps from mysqldump (MySQL 8.4 and 9.x) and mariadb-dump
-(MariaDB 11.4 and 11.8), which covers `wp db export`, exports of
-phpMyAdmin 5.2 and Adminer, and UpdraftPlus backups. It also reads a
+It reads dumps from mysqldump (MySQL 5.7, 8.0, 8.4, and 9.x) and
+mariadb-dump (MariaDB 10.6, 10.11, 11.4, and 11.8), which covers
+`wp db export`, exports of phpMyAdmin 5.2 and Adminer, and UpdraftPlus
+backups. [What a run stops on](#what-a-run-stops-on) lists what it does
+not read in them, and a limit of partitioned tables. It also reads a
 gzip-compressed dump of any of them: it detects gzip by the first bytes
 of the input, not by the file name. It writes no compressed output.
 Pipe the output through gzip instead:
@@ -1349,7 +1351,9 @@ A run stops with exit 1 when the input holds:
 - a statement cut short, or a quote, a quoted name, or a comment that
   is never closed;
 - `UPDATE`, `DELETE`, `INSERT ... SELECT`, `INSERT ... SET`,
-  `LOAD DATA`, `CREATE TABLE ... SELECT`, MariaDB's
+  `LOAD DATA`, a `CREATE TABLE` that a query fills (a query that
+  starts with `SELECT`, `TABLE`, `VALUES`, or `WITH`, also in
+  parentheses or in the place of the column list), MariaDB's
   `SET STATEMENT ... FOR`, or any other statement that
   carries data in a form the tool does not read, or whose kind it does
   not know;
@@ -1460,7 +1464,12 @@ A run stops with exit 1 when the input holds:
   `CREATE TABLE`, `ALTER TABLE`, `DROP TABLE`, or `USE` (one that holds
   the whole statement, as `/*!40101 SET ... */`, is fine, and so is the
   `/*!80000 '+'*/` of mysqldump's
-  `SET @@GLOBAL.GTID_PURGED=/*!80000 '+'*/ '...';`);
+  `SET @@GLOBAL.GTID_PURGED=/*!80000 '+'*/ '...';`). Inside a
+  `CREATE TABLE`, only the partition rule of mysqldump passes:
+  `/*!50100 PARTITION BY ... */` or `/*!50500 PARTITION BY ... */`
+  after the column list, as the only conditional comment of the
+  statement, with only spaces and plain comments between it and the
+  delimiter;
 - a backslash outside a string, a quoted name, or a comment; a
   `/*...*/` comment or a conditional comment inside a conditional
   comment (a `#` or `-- ` comment there is fine); a statement that ends
@@ -1513,6 +1522,13 @@ A run stops with exit 1 when the input holds:
 
 A dump cut exactly between two statements is not detected: it reads as
 a complete dump that ends early.
+
+A table partitioned by a text column that the run changes may not
+import. The run keeps the partition rule byte for byte, so a changed
+value may fit no partition of a `LIST COLUMNS` or `RANGE COLUMNS` rule,
+and the server then refuses the row. A value that the rule names, such
+as the `IT` of `VALUES IN ('IT')`, stays in the output, also when it is
+personal data: check the partition rules before you share the output.
 
 `REPLACE INTO`, `INSERT IGNORE`, and an `ON DUPLICATE KEY UPDATE`
 clause of `col = VALUES(col)` items only are read like an `INSERT`.
@@ -2464,6 +2480,23 @@ Debian and Ubuntu the `time` package.
     echo "MariaDB was not ready after 2 minutes" >&2
   fi
   docker rm --force wanonymizer-mariadb
+  ```
+
+- MySQL 5.7 and 8.0 and MariaDB 10.6 and 10.11 have an import test of
+  their own, which you start by hand: CI does not run it. It imports
+  the default and `--strict` outputs of each version's dump into a
+  server of that version. The dumps are in `cmd/wanonymizer/testdata/`,
+  written by its `gen-older-versions.py`. Start a container of the
+  version whose root user has an empty password, wait until it accepts
+  connections, and name it in the version's variable:
+  `WANONYMIZER_IMPORT_MYSQL_5_7`, `WANONYMIZER_IMPORT_MYSQL_8_0`,
+  `WANONYMIZER_IMPORT_MARIADB_10_6`, or
+  `WANONYMIZER_IMPORT_MARIADB_10_11`. A version whose variable is unset
+  is skipped:
+
+  ```sh
+  WANONYMIZER_IMPORT_MYSQL_8_0=<container name> \
+    go test -count=1 -run '^TestQ012' ./cmd/wanonymizer/
   ```
 
 - `make snapshot` builds the release into `./dist/` (archives,
