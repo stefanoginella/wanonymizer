@@ -3,7 +3,7 @@ id: Q-010
 title: secrets of another prefix
 type: feature
 rigor: strict
-status: done
+status: released
 spec_hash: 1bea66d784b280c748d34763f9869510edc52e84359b278562124613e8e27ad6
 ac_test_commits:
   - ac27e1e57c1502b69de60203b68fb8fef8e7a8b2 1bea66d784b2

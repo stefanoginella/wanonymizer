@@ -3,7 +3,7 @@ id: Q-011
 title: payment pack gaps
 type: feature
 rigor: strict
-status: done
+status: released
 spec_hash: 711672afd365174a490f2488b907f3beee51ee8731bb98ba43fb05262b804462
 ac_test_commits:
   - d29531ea99d628a0a0e869d2bdda93d7cb064c32 711672afd365

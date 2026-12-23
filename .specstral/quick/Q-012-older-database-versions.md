@@ -3,7 +3,7 @@ id: Q-012
 title: older database versions
 type: feature
 rigor: strict
-status: done
+status: released
 spec_hash: f6ca511f97d1a6e0d890ff9b55ddf0b4b07ae3604c316fae48cf3747177e7b4a
 ac_test_commits:
   - 675a7d13eb763cedea5c1eeb8d633f0825c89aea f6ca511f97d1
@@ -69,3 +69,4 @@ quick
 | D-02 | The import check into the four older servers is a test that a person starts with the name of a container; CI imports the new dumps into MariaDB 11.8 only, as every golden fixture | User's choice; the probe found no import error that depends on a version | CI on all four servers: four more pinned images, and a change to the CI workflow |
 | D-03 | Spaces and plain comments between the partition rule's conditional comment and the delimiter pass | UpdraftPlus ends each `CREATE TABLE` with ` ;`, so a stop there would refuse its backup of a partitioned MySQL table; both change nothing that a server runs | Only the delimiter right after the comment, as mysqldump writes it |
 | D-04 | A `CREATE TABLE` filled by a query that starts with `TABLE`, `VALUES`, or `WITH`, or that stands in parentheses, stops the run, with and without a partition rule (6f970d3) | A probe of the five servers: MySQL 8.0 runs `(TABLE y)` and `(VALUES ROW(1))` and MariaDB `(VALUES (1))` after a complete partition list, so the comment that AC-03 lets pass could hold a row that no rule sees; the same check reads the forms with no comment, which passed before this quick | Stop only inside the partition comment: the same row would pass outside it |
+| D-05 | Release v0.4.0 (Q-009 to Q-012) without a result of the CI job `test (macos-latest)` when GitHub gives it no runner, every other CI job passes, and its two commands pass on a local macOS arm64; any other CI failure stops the release | The user's choice at the release, as for v0.3.3 (Q-008 D-06): the last runs of Q-010 and Q-012 got no runner, and `main` does not require the job. On the merged head b4d7b13 the job got a runner and passed (run 51293676787), and its commands passed locally | Wait until GitHub has a free macOS runner |

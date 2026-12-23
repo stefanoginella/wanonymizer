@@ -3,7 +3,7 @@ id: Q-009
 title: Go file names without IDs
 type: guard
 rigor: strict
-status: done
+status: released
 spec_hash: b00d69842d204304bf92cf3ca1255702f3ea830f3a6011f3d9ca3da414a31ae8
 changelog:
   - "Changed: For contributors, the names of the Go tests say what each test checks and hold no internal IDs, and the import check runs with `-run '^Test(MariaDBImport|StrictKey)'`; the program is the same."
