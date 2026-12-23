@@ -1,8 +1,6 @@
 package main
 
 import (
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -24,18 +22,15 @@ var (
 	reGOMAXPROCS  = regexp.MustCompile(`\bGOMAXPROCS\b`)
 )
 
-// readmeSection returns the lines of the first section of README.md
-// whose heading holds word, without case, up to the next heading of its
-// level or above; nil when there is none.
-func readmeSection(t *testing.T, word string) []string {
+// docSection returns the lines of the first section of the doc at path
+// (from the root of the repository) whose heading holds word, without
+// case, up to the next heading of its level or above; nil when there is
+// none.
+func docSection(t *testing.T, word string, path ...string) []string {
 	t.Helper()
-	readme, err := os.ReadFile(filepath.Join("..", "..", "README.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
 	var section []string
 	level := 0
-	for _, line := range strings.Split(string(readme), "\n") {
+	for _, line := range strings.Split(readDoc(t, path...), "\n") {
 		m := reMarkdownHeading.FindStringSubmatch(line)
 		switch {
 		case m != nil && level == 0 && strings.Contains(strings.ToLower(line), word):
@@ -77,17 +72,17 @@ func markdownBlocks(lines []string) []string {
 	return blocks
 }
 
-// M-009.AC-08 (D-01, D-02, D-03): the README's speed section names
-// GOMAXPROCS as what limits the cores that a run uses, states the
-// 256 MB memory figure and the cache bound of about 64 MB, gives the
-// machine's core count, and names each mix of the generator in a
-// paragraph, list item, or table row with two speed figures, before and
-// after M-009. The figures themselves come from T-09's measurement; the
-// wording is not tested.
-func TestReadmeSpeedSectionGivesTheFiguresOfBothMixes(t *testing.T) {
-	section := readmeSection(t, "speed")
+// Q-013.AC-02 (supersedes M-009.AC-08; M-009 D-01, D-02, D-03): the
+// speed section of docs/usage.md names GOMAXPROCS as what limits the
+// cores that a run uses, states the 256 MB memory figure and the cache
+// bound of about 64 MB, gives the machine's core count, and names each
+// mix of the generator in a paragraph, list item, or table row with two
+// speed figures, before and after M-009. The figures themselves come
+// from the measurement of M-009.T-09; the wording is not tested.
+func TestTheSpeedDocsGiveTheFiguresOfBothMixes(t *testing.T) {
+	section := docSection(t, "speed", "docs", "usage.md")
 	if len(section) == 0 {
-		t.Fatal("README.md has no section whose heading says speed")
+		t.Fatal("docs/usage.md has no section whose heading says speed")
 	}
 	text := strings.Join(section, "\n")
 	for _, c := range []struct {

@@ -31,7 +31,7 @@ import (
 // with every byte that no detector changes as it is, and how many values
 // each detector changed in it. Every replacement comes from gen, the only
 // holder of the run key. NameHints is the name-hint list of D-04, the
-// one that the README prints.
+// one that docs/sweep.md prints.
 
 // The canary of the values that a detector must replace or cut out.
 const swept = "scnry"
@@ -407,17 +407,17 @@ func isAddr(s string) bool {
 // reHeading is a Markdown heading line.
 var reHeading = regexp.MustCompile(`^(#{1,6}) `)
 
-// M-004.AC-04 (D-04): the README's name-hint list, the code spans of the
-// section whose heading says name hint, is the list that the sweep
+// M-004.AC-04 (D-04): the name-hint list of docs/sweep.md, the code spans
+// of the section whose heading says name hint, is the list that the sweep
 // uses, no name more or less.
-func TestNameHintsAreTheListThatTheReadmeNames(t *testing.T) {
-	readme, err := os.ReadFile(filepath.Join("..", "..", "README.md"))
+func TestNameHintsAreTheListThatTheDocsName(t *testing.T) {
+	doc, err := os.ReadFile(filepath.Join("..", "..", "docs", "sweep.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	var section []string
 	level := 0
-	for _, line := range strings.Split(string(readme), "\n") {
+	for _, line := range strings.Split(string(doc), "\n") {
 		m := reHeading.FindStringSubmatch(line)
 		switch {
 		case m != nil && level == 0 && strings.Contains(strings.ToLower(line), "name hint"):
@@ -429,7 +429,7 @@ func TestNameHintsAreTheListThatTheReadmeNames(t *testing.T) {
 		}
 	}
 	if len(section) == 0 {
-		t.Fatal("README.md has no section whose heading says name hint")
+		t.Fatal("docs/sweep.md has no section whose heading says name hint")
 	}
 	var listed []string
 	for _, m := range regexp.MustCompile("`([^`]+)`").FindAllStringSubmatch(strings.Join(section, "\n"), -1) {
@@ -443,6 +443,6 @@ func TestNameHintsAreTheListThatTheReadmeNames(t *testing.T) {
 	listed = slices.Compact(listed)
 	sorted := slices.Sorted(slices.Values(code))
 	if !slices.Equal(listed, sorted) {
-		t.Errorf("the README's name hints %q differ from the sweep's %q", listed, sorted)
+		t.Errorf("the name hints of docs/sweep.md %q differ from the sweep's %q", listed, sorted)
 	}
 }

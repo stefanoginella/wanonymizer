@@ -55,7 +55,7 @@ wanonymizer anonymize dump.sql -o out.sql --config wanonymizer.yaml
 
 The dump is a FILE, plain or gzip-compressed, which the run reads
 twice: the tool does not read stdin, and refuses `-` as FILE, a pipe,
-and any path under `/dev` (see [anonymize](../README.md#anonymize)).
+and any path under `/dev` (see [The dump file](input.md#the-dump-file)).
 
 Without `--config`, a run reads no config, also when a
 `wanonymizer.yaml` sits in the working folder.
@@ -258,8 +258,7 @@ kept and swept with its name, or emptied with `--strict`, except in a
 `PRIMARY KEY` or `UNIQUE` key: there each value gets a filler of its
 own, and the run stops when the column is not of a string type, a key
 holds a prefix of it, or it is too short for a free filler (see
-[The sweep](../README.md#the-sweep)). A value that a rule keeps is
-still swept.
+[The sweep](sweep.md)). A value that a rule keeps is still swept.
 
 ## The pack format
 
@@ -357,9 +356,9 @@ the [always list](#the-always-list) last. Two packs that give one
 column, key, or field different texts fail the load; a config's text
 replaces a built-in one (see [Changing a built-in rule](#changing-a-built-in-rule)).
 
-The README tells more about each replacement: see
-[Realistic names](../README.md#realistic-names) and
-[What a run changes in the other core tables](../README.md#what-a-run-changes-in-the-other-core-tables).
+The page [WordPress core](core.md) tells more about each replacement:
+see [Realistic names](core.md#realistic-names) and
+[What a run changes in the other core tables](core.md#what-a-run-changes-in-the-other-core-tables).
 A rule outside this list fails the load.
 
 ## Values inside serialized and JSON data
@@ -553,7 +552,7 @@ tables:
   `first-name`, and `last-name` take the new names of that user where
   the value is the user's original account name. These names match
   their users, as the first pass reads the users tables (see
-  [The first pass and the names](../README.md#the-first-pass-and-the-names)).
+  [The first pass and the names](core.md#the-first-pass-and-the-names)).
 - `order`: the column that holds the row's order ID, a match column.
   `first-name` and `last-name` take the new names of the order's
   customer where the value is the customer's original account name.
@@ -562,7 +561,7 @@ tables:
   ruled `email`, that holds a user's original login or email, a user of
   the users table of the value's site, gives that user's new names to
   the value's name fields, as the first pass reads the users (see
-  [The first pass and the names](../README.md#the-first-pass-and-the-names)):
+  [The first pass and the names](core.md#the-first-pass-and-the-names)):
   `first-name` and `last-name` where the value is the user's original account name, and
   `name` where it is that name's first and last name joined by a space,
   such as the payer's name beside the payer's email in a Stripe event.
@@ -1132,11 +1131,11 @@ such as `wp_users` whose rules leave those columns unnamed, leaves them
 to the sweep: it replaces the emails that it finds and the logins and
 display names as values of known users, and it empties each
 `user_pass` by its name hint `pass` (see
-[Name hints](../README.md#name-hints)) instead of writing core's fixed
+[Name hints](sweep.md#name-hints)) instead of writing core's fixed
 value. The users of a taken table stay known users: the first pass
 still reads their logins, emails, display names, and URLs by core's
 rules, so the sweep replaces them in every other swept table too (see
-[The first pass and the names](../README.md#the-first-pass-and-the-names)).
+[The first pass and the names](core.md#the-first-pass-and-the-names)).
 
 The report names each built-in table taken, by its suffix, with the
 config suffix that takes it, among the built-in rules replaced. The
@@ -1272,7 +1271,7 @@ place of the line that the domain was kept: read the new address with
 The sweep replaces the emails, phone numbers, public IP addresses,
 tokens, and values of known users that it finds in the values that no
 rule changes, and the values under a hinted field name (see
-[The sweep](../README.md#the-sweep)). An entry of `never` stops that,
+[The sweep](sweep.md)). An entry of `never` stops that,
 and only that: where what the sweep would replace equals an entry, in
 ASCII without case, it stays as it is. In a statement that the server
 reads in latin1, an entry is compared in its latin1 (cp1252) bytes too. Use it for values that are not
@@ -1493,9 +1492,10 @@ name in the first column (see [What the report shows](#what-the-report-shows)):
 | Fluent Forms | [`fluent-forms.yaml`](../packs/fluent-forms.yaml) | Fluent Forms 7.0.1 and Fluent Forms Pro | the wordpress.org zip of 7.0.1, and a copy of Pro 6.2.4 |
 | Ninja Forms | [`ninja-forms.yaml`](../packs/ninja-forms.yaml) | Ninja Forms 3.16.3, without its paid add-ons | the wordpress.org zip of 3.16.3 |
 
-The README tells what the core and WooCommerce packs change. In short,
-for the five extension packs (each value and the risk that stays in
-[What a run changes with the WooCommerce extensions](../README.md#what-a-run-changes-with-the-woocommerce-extensions)):
+The pages [WordPress core](core.md) and [WooCommerce](woocommerce.md)
+tell what the core and WooCommerce packs change. In short, for the five
+extension packs (each value and the risk that stays in
+[What a run changes with the WooCommerce extensions](woocommerce.md#what-a-run-changes-with-the-woocommerce-extensions)):
 
 - Subscriptions: a subscription (`shop_subscription`, in HPOS and as a
   legacy post) gets the order rules of the WooCommerce pack. It
@@ -1644,7 +1644,7 @@ list of strings, where only the strings that are no choice do), and each
 value of a Gravity Forms `multi_choice` or `image_choice` field, whose
 types the pack does not map, which becomes filler; passwords, card
 fields, and captcha responses emptied. Each value and the risk that stays are in
-[What a run changes with the form plugins](../README.md#what-a-run-changes-with-the-form-plugins).
+[What a run changes with the form plugins](forms.md).
 In short:
 
 - Gravity Forms: it reads `display_meta` of `gf_form_meta` and rules
