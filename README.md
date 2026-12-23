@@ -114,9 +114,11 @@ wanonymizer anonymize ~/wanonymizer/dump.sql -o ~/wanonymizer/out.sql
 rm ~/wanonymizer/dump.sql
 ```
 
-It reads dumps from mysqldump (MySQL 8.4 and 9.x) and mariadb-dump
-(MariaDB 11.4 and 11.8), which covers `wp db export`, exports of
-phpMyAdmin 5.2 and Adminer, and UpdraftPlus backups. It also reads a
+It reads dumps from mysqldump (MySQL 5.7, 8.0, 8.4, and 9.x) and
+mariadb-dump (MariaDB 10.6, 10.11, 11.4, and 11.8), which covers
+`wp db export`, exports of phpMyAdmin 5.2 and Adminer, and UpdraftPlus
+backups. [What a run stops on](#what-a-run-stops-on) lists what it does
+not read in them, and a limit of partitioned tables. It also reads a
 gzip-compressed dump of any of them: it detects gzip by the first bytes
 of the input, not by the file name. It writes no compressed output.
 Pipe the output through gzip instead:
@@ -156,7 +158,7 @@ Flags:
   `--style synthetic` it changes nothing: the output and the report
   are the same, byte for byte, as without it. Any other value, such as
   `FR`, `fr_FR`, or `de`, is a usage error.
-- `--prefix PREFIX`: apply the rules only to the core tables of
+- `--prefix PREFIX`: apply the rules in full only to the core tables of
   PREFIX, such as `wp_` or `wp_2_`: the tables named PREFIX plus a core
   table's name, such as `wp_2_posts`, and the same for the tables of
   WooCommerce and its extensions, such as `wp_2_wc_orders`. Without it,
@@ -173,13 +175,31 @@ Flags:
   such as each `user_email`, which a name hint covers, and each
   `user_pass`, which the password hint `pass` empties. The options and
   `sitemeta` tables of another prefix, such as `wp_options` and
-  `wp_sitemeta` with `--prefix wp_2_`, still lose the rows of the
-  WordPress secrets: the keys and salts, such as `auth_key` and
-  `nonce_salt`, `secret_key`, the recovery mode key, salt, and tokens,
-  and `mailserver_pass`. Their other rows are kept and swept, and the
-  report counts the removed rows under the table without a rule. Add
-  `--strict` to remove every row of these tables. The comment authors of
-  `wp_2_comments` get names of their own (see
+  `wp_sitemeta` with `--prefix wp_2_`, still lose the secrets that the
+  built-in rules take out. A row whose key a built-in rule removes is
+  removed, such as `auth_key`, `mailserver_pass`, `delete_blog_hash`,
+  and each transient. A value, or a field inside a value, that a
+  built-in rule empties is emptied, such as `rg_gforms_key`. The rules
+  that replace a value do not apply there: `admin_email` and
+  `site_admins` get only what the sweep finds. With `--config`, the key
+  rules of the config that remove or empty apply there too: those under
+  `suffix: options` or `suffix: sitemeta`, and those under a longer
+  suffix that the table's name ends in, such as `wp_options`. The config
+  turns no built-in rule off there, with one exception: a config table
+  whose suffix plus PREFIX is the exact name of the table, such as
+  `suffix: 2_options` with `--prefix wp_` for `wp_2_options`, rules that
+  table in full, so `action: keep` there keeps its secrets (see
+  [How a dump table gets its rules](docs/packs.md#how-a-dump-table-gets-its-rules)).
+  Every other row is kept and swept.
+  The sweep reads the name of a key that no built-in rule
+  names, so it empties the value of `acme_api_key` (see
+  [Name hints](#name-hints)). The report counts the removed rows under
+  the table without a rule, and each value that a rule changes there as
+  a name hint. A value that the rule of one of its fields cannot read is
+  emptied too: the report counts it as an unreadable value, by table and
+  column and not by key, and not as a name hint. Add `--strict` to
+  remove every row of these tables. The
+  comment authors of `wp_2_comments` get names of their own (see
   [The first pass and the names](#the-first-pass-and-the-names)), and only
   the users tables of PREFIX give known users to the sweep.
 - `--report FILE`: also write the run report to FILE as JSON. The file
@@ -550,8 +570,9 @@ integer keys. The one field that may take any shape is
 it is emptied, at any depth, and its keys, numbers, booleans, and
 nulls stay, so its list keeps its elements. A field that is missing,
 `NULL`, or a boolean changes nothing. The run goes on,
-and the report counts these values by table and key. WordPress reads
-an empty value as a missing one.
+and the report counts these values by table and key. With `--prefix`,
+in the options and `sitemeta` tables of another prefix, it counts them by
+table and column. WordPress reads an empty value as a missing one.
 
 ### What a run changes in a WooCommerce shop
 
@@ -786,7 +807,7 @@ switch order is an order, with the same rules.
 | a deleted gift recipient's data on a line item (`wcsg_deleted_recipient_data`) | emptied |
 | the PayPal Standard subscription profile IDs (`_paypal_subscription_id`, `_old_paypal_subscriber_id`, `_old_paypal_subscription_id`, `_switched_paypal_subscription_id`) in order meta, and `_paypal_subscription_id` in user meta | emptied |
 | the external trigger token (`woocommerce_subscriptions_external_trigger_token`), the PayPal API usernames of `wcs_paypal_rt_enabled_accounts`, and the PayPal profile IDs of `wcs_paypal_credentials_error_affected_profiles` | emptied, each string of a list; the list kept |
-| the recipients of the six admin emails of Subscriptions (new renewal and switch orders, cancelled, expired, suspended, and reactivated subscriptions), and the CC and BCC of every Subscriptions email, to the shop, to a customer, or to a gift recipient (`woocommerce_<id>_settings`) | as the recipients, CC, and BCC of WooCommerce's own emails |
+| the recipients of the seven admin emails of Subscriptions (new renewal and switch orders, cancelled, expired, suspended, and reactivated subscriptions, and payment retries), and the CC and BCC of every Subscriptions email, to the shop, to a customer, or to a gift recipient (`woocommerce_<id>_settings`) | as the recipients, CC, and BCC of WooCommerce's own emails |
 | the failed scheduled actions (`woocommerce_subscriptions_failed_scheduled_actions`) and the early renewal locks (`woocommerce_subscriptions_early_renewal_lock_*`) | kept, and swept, also with `--strict` |
 | the order key, the transaction ID, the schedule dates (`_schedule_*`), the billing period and interval, the statuses, the PayPal IPN tracking IDs, and the links between subscriptions, orders, users, and products | kept |
 | the tables `wcs_payment_retries`, `wcs_health_check_candidates`, `wcs_health_check_runs`, and `woocommerce_subscription_downloads` | kept, and swept |
@@ -814,7 +835,7 @@ the constant `WCS_FORCE_EMAIL` sends the subscription emails again.
 | the session value `wc_stripe_checkout_session` (the cart's Checkout Session) | its `client_secret`, with which a client finishes the Checkout Session, emptied; the session ID and the rest kept, and swept |
 | payment token meta: `fingerprint`, `dob` (Klarna), and `cashtag` (Cash App) | emptied |
 | payment token meta: `email` (Link, Amazon Pay) | the new address that the same address gets everywhere in the run |
-| the args of the actions `wc_stripe_deferred_webhook` (a whole Stripe event) and `wc_stripe_process_payment_intent_metadata`, in `args` and `extended_args` | at any depth: each `name`, `customer_name`, `verified_name` (a bank payment's or a source owner's verified name), and `payer_name` (a PayPal payment through Stripe) a name (the new display name of the user whom the value's email names, where it is that user's first and last name joined by a space, else a name of its own), each `email`, `receipt_email`, and `customer_email` the run's email, each `phone` the phone rule, each `line1` and `line2` (and, in an event, `address_line1` and `address_line2`) `1 Example Street`, each `payment_method` and `source` emptied, a string, or an object that Stripe expanded, such as a payment intent's `last_payment_error.payment_method` or a charge's `source`, with every string in it, its `id` included, but one that another rule here names, which gets that rule's value, its customer (`cus_`) and charge IDs emptied with it, as these IDs stay at their own places (the intent's `customer`, `last_payment_error.charge`); each `generated_sepa_debit`, `generated_card`, `last4`, and `fingerprint` string emptied, as a legacy card's `address_city` and `address_zip` in an event; in an event, a legacy card's ID (`card_`) outside a source emptied too: a charge's `card.id` in a payment intent's `charges` list and a customer's `default_source`, and a customer's `sources` list emptied whole, as an expanded source is; the same for a customer of the API versions from 2013-07-05 to 2015-02-18, its `default_card` emptied and its `cards` list emptied whole, at any depth, and the `card.id` of a charge of that time at the event's object; each `receipt_url`, `hosted_voucher_url`, and `hosted_instructions_url` (a receipt, voucher, or bank transfer page that opens without the shop's account), Cash App `cashtag`, Boleto `tax_id`, and `iban_last4` (the last 4 digits of an IBAN) emptied; in an event, the event's own `next_action.boleto_display_details.pdf` (a Boleto voucher as a PDF), `next_action.verify_with_microdeposits.hosted_verification_url` (the page that verifies a bank account by microdeposits), and `next_action.redirect_to_url.url` (a redirect URL that carries the payment intent's client secret) emptied too, as `next_action.use_stripe_sdk.three_d_secure_2_source` (a 3-D Secure 2 source ID, `src_`) and the values that open or pay the payment without the shop's account: `next_action.use_stripe_sdk.stripe_js` (a card's 3-D Secure page), `next_action.alipay_handle_redirect.url` (Alipay's redirect), `next_action.cashapp_handle_redirect_or_display_qr_code.mobile_auth_url` and its `qr_code.image_url_png` and `qr_code.image_url_svg` (Cash App), `next_action.wechat_pay_display_qr_code` `data`, `image_url_png`, `image_url_svg`, and `image_data_url` (WeChat Pay's QR code), `next_action.alipay_handle_redirect.native_url` and `native_data` (Alipay's app values), Swish's mobile authorization URL (`next_action.swish_handle_redirect_or_display_qr_code.mobile_auth_url`), the QR code `data`, `image_url_png`, and `image_url_svg` of Swish (`next_action.swish_handle_redirect_or_display_qr_code.qr_code`), PayNow, PromptPay, and Pix (`next_action.paynow_display_qr_code`, `promptpay_display_qr_code`, `pix_display_qr_code`), and UPI's `image_url_png` and `image_url_svg` (`next_action.upi_handle_redirect_or_display_qr_code.qr_code`), WeChat Pay's app values (`next_action.wechat_pay_redirect_to_ios_app.native_url`, and `app_id`, `nonce_str`, `package`, `partner_id`, `prepay_id`, `sign`, and `timestamp` of `next_action.wechat_pay_redirect_to_android_app`), the voucher numbers of Konbini (`next_action.konbini_display_details.stores.*.confirmation_number` and `payment_code`, every store), Multibanco (`next_action.multibanco_display_details.reference`), and OXXO (`next_action.oxxo_display_details.number`), and a bank transfer's `reference` (`next_action.display_bank_transfer_instructions.reference`, the code that matches the transfer to the payment); a bank transfer's `financial_addresses`, the account that receives the transfer, kept, and swept; in an event, the city and postcode of a billing or shipping address that holds its country beside it (`billing_details.address` and `shipping.address` of the event's object and of each charge of an older payment intent) by the address rules, and those of the event's other address places (a customer's address, a checkout session's customer and shipping details, a source's owner) emptied; the rest kept, and swept. The MD5 in `args` of args that sit in `extended_args` becomes a hash drawn from the run key |
+| the args of the actions `wc_stripe_deferred_webhook` (a whole Stripe event) and `wc_stripe_process_payment_intent_metadata`, in `args` and `extended_args` | at any depth: each `name`, `customer_name`, `verified_name` (a bank payment's or a source owner's verified name), and `payer_name` (a PayPal payment through Stripe) a name (the new display name of the user whom the value's email names, where it is that user's first and last name joined by a space, else a name of its own), each `email`, `receipt_email`, and `customer_email` the run's email, each `phone` the phone rule, each `line1` and `line2` (and, in an event, `address_line1` and `address_line2`) `1 Example Street`, each `payment_method` and `source` emptied, a string, or an object that Stripe expanded, such as a payment intent's `last_payment_error.payment_method` or a charge's `source`, with every string in it, its `id` included, but one that another rule here names, which gets that rule's value, its customer (`cus_`) and charge IDs emptied with it, as these IDs stay at their own places (the intent's `customer`, `last_payment_error.charge`); each `generated_sepa_debit`, `generated_card`, `last4`, and `fingerprint` string emptied, as a legacy card's `address_city` and `address_zip` in an event; in an event, a legacy card's ID (`card_`) outside a source emptied too: a charge's `card.id` in a payment intent's `charges` list and a customer's `default_source`, and a customer's `sources` list emptied whole, as an expanded source is; the same for a customer of the API versions from 2013-07-05 to 2015-02-18, its `default_card` emptied and its `cards` list emptied whole, at any depth, and the `card.id` of a charge of that time at the event's object; each `receipt_url`, `hosted_voucher_url`, and `hosted_instructions_url` (a receipt, voucher, or bank transfer page that opens without the shop's account), Cash App `cashtag`, Boleto `tax_id`, and `iban_last4` (the last 4 digits of an IBAN) emptied; in an event, the event's own `next_action.boleto_display_details.pdf` (a Boleto voucher as a PDF) and `next_action.boleto_display_details.number` (the number that pays the Boleto), `next_action.verify_with_microdeposits.hosted_verification_url` (the page that verifies a bank account by microdeposits), and `next_action.redirect_to_url.url` (a redirect URL that carries the payment intent's client secret) emptied too, as `next_action.use_stripe_sdk.three_d_secure_2_source` (a 3-D Secure 2 source ID, `src_`) and the values that open or pay the payment without the shop's account: `next_action.use_stripe_sdk.stripe_js` (a card's 3-D Secure page), `next_action.alipay_handle_redirect.url` (Alipay's redirect), `next_action.cashapp_handle_redirect_or_display_qr_code.mobile_auth_url` and its `qr_code.image_url_png` and `qr_code.image_url_svg` (Cash App), `next_action.wechat_pay_display_qr_code` `data`, `image_url_png`, `image_url_svg`, and `image_data_url` (WeChat Pay's QR code), `next_action.alipay_handle_redirect.native_url` and `native_data` (Alipay's app values), Swish's mobile authorization URL (`next_action.swish_handle_redirect_or_display_qr_code.mobile_auth_url`), the QR code `data`, `image_url_png`, and `image_url_svg` of Swish (`next_action.swish_handle_redirect_or_display_qr_code.qr_code`), PayNow, PromptPay, and Pix (`next_action.paynow_display_qr_code`, `promptpay_display_qr_code`, `pix_display_qr_code`), and UPI's `image_url_png` and `image_url_svg` (`next_action.upi_handle_redirect_or_display_qr_code.qr_code`), WeChat Pay's app values (`next_action.wechat_pay_redirect_to_ios_app.native_url`, and `app_id`, `nonce_str`, `package`, `partner_id`, `prepay_id`, `sign`, and `timestamp` of `next_action.wechat_pay_redirect_to_android_app`), the voucher numbers of Konbini (`next_action.konbini_display_details.stores.*.confirmation_number` and `payment_code`, every store), Multibanco (`next_action.multibanco_display_details.reference`), and OXXO (`next_action.oxxo_display_details.number`), and a bank transfer's `reference` (`next_action.display_bank_transfer_instructions.reference`, the code that matches the transfer to the payment); in an event, every string of a bank transfer's `financial_addresses`, the bank account that the customer sends the money to, emptied, as Stripe gives each customer an account of their own, but a `line1` or `line2` in it, which gets `1 Example Street`; in an event, the city and postcode of a billing or shipping address that holds its country beside it (`billing_details.address` and `shipping.address` of the event's object and of each charge of an older payment intent) by the address rules, and those of the event's other address places (a customer's address, a checkout session's customer and shipping details, a source's owner) emptied; the rest kept, and swept. The MD5 in `args` of args that sit in `extended_args` becomes a hash drawn from the run key |
 
 #### PayPal Payments
 
@@ -830,7 +851,7 @@ the constant `WCS_FORCE_EMAIL` sends the subscription emails again.
 | `ppcp_oauth_connection_details` and `ppcp_agentic_registration_token`, and `secret_key_v2` and `secret_key_v3` of `woocommerce_ppcp-recaptcha_settings` | emptied; the reCAPTCHA site keys, which are public, kept |
 | `woocommerce_ppec_paypal_settings` of PayPal Express Checkout: `api_username`, `api_password`, `api_signature`, `api_certificate`, and `api_subject`, and their `sandbox_api_` forms | emptied; the other settings kept, and swept |
 | the transients of the bearer token, the client credentials, ID token, and vault client token caches, the return URL of a PayPal order (`ppcp_ru_*`), and the cart of a PayPal order (`ppcp_cart_by_order_*`), with their timeout rows | removed; PayPal Payments fetches them again |
-| the session value `ppcp` (`woocommerce_sessions`): the PayPal order, a serialized PHP object, and the posted checkout form | the payer's given name and surname as the names of an address, email, and phone by their rules, street lines `1 Example Street`, city and postcode by the address rules with the country beside them, the birth date, a PHP `DateTime`, the date `1970-01-01 00:00:00.000000` with its time zone kept, so PHP still reads the session, and the tax ID emptied; the shipping of each purchase unit by the payer's rules: its `name` (the recipient's full name) a name, its email and phone by their rules, its street lines `1 Example Street`, and its city and postcode by the address rules with its country and state kept beside them; each string of the payment source's `properties` (PayPal's raw account data: a name, an email, a phone, an address, the account ID) emptied, its keys and objects kept; the checkout form's billing and shipping fields by the rules of an order's address, its `account_username` the new login that the same string gets in the run, which is the users row's new login where the typed name is that user's `user_login` (WordPress stores `sanitize_user()` of the typed name, so a name that it changed, such as one whose accent it removed, gets a different new login), its `account_password` (a password in plain text) and nonces (`woocommerce-process-checkout-nonce`, `woocommerce-pay-nonce`) emptied, its `order_comments` filler of the same length, the card holder's name (`ppcp-credit-card-gateway-card-name`) a name, and the card and bank fields that another payment form posts emptied: the card number, expiry, and CVC of WooCommerce's card form (`<gateway ID>-card-number`, `-card-expiry`, and `-card-cvc`), the card number, expiry, and security code of a SkyVerge (GoDaddy) framework gateway's form (`wc-<gateway ID>-account-number`, `-expiry` or `-exp-month` and `-exp-year`, and `-csc`), and the account and routing numbers of an eCheck form (`-account-number` and `-routing-number`), while a card or bank field under any other name is only swept; the class names and the rest kept, and swept |
+| the session value `ppcp` (`woocommerce_sessions`): the PayPal order, a serialized PHP object, and the posted checkout form | the payer's given name and surname as the names of an address, email, and phone by their rules, street lines `1 Example Street`, city and postcode by the address rules with the country beside them, the birth date, a PHP `DateTime`, the date `1970-01-01 00:00:00.000000` with its time zone kept, so PHP still reads the session, and the tax ID emptied; the shipping of each purchase unit by the payer's rules: its `name` (the recipient's full name) a name, its email and phone by their rules, its street lines `1 Example Street`, and its city and postcode by the address rules with its country and state kept beside them; each string of the payment source's `properties` (PayPal's raw account data: a name, an email, a phone, an address, the account ID) emptied, its keys and objects kept; the checkout form's billing and shipping fields by the rules of an order's address, its `account_username` the new login that the same string gets in the run, which is the users row's new login where the typed name is that user's `user_login` (WordPress stores `sanitize_user()` of the typed name, so a name that it changed, such as one whose accent it removed, gets a different new login), its `account_password` (a password in plain text) and nonces (`woocommerce-process-checkout-nonce`, `woocommerce-pay-nonce`) emptied, its `order_comments` filler of the same length, the card holder's name (`ppcp-credit-card-gateway-card-name`) a name, and the card, bank, and driver's license fields that another payment form posts emptied: the card number, expiry, and CVC of WooCommerce's card form (`<gateway ID>-card-number`, `-card-expiry`, and `-card-cvc`), the card number, expiry, and security code of a SkyVerge (GoDaddy) framework gateway's form (`wc-<gateway ID>-account-number`, `-expiry` or `-exp-month` and `-exp-year`, and `-csc`), the account and routing numbers of an eCheck form (`-account-number` and `-routing-number`), and the driver's license number, its state, and the check number of a SkyVerge framework gateway's eCheck form (`wc-<gateway ID>-drivers-license-number`, `-drivers-license-state`, and `-check-number`), while a card, bank, or license field under any other name is only swept; the class names and the rest kept, and swept |
 
 #### Memberships
 
@@ -886,9 +907,9 @@ and can still point to a person together with other records:
   ID of a charge or an intent: kept, and swept. Of a `next_action`,
   only the values named above are emptied: another one, such as the
   QR code of a wallet that Stripe adds later, has no rule: kept, and
-  swept. A bank transfer's `financial_addresses` name the account that
-  receives the transfer, kept, and swept; its `reference` is emptied.
-  A Multibanco payment's
+  swept. A bank transfer's amount, currency, and kind (such as
+  `eu_bank_transfer`) stay without its `reference` and its
+  `financial_addresses`. A Multibanco payment's
   `entity` and amount stay without its `reference`. The site's own
   checkout fields that express checkout copies into order meta have no
   rule: kept, and swept. An option of another Stripe plugin, such as
@@ -899,12 +920,14 @@ and can still point to a person together with other records:
   the checkout form have rules. The payee of a purchase unit is swept:
   its email is replaced. The checkout form's fields that no rule names
   (such as a field that the site or another plugin adds) are kept and
-  swept; the card and bank fields that another payment form posts are
-  emptied by their names (`*-card-number`, `*-expiry`, `*-exp-month`,
-  `*-exp-year`, `*-card-cvc`, `*-csc`, `*-account-number`,
-  `*-routing-number`: WooCommerce's card and eCheck forms and a
-  SkyVerge framework gateway's card and eCheck forms), but a card or
-  bank field under any other name is only swept.
+  swept; the card, bank, and driver's license fields that another
+  payment form posts are emptied by their names (`*-card-number`,
+  `*-expiry`, `*-exp-month`, `*-exp-year`, `*-card-cvc`, `*-csc`,
+  `*-account-number`, `*-routing-number`, `*-drivers-license-number`,
+  `*-drivers-license-state`, `*-check-number`: WooCommerce's card and
+  eCheck forms and a SkyVerge framework gateway's card and eCheck
+  forms), but a card, bank, or license field under any other name is
+  only swept.
   The other session keys of PayPal Payments (`ppcp_guest_customer_id`,
   `ppcp_fraudnet_session_id`, `ppcp_guest_payment_for_free_trial`) are
   kept and swept, and those whose names hold `token`
@@ -1349,7 +1372,9 @@ A run stops with exit 1 when the input holds:
 - a statement cut short, or a quote, a quoted name, or a comment that
   is never closed;
 - `UPDATE`, `DELETE`, `INSERT ... SELECT`, `INSERT ... SET`,
-  `LOAD DATA`, `CREATE TABLE ... SELECT`, MariaDB's
+  `LOAD DATA`, a `CREATE TABLE` that a query fills (a query that
+  starts with `SELECT`, `TABLE`, `VALUES`, or `WITH`, also in
+  parentheses or in the place of the column list), MariaDB's
   `SET STATEMENT ... FOR`, or any other statement that
   carries data in a form the tool does not read, or whose kind it does
   not know;
@@ -1460,7 +1485,15 @@ A run stops with exit 1 when the input holds:
   `CREATE TABLE`, `ALTER TABLE`, `DROP TABLE`, or `USE` (one that holds
   the whole statement, as `/*!40101 SET ... */`, is fine, and so is the
   `/*!80000 '+'*/` of mysqldump's
-  `SET @@GLOBAL.GTID_PURGED=/*!80000 '+'*/ '...';`);
+  `SET @@GLOBAL.GTID_PURGED=/*!80000 '+'*/ '...';`). Inside a
+  `CREATE TABLE`, only the partition rule of mysqldump passes:
+  `/*!50100 PARTITION BY ... */` or `/*!50500 PARTITION BY ... */`
+  after the column list, as the only conditional comment of the
+  statement, with only spaces and plain comments between it and the
+  delimiter. So a dump of MySQL 8.0 or 8.4 made with `--all-databases`
+  stops at a system table, and a dump stops at a table with an
+  invisible column or index, a column with an `SRID`, a `CHECK` that is
+  `NOT ENFORCED`, or `PARTITION BY KEY ALGORITHM=1`;
 - a backslash outside a string, a quoted name, or a comment; a
   `/*...*/` comment or a conditional comment inside a conditional
   comment (a `#` or `-- ` comment there is fine); a statement that ends
@@ -1499,8 +1532,8 @@ A run stops with exit 1 when the input holds:
   `user_id` of a comment), take more
   than 64 MiB; with `--prefix`, a row of an options or sitemeta table
   of another prefix whose values before its key column take more than
-  64 MiB, since the run holds the row until its key tells whether it is
-  a WordPress secret (only a column order that puts the value before
+  64 MiB, since the run holds the row until its key tells what happens
+  to its value (only a column order that puts the value before
   the key, in the `INSERT` column list or the `CREATE TABLE`, does
   that); or an `INSERT` whose bytes outside its rows, before a
   row that stays, take more than 64 MiB. So a posts row whose values
@@ -1513,6 +1546,20 @@ A run stops with exit 1 when the input holds:
 
 A dump cut exactly between two statements is not detected: it reads as
 a complete dump that ends early.
+
+A table partitioned by a text column that the run changes may not
+import. The run keeps the partition rule byte for byte, but for the
+always list (below), so a changed value may fit no partition of a
+`LIST COLUMNS` or `RANGE COLUMNS` rule. The server then refuses the
+row, or, with `INSERT IGNORE`, leaves it out with no error. A value that
+the rule names, such as the `IT` of `VALUES IN ('IT')`, stays in the
+output, also when it is personal data: check the partition rules before
+you share the output.
+
+The always list of a [project config](#the-project-config) also changes
+its words in the strings of a partition rule. The partitions of a
+`RANGE COLUMNS` rule may then be out of order, and the server refuses
+the `CREATE TABLE`.
 
 `REPLACE INTO`, `INSERT IGNORE`, and an `ON DUPLICATE KEY UPDATE`
 clause of `col = VALUES(col)` items only are read like an `INSERT`.
@@ -1556,8 +1603,11 @@ sweep:
   theme's table, or, with `--prefix`, a core table of another prefix:
   the rows are kept, and each value is swept with its column's name;
   but an options or sitemeta table of another prefix, such as
-  `wp_options` with `--prefix wp_2_`, first loses the rows of the
-  WordPress secrets (see `--prefix` in [anonymize](#anonymize));
+  `wp_options` with `--prefix wp_2_`, first loses the rows and values
+  that the built-in rules and the config's rules remove or empty (see
+  `--prefix` in [anonymize](#anonymize)), and each other value of its keys
+  is swept with its key's name, or with no name when a built-in rule names the
+  key;
 - the rows of each key without a rule in each table of keys (usermeta,
   commentmeta, options, postmeta, termmeta, sitemeta, and blogmeta):
   the rows are kept, and each value is swept with its key's name;
@@ -2061,12 +2111,13 @@ failed run prints only its error. The report lists:
   (see below), each with its rows and, without `--strict`, the values
   that each detector changed in them;
 - each table without a rule, with the rows removed (without
-  `--strict`, none, but for the rows of the WordPress secrets that,
-  with `--prefix`, an options or sitemeta table of another prefix
-  loses), and, without `--strict`, the rows swept and the values
-  that each detector changed; a table whose whole-table choice is
-  `sweep` and that no rule names is listed the same way, with its rows
-  swept also with `--strict`;
+  `--strict`, none, but for the rows that a built-in rule or a config
+  rule removes, with `--prefix`, from an options or sitemeta table of
+  another prefix), and, without `--strict`, the rows swept and the
+  values that each detector changed (a value that such a rule changes in
+  such a table of another prefix counts as a name hint); a table whose
+  whole-table choice is `sweep` and that no rule names is listed the
+  same way, with its rows swept also with `--strict`;
 - the values emptied because they could not be read, by table and key
   or column (see
   [Values inside PHP-serialized data](#values-inside-php-serialized-data)
@@ -2188,8 +2239,8 @@ With `--report FILE`, the JSON report holds the facts of the text
 report but four, under the keys below. It has no key for whether the
 run had `--strict` (the run's `not_checked` lines show it; rows removed
 from a table without a rule do not, since with `--prefix` an options or
-sitemeta table of another prefix loses the rows of the WordPress
-secrets also without `--strict`), none for how many values `--strict` emptied in each column
+sitemeta table of another prefix loses the rows that a built-in rule or
+a config rule removes also without `--strict`), none for how many values `--strict` emptied in each column
 (a column that it emptied is listed under `emptied`, and those of a
 table of keys in a `not_checked` line), none for the rows of a
 table of keys swept without a rule in all (`keys_without_rule` and
@@ -2212,13 +2263,15 @@ table and its choice). The keys:
   column list and no `CREATE TABLE` before it, is named by its place
   in the row, such as `(value 2)`;
 - `tables_without_rule`, each with `name` and `rows_removed`, which,
-  with `--prefix`, also without `--strict`, counts the rows of the
-  WordPress secrets that an options or sitemeta table of another prefix
-  lost;
+  with `--prefix`, also without `--strict`, counts the rows that a
+  built-in rule or a config rule removed from an options or sitemeta
+  table of another prefix;
 - `swept_tables`, each with `name`, `rows`, and `values_changed`
   (with `--strict`, only the tables whose whole-table choice is
   `sweep`; a run with one also keeps the `not_checked` line on the hex
-  and bit literals that the sweep does not read);
+  and bit literals that the sweep does not read); with `--prefix`, the
+  `name_hint` of an options or sitemeta table of another prefix also
+  counts the values that a built-in rule or a config rule changed there;
 - `swept_columns`, each with `table`, `column`, `rows`, and
   `values_changed`: the columns that no rule names and those whose rule
   keeps their values;
@@ -2459,12 +2512,42 @@ Debian and Ubuntu the `time` package.
   done
   if [ "$ready" = yes ]; then
     WANONYMIZER_IMPORT_CONTAINER=wanonymizer-mariadb \
-      go test -count=1 -run '^TestQ003' ./cmd/wanonymizer/
+      go test -count=1 -run '^Test(MariaDBImport|StrictKey)' ./cmd/wanonymizer/
   else
     echo "MariaDB was not ready after 2 minutes" >&2
   fi
   docker rm --force wanonymizer-mariadb
   ```
+
+- MySQL 5.7 and 8.0 and MariaDB 10.6 and 10.11 have an import test of
+  their own, which you start by hand: CI does not run it. It imports
+  the default and `--strict` outputs of each version's dump into a
+  server of that version. The dumps are in `cmd/wanonymizer/testdata/`,
+  written by its `gen-older-versions.py`. Start a container of the
+  version whose root user has an empty password, wait until it accepts
+  connections, and name it in the version's variable:
+  `WANONYMIZER_IMPORT_MYSQL_5_7`, `WANONYMIZER_IMPORT_MYSQL_8_0`,
+  `WANONYMIZER_IMPORT_MARIADB_10_6`, or
+  `WANONYMIZER_IMPORT_MARIADB_10_11`. A version whose variable is unset
+  is skipped:
+
+  ```sh
+  docker run --detach --name older-mysql \
+    --env MYSQL_ALLOW_EMPTY_PASSWORD=1 mysql:8.0
+  for _ in $(seq 60); do
+    docker exec older-mysql \
+      mysql -h127.0.0.1 -uroot -e 'SELECT 1' && break
+    sleep 2
+  done
+  WANONYMIZER_IMPORT_MYSQL_8_0=older-mysql \
+    go test -count=1 -run '^TestQ012' ./cmd/wanonymizer/
+  docker rm --force older-mysql
+  ```
+
+  The check connects over TCP (`-h127.0.0.1`), because during its first
+  start the image runs a temporary server that answers on the socket
+  only. For MariaDB, set `MARIADB_ALLOW_EMPTY_ROOT_PASSWORD=1` and use
+  the client `mariadb`.
 
 - `make snapshot` builds the release into `./dist/` (archives,
   packages, checksums, and the cask) and publishes nothing.

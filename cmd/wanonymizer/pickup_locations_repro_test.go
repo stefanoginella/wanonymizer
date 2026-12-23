@@ -9,13 +9,13 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
 )
 
-// F-12 repro: the store's local pickup locations
+// M-005 F-12 repro: the store's local pickup locations
 // (pickup_location_pickup_locations, WooCommerce 11.3.1
 // ShippingController.php:266) hold a serialized list of addresses. D-14:
 // the store's address options get the customer address rules, so the
 // street line becomes the fixed street value and the postcode and city
 // keep their address rules (not emptied), and the country stays.
-func TestF12PickupLocationGetsTheStoreAddressRules(t *testing.T) {
+func TestPickupLocationGetsTheStoreAddressRules(t *testing.T) {
 	s := func(v string) string { return fmt.Sprintf(`s:%d:"%s";`, len(v), v) }
 	addr := "a:5:{" + s("address_1") + s("7 Owner Home Row") + s("city") + s("Rcnry-Shopton") +
 		s("state") + s("") + s("postcode") + s("CB2 1TN") + s("country") + s("GB") + "}"

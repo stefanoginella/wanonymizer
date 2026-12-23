@@ -493,13 +493,13 @@ func (r *Reader) lex() (TokenType, error) {
 	return t, r.condTrack(t)
 }
 
-// condUnsure reports whether some supported server (MySQL 8.4 and 9.x,
-// MariaDB 11.4 and 11.8) may skip the content of the conditional
-// comment that raw opens, or read its version otherwise (D-35): a
-// /*M! comment, which MySQL skips, and a /*! comment whose version is
-// not five digits below 50700, as MariaDB runs a five-digit /*! only
-// below 50700 and MySQL only from its version. A /*! without a version
-// runs everywhere.
+// condUnsure reports whether some supported server (MySQL 5.7, 8.0, 8.4,
+// and 9.x, MariaDB 10.6, 10.11, 11.4, and 11.8) may skip the content of
+// the conditional comment that raw opens, or read its version otherwise
+// (D-35): a /*M! comment, which MySQL skips, and a /*! comment whose
+// version is not five digits below 50700, as MariaDB runs a five-digit
+// /*! only below 50700 and MySQL only from its version. A /*! without a
+// version runs everywhere.
 func condUnsure(raw []byte) bool {
 	if len(raw) < 3 || raw[2] != '!' {
 		return true
@@ -542,13 +542,49 @@ func (r *Reader) encryptionTok(t TokenType, raw []byte) error {
 	return stop(reasonCondPart)
 }
 
+// partitionCond reports whether the conditional comment that raw opens
+// may hold the partition rule of a CREATE TABLE, as mysqldump of MySQL
+// writes it (Q-012 D-01): a /*!50100 or a /*!50500, which every
+// supported server runs, after the column list, and the first
+// conditional comment of the statement.
+func (r *Reader) partitionCond(raw []byte) bool {
+	if r.sub != subCreate || r.condOpens != 1 {
+		return false
+	}
+	// Without a column of this statement, r.ct may still be the state of
+	// the CREATE TABLE before it.
+	if len(r.st.Defs) == 0 || r.ct.phase != ctAfter || r.ct.depth != 0 {
+		return false
+	}
+	return string(raw) == "/*!50100" || string(raw) == "/*!50500"
+}
+
+// partitionTok follows a significant token at the start of the
+// conditional comment of a partition rule, whose first words must be
+// PARTITION BY. options checks the tokens after them, and condTrack that
+// the rule is complete at the end of the comment and that only the
+// delimiter follows it.
+func (r *Reader) partitionTok(t TokenType, raw []byte) error {
+	c := &r.ct
+	switch {
+	case c.rule == ruleWord && t == TokWord && isKeyword(raw, "PARTITION"):
+		c.rule = ruleBy
+	case c.rule == ruleBy && t == TokWord && isKeyword(raw, "BY"):
+		c.rule = ruleGroup
+	default:
+		return stop(reasonCondSplit)
+	}
+	return nil
+}
+
 // condTrack follows the conditional comments of a statement after its
 // first token (D-35). A comment that some supported server skips must
 // hold the whole statement, so that each server runs all of it or none
 // of it; in a statement that sets a mode, a charset, or a variable, or
 // that changes a table (r.sub), no comment may open or close inside it,
-// except the one of mysqldump's GTID_PURGED line (gtidTok). The INSERT
-// family stops on any conditional comment on its own.
+// except the one of mysqldump's GTID_PURGED line (gtidTok) and the one
+// that ends a CREATE TABLE with its partition rule (partitionCond). The
+// INSERT family stops on any conditional comment on its own.
 func (r *Reader) condTrack(t TokenType) error {
 	if r.st == nil || r.st.Class == ClassInsert {
 		return nil
@@ -567,6 +603,9 @@ func (r *Reader) condTrack(t TokenType) error {
 			return err
 		}
 	}
+	if r.ct.rule == ruleWord || r.ct.rule == ruleBy {
+		return r.partitionTok(t, r.lx.buf)
+	}
 	switch t {
 	case TokCondOpen:
 		r.condOpens++
@@ -577,11 +616,19 @@ func (r *Reader) condTrack(t TokenType) error {
 		if condUnsure(r.lx.buf) {
 			return stop(reasonCondPart)
 		}
+		if r.partitionCond(r.lx.buf) {
+			r.ct.rule = ruleWord
+			return nil
+		}
 		if r.sub != subNone {
 			return stop(reasonCondSplit)
 		}
 		return nil
 	case TokCondClose:
+		if r.ct.rule == ruleGroup || r.ct.rule == ruleRest && r.ct.depth != 0 {
+			return stop(reasonCondSplit)
+		}
+		r.ct.rule = ruleNone
 		r.condClosed = true
 		return nil
 	}
@@ -1396,7 +1443,17 @@ type createState struct {
 	named      bool
 	keyCols    []string
 	prefixCols []string
+	rule       uint8 // what the partition rule's comment needs next
+	open       bool  // the last token was a (
 }
+
+const (
+	ruleNone  uint8 = iota // none: no such comment, or after it
+	ruleWord               // PARTITION
+	ruleBy                 // BY
+	ruleGroup              // the rule's first group in parentheses
+	ruleRest               // nothing: only the rest of the rule may follow
+)
 
 const (
 	keyNone       uint8 = iota // no key of unique values
@@ -1452,8 +1509,17 @@ const (
 	itemLike                   // after the LIKE of CREATE TABLE ... (LIKE source)
 )
 
+// createTok follows a significant token after the table name of a CREATE
+// TABLE. It stops on a query in parentheses, which can stand in the
+// place of the column list and after it: a ( before one of the words
+// that start a query, each reserved, so never an unquoted column name.
 func (r *Reader) createTok(t TokenType, raw []byte) error {
 	c := &r.ct
+	first := c.open
+	c.open = isPunct(t, raw, '(')
+	if first && t == TokWord && isKeyword(raw, "SELECT", "TABLE", "VALUES", "WITH") {
+		return stop(reasonCreateSelect)
+	}
 	switch c.phase {
 	case ctStart:
 		if isPunct(t, raw, '(') {
@@ -1636,19 +1702,33 @@ func (c *createState) attr(t TokenType, raw []byte, col *Column) {
 }
 
 // options follows a token after the column list, and stops on a CREATE
-// TABLE that copies rows from a query.
+// TABLE that copies rows from a query. Inside parentheses, TABLE can be
+// a table's name (UNION=(db.table)) and VALUES is a word of a partition
+// rule, so there only createTok stops on them. In the conditional
+// comment of a partition rule, it also stops on a token outside
+// parentheses that is no part of such a rule.
 func (c *createState) options(t TokenType, raw []byte) error {
 	switch {
 	case isPunct(t, raw, '('):
 		c.depth++
+		if c.rule == ruleGroup {
+			c.rule = ruleRest
+		}
+	case t == TokWord && (isKeyword(raw, "SELECT") || c.depth == 0 && isKeyword(raw, "AS", "TABLE", "VALUES")):
+		return stop(reasonCreateSelect)
+	case c.depth == 0 && c.rule >= ruleGroup && !partitionPart(t, raw):
+		return stop(reasonCondSplit)
 	case isPunct(t, raw, ')'):
 		c.depth--
-	case t == TokWord:
-		if isKeyword(raw, "SELECT") || c.depth == 0 && isKeyword(raw, "AS", "TABLE", "VALUES") {
-			return stop(reasonCreateSelect)
-		}
 	}
 	return nil
+}
+
+// partitionPart reports whether a token can stand in a partition rule
+// after PARTITION BY, outside parentheses and other than a (.
+func partitionPart(t TokenType, raw []byte) bool {
+	return t == TokNumber || t == TokWord && isKeyword(raw, "LINEAR", "HASH", "KEY", "RANGE", "LIST", "COLUMNS",
+		"PARTITIONS", "SUBPARTITION", "BY", "SUBPARTITIONS")
 }
 
 // createEnd ends a CREATE TABLE at its delimiter.

@@ -106,7 +106,7 @@ func statementKinds(tokens []dump.Token) []string {
 // M-004.AC-01 (supersedes M-003.AC-08) (risk: a rewritten value breaks the dump): each input of M-002
 // D-06 reads to its end, its tokens give back every byte of it, and
 // each INSERT gives its table and all of its rows.
-func TestReaderReadsEachInputOfD06ByteForByte(t *testing.T) {
+func TestReaderReadsEachToolsDumpByteForByte(t *testing.T) {
 	cases := map[string][]string{
 		"mysqldump-8.4.sql":            {"wp2_users 3", "wp_acme_visits 3", "wp_users 4"},
 		"mariadb-dump-11.8.sql":        {"blog_users 2", "wp_acme_users 2", "wp_users 3"},

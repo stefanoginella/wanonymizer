@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-23
+
+A privacy and compatibility release: more plugin secrets and payment data leave the copy, and dumps of older MySQL and MariaDB versions are now tested.
+
+### Changed
+
+- For contributors: 143 Go test files and 91 test functions have new names that say what they check, without internal IDs.
+- For contributors: the import check now runs with `-run '^Test(MariaDBImport|StrictKey)'`.
+
+### Fixed
+
+- A MySQL dump with a partitioned table no longer stops the run.
+- Dumps of MySQL 5.7 and 8.0 and MariaDB 10.6 and 10.11 are now tested and listed in the README.
+- A run now also stops on a `CREATE TABLE` filled by a query that starts with `TABLE`, `VALUES`, or `WITH`, or stands in parentheses: its rows are not read.
+
+### Security
+
+- With `--prefix`, the options and sitemeta tables of every other prefix no longer keep plugin secrets, values under secret-like key names, or values that your config removes or empties.
+- Stripe: a stored event no longer keeps the number that pays a Boleto, or the bank account that Stripe gives a customer for transfers.
+- Subscriptions: the recipients of the "Payment Retry" email now get the run's email.
+- PayPal Payments: the driver's license and check number of an eCheck form in the session are now emptied.
+
 ## [0.3.3] - 2026-12-22
 
 A privacy fix release: in Contact Form 7 and Gravity Forms entries, a value that is not one of its field's choices now becomes filler.
@@ -98,6 +120,7 @@ It ships rule packs for WordPress core, WooCommerce and its extensions, and five
 - Release archives for macOS, Linux, and Windows on amd64 and arm64, .deb and .rpm packages, and a Homebrew cask, with checksums, attestations, and third-party notices.
 - Building from source or with `go install` needs Go 1.27.5 or later.
 
+[0.4.0]: https://github.com/stefanoginella/wanonymizer/releases/tag/v0.4.0
 [0.3.3]: https://github.com/stefanoginella/wanonymizer/releases/tag/v0.3.3
 [0.3.2]: https://github.com/stefanoginella/wanonymizer/releases/tag/v0.3.2
 [0.3.1]: https://github.com/stefanoginella/wanonymizer/releases/tag/v0.3.1

@@ -8,13 +8,13 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
 )
 
-// F-08 repro, M-011.AC-04: a multisite dump in mysqldump order, where
+// M-005 F-08 repro, M-011.AC-04: a multisite dump in mysqldump order, where
 // site 2 (wp_2_) runs WooCommerce with its own rules, written before the
 // main site's tables. From a FILE, the first pass reads the main site's
 // rule tables before its 34 addresses: they keep the postcodes and
 // cities that its rules name, as in the fixture alone, and the report
 // counts no address replaced before the rules.
-func TestReproF08MultisiteRulesBeforeMainSite(t *testing.T) {
+func TestMainSiteAddressesFollowTheirRulesAfterAnotherSitesTables(t *testing.T) {
 	in := readTestdata(t, wooFixture+".sql")
 	site2 := strings.Join([]string{
 		"CREATE TABLE `wp_2_woocommerce_shipping_zone_locations` (",
