@@ -542,13 +542,48 @@ func (r *Reader) encryptionTok(t TokenType, raw []byte) error {
 	return stop(reasonCondPart)
 }
 
+// partitionCond reports whether the conditional comment that raw opens
+// may hold the partition rule of a CREATE TABLE, as mysqldump of MySQL
+// writes it (Q-012 D-01): a /*!50100 or a /*!50500, which every
+// supported server runs, after the column list, and the first
+// conditional comment of the statement.
+func (r *Reader) partitionCond(raw []byte) bool {
+	if r.sub != subCreate || r.condOpens != 1 {
+		return false
+	}
+	// Without a column of this statement, r.ct may still be the state of
+	// the CREATE TABLE before it.
+	if len(r.st.Defs) == 0 || r.ct.phase != ctAfter || r.ct.depth != 0 {
+		return false
+	}
+	return string(raw) == "/*!50100" || string(raw) == "/*!50500"
+}
+
+// partitionTok follows a significant token at the start of the
+// conditional comment of a partition rule, whose first words must be
+// PARTITION BY. createTok checks the tokens after them for a query, and
+// condTrack lets only the delimiter follow the comment.
+func (r *Reader) partitionTok(t TokenType, raw []byte) error {
+	c := &r.ct
+	switch {
+	case c.rule == ruleWord && t == TokWord && isKeyword(raw, "PARTITION"):
+		c.rule = ruleBy
+	case c.rule == ruleBy && t == TokWord && isKeyword(raw, "BY"):
+		c.rule = ruleNone
+	default:
+		return stop(reasonCondSplit)
+	}
+	return nil
+}
+
 // condTrack follows the conditional comments of a statement after its
 // first token (D-35). A comment that some supported server skips must
 // hold the whole statement, so that each server runs all of it or none
 // of it; in a statement that sets a mode, a charset, or a variable, or
 // that changes a table (r.sub), no comment may open or close inside it,
-// except the one of mysqldump's GTID_PURGED line (gtidTok). The INSERT
-// family stops on any conditional comment on its own.
+// except the one of mysqldump's GTID_PURGED line (gtidTok) and the one
+// that ends a CREATE TABLE with its partition rule (partitionCond). The
+// INSERT family stops on any conditional comment on its own.
 func (r *Reader) condTrack(t TokenType) error {
 	if r.st == nil || r.st.Class == ClassInsert {
 		return nil
@@ -567,6 +602,9 @@ func (r *Reader) condTrack(t TokenType) error {
 			return err
 		}
 	}
+	if r.ct.rule != ruleNone {
+		return r.partitionTok(t, r.lx.buf)
+	}
 	switch t {
 	case TokCondOpen:
 		r.condOpens++
@@ -576,6 +614,10 @@ func (r *Reader) condTrack(t TokenType) error {
 		}
 		if condUnsure(r.lx.buf) {
 			return stop(reasonCondPart)
+		}
+		if r.partitionCond(r.lx.buf) {
+			r.ct.rule = ruleWord
+			return nil
 		}
 		if r.sub != subNone {
 			return stop(reasonCondSplit)
@@ -1396,7 +1438,14 @@ type createState struct {
 	named      bool
 	keyCols    []string
 	prefixCols []string
+	rule       uint8 // the word that the partition rule's comment needs next
 }
+
+const (
+	ruleNone uint8 = iota // none: no such comment, or its first words read
+	ruleWord              // PARTITION
+	ruleBy                // BY
+)
 
 const (
 	keyNone       uint8 = iota // no key of unique values
