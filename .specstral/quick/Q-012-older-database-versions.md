@@ -30,8 +30,8 @@ quick
 - [x] AC-02: their outputs import into the server version that wrote the dump
 - [x] AC-03: a partition rule in one conditional comment passes, any other one inside a `CREATE TABLE` stops
 - [x] AC-04: the README names the versions, the partition rule, and the limit of a text partition column
-- [ ] review
-- [ ] verify
+- [x] review (skipped: performance: nothing runs per row; UI/a11y: no UI; data/API contract: no flag, format, or config key changed; agent instructions: none changed)
+- [x] verify (checker at 94448a9: each part of make check pass: fmt vet lint tidy build deps, test-race, test-memory; specstral check 0 errors; AC-test commit 675a7d1 red, 6 failing with no container and 7 with them, as recorded; DoD: no rule changed, the dumps have canary tests, README and docs/packs.md match by CLI probes; AC-02 session check: both import commands of testing.md with containers of 5.7.44, 8.0.46, 10.6.28, 10.11.20, and 11.8.10: pass, no skip)
 
 ## AC tests
 
@@ -57,6 +57,7 @@ quick
 | F-14 | Low | low | no | test quality | cmd/wanonymizer/q012_partition_test.go:33 | missing-ac-test: nothing shows the partition rule of MySQL 9.x | rejected: mysqldump 9.7.4 wrote nine partition forms with the same words and versions as the test's, and a run kept that dump byte for byte (2026-12-23) |
 | F-15 | Low | medium | no | simplicity | cmd/wanonymizer/q012_older_versions_test.go:129 | duplicate-logic: the import loop repeats the one of `q003_import_test.go` | listed |
 | F-16 | Low | low | no | spec/intent | internal/dump/reader.go:1513 | scope-creep: a query that fills a CREATE TABLE with no partition rule stops too, which no AC asks for | listed: D-04, named in the summary (+4 more Low) |
+| F-17 | Medium | high | yes | security | internal/dump/lexer.go:299 | sensitive-data-exposure: a number with a dot or an exponent directly before a word (`1e1SELECT`) is read as one word with it, so a query that fills a CREATE TABLE, or the END of a CASE in a routine body, is not seen, and values stay | listed, B-100 |
 
 ## Decisions
 
