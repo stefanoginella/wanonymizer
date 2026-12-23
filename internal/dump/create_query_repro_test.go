@@ -34,6 +34,8 @@ func TestReaderStopsOnEachQueryOfACreateTable(t *testing.T) {
 		{"CREATE TABLE x (a int) /*!50100 " + list + " ((TABLE y)) */;\n", query},
 		{"CREATE TABLE x (a int) /*!50100 " + list + " (VALUES ROW(1)) */;\n", query},
 		{"CREATE TABLE x (a int) /*!50100 " + list + " ( (VALUES (1))) */;\n", query},
+		{"CREATE TABLE x (a int) /*!50100 " + list + " TABLE y */;\n", query},
+		{"CREATE TABLE x (a int) /*!50100 " + list + " SELECT 1 AS a */;\n", query},
 
 		{"CREATE TABLE x (SELECT * FROM y);\n", query},
 		{"CREATE TABLE x ((SELECT * FROM y));\n", query},
@@ -42,6 +44,14 @@ func TestReaderStopsOnEachQueryOfACreateTable(t *testing.T) {
 		{"CREATE TABLE x (VALUES ROW(1));\n", query},
 		{"CREATE TABLE x ((VALUES (1)));\n", query},
 		{"CREATE TABLE x (WITH c AS (SELECT 1 AS a) SELECT * FROM c);\n", query},
+
+		// The query inside a WITH also stops the run, so only a WITH with
+		// no such query, which no server runs, shows its own stop.
+		{"CREATE TABLE x (a int) (WITH c AS (TABLE y) TABLE c);\n", query},
+		{"CREATE TABLE x (WITH c);\n", query},
+		{"CREATE TABLE x (a int) (WITH c);\n", query},
+		{"CREATE TABLE x (a int) " + list + " (WITH c);\n", query},
+		{"CREATE TABLE x (a int) /*!50100 " + list + " (WITH c) */;\n", query},
 
 		{"CREATE TABLE x ENGINE=InnoDB /*!50100 PARTITION BY KEY (a) */;\n", cond},
 		{"CREATE TABLE x LIKE y /*!50100 PARTITION BY KEY (a) */;\n", cond},
@@ -67,6 +77,7 @@ func TestReaderStopsOnEachQueryOfACreateTable(t *testing.T) {
 		"CREATE TABLE x (`values` int, `table` int, PRIMARY KEY (`values`), KEY `select` (`table`));\n",
 		"CREATE TABLE x (a int) ENGINE=MERGE UNION=(t1,t2);\n",
 		"CREATE TABLE x (a int) ENGINE=MERGE UNION=(`table`,`values`);\n",
+		"CREATE TABLE x (a int) ENGINE=MERGE UNION=(db.table);\n",
 		"CREATE TABLE x LIKE y;\n",
 		"CREATE TABLE x (LIKE y);\n",
 	} {

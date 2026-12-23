@@ -561,15 +561,16 @@ func (r *Reader) partitionCond(raw []byte) bool {
 
 // partitionTok follows a significant token at the start of the
 // conditional comment of a partition rule, whose first words must be
-// PARTITION BY. createTok checks the tokens after them for a query, and
-// condTrack lets only the delimiter follow the comment.
+// PARTITION BY. options checks the tokens after them, and condTrack that
+// the rule is complete at the end of the comment and that only the
+// delimiter follows it.
 func (r *Reader) partitionTok(t TokenType, raw []byte) error {
 	c := &r.ct
 	switch {
 	case c.rule == ruleWord && t == TokWord && isKeyword(raw, "PARTITION"):
 		c.rule = ruleBy
 	case c.rule == ruleBy && t == TokWord && isKeyword(raw, "BY"):
-		c.rule = ruleNone
+		c.rule = ruleGroup
 	default:
 		return stop(reasonCondSplit)
 	}
@@ -602,7 +603,7 @@ func (r *Reader) condTrack(t TokenType) error {
 			return err
 		}
 	}
-	if r.ct.rule != ruleNone {
+	if r.ct.rule == ruleWord || r.ct.rule == ruleBy {
 		return r.partitionTok(t, r.lx.buf)
 	}
 	switch t {
@@ -624,6 +625,10 @@ func (r *Reader) condTrack(t TokenType) error {
 		}
 		return nil
 	case TokCondClose:
+		if r.ct.rule == ruleGroup || r.ct.rule == ruleRest && r.ct.depth != 0 {
+			return stop(reasonCondSplit)
+		}
+		r.ct.rule = ruleNone
 		r.condClosed = true
 		return nil
 	}
@@ -1438,14 +1443,16 @@ type createState struct {
 	named      bool
 	keyCols    []string
 	prefixCols []string
-	rule       uint8 // the word that the partition rule's comment needs next
+	rule       uint8 // what the partition rule's comment needs next
 	open       bool  // the last token was a (
 }
 
 const (
-	ruleNone uint8 = iota // none: no such comment, or its first words read
-	ruleWord              // PARTITION
-	ruleBy                // BY
+	ruleNone  uint8 = iota // none: no such comment, or after it
+	ruleWord               // PARTITION
+	ruleBy                 // BY
+	ruleGroup              // the rule's first group in parentheses
+	ruleRest               // nothing: only the rest of the rule may follow
 )
 
 const (
@@ -1695,20 +1702,33 @@ func (c *createState) attr(t TokenType, raw []byte, col *Column) {
 }
 
 // options follows a token after the column list, and stops on a CREATE
-// TABLE that copies rows from a query. VALUES inside parentheses is also
-// a word of a partition rule, so there only createTok stops on it.
+// TABLE that copies rows from a query. Inside parentheses, TABLE can be
+// a table's name (UNION=(db.table)) and VALUES is a word of a partition
+// rule, so there only createTok stops on them. In the conditional
+// comment of a partition rule, it also stops on a token outside
+// parentheses that is no part of such a rule.
 func (c *createState) options(t TokenType, raw []byte) error {
 	switch {
 	case isPunct(t, raw, '('):
 		c.depth++
+		if c.rule == ruleGroup {
+			c.rule = ruleRest
+		}
+	case t == TokWord && (isKeyword(raw, "SELECT") || c.depth == 0 && isKeyword(raw, "AS", "TABLE", "VALUES")):
+		return stop(reasonCreateSelect)
+	case c.depth == 0 && c.rule >= ruleGroup && !partitionPart(t, raw):
+		return stop(reasonCondSplit)
 	case isPunct(t, raw, ')'):
 		c.depth--
-	case t == TokWord:
-		if isKeyword(raw, "SELECT", "TABLE") || c.depth == 0 && isKeyword(raw, "AS", "VALUES") {
-			return stop(reasonCreateSelect)
-		}
 	}
 	return nil
+}
+
+// partitionPart reports whether a token can stand in a partition rule
+// after PARTITION BY, outside parentheses and other than a (.
+func partitionPart(t TokenType, raw []byte) bool {
+	return t == TokNumber || t == TokWord && isKeyword(raw, "LINEAR", "HASH", "KEY", "RANGE", "LIST", "COLUMNS",
+		"PARTITIONS", "SUBPARTITION", "BY", "SUBPARTITIONS")
 }
 
 // createEnd ends a CREATE TABLE at its delimiter.
