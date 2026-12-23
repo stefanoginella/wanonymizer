@@ -3,7 +3,7 @@ id: Q-013
 title: shorter README
 type: docs
 rigor: strict
-status: defined
+status: building
 spec_hash: 7e77e73674f1ebfae5dc7dc2e4841374c7f3a4b0b708885262c2e398fe8c5955
 ---
 
@@ -20,6 +20,14 @@ spec_hash: 7e77e73674f1ebfae5dc7dc2e4841374c7f3a4b0b708885262c2e398fe8c5955
 ## Route
 
 quick
+
+## Checklist
+
+- [x] AC-02: the reference moved to the pages of docs/, every link live (first, so that no fact leaves the README before its page exists; 8957828, a92188c; a script split the old README into 1,421 sentences, rows, and lines: 23 are in no page, each one a planned change of a link, a heading, or a repeated sentence; `TestEveryLinkOfTheDocsFindsItsFileAndHeading` red with a broken file link and a broken anchor, green now)
+- [ ] AC-03: how to turn off email, scheduled tasks, and payments, tried on a test site
+- [ ] AC-01: README.md in at most 200 lines
+- [ ] review
+- [ ] verify
 
 ## Decisions
 
