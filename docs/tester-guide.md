@@ -302,7 +302,9 @@ zero, so that no real value is in it:
    it, from the command of
    [Find the column or the key](#find-the-column-or-the-key). When the
    name of a table, a column, or a key names a client or a person, change
-   it.
+   it. The tool does not change a table definition: delete each `COMMENT`
+   of a column or the table, and make up every other text in quotes that
+   can be real, such as a `DEFAULT` value.
 2. Write one `INSERT` with one row. Make up every value, also those that
    are not part of the problem. Do not copy a real row to change it: one
    value is easy to miss.
@@ -361,7 +363,9 @@ LC_ALL=C awk 'NR == 651 { print substr($0, 1, 300); exit }' dump.sql
 
 The line can hold real data. Write a statement of the same form with
 made-up values in `small.sql`, and check that the run stops on it with
-the same error.
+the same error. Make up also the names, the comments, and the texts in
+quotes of a statement without rows, such as a table definition or a
+trigger.
 
 ## Step 8: report what you found
 
@@ -389,7 +393,8 @@ expected another number." This one is only an example: a number in digits
 only is known to stay in a column with such a name.
 
 Before you send the form, read each field once more, and check that every
-value in it is made up.
+value in it is made up, also in the table definitions and the other
+statements without rows.
 
 ## Step 9: delete the files
 
