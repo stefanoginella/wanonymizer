@@ -24,7 +24,7 @@ quick
 ## Checklist
 
 - [x] AC-02: the reference moved to the pages of docs/, every link live (first, so that no fact leaves the README before its page exists; 8957828, a92188c; a script split the old README into 1,421 sentences, rows, and lines: 23 are in no page, each one a planned change of a link, a heading, or a repeated sentence; `TestEveryLinkOfTheDocsFindsItsFileAndHeading` red with a broken file link and a broken anchor, green now)
-- [ ] AC-03: how to turn off email, scheduled tasks, and payments, tried on a test site
+- [x] AC-03: how to turn off email, scheduled tasks, and payments, tried on a test site (db96e16; each line run without and with its effect, then the whole page once in order, on WordPress 7.2 and WooCommerce 11.4.1: [R-017](../research/R-017-restored-copy-off-switches-runs.md), which corrects one finding of R-016)
 - [ ] AC-01: README.md in at most 200 lines
 - [ ] review
 - [ ] verify
