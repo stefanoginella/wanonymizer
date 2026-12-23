@@ -3,7 +3,7 @@ id: Q-014
 title: recipes and plugin guide
 type: docs
 rigor: lean
-status: defined
+status: building
 spec_hash: 86ac414a83c5c3cbfc9fa6a63097987df5e2cd900bb841a2b56d0cf1ec5667c5
 ---
 
@@ -20,6 +20,14 @@ The pages of `docs/` explain each flag and each key of the rule format, but no p
 ## Route
 
 quick
+
+## Checklist
+
+- [x] AC-01: docs/recipes.md, the six cases, each run from the export to a login on a test site (d9165f8; [R-019](../research/R-019-recipe-and-pack-guide-runs.md); `scp` and `ssh` were replaced by copies in one container)
+- [x] AC-02: docs/plugin-guide.md, from finding the data to checking the result (f01870a; one made-up plugin through every step, with the real output of the tool)
+- [x] AC-03: docs/plugin-guide.md, from a config to a built-in pack and a pull request (2c50e7c; the steps followed with a made-up pack in a worktree: its test passes, and fails for each replacing rule set to `keep`)
+- [ ] review
+- [ ] verify
 
 ## Decisions
 

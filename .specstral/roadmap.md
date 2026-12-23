@@ -78,6 +78,8 @@
 - B-103: `docs/restored-copy.md` says to add `--network` to `wp search-replace <old-url> <new-url>` on a network, but the tables `wp_blogs` and `wp_site` hold the domain without `https://`, so the full URLs may miss them; try it on a network, and correct the page and the report's line on the domain (Q-013 fix round 1, read and not run, pre-existing) (added 2026-12-23)
 - B-104: Check the core pack against WordPress 7.2 and the WooCommerce pack against 11.4.1, the current releases on 2026-12-23; the packs were written for 7.1 and 11.3.1 (Q-013, R-016) (added 2026-12-23)
 - B-105: Rule: the Definition of Done item "The README and the pack docs match the new behavior" of `constitution.md` names the pages of `docs/`, as the reference is there since Q-013 (Q-013) (added 2026-12-23)
+- B-106: Each new built-in pack makes `TestAFileRunWritesTheOutputsOfTheRecordedBase` and `TestAGzipFileOrAnOutputFileWritesTheOutputsOfTheRecordedBase` fail (`cmd/wanonymizer/base_file_runs_test.go`): the report line that names every pack differs from the recorded `m011-base.tar.gz`, so the CI of a contributor's pull request is red. Let the comparison take that line from the run's own report, as `gotPacksLine` does for the M-009 base; then take the two failing tests out of steps 5 and 6 of `docs/plugin-guide.md` ([R-019](research/R-019-recipe-and-pack-guide-runs.md)) (Q-014 AC-03 implementer, pre-existing) (added 2026-12-23)
+- B-107: The test that loads the YAML examples of `docs/packs.md` with `--config` (`cmd/wanonymizer/pack_docs_test.go`) does not read `docs/recipes.md` and `docs/plugin-guide.md`, so a change of the format can break their examples unseen; read every page of `docs/` (Q-014 implementer) (added 2026-12-23)
 
 ## Deferred
 
