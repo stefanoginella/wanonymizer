@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] - 2026-12-23
+
+A documentation release: two new pages each lead you through a whole task, and the tool itself does not change.
+
+### Added
+
+- A new page, `docs/recipes.md`, gives every step from the export to a copy that is safe to open, for six common cases.
+- A new page, `docs/plugin-guide.md`, tells how to write rules for a plugin, for one site or as a built-in pack.
+
+### Fixed
+
+- `docs/restored-copy.md` gives the right commands to change the domain: the old ones left a network on the live domain and skipped the tables of most plugins.
+
 ## [0.5.0] - 2026-12-23
 
 A documentation release: the README is now a short start page, and the tool itself does not change.
@@ -130,6 +143,7 @@ It ships rule packs for WordPress core, WooCommerce and its extensions, and five
 - Release archives for macOS, Linux, and Windows on amd64 and arm64, .deb and .rpm packages, and a Homebrew cask, with checksums, attestations, and third-party notices.
 - Building from source or with `go install` needs Go 1.27.5 or later.
 
+[0.6.0]: https://github.com/stefanoginella/wanonymizer/releases/tag/v0.6.0
 [0.5.0]: https://github.com/stefanoginella/wanonymizer/releases/tag/v0.5.0
 [0.4.0]: https://github.com/stefanoginella/wanonymizer/releases/tag/v0.4.0
 [0.3.3]: https://github.com/stefanoginella/wanonymizer/releases/tag/v0.3.3

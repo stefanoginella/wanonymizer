@@ -3,7 +3,7 @@ id: Q-014
 title: recipes and plugin guide
 type: docs
 rigor: lean
-status: done
+status: released
 spec_hash: 86ac414a83c5c3cbfc9fa6a63097987df5e2cd900bb841a2b56d0cf1ec5667c5
 changelog:
   - "Added: Two pages in `docs/`: recipes with every step from the export to a copy that is safe to open, for six common cases, and a guide to write rules for a plugin, for one site or as a built-in pack. The docs also give the right commands to change the domain of a network."
