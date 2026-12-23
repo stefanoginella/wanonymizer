@@ -11,7 +11,9 @@ import (
 // F-63, D-35: where a conditional comment may be skipped by one
 // supported server and run by another, or opens or closes inside a
 // statement that sets a mode, a charset, or a variable, or that changes
-// a table, the run stops; the forms that the dump tools write pass.
+// a table, the run stops; the forms that the dump tools write pass, the
+// partition rule at the end of a CREATE TABLE included (Q-012.AC-03,
+// D-01, which replaces M-002 D-41 for it).
 // MariaDB skips a five-digit /*! of 50700 or more (F-01).
 func TestReaderStopsWhereAServerMaySkipAConditionalComment(t *testing.T) {
 	for _, stmt := range []string{
@@ -22,7 +24,6 @@ func TestReaderStopsWhereAServerMaySkipAConditionalComment(t *testing.T) {
 		"ALTER TABLE `x` MODIFY `a` int /*!99999 , ENGINE=InnoDB */ FIRST;\n",
 		"ALTER TABLE `x` ENGINE=InnoDB /*!40101 , ADD `b` int */;\n",
 		"/*!50003 CREATE*/ /*!50003 TABLE `x` (`a` int) */;\n",
-		"CREATE TABLE `x` (`a` int) /*!50100 PARTITION BY KEY (`a`) */;\n",
 		"DROP TABLE `x` /*!40101 , `y` */;\n",
 		// At the head: a statement that one server skips.
 		"/*!99999 SET sql_mode = 'TRADITIONAL' */;\n",
@@ -67,6 +68,7 @@ func TestReaderStopsWhereAServerMaySkipAConditionalComment(t *testing.T) {
 		"/*! SET sql_mode = '' */;\n",
 		"/*!40000 ALTER TABLE `x` DISABLE KEYS */;\n",
 		"/*!50699 DROP TABLE IF EXISTS `x` */;\n",
+		"CREATE TABLE `x` (`a` int) /*!50100 PARTITION BY KEY (`a`) */;\n",
 		"CREATE DATABASE /*!32312 IF NOT EXISTS*/ `db` /*!40100 DEFAULT CHARACTER SET utf8mb4 */ /*!80016 DEFAULT ENCRYPTION='N' */;\n",
 		"CREATE DATABASE `db` /*!80016 DEFAULT ENCRYPTION='Y' */;\n",
 		"/*!99999 CREATE TRIGGER `t` BEFORE INSERT ON `x` FOR EACH ROW SET NEW.a = 1 */;\n",
