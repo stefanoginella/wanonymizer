@@ -18,10 +18,8 @@ Debian and Ubuntu the `time` package.
 - `make check` runs every check, fast to slow, and stops at the first
   failure: `gofmt -l` on the `.go` files that `./...` walks,
   `go vet ./...`, `golangci-lint run`, `go mod tidy -diff` (fails when
-  `go.mod` or `go.sum` would change), `go test -race ./...` and then,
-  without the race detector, the memory tests of a large swept table,
-  of the phone-match cache, and of a large table after 50,000 users,
-  which skip themselves under it,
+  `go.mod` or `go.sum` would change), `make test-race` and then
+  `make test-memory` (see [The tests](#the-tests)),
   `go build -o /dev/null ./...`, and a dependency check that fails when
   the binary's package graph holds `net`, `net/http`, `crypto/tls`,
   `os/exec`, `database/sql`, the tests' `internal/testutil`, or a
@@ -97,6 +95,37 @@ Debian and Ubuntu the `time` package.
 
 - `make snapshot` builds the release into `./dist/` (archives,
   packages, checksums, and the cask) and publishes nothing.
+
+## The tests
+
+`make test`, and so `make check` too, runs both of these parts, in this
+order. To run only one of them, call it by its name:
+
+- `make test-race` runs `go test -race -timeout 25m ./...`: every test,
+  with the race detector. The ten tests below skip themselves there, as
+  the race detector makes them much slower.
+- `make test-memory` runs these ten tests without the race detector.
+
+Each of the ten tests runs the tool on large generated input, and fails
+when the heap of the run, the memory that Go manages, passes a limit.
+The limit is 256 MiB, unless the table names another one. The tests are
+in `cmd/wanonymizer/`:
+
+| Test | The input, and what else it checks |
+|---|---|
+| `TestAnonymizeSweepsALargePluginTableInBoundedMemory` | a table without rules, with an email and a phone number in each row |
+| `TestAnonymizeSweepsRepeatedTextsPastTheCacheBoundInBoundedMemory` | more distinct phone numbers than the cache of phone matches can hold |
+| `TestAnonymizeSweepsALargeTableAfter50000UsersInBoundedMemory` | a large table without rules that comes after 50,000 users |
+| `TestAnonymizeFirstPassReadsTheShopsRulesAndOrderLinksInBoundedMemory` | a shop with 1,000,000 orders and 45,000 rows of tax and shipping rules, which the first pass reads |
+| `TestOptionsHeldOutputStaysUnderTheHeapLimit` | 400,000 options between the city of a shop and its country: the run holds back output until it knows the country |
+| `TestAnonymizeFirstPassReadsTheFormDefinitionsInBoundedMemory` | 700,000 Gravity Forms entries that come before the definition of their form |
+| `TestAnonymizePostsThatAreNoFormEntryHoldNoSubmitter` | 1,000,000 order posts, each by a user: the limit is 16 MiB more than the same posts by no user take |
+| `TestLegacyOrdersFirstPassStaysInBoundedMemory` | the meta of 1,000,000 orders that are stored as posts: a second limit is 16 MiB more than the same emails under a key without a rule take |
+| `TestAFormEntryHeldPastTheHoldBoundStaysInBoundedMemory` | one Gravity Forms entry with 72 MB of text between its postcode and its country, more than the 64 MiB that a run holds back |
+| `TestFormEntrySubmittersStayInBoundedMemory` | 1,000,000 Gravity Forms entries, each sent by a user |
+
+`go test -short ./...` leaves out these ten tests and the other tests
+with large input. It is the fastest way to run the rest.
 
 ## Code and lists in the binary
 
