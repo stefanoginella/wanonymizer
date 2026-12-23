@@ -2,9 +2,11 @@
 
 This page tells what a run changes in the data of the form plugins
 Gravity Forms, WPForms, Contact Form 7 with Flamingo, Fluent Forms, and
-Ninja Forms, and which risk stays. An address as in the comments is one
-of [comments and commentmeta](core.md#comments-and-commentmeta); the
-rules of an order and of its address are in
+Ninja Forms, and which risk stays. Where the text or a table below says
+"an address as in the comments", it means the replacement of an IP
+address that
+[comments and commentmeta](core.md#comments-and-commentmeta) describes.
+The rules of an order and of its address are in
 [What a run changes in a WooCommerce shop](woocommerce.md#what-a-run-changes-in-a-woocommerce-shop).
 
 Five packs rule the data of the five form plugins, each in its own

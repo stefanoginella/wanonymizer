@@ -3,9 +3,16 @@
 This page tells which values the sweep reads, what it finds and
 replaces in them, and what it leaves.
 
-The core rules name the tables, columns, and keys of WordPress core (see
-[WordPress core](core.md)). Every other value, and every value that a
-rule keeps, goes through the sweep:
+Rules name the tables, columns, and keys of
+[WordPress core](core.md), of
+[WooCommerce and five of its extensions](woocommerce.md), of
+[five form plugins](forms.md), and of your own plugins in
+[a project config](usage.md#the-project-config). Every value that no
+rule names goes through the sweep, and so do most values that a rule
+keeps. Kept, but not swept, are the form definitions (see
+[Form plugins](forms.md#the-risk-that-stays-with-the-form-plugins)), a
+shop's location rules (see [Addresses](woocommerce.md#addresses)), and a
+table with `action: keep` in the project config. The sweep reads:
 
 - the rows of each table without a rule, such as a plugin's or a
   theme's table, or, with `--prefix`, a core table of another prefix:
@@ -19,9 +26,9 @@ rule keeps, goes through the sweep:
 - the rows of each key without a rule in each table of keys (usermeta,
   commentmeta, options, postmeta, termmeta, sitemeta, and blogmeta):
   the rows are kept, and each value is swept with its key's name;
-- each column of a core table that the pack does not name, such as a
+- each column of a table with rules that no rule names, such as a
   plugin's column in a users table or in posts: swept with its name;
-- each value that a rule keeps, such as post content, titles, and
+- each other value that a rule keeps, such as post content, titles, and
   excerpts, widgets, theme settings, the arguments of scheduled events,
   kept options and meta, and the `meta` of signups: swept with no name
   and with no known user, so only the detectors of emails, IP
