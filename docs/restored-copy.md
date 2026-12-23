@@ -11,13 +11,15 @@ and the settings of the plugins that the tool has no rules for. So a
 copy that starts can run a task that is due, send email, or call a
 payment service with a key that is still in its settings.
 
-Do the three steps below before you open a page of the copy, and before
-the first `wp` command that loads WordPress, such as `wp search-replace`
-or `wp user list`. `wp db import` does not load WordPress, so you can run
-it before or after steps 1 and 2. The order matters because the output
-keeps the live domain (see [The site domain](#the-site-domain)): without
-these lines, a `wp` command or a page load can send a request to the
-live site.
+Do the three steps below in this order, before you open a page of the
+copy. Do steps 1 and 2 before the first `wp` command that loads
+WordPress, such as those of step 3 or `wp user list`. The output keeps
+the live domain (see [The site domain](#the-site-domain)): without the
+lines of steps 1 and 2, a `wp` command or a page load can send a request
+to the live site. `wp db import` does not load WordPress, so you can run
+it before or after steps 1 and 2. Until step 3 is done, add
+`--skip-plugins` to each `wp` command that loads WordPress, as a command
+without it runs the code of the active plugins.
 
 1. In the copy's `wp-config.php`, add two lines above the line that says
    "That's all, stop editing!". If the file already sets one of the two
@@ -31,7 +33,9 @@ live site.
    The first line stops the start of scheduled tasks on a page load. The
    second one blocks the requests that WordPress and its plugins send to
    other hosts through WordPress, also those that install or update a
-   plugin.
+   plugin. If the file sets `WP_ACCESSIBLE_HOSTS`, as a file from the
+   real site can, remove that line: WordPress lets requests to the hosts
+   in it through.
 
 2. Make the file `wp-content/mu-plugins/local-copy.php`, and the folder
    `mu-plugins` if it is not there. WordPress loads each PHP file of this
@@ -54,22 +58,45 @@ live site.
    part stops Action Scheduler, which runs the tasks of WooCommerce and
    other plugins, also without WP-Cron.
 
-3. After the import, list the active plugins, and turn off each payment
+3. Import the output, and copy the files of the plugins and the theme
+   that the copy needs. A payment plugin that the copy does not need can
+   stay out. Then list the active plugins, and turn off each payment
    plugin. The same command turns off a plugin that sends email through
    a service of its own. `--skip-plugins` keeps the code of the plugins
    from running.
 
    ```sh
-   wp plugin list --status=active --fields=name,title --skip-plugins
+   wp plugin list --status=active,active-network --fields=name,title,status --skip-plugins
    wp plugin deactivate <plugin> --skip-plugins
    ```
 
-   On a network, add `--network` for a plugin that is active on the whole
-   network.
+   WP-CLI lists and turns off only the plugins whose files are there. A
+   plugin whose files come later is still active, and runs at the next
+   page load. So when you add plugin files later, do this step again
+   before you open a page.
+
+On a network, first set `DOMAIN_CURRENT_SITE` in `wp-config.php` to the
+live domain, which the imported tables hold: with another domain, WP-CLI
+does not find the network. Set it again when you change the domain. Then
+use these commands in step 3. The first one lists the active plugins of
+every site:
+
+```sh
+wp site list --field=url --skip-plugins | xargs -t -I % wp plugin list --status=active,active-network --fields=name,title,status --skip-plugins --url=%
+wp plugin deactivate <plugin> --network --skip-plugins
+wp plugin deactivate <plugin> --url=<site-url> --skip-plugins
+```
+
+The second one is for a plugin with the status `active-network`, which
+is active on the whole network. The third one is for a plugin with the
+status `active`, on the site that lists it. A plugin can be active in
+both ways, and the list then shows only `active-network`. So run the
+list again, until it shows no payment plugin.
 
 To turn a part on again, remove its lines, or run
-`wp plugin activate <plugin>`. The tasks that are due then run at the
-next page load.
+`wp plugin activate <plugin>`, on a network with the same `--network` or
+`--url=<site-url>`. The tasks that are due then run at the next page
+load.
 
 These lines do not stop everything:
 
@@ -79,16 +106,20 @@ These lines do not stop everything:
   with `wp cron event run <hook>` or `wp action-scheduler run`. So does a
   plugin's own way to run tasks that uses neither WP-Cron nor Action
   Scheduler.
-- Payments and other requests: a plugin that stays active can still send
-  requests with PHP's cURL functions, and its JavaScript can send them
-  from the browser. `WP_HTTP_BLOCK_EXTERNAL` also lets requests to the
-  host in `siteurl` through, which is the live site until you change the
-  domain.
+- Payments and other requests: `WP_HTTP_BLOCK_EXTERNAL` blocks only the
+  requests that go through WordPress. A plugin that stays active can
+  still send others, such as with PHP's cURL functions, and its
+  JavaScript can send them from the browser. The constant also lets
+  requests through to the hosts in `WP_ACCESSIBLE_HOSTS`, and to the
+  host in `siteurl`, which is the live site until you change the domain.
 
-We tried these steps on 2026-12-23 on a test site with WordPress 7.2,
+We tried these lines on 2026-12-23 on a test site with WordPress 7.2,
 WooCommerce 11.4.1 with Action Scheduler 4.2.0, WP-CLI 3.0.1, and PHP
 8.4. The payment plugins were WooCommerce Stripe Gateway 11.3.0 and
-WooCommerce PayPal Payments 4.2.3.
+WooCommerce PayPal Payments 4.2.3. We then ran the three steps in order
+on a blank site and on a blank network, with the same versions of
+WordPress, WP-CLI, and PHP, and with small test plugins in place of the
+payment plugins.
 
 ## The site domain
 

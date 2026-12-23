@@ -80,12 +80,11 @@ wp db import out.sql                       # in the folder of a blank site
 
 Export to a folder outside the web root, so that the web server cannot
 serve the raw dump, and copy the file to your machine. The blank site
-needs the same table prefix as the real one. After the import, do not
-open the site yet: first read
-[Before you start the copy](#before-you-start-the-copy).
+needs the same table prefix as the real one, and the files of the
+plugins and the theme that the copy needs. Do not open the site yet:
+first read [Before you start the copy](#before-you-start-the-copy).
 
-The run prints a report on stderr. This is a part of the report for the
-made-up dump above:
+The run prints a report on stderr, here a part of it for the dump above:
 
 ```text
 users table wp_users: 2 rows
@@ -129,11 +128,12 @@ rm ~/wanonymizer/dump.sql
 The output still holds the site's scheduled tasks, its active plugins,
 and its live domain. So a copy that starts can send email, call a
 payment service, or send a request to the live site. Do step 1 before
-you open a page of the copy, and before the first `wp` command that
+you open a page of the copy, and before any other `wp` command that
 loads WordPress, such as the `wp search-replace` of step 2:
 
 1. [Turn off email, scheduled tasks, and payments](docs/restored-copy.md#turn-off-email-scheduled-tasks-and-payments).
-   The page gives the exact lines, and what they do not stop.
+   The page gives the exact lines, and what they do not stop. Its last
+   step, for payment plugins, comes after the import and the plugin files.
 2. [Change the site domain](docs/restored-copy.md#the-site-domain).
 3. [Set a password](docs/restored-copy.md#logging-in-after-an-import)
    for a user. No password of the dump works in the copy, unless your
@@ -171,11 +171,11 @@ recipient stays your decision.
 
 ## Documentation
 
-In a release archive, the links to `docs/` do not work. Read the pages at
+In a release archive, the links to `docs/` and to `CHANGELOG.md` do not
+work. Read the pages, and the changelog in the folder above them, at
 https://github.com/stefanoginella/wanonymizer/tree/main/docs.
 
-- [Install](docs/install.md): each way to install, and how to verify a
-  download.
+- [Install](docs/install.md): how to install and verify a download.
 - [Usage](docs/usage.md): the flags, exit codes, speed, and config files.
 - [The input](docs/input.md): the dumps that the tool reads, and what a
   run stops on.
