@@ -3,7 +3,7 @@ id: Q-015
 title: tester guide and project files
 type: docs
 rigor: lean
-status: defined
+status: building
 spec_hash: c6d78373a4533d047701b64c985f88686ba081a22d69e6a53d950791e691c91e
 ---
 
@@ -23,6 +23,17 @@ The repository is public, but a visitor does not find how to test the tool on a 
 ## Route
 
 quick
+
+## Checklist
+
+- [x] AC-01: `docs/tester-guide.md`, linked from `README.md`
+- [x] AC-02: `CONTRIBUTING.md`, linked from `README.md`
+- [x] AC-03: `SECURITY.md`
+- [x] AC-04: `CODE_OF_CONDUCT.md` and `.github/PULL_REQUEST_TEMPLATE.md`
+- [x] AC-05: the test targets and the memory tests in `docs/development.md`
+- [x] AC-06: the GitHub description and topics: the command of D-09 ran once on 2026-12-23, and `gh repo view --json description,repositoryTopics` shows the text of D-07 and the ten topics of D-08
+- [ ] review
+- [ ] verify
 
 ## Decisions
 
