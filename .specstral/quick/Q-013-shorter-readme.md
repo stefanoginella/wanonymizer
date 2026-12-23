@@ -29,6 +29,26 @@ quick
 - [ ] review
 - [ ] verify
 
+## Findings
+
+| ID | Severity | Confidence | Pre-existing | Lens | Location | Text | Result |
+|---|---|---|---|---|---|---|---|
+| F-01 | Medium | high | no | documentation quality | docs/restored-copy.md:63 | doc-wrong: on a network, `wp plugin list --status=active` leaves out the plugins that are active on the whole network (their status is `active-network`), so the reader misses a payment plugin (also reported by spec/intent, with the plugins of the other sites of the network) | fixed in 40f76ee (confirmed on a network with WP-CLI 3.0.1) |
+| F-02 | Medium | medium | no | documentation quality | docs/restored-copy.md:57 | doc-unclear: step 3 needs the plugin files in the copy, and no doc says so; in a blank site the list is empty, and a payment plugin is active as soon as its files are copied in | fixed in 40f76ee (confirmed: files copied in after step 3, the plugin ran and its cURL request went out) |
+| F-03 | Low | high | no | documentation quality | docs/restored-copy.md:14 | doc-unclear: all three steps are to come before the first `wp` command that loads WordPress, but step 3 is such a command; steps 1 and 2 must come before it | fixed in 40f76ee |
+| F-04 | Low | high | no | documentation quality | docs/sweep.md:6 | doc-wrong: the opening says that every value outside the core rules gets the sweep, and leaves out the rules of the other packs and of a project config | fixed in f6ab4e8 |
+| F-05 | Low | high | no | documentation quality | docs/forms.md:5 | doc-unclear: "An address as in the comments" in the opening does not say that it is an IP address | fixed in f6ab4e8 |
+| F-06 | Low | high | no | documentation quality | README.md:174 | doc-wrong: the changelog link does not work in a release archive either | fixed in 40f76ee |
+| F-07 | Low | high | yes | documentation quality | docs/packs.md:4 | doc-wrong: the opening leaves the five form packs out of the list of built-in packs | listed |
+| F-08 | Low | low | yes | documentation quality | docs/woocommerce.md:188 | doc-wrong: "paid WooCommerce extensions" is not true of Stripe and PayPal Payments, which are free | listed |
+| F-09 | Medium | high | no | spec/intent | docs/restored-copy.md:84 | ac-not-met: the list of what the lines do not stop leaves out limits of R-016: the hosts of an existing `WP_ACCESSIBLE_HOSTS`, a plugin that sends from an earlier `pre_wp_mail` callback, sockets or an SDK with a transport of its own, and incoming requests | fixed in 40f76ee (its verifier confirmed the allowed hosts and other direct connections, and refuted the other two: docs/restored-copy.md:77 covers a mail callback, :32 speaks of outgoing requests only) |
+| F-10 | Medium | high | no | spec/intent | cmd/wanonymizer/input_docs_test.go:171 | missing-ac-test: the checks of M-011.AC-05 (no stdin, no pipe into anonymize) read the README and `docs/packs.md`, but not `docs/input.md`, which now holds the full text | fixed in 710cfd4 (red: docs/input.md names stdin in a sentence that does not refuse it, and pipes an unpacked dump into anonymize) |
+| F-11 | Low | medium | no | spec/intent | Q-013-shorter-readme.md:17 | plan-drift: M-004.AC-04 speaks of "the README's name-hint list", which is now in `docs/sweep.md`, and is not in the supersedes list of AC-02 | listed: the result of M-004.AC-04 did not change, only the place of its list |
+| F-12 | Low | medium | no | spec/intent | .github/workflows/ci.yml:78 | plan-drift: a comment says that the doc tests read `README.md` and `docs/packs.md` only (also reported by documentation quality) | fixed in e0ad3fd |
+| F-13 | Medium | high | yes | documentation quality | cmd/wanonymizer/testdata/uat/M-004.AC-08-import-check.md:44 | doc-wrong: the checklist of M-004 expects that a WPForms entry keeps its name and a digit-only phone, as the sweep does; since M-008 the WPForms pack replaces both | listed, B-102 |
+| F-14 | Low | high | yes | documentation quality | cmd/wanonymizer/testdata/uat/M-004.AC-08-import-check.md:33 | doc-wrong: the same checklist expects name hints on Flamingo's fields, which since M-008 take the rule of their form tag | listed, B-102 |
+| F-15 | Low | high | yes | documentation quality | cmd/wanonymizer/input_docs_test.go:24 | doc-wrong: the comment of `mdBlocks` says that it returns slugs, but it returns the titles of the headings | listed |
+
 ## Decisions
 
 | ID | Decision | Why | Rejected alternative |
