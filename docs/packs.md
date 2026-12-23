@@ -1524,7 +1524,8 @@ for the five extension packs (each value and the risk that stays in
   `cards` lists whole), and the receipt URLs, the hosted voucher and
   instructions URLs, a cashtag, a tax ID, and the last 4 digits of an
   IBAN; in an event, empties the `next_action` of the event's object:
-  a Boleto's voucher PDF (`boleto_display_details.pdf`), the
+  a Boleto's voucher PDF and the number that pays it
+  (`boleto_display_details` `pdf` and `number`), the
   microdeposit verification page
   (`verify_with_microdeposits.hosted_verification_url`), the
   redirect URL with the intent's client secret
@@ -1550,9 +1551,11 @@ for the five extension packs (each value and the risk that stays in
   `multibanco_display_details.reference`,
   `oxxo_display_details.number`), and a bank transfer's reference
   (`display_bank_transfer_instructions.reference`), the code that
-  matches the transfer to the payment, while the account that receives
-  the transfer (`financial_addresses`) is kept and swept; empties the
-  `reference` of an
+  matches the transfer to the payment; in an event, also empties a bank
+  transfer's `financial_addresses` whole with `empty-all` on a recursive
+  path, as Stripe gives each customer a bank account of their own to
+  send the money to, but a street line in it gets the fixed street;
+  empties the `reference` of an
   order's `_stripe_multibanco` and the `client_secret` of the
   session's `wc_stripe_checkout_session`; removes its
   caches and transients and the plain-text `account_password` of older
@@ -1584,13 +1587,17 @@ for the five extension packs (each value and the risk that stays in
   IDs and secrets (also the `_production` and `_sandbox` ones of the
   2.x settings), the OAuth details, the reCAPTCHA secrets, and
   Express Checkout's API credentials, and in the session the checkout
-  form's `account_password` and nonces, the card and bank fields that
-  another payment form posts (the key-name patterns `*-card-number`,
-  `*-expiry`, `*-exp-month`, `*-exp-year`, `*-card-cvc`, `*-csc`,
-  `*-account-number`, `*-routing-number`: the card number, expiry, and
-  security code of WooCommerce's card form and of a SkyVerge framework
-  gateway's form, and the account and routing numbers of an eCheck
-  form; a card or bank field under any other name is only swept), and
+  form's `account_password` and nonces, the card, bank, and driver's
+  license fields that another payment form posts (the key-name patterns
+  `*-card-number`, `*-expiry`, `*-exp-month`, `*-exp-year`,
+  `*-card-cvc`, `*-csc`, `*-account-number`, `*-routing-number`,
+  `*-drivers-license-number`, `*-drivers-license-state`,
+  `*-check-number`: the card number, expiry, and security code of
+  WooCommerce's card form and of a SkyVerge framework gateway's form,
+  the account and routing numbers of an eCheck form, and the driver's
+  license number, its state, and the check number of a SkyVerge
+  framework gateway's eCheck form; a card, bank, or license field under
+  any other name is only swept), and
   each string of the payment source's `properties` (`empty-all`);
   removes the token, bearer,
   return-URL, and cart transients; writes the fixed date 1970-01-01

@@ -55,7 +55,7 @@ tables:
         wcs_paypal_credentials_error_affected_profiles:
           serialized:
             "*": empty
-        # The recipients of the six admin emails of Subscriptions, and the
+        # The recipients of the seven admin emails of Subscriptions, and the
         # CC and BCC of every Subscriptions email (WC_Email,
         # woocommerce_<id>_settings; Q-007 D-01, R-013), each a list of
         # addresses separated by commas, as WooCommerce's own: each address
@@ -95,15 +95,15 @@ tables:
             recipient: email-list
             cc: email-list
             bcc: email-list
-        # The payment retry email, the customer emails, and the gifting
-        # emails: their CC and BCC. A customer email sends to the
-        # subscription's customer, but its CC and BCC are the shop's
-        # addresses. The gifting email of a new recipient's account has
-        # the ID WCSG_Email_Customer_New_Account.
         woocommerce_payment_retry_settings:
           serialized:
+            recipient: email-list
             cc: email-list
             bcc: email-list
+        # The customer emails and the gifting emails: their CC and BCC. A
+        # customer email sends to the subscription's customer, but its CC
+        # and BCC are the shop's addresses. The gifting email of a new
+        # recipient's account has the ID WCSG_Email_Customer_New_Account.
         woocommerce_customer_processing_renewal_order_settings:
           serialized:
             cc: email-list

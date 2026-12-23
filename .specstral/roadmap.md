@@ -2,7 +2,6 @@
 
 ## Next
 
-- Quick: Payment pack gaps (B-071, B-072, B-073, B-074, B-075)
 - Quick: Older database versions (B-077)
 - Quick: Shorter README (B-078, B-081)
 - Quick: Recipes and plugin guide (B-082, B-083)
@@ -21,11 +20,6 @@
 ## Backlog
 
 - B-093: The README's `## Development` says that `make check` runs three memory tests without the race detector, but `make test-memory` runs 10 (`Makefile`): also those of the shop, held options, and forms; correct the list there (found by setup) (added 2026-12-22)
-- B-071: A Boleto's `next_action.boleto_display_details.number` (the digitable line that pays it) stays in a stored Stripe event, while its PDF and voucher URL are emptied; M-007's `stripe_next_action_urls_test.go:33` pins it as kept, so emptying it supersedes an M-007 AC (Q-007 F-02, pre-existing) (added 2026-12-21)
-- B-072: The Subscriptions admin email `payment_retry` (`woocommerce_payment_retry_settings`, extends `WC_Email_Failed_Order`) has no `recipient: email-list` rule, so its shop addresses are only swept; Q-007 gave it CC and BCC only (Q-007 AC-01 implementer) (added 2026-12-21)
-- B-073: The PayPal session's `account_username` gets the new login of its exact string; WordPress stores `sanitize_user()` of the typed name, so a name that it changed (an accent removed) gets a different new login than the users row; match the sanitized form (Q-007 F-10) (added 2026-12-21)
-- B-074: The PayPal session's checkout form can hold a SkyVerge-framework eCheck gateway's `wc-<id>-drivers-license-number`, `-drivers-license-state`, and `-check-number`, today only swept (Q-007 fix round 2) (added 2026-12-21)
-- B-075: Decide again on Q-007 D-02: a Stripe bank transfer's `financial_addresses` were kept as the shop's receiving account, but Stripe gives each customer its own virtual account number (an IBAN, a CLABE), which identifies the payer at Stripe and pays the open payment with the now emptied reference (Q-007 F-09, rejected by D-02) (added 2026-12-21)
 - B-045: Check that the Windows-only test `TestRootedPathWithNoDriveReadsTheDump/\dev\site.sql` (fe66966) runs and is not skipped: run the Windows CI job once with `-run` and read its log (M-011 F-13, closed in text, not proven) (added 2026-12-18)
 - B-044: A users table that a config sweeps whole (`action: sweep`), where the first pass stops partway through a row: the run still writes that row's earlier values before the stop, with the user unknown to the sweep; pre-existing before M-011 (M-011 fix round 1) (added 2026-12-18)
 - B-016: An email, phone, or token that the sweep's fit pass replaces in a JSON string written in mixed style (a raw é beside a `\u` escape, or a bare `/` beside `\/`) makes the walk write the whole string again, and that growth is not counted against the column; names go through `place()` since M-010's uat (F-50, F-51), the other kinds do not; also for names: a short name in a mixed-style string whose restyle costs more than emptying it frees is emptied unchecked (M-010 F-52), and a charset other than utf8 or latin1, or none declared, skips `place()`, so a known user's URL in a `\/` string goes over (M-010 F-53) (`internal/anonymize/sweep.go`, M-004 code) (added 2026-12-09)

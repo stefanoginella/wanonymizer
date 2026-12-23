@@ -89,8 +89,9 @@ func TestStripeCheckoutSessionClientSecretIsEmptied(t *testing.T) {
 // Android app values; and the Konbini (every store), Multibanco, and
 // OXXO voucher numbers. Each comes with the strings beside it that the
 // pack keeps: the action's type and Alipay's return URL. A bank
-// transfer's instructions keep the bank account that receives the
-// transfer (D-02).
+// transfer's instructions lose the bank account that receives the
+// transfer, which Stripe gives to one customer (Q-011.AC-01, whose D-02
+// replaces that part of Q-007 D-02).
 func q007NextActionProbes(n string) map[string][]stripeProbe {
 	const na = "notification/data/object/next_action/"
 	qr := func(typ, at, tag string, withData bool) []stripeProbe {
@@ -145,9 +146,9 @@ func q007NextActionProbes(n string) map[string][]stripeProbe {
 		},
 		"display_bank_transfer_instructions": {
 			{na + "type", "display_bank_transfer_instructions", probeKept},
-			{bank + "type", "iban", probeKept},
-			{bank + "iban/iban", "DE89370400440532013000", probeKept},
-			{bank + "iban/bic", "COBADEFFXXX", probeKept},
+			{bank + "type", "iban", probeEmptied},
+			{bank + "iban/iban", "DE89370400440532013000", probeEmptied},
+			{bank + "iban/bic", "COBADEFFXXX", probeEmptied},
 		},
 	}
 }
@@ -158,9 +159,10 @@ func q007NextActionProbes(n string) map[string][]stripeProbe {
 // shop's account: each value of q007NextActionProbes holds the empty
 // string, in extended_args (each action in a whole event, over 191
 // characters) and in args (each value alone, under 191 characters). The
-// action's type, Alipay's return URL, and the bank account of a bank
-// transfer keep their bytes, no original is in the output, and the sweep
-// changes nothing in the args, so each value is emptied by a rule.
+// bank account of a bank transfer is emptied too (Q-011.AC-01). The
+// action's type and Alipay's return URL keep their bytes, no original is
+// in the output, and the sweep changes nothing in the args, so each
+// value is emptied by a rule.
 func TestStripeNextActionPaymentValuesAreEmptied(t *testing.T) {
 	const hook = "wc_stripe_deferred_webhook"
 	const o = "notification/data/object/"
