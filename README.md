@@ -82,6 +82,21 @@ wanonymizer anonymize ~/wanonymizer/dump.sql -o ~/wanonymizer/out.sql
 rm ~/wanonymizer/dump.sql
 ```
 
+## Before you start the copy
+
+Turn off outgoing email, scheduled tasks, and payments before you open
+a page of the copy, and before the first `wp` command that loads
+WordPress, such as `wp search-replace`. The output still holds the
+site's scheduled tasks, its active plugins, and its live domain, so a
+copy that starts can send email, call a payment service, or send a
+request to the live site. In this order:
+
+1. [Turn off email, scheduled tasks, and payments](docs/restored-copy.md#turn-off-email-scheduled-tasks-and-payments):
+   the exact lines, and what they do not stop.
+2. [Change the site domain](docs/restored-copy.md#the-site-domain).
+3. [Set a password](docs/restored-copy.md#logging-in-after-an-import), as
+   no password of the dump works in the copy.
+
 ## Documentation
 
 - [Install](docs/install.md): each way to install the tool, how to
@@ -99,8 +114,9 @@ rm ~/wanonymizer/dump.sql
 - [The sweep](docs/sweep.md): what the sweep finds in the values that no
   rule changes, and what it does not find.
 - [The report](docs/report.md): what the text and the JSON report list.
-- [A restored copy](docs/restored-copy.md): the site domain, and how to
-  log in after an import.
+- [A restored copy](docs/restored-copy.md): how to turn off email,
+  scheduled tasks, and payments, the site domain, and how to log in
+  after an import.
 - [Packs and the project config](docs/packs.md): every key of the pack
   format and of the project config, with examples.
 - [Development](docs/development.md): how to build and check the tool.
