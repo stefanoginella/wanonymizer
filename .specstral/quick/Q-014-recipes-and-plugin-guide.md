@@ -3,8 +3,10 @@ id: Q-014
 title: recipes and plugin guide
 type: docs
 rigor: lean
-status: building
+status: done
 spec_hash: 86ac414a83c5c3cbfc9fa6a63097987df5e2cd900bb841a2b56d0cf1ec5667c5
+changelog:
+  - "Added: Two pages in `docs/`: recipes with every step from the export to a copy that is safe to open, for six common cases, and a guide to write rules for a plugin, for one site or as a built-in pack. The docs also give the right commands to change the domain of a network."
 ---
 
 ## Spec
@@ -27,7 +29,7 @@ quick
 - [x] AC-02: docs/plugin-guide.md, from finding the data to checking the result (f01870a; one made-up plugin through every step, with the real output of the tool)
 - [x] AC-03: docs/plugin-guide.md, from a config to a built-in pack and a pull request (2c50e7c; the steps followed with a made-up pack in a worktree: its test passes, and fails for each replacing rule set to `keep`)
 - [x] review (lean, lens set docs, 1 reviewer: 8 findings, 5 Medium and 3 Low; fix round 1: 058f905; re-review 1 closed them and found F-09; fix round 2: 0a093a0; re-review 2 closed it, no new finding)
-- [ ] verify
+- [x] verify (`make check` passed: exit 0, started at 660dc37, the doc tests again at 0a093a0; the 3 YAML examples load with `--config`; README.md has 200 lines and links to both pages, docs/packs.md to the guide; AC-01 to AC-03 read against the pages; Definition of Done: no rule changed, so no new golden dump; CI of draft PR #26, run 51415178685 at 6908f90: green, the Markdown-only path; skipped: `scp` and `ssh` to a real server, no such server; the restart of the multisite recipe with active plugins, checked by reading only)
 
 ## Findings
 
