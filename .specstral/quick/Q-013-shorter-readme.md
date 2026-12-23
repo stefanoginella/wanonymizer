@@ -48,6 +48,7 @@ quick
 | F-13 | Medium | high | yes | documentation quality | cmd/wanonymizer/testdata/uat/M-004.AC-08-import-check.md:44 | doc-wrong: the checklist of M-004 expects that a WPForms entry keeps its name and a digit-only phone, as the sweep does; since M-008 the WPForms pack replaces both | listed, B-102 |
 | F-14 | Low | high | yes | documentation quality | cmd/wanonymizer/testdata/uat/M-004.AC-08-import-check.md:33 | doc-wrong: the same checklist expects name hints on Flamingo's fields, which since M-008 take the rule of their form tag | listed, B-102 |
 | F-15 | Low | high | yes | documentation quality | cmd/wanonymizer/input_docs_test.go:24 | doc-wrong: the comment of `mdBlocks` says that it returns slugs, but it returns the titles of the headings | listed |
+| F-16 | Medium | high | no | spec/intent | docs/restored-copy.md:65 | ac-not-met: the page does not say that must-use plugins run also with `--skip-plugins`, and that step 3 neither lists nor turns them off; a payment plugin in a copied `mu-plugins` folder still runs (re-review 1) | fixed in 548e104 (confirmed with a must-use plugin whose cURL request went out in each command of step 3; the fix also covers drop-in files and the code of the theme, which its verifier found) |
 
 ## Decisions
 
