@@ -229,7 +229,8 @@ func TestDefaultRunRemovesTheSecretRowsOfSitemeta(t *testing.T) {
 	q004AssertRow(t, "wp_sitemeta", rows, fmt.Sprint(len(q004SecretKeys)+6), "2", "'site_name'", "'Kcnry Network Two'")
 }
 
-// Q-004.AC-02, edge: with --prefix wp_2_, the options of the main site
+// Q-010.AC-01 (supersedes Q-004.AC-02), edge: with --prefix wp_2_, the
+// options of the main site
 // (wp_options), of a third site (wp_3_options), and the network's
 // sitemeta are tables of another prefix: each loses the row of every
 // key of the shared secret list, and keeps its other rows as before:

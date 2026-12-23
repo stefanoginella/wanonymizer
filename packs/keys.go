@@ -167,7 +167,7 @@ func (k *Keys) Addresses() []Address { return k.addresses }
 // of the packs (M-006 D-02).
 func (k *Keys) Rule(table, key string) (KeyRule, bool) {
 	key = LowerASCII(key)
-	prefix := strings.TrimSuffix(LowerASCII(table), k.suffix)
+	prefix := k.prefix(table)
 	for i := range k.tiers {
 		if r, ok := k.tiers[i].rule(prefix, key); ok {
 			return r, true
@@ -181,8 +181,14 @@ func (k *Keys) Rule(table, key string) (KeyRule, bool) {
 // false when no rule of the config matches it: a config key rule takes
 // the key from a forms block of the packs too (M-008 F-18).
 func (k *Keys) ConfigRule(table, key string) (KeyRule, bool) {
-	prefix := strings.TrimSuffix(LowerASCII(table), k.suffix)
-	return k.tiers[0].rule(prefix, LowerASCII(key))
+	return k.tiers[0].rule(k.prefix(table), LowerASCII(key))
+}
+
+// prefix returns the prefix of the dump table named table, which
+// {prefix} stands for: its name in ASCII lower case without the pack
+// table's suffix.
+func (k *Keys) prefix(table string) string {
+	return strings.TrimSuffix(LowerASCII(table), k.suffix)
 }
 
 // all returns every rule of the keys.

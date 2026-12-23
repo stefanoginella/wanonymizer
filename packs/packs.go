@@ -398,9 +398,10 @@ var userOnlyRules = map[Rule]bool{Nickname: true}
 type Pack struct {
 	tables []*Table
 	names  []string // the names of the built-in packs that it holds (Names)
-	// secrets: core.yaml's list of WordPress secrets (secrets.go), nil
-	// for a pack of Load or LoadWithConfig.
-	secrets *secrets
+	// base: the packs as they load without a project's config, whose key
+	// rules OtherPrefixKeys gives beside the config's; nil for a pack of
+	// Load.
+	base *Pack
 }
 
 // Names returns the names of the built-in packs that the pack holds, as
@@ -779,7 +780,8 @@ func Builtin() (*Pack, error) {
 	if err != nil {
 		return nil, err
 	}
-	return p, p.withSecrets(docs[0].data)
+	p.base = p
+	return p, nil
 }
 
 // BuiltinWithConfig returns the built-in packs, loaded as Builtin loads
@@ -792,11 +794,7 @@ func BuiltinWithConfig(config []byte) (*Pack, []Override, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	p, ov, err := load(append(docs, packDoc{data: config, config: true}))
-	if err != nil {
-		return nil, nil, err
-	}
-	return p, ov, p.withSecrets(docs[0].data)
+	return load(append(docs, packDoc{data: config, config: true}))
 }
 
 // builtinDocs returns the built-in packs in their load order, that of
@@ -1121,11 +1119,16 @@ func load(docs []packDoc) (*Pack, []Override, error) {
 	var tables []*Table            // the table of each file
 	var overrides []Override       // the rules that the config replaced
 	var beside []*Table            // the config tables beside the pack table of their suffix
+	var base *Pack                 // with the config, the packs before it (Pack.base)
 	bySuffix := map[string][]int{} // the files of earlier packs by suffix in lower case
 	for _, d := range docs {
 		var packTables []*Table // with the config, the tables of the packs before it
 		if d.config {
+			// The config changes none of these tables: a table that it
+			// merges into is built anew and takes the place of the pack's
+			// in tables.
 			packTables = slices.Clone(tables)
+			base = &Pack{tables: packTables}
 		}
 		var f packFile
 		if err := yaml.Load(d.data, &f, yaml.WithKnownFields(), yaml.WithUniqueKeys()); err != nil {
@@ -1260,7 +1263,7 @@ func load(docs []packDoc) (*Pack, []Override, error) {
 		}
 		return strings.Compare(a.What, b.What)
 	})
-	return &Pack{tables: append(tables, beside...), names: docNames(docs)}, overrides, nil
+	return &Pack{tables: append(tables, beside...), names: docNames(docs), base: base}, overrides, nil
 }
 
 // docNames returns the names of the built-in packs of docs in the order

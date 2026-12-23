@@ -7,7 +7,8 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
 )
 
-// Q-004.AC-02, edge (review finding F-16): with --prefix wp_2_, the options table of another
+// Q-010.AC-01 (supersedes Q-004.AC-02), edge (review finding F-16):
+// with --prefix wp_2_, the options table of another
 // prefix written one row per INSERT (mysqldump --skip-extended-insert),
 // and in several INSERTs of one table: an INSERT whose every row is a
 // secret leaves no statement and no stray "VALUES ;", and the kept rows

@@ -2,7 +2,8 @@ package main
 
 import "testing"
 
-// Q-004.AC-02, edge (review finding F-13): with --prefix wp_2_, an
+// Q-010.AC-01 (supersedes Q-004.AC-02), edge (review finding F-13):
+// with --prefix wp_2_, an
 // options INSERT of another prefix whose column list leaves out
 // option_id: the key column is option_name by the INSERT's list, not by
 // the CREATE TABLE order, so the secret row leaves and the row whose

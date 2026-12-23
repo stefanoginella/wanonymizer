@@ -5,7 +5,8 @@ import (
 	"testing"
 )
 
-// Q-004.AC-02, edge (review findings F-12, F-17, F-18): a --prefix wp_2_
+// Q-010.AC-01 (supersedes Q-004.AC-02), edge (review findings F-12,
+// F-17, F-18): a --prefix wp_2_
 // run with a project config (--config, a rule of an unrelated plugin
 // key) on a multisite dump still removes the secret rows of the options
 // and sitemeta tables of another prefix, and keeps their other rows; the

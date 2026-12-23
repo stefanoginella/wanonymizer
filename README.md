@@ -156,7 +156,7 @@ Flags:
   `--style synthetic` it changes nothing: the output and the report
   are the same, byte for byte, as without it. Any other value, such as
   `FR`, `fr_FR`, or `de`, is a usage error.
-- `--prefix PREFIX`: apply the rules only to the core tables of
+- `--prefix PREFIX`: apply the rules in full only to the core tables of
   PREFIX, such as `wp_` or `wp_2_`: the tables named PREFIX plus a core
   table's name, such as `wp_2_posts`, and the same for the tables of
   WooCommerce and its extensions, such as `wp_2_wc_orders`. Without it,
@@ -173,13 +173,31 @@ Flags:
   such as each `user_email`, which a name hint covers, and each
   `user_pass`, which the password hint `pass` empties. The options and
   `sitemeta` tables of another prefix, such as `wp_options` and
-  `wp_sitemeta` with `--prefix wp_2_`, still lose the rows of the
-  WordPress secrets: the keys and salts, such as `auth_key` and
-  `nonce_salt`, `secret_key`, the recovery mode key, salt, and tokens,
-  and `mailserver_pass`. Their other rows are kept and swept, and the
-  report counts the removed rows under the table without a rule. Add
-  `--strict` to remove every row of these tables. The comment authors of
-  `wp_2_comments` get names of their own (see
+  `wp_sitemeta` with `--prefix wp_2_`, still lose the secrets that the
+  built-in rules take out. A row whose key a built-in rule removes is
+  removed, such as `auth_key`, `mailserver_pass`, `delete_blog_hash`,
+  and each transient. A value, or a field inside a value, that a
+  built-in rule empties is emptied, such as `rg_gforms_key`. The rules
+  that replace a value do not apply there: `admin_email` and
+  `site_admins` get only what the sweep finds. With `--config`, the key
+  rules of the config that remove or empty apply there too: those under
+  `suffix: options` or `suffix: sitemeta`, and those under a longer
+  suffix that the table's name ends in, such as `wp_options`. The config
+  turns no built-in rule off there, with one exception: a config table
+  whose suffix plus PREFIX is the exact name of the table, such as
+  `suffix: 2_options` with `--prefix wp_` for `wp_2_options`, rules that
+  table in full, so `action: keep` there keeps its secrets (see
+  [How a dump table gets its rules](docs/packs.md#how-a-dump-table-gets-its-rules)).
+  Every other row is kept and swept.
+  The sweep reads the name of a key that no built-in rule
+  names, so it empties the value of `acme_api_key` (see
+  [Name hints](#name-hints)). The report counts the removed rows under
+  the table without a rule, and each value that a rule changes there as
+  a name hint. A value that the rule of one of its fields cannot read is
+  emptied too: the report counts it as an unreadable value, by table and
+  column and not by key, and not as a name hint. Add `--strict` to
+  remove every row of these tables. The
+  comment authors of `wp_2_comments` get names of their own (see
   [The first pass and the names](#the-first-pass-and-the-names)), and only
   the users tables of PREFIX give known users to the sweep.
 - `--report FILE`: also write the run report to FILE as JSON. The file
@@ -550,8 +568,9 @@ integer keys. The one field that may take any shape is
 it is emptied, at any depth, and its keys, numbers, booleans, and
 nulls stay, so its list keeps its elements. A field that is missing,
 `NULL`, or a boolean changes nothing. The run goes on,
-and the report counts these values by table and key. WordPress reads
-an empty value as a missing one.
+and the report counts these values by table and key. With `--prefix`,
+in the options and `sitemeta` tables of another prefix, it counts them by
+table and column. WordPress reads an empty value as a missing one.
 
 ### What a run changes in a WooCommerce shop
 
@@ -1499,8 +1518,8 @@ A run stops with exit 1 when the input holds:
   `user_id` of a comment), take more
   than 64 MiB; with `--prefix`, a row of an options or sitemeta table
   of another prefix whose values before its key column take more than
-  64 MiB, since the run holds the row until its key tells whether it is
-  a WordPress secret (only a column order that puts the value before
+  64 MiB, since the run holds the row until its key tells what happens
+  to its value (only a column order that puts the value before
   the key, in the `INSERT` column list or the `CREATE TABLE`, does
   that); or an `INSERT` whose bytes outside its rows, before a
   row that stays, take more than 64 MiB. So a posts row whose values
@@ -1556,8 +1575,11 @@ sweep:
   theme's table, or, with `--prefix`, a core table of another prefix:
   the rows are kept, and each value is swept with its column's name;
   but an options or sitemeta table of another prefix, such as
-  `wp_options` with `--prefix wp_2_`, first loses the rows of the
-  WordPress secrets (see `--prefix` in [anonymize](#anonymize));
+  `wp_options` with `--prefix wp_2_`, first loses the rows and values
+  that the built-in rules and the config's rules remove or empty (see
+  `--prefix` in [anonymize](#anonymize)), and each other value of its keys
+  is swept with its key's name, or with no name when a built-in rule names the
+  key;
 - the rows of each key without a rule in each table of keys (usermeta,
   commentmeta, options, postmeta, termmeta, sitemeta, and blogmeta):
   the rows are kept, and each value is swept with its key's name;
@@ -2061,12 +2083,13 @@ failed run prints only its error. The report lists:
   (see below), each with its rows and, without `--strict`, the values
   that each detector changed in them;
 - each table without a rule, with the rows removed (without
-  `--strict`, none, but for the rows of the WordPress secrets that,
-  with `--prefix`, an options or sitemeta table of another prefix
-  loses), and, without `--strict`, the rows swept and the values
-  that each detector changed; a table whose whole-table choice is
-  `sweep` and that no rule names is listed the same way, with its rows
-  swept also with `--strict`;
+  `--strict`, none, but for the rows that a built-in rule or a config
+  rule removes, with `--prefix`, from an options or sitemeta table of
+  another prefix), and, without `--strict`, the rows swept and the
+  values that each detector changed (a value that such a rule changes in
+  such a table of another prefix counts as a name hint); a table whose
+  whole-table choice is `sweep` and that no rule names is listed the
+  same way, with its rows swept also with `--strict`;
 - the values emptied because they could not be read, by table and key
   or column (see
   [Values inside PHP-serialized data](#values-inside-php-serialized-data)
@@ -2188,8 +2211,8 @@ With `--report FILE`, the JSON report holds the facts of the text
 report but four, under the keys below. It has no key for whether the
 run had `--strict` (the run's `not_checked` lines show it; rows removed
 from a table without a rule do not, since with `--prefix` an options or
-sitemeta table of another prefix loses the rows of the WordPress
-secrets also without `--strict`), none for how many values `--strict` emptied in each column
+sitemeta table of another prefix loses the rows that a built-in rule or
+a config rule removes also without `--strict`), none for how many values `--strict` emptied in each column
 (a column that it emptied is listed under `emptied`, and those of a
 table of keys in a `not_checked` line), none for the rows of a
 table of keys swept without a rule in all (`keys_without_rule` and
@@ -2212,13 +2235,15 @@ table and its choice). The keys:
   column list and no `CREATE TABLE` before it, is named by its place
   in the row, such as `(value 2)`;
 - `tables_without_rule`, each with `name` and `rows_removed`, which,
-  with `--prefix`, also without `--strict`, counts the rows of the
-  WordPress secrets that an options or sitemeta table of another prefix
-  lost;
+  with `--prefix`, also without `--strict`, counts the rows that a
+  built-in rule or a config rule removed from an options or sitemeta
+  table of another prefix;
 - `swept_tables`, each with `name`, `rows`, and `values_changed`
   (with `--strict`, only the tables whose whole-table choice is
   `sweep`; a run with one also keeps the `not_checked` line on the hex
-  and bit literals that the sweep does not read);
+  and bit literals that the sweep does not read); with `--prefix`, the
+  `name_hint` of an options or sitemeta table of another prefix also
+  counts the values that a built-in rule or a config rule changed there;
 - `swept_columns`, each with `table`, `column`, `rows`, and
   `values_changed`: the columns that no rule names and those whose rule
   keeps their values;

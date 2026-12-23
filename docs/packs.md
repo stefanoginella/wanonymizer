@@ -196,20 +196,54 @@ rules this way. A config suffix that ends in a built-in suffix, such as
 `acme_postmeta` or `wp_users`, takes the dump tables that it fits from
 the built-in table, whole: none of the built-in table's rules applies
 to them. The report names the built-in table as taken by the config's
-suffix, whatever the dump holds: with `--prefix`, a full-name suffix
-such as `wp_users` fits no table, since only PREFIX plus the suffix
-fits (see
-[Taking a built-in table whole](#taking-a-built-in-table-whole)).
+suffix, whatever the dump holds (see
+[Taking a built-in table whole](#taking-a-built-in-table-whole)). With
+`--prefix`, a full-name suffix such as `wp_users` fits no table, since
+only PREFIX plus the suffix fits. The key rules of a full-name suffix
+such as `wp_options` can still remove or empty values in the options and
+sitemeta tables of another prefix, as described next.
 
 A dump table that no pack table fits has no rule: its rows are kept and
 swept, or removed with `--strict`. One exception: with `--prefix`, an
 options or sitemeta table of another prefix, such as `wp_options` with
-`--prefix wp_2_`, also loses the rows of the WordPress secrets (the
-keys and salts, `secret_key`, the recovery mode key, salt, and tokens,
-and `mailserver_pass`). That list is the core pack's own, not the key
-rules of a config: a config's key rules neither add a key to it nor
-take one out. A dump table whose name ends in a
-suffix but whose columns the dump does not give (an `INSERT` without a
+`--prefix wp_2_`, also follows the key rules that take a value out:
+those of the built-in packs, and those of each config table that fits
+the dump table. A config table fits when all of these are true:
+
+- its suffix is `options` or `sitemeta`, or a longer suffix that takes
+  the built-in table, such as `wp_options` or `2_options`;
+- the name of the dump table ends in its suffix;
+- the dump table holds its `match` columns; and
+- its `key` and `value` columns are those of the built-in table.
+
+A rule `remove` removes the row, the rules `empty` and `empty-all` empty
+the value or the field, and `empty-list` makes it `[]`. No other rule
+applies there: a value or a field that such a rule names is only swept.
+The sweep reads the name of a key that no built-in rule names, and no
+name for a key that one names. The report still lists the table as a
+table without a rule.
+
+Where several of these rules name one key, a built-in rule and the rules
+of one or more config tables, the strongest one applies: `remove`, then
+`empty`, then `empty-list`, then the rules of fields. The rules that
+empty a field apply together. Where two of them name the same field,
+`empty` wins over `empty-list`. When two rules each empty a field, and
+one reads the value as `serialized` and the other as `json`, the value
+is emptied whole.
+
+A config turns no built-in rule off in such a table: not with a key rule
+such as `auth_key: keep`, and not with a whole-table choice on
+`options`, `sitemeta`, or a longer suffix such as `wp_options`. The key
+rules that stand beside such a choice (`action: sweep`) apply there too.
+
+There is one case where a config does turn the built-in rules off: PREFIX
+plus the suffix of the config table is the exact name of the dump table.
+For example, with `--prefix wp_`, the config table `suffix: 2_options`
+fits `wp_2_options`. Such a config table rules the dump table in full,
+and no built-in rule applies, so `action: keep` there keeps its secrets.
+
+A dump table whose name ends in a suffix but whose columns the dump
+does not give (an `INSERT` without a
 column list, and no `CREATE TABLE` before it) stops the run, since the
 tool cannot tell whether the rules apply. A table with an `action` and
 no `match` or column rules (a config `action` on a built-in suffix
@@ -973,12 +1007,19 @@ replaces the built-in one:
   `column postcode`;
 - `locations`.
 
+With `--prefix`, a replaced built-in key rule that removes or empties
+still applies in the options and sitemeta tables of another prefix (see
+[How a dump table gets its rules](#how-a-dump-table-gets-its-rules)).
+
 A config table with an `action` on a built-in suffix adds nothing to
 the built-in table: it takes it whole (see
 [Taking a built-in table whole](#taking-a-built-in-table-whole)).
 
 The report names each built-in rule that the config replaced, by the
-table's suffix and what it ruled:
+table's suffix and what it ruled. With `--prefix`, a key rule that this
+list names, and that removes or empties, still applies in the options and
+sitemeta tables of another prefix (see
+[How a dump table gets its rules](#how-a-dump-table-gets-its-rules)).
 
 - `column <column>` and `key <key>`, such as `column comment_agent`;
 - `key <built-in key> for <config key>`, for a built-in key rule that a
@@ -1102,7 +1143,13 @@ config suffix that takes it, among the built-in rules replaced. The
 line names what the config takes, whatever the dump holds: it comes
 from the config's suffixes, also when no dump table is taken, such as
 a full-name suffix like `wp_users` under `--prefix`, which fits no
-table:
+table. With `--prefix`, the line does not cover the options and sitemeta
+tables of another prefix: the built-in rules that remove or empty still
+apply there. They do not apply in a dump table whose name is exactly
+PREFIX plus the config suffix, such as `wp_2_options` for
+`suffix: 2_options` with `--prefix wp_` (see
+[How a dump table gets its rules](#how-a-dump-table-gets-its-rules)).
+For example:
 
 ```yaml wanonymizer.yaml
 format: 1

@@ -49,7 +49,7 @@ Flags:
                        logins and emails made from them: en (the
                        default), fr, or es; it changes nothing with
                        --style synthetic
-      --prefix PREFIX  apply the rules only to the tables of PREFIX
+      --prefix PREFIX  apply the rules in full only to the tables of PREFIX
       --report FILE    also write the run report to FILE as JSON
       --config FILE    also apply the project config FILE, and the
                        lists of its local file beside it, such as
