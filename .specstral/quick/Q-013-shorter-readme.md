@@ -3,7 +3,7 @@ id: Q-013
 title: shorter README
 type: docs
 rigor: strict
-status: building
+status: done
 spec_hash: 7e77e73674f1ebfae5dc7dc2e4841374c7f3a4b0b708885262c2e398fe8c5955
 changelog:
   - "Changed: The README is now short: what the tool does, install, a first run, and what stays in the output. The reference moved to pages in `docs/`, and a new part tells how to turn off email, scheduled tasks, and payments in a restored copy."
@@ -29,7 +29,7 @@ quick
 - [x] AC-03: how to turn off email, scheduled tasks, and payments, tried on a test site (db96e16; each line run without and with its effect, then the whole page once in order, on WordPress 7.2 and WooCommerce 11.4.1: [R-017](../research/R-017-restored-copy-off-switches-runs.md), which corrects one finding of R-016)
 - [x] AC-01: README.md in at most 200 lines (63132d9: 200 lines, read from the top; its values and report lines come from one real run on a made-up dump)
 - [x] review (lenses of a docs unit, spec/intent and documentation quality; the other lenses do not apply to docs; 16 findings, 5 Medium of this unit confirmed by a verifier each; fix round 1: 710cfd4, 40f76ee, f6ab4e8, e0ad3fd; fix round 2: 548e104; both re-reviews closed their findings)
-- [ ] verify
+- [x] verify (checker at 0111aa7: every part of `make check` passed; the Definition of Done met, only comments changed outside the tests; AC-01 to AC-03 read against README.md and docs/, 1,106 old sentences, rows, and lines compared with no lost fact, 215 relative links and none broken, `php -l` clean; the WordPress runs are in R-017 and [R-018](../research/R-018-restored-copy-network-and-must-use-runs.md); CI of draft PR #25, run 51351917649 at 395d6b5: every job green)
 
 ## Findings
 
