@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -341,15 +340,15 @@ func TestWooCommerceNamesFollowTheOrderCustomer(t *testing.T) {
 	}
 }
 
-// M-005.AC-02 (D-08, D-11, I-001 D-16, report D-17): the README names
-// each fixed value word for word in a code span: the street value, the
-// company value, the city value, and the second city value used when a
-// tax rate of the shop names the first.
-func TestWooCommerceFixedValuesAreTheOnesTheReadmeNames(t *testing.T) {
-	spans := backtickSpans(readFile(t, filepath.Join("..", "..", "README.md")))
+// M-005.AC-02 (D-08, D-11, I-001 D-16, report D-17): docs/woocommerce.md
+// names each fixed value word for word in a code span: the street value,
+// the company value, the city value, and the second city value used when
+// a tax rate of the shop names the first.
+func TestWooCommerceFixedValuesAreTheOnesTheDocsName(t *testing.T) {
+	spans := backtickSpans([]byte(readDoc(t, "docs", "woocommerce.md")))
 	for _, v := range []string{exampleStreet, exampleCompany, exampleCity, sampleCity} {
 		if !slices.Contains(spans, v) {
-			t.Errorf("README.md does not name the fixed value %q in a code span", v)
+			t.Errorf("docs/woocommerce.md does not name the fixed value %q in a code span", v)
 		}
 	}
 }

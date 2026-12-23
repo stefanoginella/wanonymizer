@@ -44,7 +44,7 @@ var wooEmailIDs = []string{
 }
 
 // F-50: the recipient, cc, and bcc of every core email's settings
-// (README "each address on its own", D-45) are lists of addresses: each
+// (docs/woocommerce.md "each address on its own", D-45) are lists of addresses: each
 // address gets its own run replacement, the one that the from and
 // reply-to options of the same address get, the ", " kept. The lists
 // hold .test addresses, which the sweep keeps, so a field that no

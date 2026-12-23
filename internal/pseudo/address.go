@@ -18,7 +18,7 @@ import (
 // D-12). An empty original gives an empty value.
 
 // The fixed values of the address rules (report D-17), the same in every
-// locale; the README names them.
+// locale; docs/woocommerce.md names them.
 const (
 	FixedStreet  = "1 Example Street" // every non-empty street line
 	FixedCompany = "Example Company"  // every non-empty company (D-08)

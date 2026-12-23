@@ -21,7 +21,7 @@ const (
 	hintAddress                   // a part of a postal address or a birth date: emptied
 )
 
-// nameHints is the name-hint list of D-04, the one that the README
+// nameHints is the name-hint list of D-04, the one that docs/sweep.md
 // prints. A hint matches a name that holds its words (see words) as a
 // run of whole words, unless the name names a setting (setting, D-32),
 // so that a setting such as email_type or force_from_email keeps its
@@ -97,7 +97,8 @@ var hintWords = func() [len(nameHints)][]string {
 // first_name_label, and woocommerce_email_from_name hold hint words and
 // keep their values. A setting word that also ends a name hint (name)
 // names a setting only when no name hint ends the name, so first_name
-// and your_name keep their hints. The README prints the same list.
+// and your_name keep their hints. docs/sweep.md prints the
+// same list.
 var settingWords = map[string]bool{
 	"type": true, "types": true, "enable": true, "enabled": true,
 	"disable": true, "disabled": true, "required": true, "visibility": true,
@@ -117,8 +118,8 @@ var settingWords = map[string]bool{
 // flagEnds are the last words of a name that make it name a setting only
 // when its kind is no secret or address part (D-35, D-37, F-80):
 // from_email_force and prevent_sender_email_override hold a flag, while
-// api_key_override and secret_key_only hold a secret. The README prints
-// the same list.
+// api_key_override and secret_key_only hold a secret. docs/sweep.md
+// prints the same list.
 var flagEnds = map[string]bool{"override": true, "force": true, "only": true}
 
 // leadWords are the words that, before the first name hint of a name
@@ -126,8 +127,8 @@ var flagEnds = map[string]bool{"override": true, "force": true, "only": true}
 // data (D-35, D-37, F-79): force_from_email and validation-email hold a
 // flag or a message, while default_password and hide_my_site_password
 // hold a secret. Words that come before a field of data (send in
-// send_to_email, notify in admin_notify_email) are not on it. The README
-// prints the same list.
+// send_to_email, notify in admin_notify_email) are not on it.
+// docs/sweep.md prints the same list.
 var leadWords = map[string]bool{
 	"allow": true, "default": true, "disable": true, "enable": true,
 	"force": true, "generate": true, "hide": true, "invalid": true,
@@ -138,7 +139,7 @@ var leadWords = map[string]bool{
 // NameHints returns the name-hint list of D-04: the names that, as
 // whole words of a column, key, or field name that names no setting
 // (D-32), give the field their kind's replacement whatever its value.
-// The README prints the same list.
+// docs/sweep.md prints the same list.
 func NameHints() []string {
 	out := make([]string, len(nameHints))
 	for i, h := range nameHints {

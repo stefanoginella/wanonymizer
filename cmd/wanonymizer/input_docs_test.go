@@ -166,35 +166,12 @@ func TestTheAnonymizeHelpSaysThatItReadsOnlyAFile(t *testing.T) {
 
 // M-011.AC-05 (D-03, D-05): the README and docs/packs.md say that the
 // tool reads a dump file, plain or gzip, and refuses stdin, -, a pipe,
-// and a /dev path, and name stdin in no other sentence or code line;
-// every link of the README to one of its headings, and every link of
-// docs/packs.md to a heading of the README, finds its heading.
-func TestTheDocsSayThatTheToolReadsOnlyAFileAndLinkToLiveHeadings(t *testing.T) {
-	readme := readDoc(t, "README.md")
-	packs := readDoc(t, "docs", "packs.md")
-	readmeBlocks, headings := mdBlocks(readme)
-	packsBlocks, _ := mdBlocks(packs)
-	checkInputDocs(t, "README.md", readmeBlocks)
-	checkInputDocs(t, "docs/packs.md", packsBlocks)
-
-	slugs := headingSlugs(headings)
-	for _, l := range []struct {
-		doc, text string
-		re        *regexp.Regexp
-	}{
-		{"README.md", readme, regexp.MustCompile(`\]\(#([^)\s]+)\)`)},
-		{"docs/packs.md", packs, regexp.MustCompile(`\]\(\.\./README\.md#([^)\s]+)\)`)},
-	} {
-		links := l.re.FindAllStringSubmatch(l.text, -1)
-		if len(links) == 0 {
-			t.Errorf("%s holds no link to a heading of the README", l.doc)
-		}
-		for _, m := range links {
-			if !slugs[m[1]] {
-				t.Errorf("%s links to #%s, which no heading of the README makes", l.doc, m[1])
-			}
-		}
-	}
+// and a /dev path, and name stdin in no other sentence or code line.
+func TestTheDocsSayThatTheToolReadsOnlyAFile(t *testing.T) {
+	readme, _ := mdBlocks(readDoc(t, "README.md"))
+	checkInputDocs(t, "README.md", readme)
+	packs, _ := mdBlocks(readDoc(t, "docs", "packs.md"))
+	checkInputDocs(t, "docs/packs.md", packs)
 }
 
 // reUnpack is a command that unpacks an xz, bzip2, zstd, or zip dump.

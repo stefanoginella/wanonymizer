@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// reProduct is a database product as the README names it.
+// reProduct is a database product as docs/input.md names it.
 var reProduct = regexp.MustCompile(`\b(MySQL|MariaDB)\b`)
 
 // versionsOf returns the text that follows each naming of product in s,
@@ -33,12 +33,12 @@ func holdsAll(s string, res ...*regexp.Regexp) bool {
 	return !slices.ContainsFunc(res, func(re *regexp.Regexp) bool { return !re.MatchString(s) })
 }
 
-// Q-012.AC-04 (constitution: the README matches the behavior): the place
-// of the README that says which dumps the tool reads names MySQL 5.7 and
-// 8.0 and MariaDB 10.6 and 10.11 beside the versions that it named
-// before.
-func TestQ012TheReadmeNamesTheOlderVersionsWhoseDumpsTheToolReads(t *testing.T) {
-	blocks, _ := mdBlocks(readDoc(t, "README.md"))
+// Q-013.AC-02 (supersedes Q-012.AC-04; constitution: the docs match the
+// behavior): the place of docs/input.md that says which dumps the tool
+// reads names MySQL 5.7 and 8.0 and MariaDB 10.6 and 10.11 beside the
+// newer versions.
+func TestTheInputDocsNameTheOlderVersionsWhoseDumpsTheToolReads(t *testing.T) {
+	blocks, _ := mdBlocks(readDoc(t, "docs", "input.md"))
 	reads := regexp.MustCompile(`(?i)\breads?\b`)
 	dumps := regexp.MustCompile(`(?i)\bdumps?\b`)
 	named := slices.ContainsFunc(blocks, func(b mdBlock) bool {
@@ -59,16 +59,17 @@ func TestQ012TheReadmeNamesTheOlderVersionsWhoseDumpsTheToolReads(t *testing.T) 
 		return true
 	})
 	if !named {
-		t.Error("no part of the README that says which dumps the tool reads names MySQL 5.7, 8.0, 8.4, and 9.x and MariaDB 10.6, 10.11, 11.4, and 11.8")
+		t.Error("no part of docs/input.md that says which dumps the tool reads names MySQL 5.7, 8.0, 8.4, and 9.x and MariaDB 10.6, 10.11, 11.4, and 11.8")
 	}
 }
 
-// Q-012.AC-04 (D-01): the README says that the partition rule is the
-// conditional comment that passes inside a CREATE TABLE, and that a table
-// partitioned by a text column that the run changes may not import.
-func TestQ012TheReadmeNamesThePartitionRuleAndItsLimit(t *testing.T) {
+// Q-013.AC-02 (supersedes Q-012.AC-04; Q-012 D-01): docs/input.md says
+// that the partition rule is the conditional comment that passes inside a
+// CREATE TABLE, and that a table partitioned by a text column that the
+// run changes may not import.
+func TestTheInputDocsNameThePartitionRuleAndItsLimit(t *testing.T) {
 	var parts []string
-	for _, b := range markdownBlocks(strings.Split(readDoc(t, "README.md"), "\n")) {
+	for _, b := range markdownBlocks(strings.Split(readDoc(t, "docs", "input.md"), "\n")) {
 		parts = append(parts, strings.Join(strings.Fields(b), " "))
 	}
 	for _, c := range []struct {
@@ -91,7 +92,7 @@ func TestQ012TheReadmeNamesThePartitionRuleAndItsLimit(t *testing.T) {
 		}},
 	} {
 		if !slices.ContainsFunc(parts, func(p string) bool { return holdsAll(p, c.facts...) }) {
-			t.Errorf("no paragraph, list item, or table row of the README %s", c.what)
+			t.Errorf("no paragraph, list item, or table row of docs/input.md %s", c.what)
 		}
 	}
 }

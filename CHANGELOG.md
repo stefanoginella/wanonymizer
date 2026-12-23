@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-23
+
+A documentation release: the README is now a short start page, and the tool itself does not change.
+
+### Changed
+
+- The README is now short: what the tool does, install, a first run, and what stays in the output.
+- The reference moved from the README to pages in `docs/`, one per topic.
+- A new page, `docs/restored-copy.md`, tells how to turn off email, scheduled tasks, and payments in a restored copy.
+
 ## [0.4.0] - 2026-12-23
 
 A privacy and compatibility release: more plugin secrets and payment data leave the copy, and dumps of older MySQL and MariaDB versions are now tested.
@@ -120,6 +130,7 @@ It ships rule packs for WordPress core, WooCommerce and its extensions, and five
 - Release archives for macOS, Linux, and Windows on amd64 and arm64, .deb and .rpm packages, and a Homebrew cask, with checksums, attestations, and third-party notices.
 - Building from source or with `go install` needs Go 1.27.5 or later.
 
+[0.5.0]: https://github.com/stefanoginella/wanonymizer/releases/tag/v0.5.0
 [0.4.0]: https://github.com/stefanoginella/wanonymizer/releases/tag/v0.4.0
 [0.3.3]: https://github.com/stefanoginella/wanonymizer/releases/tag/v0.3.3
 [0.3.2]: https://github.com/stefanoginella/wanonymizer/releases/tag/v0.3.2

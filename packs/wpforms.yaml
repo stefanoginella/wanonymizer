@@ -467,7 +467,7 @@ tables:
   # (includes/functions/debug.php wpforms_debug_redact_sensitive_data of
   # Lite 2.0.5.3), such as the Form Locker add-on's
   # settings.form_locker_password: emptied whole. Another unread
-  # add-on's key in the JSON stays as it is (README). A form's revisions
+  # add-on's key in the JSON stays as it is (docs/forms.md). A form's revisions
   # (post type revision) are kept and swept as every revision is.
   - suffix: posts
     when:
