@@ -19,7 +19,7 @@
 # drawn again in its shape until it matches the same rules and passes its
 # country's check, D-09, D-10, D-12). A city or postcode is read with the
 # country and state of its own address (address:), which are kept. The
-# README names the fixed values.
+# page docs/woocommerce.md names the fixed values.
 #
 # The rules whose replacement depends on the value (D-29): email-or-id
 # (a value of only digits, a user ID, kept, else the run's email
@@ -41,7 +41,8 @@
 # keys, dates and totals, statuses, payment methods, transaction IDs,
 # countries and states, and the tax, shipping, order item, lookup, and
 # stats tables. A date and a total can still match a bank statement, and
-# a postcode that the shop's rules name stays: the README says so.
+# a postcode that the shop's rules name stays: docs/woocommerce.md
+# says so.
 format: 1
 
 tables:

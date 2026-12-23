@@ -185,7 +185,7 @@ func TestMariaDBImportsEachGoldenFixtureAndItsOutputs(t *testing.T) {
 }
 
 // fillerLength is the length of the distinct filler of a UNIQUE column
-// (M-004 D-29; README, "The sweep"), before it is cut to the column.
+// (M-004 D-29; docs/sweep.md), before it is cut to the column.
 const fillerLength = 16
 
 // reFiller is a distinct filler: lowercase letters and digits.
@@ -196,7 +196,7 @@ var reFiller = regexp.MustCompile(`^[a-z0-9]+$`)
 // and legacy_code (in the PRIMARY KEY with ID, 8 characters) have no
 // rule: each non-empty value of such a column comes out as a distinct
 // filler, 16 lowercase letters and digits cut to the column's length
-// (README, "The sweep"), that holds no original value; an empty value
+// (docs/sweep.md), that holds no original value; an empty value
 // stays empty and NULL stays NULL; no original reaches the output or the
 // report; and the output imports into MariaDB, where empty values of
 // three rows would clash in the UNIQUE key (MariaDB error 1062).

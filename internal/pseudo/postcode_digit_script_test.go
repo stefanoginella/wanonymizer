@@ -20,8 +20,9 @@ func scriptZero(r rune) rune {
 	return r - (r-s)%10
 }
 
-// D-40, README "each other digit a digit of its own script": a redrawn
-// postcode keeps each digit in the script of the original digit there.
+// D-40, docs/woocommerce.md "each other digit a digit of its own
+// script": a redrawn postcode keeps each digit in the script of the
+// original digit there.
 func TestPostcodeDigitKeepsItsScript(t *testing.T) {
 	g := newGenerator(t, "postcode digit script", pseudo.Realistic)
 	for _, p := range []string{"١٢٣٤٥", "１２３４５", "۱۲۳۴۵۶۷۸۹۰", "1٢3٤5"} {

@@ -44,8 +44,8 @@ func q003UserRow(n int, extra ...string) string {
 // same original in legacy_code (in the PRIMARY KEY with ID, 8
 // characters), and row 3 holds it in external_ref (a UNIQUE key of its
 // own, 64 characters): the three values come out as three fillers of 16
-// lowercase letters and digits cut to their column (README, "The
-// sweep"), none equal to another or a prefix of another, so no two rows
+// lowercase letters and digits cut to their column (docs/sweep.md),
+// none equal to another or a prefix of another, so no two rows
 // are linked by their filler; no original reaches the output, stderr,
 // or the report; and the output imports into MariaDB.
 func TestStrictKeyFillerIsDrawnPerValueSoEqualOriginalsShareNoFiller(t *testing.T) {

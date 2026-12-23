@@ -3,8 +3,8 @@ package anonymize
 import "testing"
 
 // F-124: braced text with an @ is never a merge tag, so a Gravity Forms
-// field tag whose label holds one gets a name in a sender name, as the
-// README and docs/packs.md say; a label without an @ stays a tag.
+// field tag whose label holds one gets a name in a sender name, as
+// docs/forms.md and docs/packs.md say; a label without an @ stays a tag.
 func TestMergeTagsAtInLabel(t *testing.T) {
 	for _, c := range []struct {
 		s    string

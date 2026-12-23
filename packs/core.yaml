@@ -412,7 +412,7 @@ tables:
         _site_transient_*: remove
         _site_transient_timeout_*: remove
         # The site's address: the domain is kept (D-03); the report and
-        # the README show wp search-replace for a local URL.
+        # docs/restored-copy.md show wp search-replace for a local URL.
         siteurl: keep
         home: keep
         # The roles and their capabilities, under the site's prefix

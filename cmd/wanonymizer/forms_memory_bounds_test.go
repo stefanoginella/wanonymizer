@@ -126,7 +126,7 @@ func TestAFormEntryHeldPastTheHoldBoundStaysInBoundedMemory(t *testing.T) {
 // one of 10,000 users, runs under the 256 MB heap limit: the first pass
 // keeps the submitter of each entry with a user (D-02), about 25 to 75
 // bytes each, so the bound holds to about 3 million such entries, which
-// the README says. Skipped under -short and under the race detector.
+// docs/usage.md says. Skipped under -short and under the race detector.
 func TestFormEntrySubmittersStayInBoundedMemory(t *testing.T) {
 	if testing.Short() {
 		t.Skip("streams about 170 MB twice per run; runs without -short")

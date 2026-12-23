@@ -8,7 +8,7 @@ import (
 )
 
 // F-24: the phone rule must not return a phone in non-ASCII digits unchanged.
-// (A value with no digit at all is the accepted README limit of M-004 F-81.)
+// (A value with no digit at all is the accepted limit of M-004 F-81, in docs/sweep.md.)
 func TestPhoneRuleReplacesNonASCIIDigitPhone(t *testing.T) {
 	s, _ := newSweeper(t, pseudo.Realistic, "phone rule repro")
 	for _, orig := range []string{"٠٧٩١١ ١٢٣٤٥٦", "+٤٤ ٧٩١١ ١٢٣٤٥٦", "۰۹۱۲۳۴۵۶۷۸۹"} {

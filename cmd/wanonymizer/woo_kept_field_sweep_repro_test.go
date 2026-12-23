@@ -11,7 +11,8 @@ import (
 
 // F-22 repro: a session's free-text billing_state, ruled keep inside the
 // serialized customer, must still be swept, as the same value in user
-// meta is (README: "a value that a rule keeps is still swept").
+// meta is (docs/woocommerce.md: "a value that a rule keeps is still
+// swept").
 func TestReproKeptSessionStateIsSwept(t *testing.T) {
 	const state = "Kent jane.payer@qcanary-mail.it 07911 123456"
 	const email = "jane.payer@qcanary-mail.it"
