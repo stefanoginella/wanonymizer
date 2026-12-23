@@ -493,13 +493,13 @@ func (r *Reader) lex() (TokenType, error) {
 	return t, r.condTrack(t)
 }
 
-// condUnsure reports whether some supported server (MySQL 8.4 and 9.x,
-// MariaDB 11.4 and 11.8) may skip the content of the conditional
-// comment that raw opens, or read its version otherwise (D-35): a
-// /*M! comment, which MySQL skips, and a /*! comment whose version is
-// not five digits below 50700, as MariaDB runs a five-digit /*! only
-// below 50700 and MySQL only from its version. A /*! without a version
-// runs everywhere.
+// condUnsure reports whether some supported server (MySQL 5.7, 8.0, 8.4,
+// and 9.x, MariaDB 10.6, 10.11, 11.4, and 11.8) may skip the content of
+// the conditional comment that raw opens, or read its version otherwise
+// (D-35): a /*M! comment, which MySQL skips, and a /*! comment whose
+// version is not five digits below 50700, as MariaDB runs a five-digit
+// /*! only below 50700 and MySQL only from its version. A /*! without a
+// version runs everywhere.
 func condUnsure(raw []byte) bool {
 	if len(raw) < 3 || raw[2] != '!' {
 		return true
@@ -1439,6 +1439,7 @@ type createState struct {
 	keyCols    []string
 	prefixCols []string
 	rule       uint8 // the word that the partition rule's comment needs next
+	open       bool  // the last token was a (
 }
 
 const (
@@ -1501,8 +1502,17 @@ const (
 	itemLike                   // after the LIKE of CREATE TABLE ... (LIKE source)
 )
 
+// createTok follows a significant token after the table name of a CREATE
+// TABLE. It stops on a query in parentheses, which can stand in the
+// place of the column list and after it: a ( before one of the words
+// that start a query, each reserved, so never an unquoted column name.
 func (r *Reader) createTok(t TokenType, raw []byte) error {
 	c := &r.ct
+	first := c.open
+	c.open = isPunct(t, raw, '(')
+	if first && t == TokWord && isKeyword(raw, "SELECT", "TABLE", "VALUES", "WITH") {
+		return stop(reasonCreateSelect)
+	}
 	switch c.phase {
 	case ctStart:
 		if isPunct(t, raw, '(') {
@@ -1685,7 +1695,8 @@ func (c *createState) attr(t TokenType, raw []byte, col *Column) {
 }
 
 // options follows a token after the column list, and stops on a CREATE
-// TABLE that copies rows from a query.
+// TABLE that copies rows from a query. VALUES inside parentheses is also
+// a word of a partition rule, so there only createTok stops on it.
 func (c *createState) options(t TokenType, raw []byte) error {
 	switch {
 	case isPunct(t, raw, '('):
@@ -1693,7 +1704,7 @@ func (c *createState) options(t TokenType, raw []byte) error {
 	case isPunct(t, raw, ')'):
 		c.depth--
 	case t == TokWord:
-		if isKeyword(raw, "SELECT") || c.depth == 0 && isKeyword(raw, "AS", "TABLE", "VALUES") {
+		if isKeyword(raw, "SELECT", "TABLE") || c.depth == 0 && isKeyword(raw, "AS", "VALUES") {
 			return stop(reasonCreateSelect)
 		}
 	}
