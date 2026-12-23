@@ -2,7 +2,6 @@
 
 ## Next
 
-- Quick: Recipes and plugin guide (B-082, B-083)
 - Quick: Tester guide and project files (B-057, B-079, B-084)
 
 ## Later
@@ -56,8 +55,6 @@
 - B-070: `always.Names` picks its mask byte from `*#~+=%^|` with `freeByte`, which falls back to a letter or a digit when the list entries together hold all 8; keeping the fallback to punctuation would keep a masked name from looking like text (Q-006 implementer) (added 2026-12-21)
 - B-079: Add a tester guide, `CONTRIBUTING.md`, and `SECURITY.md`; update the GitHub description, which still says "[Work In Progress]", and add topics (added 2026-12-21)
 - B-080: Decide whether addresses vary: every address gets the same street (also on line 2), company, and city, so a tester cannot tell two addresses apart or search by city. Idea: pick each from a short made-up list, by the run key and the original country and postcode, so that the copy links no more addresses than the redrawn postcode does; never a city that a tax rate names; with no postcode, the fixed values stay. Changes I-001 D-16 and M-005 D-08, D-11, and AC-02. (added 2026-12-21)
-- B-082: Add a step-by-step guide in `docs/` to support a plugin, a theme, or custom tables: first as a project config for one site, then as a built-in pack contributed to the project (find the data, write the rules, test with made-up data, open a pull request); `docs/packs.md` stays the format reference. (added 2026-12-21)
-- B-083: Add a recipes page in `docs/` with the commands for the most common cases: a local developer copy, a run on the server so that the raw dump never leaves it, a multisite, a shop, a site with a custom plugin, and a run with `--strict`. (added 2026-12-21)
 - B-084: Add `CODE_OF_CONDUCT.md` and a pull request template; the issue templates already exist. (added 2026-12-21)
 - B-085: Gravity Forms copies the value of a product, option, or shipping field into the same entry's `gform_product_info_*` rows (`products[].name`, `options[].option_name`, `options[].option_label`, `shipping.name`) and into the line items of `submission_data`; the pack keeps both (`packs/gravity-forms.yaml:175,249`), so a value that Q-008 turns into filler in its own row stays there. `gform_product_info_*` is a cache that Gravity Forms may build again, so its removal could be enough: check that, and `gform_order` and `payment_element_order` too ([R-015](research/R-015-form-choice-corrections.md)) (Q-008 F-17, High, pre-existing) (added 2026-12-21)
 - B-086: A Gravity Forms product field with a price that the visitor enters (`inputType` `price`) stores the typed text raw when it holds one digit (`Smith 5`), and the pack keeps it, in entries and in drafts (`packs/gravity-forms.yaml`, `product`); keep only a plain amount ([R-014](research/R-014-form-choice-values.md)) (Q-008 F-18, pre-existing) (added 2026-12-21)
@@ -78,6 +75,9 @@
 - B-103: `docs/restored-copy.md` says to add `--network` to `wp search-replace <old-url> <new-url>` on a network, but the tables `wp_blogs` and `wp_site` hold the domain without `https://`, so the full URLs may miss them; try it on a network, and correct the page and the report's line on the domain (Q-013 fix round 1, read and not run, pre-existing) (added 2026-12-23)
 - B-104: Check the core pack against WordPress 7.2 and the WooCommerce pack against 11.4.1, the current releases on 2026-12-23; the packs were written for 7.1 and 11.3.1 (Q-013, R-016) (added 2026-12-23)
 - B-105: Rule: the Definition of Done item "The README and the pack docs match the new behavior" of `constitution.md` names the pages of `docs/`, as the reference is there since Q-013 (Q-013) (added 2026-12-23)
+- B-106: Each new built-in pack makes `TestAFileRunWritesTheOutputsOfTheRecordedBase` and `TestAGzipFileOrAnOutputFileWritesTheOutputsOfTheRecordedBase` fail (`cmd/wanonymizer/base_file_runs_test.go`): the report line that names every pack differs from the recorded `m011-base.tar.gz`, so the CI of a contributor's pull request is red. Let the comparison take that line from the run's own report, as `gotPacksLine` does for the M-009 base; then take the two failing tests out of steps 5 and 6 of `docs/plugin-guide.md` ([R-019](research/R-019-recipe-and-pack-guide-runs.md)) (Q-014 AC-03 implementer, pre-existing) (added 2026-12-23)
+- B-107: The test that loads the YAML examples of `docs/packs.md` with `--config` (`cmd/wanonymizer/pack_docs_test.go`) does not read `docs/recipes.md` and `docs/plugin-guide.md`, so a change of the format can break their examples unseen; read every page of `docs/` (Q-014 implementer) (added 2026-12-23)
+- B-108: `README.md:120` and `docs/input.md:31` make the private folder with `mkdir -p -m 700 ~/wanonymizer`, which leaves a folder that exists already as open as it was; use `mkdir -p ~/wanonymizer && chmod 700 ~/wanonymizer`, as `docs/recipes.md` does ([R-020](research/R-020-recipe-fix-runs.md)) (Q-014 fix round 1, pre-existing) (added 2026-12-23)
 
 ## Deferred
 

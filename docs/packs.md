@@ -46,6 +46,11 @@ Contents:
 
 ## Quick start
 
+To write the rules of a plugin step by step, from finding its data to
+checking the result, follow
+[Write rules for a plugin](plugin-guide.md#rules-for-one-site). This page
+is the reference.
+
 Put a `wanonymizer.yaml` in your project, and run the tool with
 `--config`:
 
@@ -1259,8 +1264,11 @@ domain after the import with WP-CLI, which stays the way to move a
 site:
 
 ```sh
-wp search-replace <old-url> <new-url>
+wp search-replace <old-url> <new-url> --all-tables-with-prefix
 ```
+
+[The site domain](restored-copy.md#the-site-domain) tells what to turn
+off before this command, and has the commands for a network.
 
 A run whose list changed `siteurl` or `home` says so in its report, in
 place of the line that the domain was kept: read the new address with
@@ -1431,6 +1439,10 @@ digit, and an entry in both lists; its errors never quote a word of
 the file.
 
 ## Writing a pack
+
+[A built-in pack for everyone](plugin-guide.md#a-built-in-pack-for-everyone)
+tells step by step how to turn a config into a pack and open a pull
+request. This section tells how the packs load together.
 
 A pack is the same YAML as a config file: `format: 1`, and at least one
 table. The built-in packs live in [`packs/`](../packs/), embedded in the
