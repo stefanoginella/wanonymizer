@@ -178,8 +178,7 @@ https://github.com/stefanoginella/wanonymizer/tree/main/docs.
 - [Install](docs/install.md): how to install and verify a download.
 - [Recipes](docs/recipes.md): every step to a safe copy, in six cases.
 - [Usage](docs/usage.md): the flags, exit codes, speed, and config files.
-- [The input](docs/input.md): the dumps that the tool reads, and what a
-  run stops on.
+- [The input](docs/input.md): the dumps it reads, and what stops a run.
 - [WordPress core](docs/core.md): the changed tables, and the new names.
 - [WooCommerce](docs/woocommerce.md): the changes in a shop and in five
   extensions, and the risk that stays.
@@ -188,6 +187,7 @@ https://github.com/stefanoginella/wanonymizer/tree/main/docs.
 - [The sweep](docs/sweep.md): what it finds, and what it does not find.
 - [The report](docs/report.md): what the text and the JSON report list.
 - [A restored copy](docs/restored-copy.md): safe start, domain, and login.
+- [Test the tool](docs/tester-guide.md): on a real dump, step by step.
 - [Write rules for a plugin](docs/plugin-guide.md): for a site or a pack.
 - [Packs and the project config](docs/packs.md): every key of the rule
   files, with examples.
