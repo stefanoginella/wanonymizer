@@ -227,8 +227,8 @@ jobs:
           docker logs "$WANONYMIZER_IMPORT_CONTAINER"
           echo "::error::MariaDB was not ready after 2 minutes"
           exit 1
-      - name: go test -run TestQ003 ./cmd/wanonymizer/
-        run: go test -count=1 -timeout 15m -run '^TestQ003' ./cmd/wanonymizer/
+      - name: go test -run '^Test(MariaDBImport|StrictKey)' ./cmd/wanonymizer/
+        run: go test -count=1 -timeout 15m -run '^Test(MariaDBImport|StrictKey)' ./cmd/wanonymizer/
 
   # One job per OS, not a matrix: a matrix job skipped by its if: reports
   # its name with the matrix value unexpanded, not a required check's.

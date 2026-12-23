@@ -7,12 +7,13 @@ import (
 	"github.com/stefanoginella/wanonymizer/packs"
 )
 
-// Gravity Forms trims a posted value (forms_model.php maybe_trim_input)
+// Q-005 F-02 (Q-005.AC-01): Gravity Forms trims a posted value
+// (forms_model.php maybe_trim_input)
 // but keeps the spaces of a choice value in display_meta, so the entry
 // holds the trimmed bytes of a real choice. With choice values off, kses
 // stores a choice's text with its & as &amp; in display_meta, and the
 // browser posts it back decoded, so the entry holds a plain &.
-func TestRadioChoiceWithSpacesIsKeptReproQ005(t *testing.T) {
+func TestRadioChoiceWithSpacesIsKept(t *testing.T) {
 	table := forms.NewTable(packs.GravityForms)
 	table.Add("1", mustRead(t, packs.GravityForms, forms.Definition{Value: []byte("{\"fields\":[{\"type\":\"radio\",\"id\":3,\"choices\":[{\"text\":\"Kcnry evening\",\"value\":\"kcnry-eve \"},{\"text\":\"Fish &amp; Chips\",\"value\":\"\"}]}]}")}))
 	runLookups(t, table, []lookupCase{

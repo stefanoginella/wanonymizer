@@ -63,7 +63,7 @@ test-race:
 # their own without it (M-004 review F-39, M-009 D-02, M-005).
 test-memory:
 	@echo '==> go test (the swept-table, phone-cache, users-first, shop, held-options, and forms memory tests, without -race)'
-	@go test -count=1 -timeout 20m -run '^(TestAnonymizeSweepsALargePluginTableInBoundedMemory|TestAnonymizeSweepsRepeatedTextsPastTheCacheBoundInBoundedMemory|TestAnonymizeSweepsALargeTableAfter50000UsersInBoundedMemory|TestAnonymizeFirstPassReadsTheShopsRulesAndOrderLinksInBoundedMemory|TestOptionsHeldOutputStaysUnderTheHeapLimit|TestAnonymizeFirstPassReadsTheFormDefinitionsInBoundedMemory|TestAnonymizePostsThatAreNoFormEntryHoldNoSubmitter|TestF34LegacyOrdersFirstPassStaysInBoundedMemory|TestAFormEntryHeldPastTheHoldBoundStaysInBoundedMemory|TestFormEntrySubmittersStayInBoundedMemory)$$' ./cmd/wanonymizer/
+	@go test -count=1 -timeout 20m -run '^(TestAnonymizeSweepsALargePluginTableInBoundedMemory|TestAnonymizeSweepsRepeatedTextsPastTheCacheBoundInBoundedMemory|TestAnonymizeSweepsALargeTableAfter50000UsersInBoundedMemory|TestAnonymizeFirstPassReadsTheShopsRulesAndOrderLinksInBoundedMemory|TestOptionsHeldOutputStaysUnderTheHeapLimit|TestAnonymizeFirstPassReadsTheFormDefinitionsInBoundedMemory|TestAnonymizePostsThatAreNoFormEntryHoldNoSubmitter|TestLegacyOrdersFirstPassStaysInBoundedMemory|TestAFormEntryHeldPastTheHoldBoundStaysInBoundedMemory|TestFormEntrySubmittersStayInBoundedMemory)$$' ./cmd/wanonymizer/
 
 build:
 	@echo '==> go build -o /dev/null ./...'

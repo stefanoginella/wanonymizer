@@ -2459,7 +2459,7 @@ Debian and Ubuntu the `time` package.
   done
   if [ "$ready" = yes ]; then
     WANONYMIZER_IMPORT_CONTAINER=wanonymizer-mariadb \
-      go test -count=1 -run '^TestQ003' ./cmd/wanonymizer/
+      go test -count=1 -run '^Test(MariaDBImport|StrictKey)' ./cmd/wanonymizer/
   else
     echo "MariaDB was not ready after 2 minutes" >&2
   fi

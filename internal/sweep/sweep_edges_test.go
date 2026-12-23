@@ -219,7 +219,7 @@ func TestSweepCutsOutAStripeWebhookSecret(t *testing.T) {
 // encryption_key, and auth_key are secret hints: a name that ends with
 // one is emptied whatever its value; the bare word key, and pass inside
 // another word or before other words, are none.
-func TestSweepEmptiesTheSecretHintsOfD31(t *testing.T) {
+func TestSweepEmptiesTheValuesOfSecretHints(t *testing.T) {
 	s, _ := newSweeper(t, pseudo.Realistic, "d31 hints")
 	for _, name := range []string{
 		"pass", "smtp_pass", "user_pass", "passwords", "application_passwords", "tokens", "user_tokens", "secrets",

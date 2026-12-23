@@ -22,10 +22,10 @@ Canaries (cmd/wanonymizer/helpers_test.go): rcnry in every value that a
 rule replaces, empties, or turns into filler; kcnry in kept values;
 scnry in values that the sweep replaces. The values without a marker
 (phones, IPs, postcodes, card digits, a base64 payload) are listed in
-formValues of m008_helpers_test.go.
+formValues of forms_helpers_test.go.
 
 The script prints how many entry values have no known type (D-12), for
-the counts of m008_helpers_test.go.
+the counts of forms_helpers_test.go.
 
 Each cell is built once with its input and its template, so the files
 never drift apart; a change to the fixture is a change here. With
