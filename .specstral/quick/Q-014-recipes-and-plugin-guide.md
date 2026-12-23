@@ -29,6 +29,19 @@ quick
 - [ ] review
 - [ ] verify
 
+## Findings
+
+| ID | Severity | Confidence | Pre-existing | Lens | Location | Text | Result |
+|---|---|---|---|---|---|---|---|
+| F-01 | Medium | high | no | documentation quality | docs/recipes.md:254 | doc-missing: the multisite recipe leaves out two safety steps of the first case: turn off plugins that send email through a service of their own, and the warning on must-use plugins and drop-ins | fixed in 058f905 (read against `docs/restored-copy.md`, step 3) |
+| F-02 | Medium | high | no | documentation quality | docs/recipes.md:65 | doc-wrong: "no `out.sql`" does not show a failed second run into the same folder, as the output of the first run is still there; the guide has the same gap | fixed in 058f905 (each of the 8 commands run as a first and a later run, failing and working: R-020) |
+| F-03 | Medium | medium | no | documentation quality | docs/plugin-guide.md:226 | doc-unclear: the made-up test dump and the real dump have the same name, `dump.sql`, so a reader can overwrite the only copy of the raw dump | fixed in 058f905 (the example run again from step 1 to step 7; both dumps unchanged: R-020) |
+| F-04 | Medium | medium | no | documentation quality | docs/recipes.md:272 | doc-unclear: the multisite recipe does not say what to do when the local server has no HTTPS | fixed in 058f905 (run on a network with subdomains and on one with folders: R-020) |
+| F-05 | Medium | high | yes | documentation quality | docs/packs.md:1267 | doc-wrong: "The always list" gives `wp search-replace` without `--all-tables-with-prefix`, against the corrected `docs/restored-copy.md` | fixed in 058f905 (no other copy of the command without the flag in `docs/` or `README.md`) |
+| F-06 | Low | medium | no | documentation quality | docs/recipes.md:119 | doc-wrong: the count of places that are left is wrong when the new domain contains the old one | fixed in 058f905 (run on a network with folders: R-020) |
+| F-07 | Low | high | no | documentation quality | docs/plugin-guide.md:465 | doc-missing: the table of pages that a new pack changes leaves out the load order in "Writing a pack" and the list of kinds in "What the report shows" of `docs/packs.md` | fixed in 058f905 (read against `docs/packs.md`) |
+| F-08 | Low | medium | no | documentation quality | docs/recipes.md:32 | doc-wrong: `mkdir -p -m 700` does not make an existing folder private | fixed in 058f905 (run on macOS and Linux: R-020); the same line in `README.md` and `docs/input.md` is B-108 |
+
 ## Decisions
 
 | ID | Decision | Why | Rejected alternative |

@@ -80,6 +80,7 @@
 - B-105: Rule: the Definition of Done item "The README and the pack docs match the new behavior" of `constitution.md` names the pages of `docs/`, as the reference is there since Q-013 (Q-013) (added 2026-12-23)
 - B-106: Each new built-in pack makes `TestAFileRunWritesTheOutputsOfTheRecordedBase` and `TestAGzipFileOrAnOutputFileWritesTheOutputsOfTheRecordedBase` fail (`cmd/wanonymizer/base_file_runs_test.go`): the report line that names every pack differs from the recorded `m011-base.tar.gz`, so the CI of a contributor's pull request is red. Let the comparison take that line from the run's own report, as `gotPacksLine` does for the M-009 base; then take the two failing tests out of steps 5 and 6 of `docs/plugin-guide.md` ([R-019](research/R-019-recipe-and-pack-guide-runs.md)) (Q-014 AC-03 implementer, pre-existing) (added 2026-12-23)
 - B-107: The test that loads the YAML examples of `docs/packs.md` with `--config` (`cmd/wanonymizer/pack_docs_test.go`) does not read `docs/recipes.md` and `docs/plugin-guide.md`, so a change of the format can break their examples unseen; read every page of `docs/` (Q-014 implementer) (added 2026-12-23)
+- B-108: `README.md:120` and `docs/input.md:31` make the private folder with `mkdir -p -m 700 ~/wanonymizer`, which leaves a folder that exists already as open as it was; use `mkdir -p ~/wanonymizer && chmod 700 ~/wanonymizer`, as `docs/recipes.md` does ([R-020](research/R-020-recipe-fix-runs.md)) (Q-014 fix round 1, pre-existing) (added 2026-12-23)
 
 ## Deferred
 
