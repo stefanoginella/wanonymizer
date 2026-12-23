@@ -176,19 +176,18 @@ work. Read the pages, and the changelog in the folder above them, at
 https://github.com/stefanoginella/wanonymizer/tree/main/docs.
 
 - [Install](docs/install.md): how to install and verify a download.
+- [Recipes](docs/recipes.md): every step to a safe copy, in six cases.
 - [Usage](docs/usage.md): the flags, exit codes, speed, and config files.
 - [The input](docs/input.md): the dumps that the tool reads, and what a
   run stops on.
-- [WordPress core](docs/core.md): the changes in the core tables, and
-  where the new names come from.
+- [WordPress core](docs/core.md): the changed tables, and the new names.
 - [WooCommerce](docs/woocommerce.md): the changes in a shop and in five
   extensions, and the risk that stays.
 - [Form plugins](docs/forms.md): the changes in five form plugins, and
   the risk that stays.
 - [The sweep](docs/sweep.md): what it finds, and what it does not find.
 - [The report](docs/report.md): what the text and the JSON report list.
-- [A restored copy](docs/restored-copy.md): what to turn off, how to
-  change the domain, and how to log in.
+- [A restored copy](docs/restored-copy.md): safe start, domain, and login.
 - [Packs and the project config](docs/packs.md): every key of the rule
   files, with examples.
 - [Development](docs/development.md): how to build and check the tool.
