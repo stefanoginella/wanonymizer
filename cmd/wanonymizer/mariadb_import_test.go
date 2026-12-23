@@ -59,29 +59,37 @@ func importDBName(t *testing.T, what string) string {
 var importCount int
 
 // importIntoMariaDB imports dump into a new, empty database of the
-// MariaDB container with its mariadb client, as root, the way a user
-// imports an output (docker exec -i <container> mariadb -uroot <db> <
-// dump), and returns what the client printed when it failed, or "" when
-// the import succeeded. The database is dropped at the end of the test.
-// A database that cannot be made fails the test: the harness is broken,
-// not the dump.
+// MariaDB container that importContainerEnv names, as importIntoServer
+// does.
 func importIntoMariaDB(t *testing.T, container, what string, data []byte) string {
+	t.Helper()
+	return importIntoServer(t, container, "mariadb", what, data)
+}
+
+// importIntoServer imports dump into a new, empty database of the
+// container with its client (mariadb, or mysql in a MySQL image), as
+// root, the way a user imports an output (docker exec -i <container>
+// <client> -uroot <db> < dump), and returns what the client printed when
+// it failed, or "" when the import succeeded. The database is dropped at
+// the end of the test. A database that cannot be made fails the test:
+// the harness is broken, not the dump.
+func importIntoServer(t *testing.T, container, client, what string, data []byte) string {
 	t.Helper()
 	db := importDBName(t, what)
 	sql := func(stmt string) ([]byte, error) {
-		//nolint:gosec // G204: the container that the test's environment names, and a name of [a-z0-9_]
-		return exec.Command("docker", "exec", container, "mariadb", "-uroot", "-e", stmt).CombinedOutput()
+		//nolint:gosec // G204: the container that the test's environment names, its client, and a name of [a-z0-9_]
+		return exec.Command("docker", "exec", container, client, "-uroot", "-e", stmt).CombinedOutput()
 	}
 	if out, err := sql("DROP DATABASE IF EXISTS `" + db + "`; CREATE DATABASE `" + db + "`"); err != nil {
-		t.Fatalf("%s: no database %s in the container %s of %s: %v\n%s", what, db, container, importContainerEnv, err, out)
+		t.Fatalf("%s: no database %s in the container %s: %v\n%s", what, db, container, err, out)
 	}
 	t.Cleanup(func() {
 		if out, err := sql("DROP DATABASE IF EXISTS `" + db + "`"); err != nil {
 			t.Errorf("%s: database %s not dropped: %v\n%s", what, db, err, out)
 		}
 	})
-	//nolint:gosec // G204: the container that the test's environment names, and a name of [a-z0-9_]
-	imp := exec.Command("docker", "exec", "-i", container, "mariadb", "-uroot", db)
+	//nolint:gosec // G204: the container that the test's environment names, its client, and a name of [a-z0-9_]
+	imp := exec.Command("docker", "exec", "-i", container, client, "-uroot", db)
 	imp.Stdin = bytes.NewReader(data)
 	out, err := imp.CombinedOutput()
 	if err != nil {
@@ -98,12 +106,16 @@ type importFixture struct {
 }
 
 // importFixtures are every golden fixture of testdata/: the M-009 base
-// fixtures, the WooCommerce, extensions, and forms fixtures, and the
-// config site with its --config (Q-003.AC-02).
+// fixtures, the WooCommerce, extensions, and forms fixtures, the dumps
+// of the older database versions (Q-012 D-02), and the config site with
+// its --config (Q-003.AC-02).
 func importFixtures() []importFixture {
 	var out []importFixture
 	for _, name := range append(slices.Clone(baseFixtures), wooFixture, extFixture, formsFixture) {
 		out = append(out, importFixture{name: name})
+	}
+	for _, v := range olderVersions {
+		out = append(out, importFixture{name: v.fixture})
 	}
 	return append(out, importFixture{name: "config/site", args: []string{"--config", m011ConfigFile}})
 }
@@ -118,8 +130,8 @@ const (
 
 // Q-003.AC-02 (D-02): each golden fixture of cmd/wanonymizer/testdata/
 // (the ten M-009 base fixtures, woocommerce-11.3, woocommerce-extensions,
-// forms, and config/site with its --config), its default output, and its
-// --strict output, each run under a seeded run key, import into MariaDB
+// forms, the four older versions of Q-012, and config/site with its
+// --config), its default output, and its --strict output, each run under a seeded run key, import into MariaDB
 // with no error, each into a fresh database of the container that
 // WANONYMIZER_IMPORT_CONTAINER names; a failed import names the fixture,
 // the dump, and the client's error. With the variable unset, the test
