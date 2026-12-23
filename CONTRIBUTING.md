@@ -101,6 +101,31 @@ This takes several minutes. While you work, `go test -short ./...` is
 faster. [Development](docs/development.md) tells what each check does,
 and how to run only a part of them.
 
+### When a test with recorded outputs fails
+
+Some tests compare a run with outputs that were recorded once, in the
+files `m009-base*` and `m011-base*` of the `testdata/` folders. Their
+messages name "the base". A change of the output or of a line of the
+report can fail them:
+
+- When you did not want to change what the message shows, correct your
+  code.
+- When you did, leave these tests and their files as they are. Never
+  record the files again. Name the tests that fail in the pull request,
+  and say why.
+
+The files `*.want.sql` are of another kind: they say what the output of a
+test dump must be. When you change a rule, change them too. Those of
+WooCommerce, its extensions, and the forms are written by the `gen-*.py`
+scripts in the same folder, so change the script.
+
+`make check` stops at the first check that fails. When only these tests
+fail, run the checks that come after them:
+
+```sh
+make test-memory build deps
+```
+
 ## Open the pull request
 
 Write each commit message, and the title of the pull request, in the form

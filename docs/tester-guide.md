@@ -139,6 +139,27 @@ wp_acme_leads: (2,'Cy Sample','2015550147','My number at work is 555-0188.','202
 The email and the number `(201) 555-0123` are gone. Two names and a
 number stayed.
 
+The second command shows only the first 300 characters of a row. This
+command finds the values that stand further in a row, such as in a long
+post. For each one, it prints the start of the row, then ` ... `, then
+the value with the 100 characters before and after it:
+
+```sh
+awk '
+  NR == FNR { if ($0 != "") value[++count] = tolower($0); next }
+  {
+    row = tolower($0)
+    for (i = 1; i <= count; i++) {
+      from = 302 - length(value[i])
+      while (at = index(substr(row, from), value[i])) {
+        from += at
+        print substr($0, 1, 150) " ... " substr($0, from - 101, 200 + length(value[i]))
+      }
+    }
+  }
+' values.txt rows.txt
+```
+
 ### Search for emails and phone numbers that you do not know
 
 This command lists the emails that are no replacement. It leaves out the
@@ -173,17 +194,18 @@ number with `values.txt`. For a dump of some hundred MB, these commands
 can take a minute or more.
 
 To see where a value of these lists stands, add it to `values.txt`, and
-run the two commands of
+run the commands of
 [Search for values that you know](#search-for-values-that-you-know)
 again.
 
 ### Find the column or the key
 
 A bug report names the place of the value. Each row starts with its
-table. The columns are in the order of the `CREATE TABLE`:
+table. The columns are in the order of the `CREATE TABLE`, which this
+command prints:
 
 ```sh
-grep -a -A 8 'CREATE TABLE `wp_acme_leads`' out.sql
+LC_ALL=C awk '/^CREATE TABLE.*`wp_acme_leads`/ { show = 1 } show { print } show && /;[[:space:]]*$/ { exit }' out.sql
 ```
 
 So `2015550147` is in the third column, `contact`. In a table such as
@@ -196,10 +218,12 @@ Look also at some rows of each table that you wrote down in step 3:
 grep -a '^wp_acme_leads: ' rows.txt | head -n 20 | cut -c 1-300
 ```
 
+For a table with long rows, write a larger number than `300`.
+
 ## Step 5: compare with what is known to stay
 
 Many values stay on purpose, or because no pattern finds them. Do not
-report these:
+report these, unless the list of bugs below the table names them:
 
 | What stayed | Where it is described |
 |---|---|
@@ -219,7 +243,13 @@ These are bugs, so report them:
   [WordPress core](core.md), [WooCommerce](woocommerce.md), or the
   [form plugins](forms.md) list as replaced, emptied, or removed;
 - an email, a phone number, an IP address, or a key in a form that
-  [What the sweep finds](sweep.md#what-the-sweep-finds) describes.
+  [What the sweep finds](sweep.md#what-the-sweep-finds) describes;
+- a value without a rule that is, as a whole, the login, the email, the
+  display name, or the URL of a user;
+- a value in a column, a key, or a field without a rule whose name tells
+  what it holds, such as `first_name`, `phone`, or `street`. There, a
+  name, a street, and a phone number in digits only must change too.
+  [Name hints](sweep.md#name-hints) lists these names and the exceptions.
 
 For a public plugin without rules, you can suggest a pack: see
 [A built-in pack for everyone](plugin-guide.md#a-built-in-pack-for-everyone).
@@ -244,7 +274,8 @@ Then log in to wp-admin, and check these points:
 
 - The import ended without an error.
 - The list of users has as many users as the line `users table` of the
-  report.
+  report. On a network, look at the Users screen of the network admin:
+  the one of a site lists only the users of that site.
 - The home page, some posts, and some pages show the same content as the
   real site.
 - The screens of each plugin open, and its settings are there.
@@ -303,7 +334,7 @@ Run the tool on it, and check that the made-up value stays too:
 
 ```sh
 wanonymizer anonymize small.sql -o small-out.sql 2> small-report.txt && echo "The run is complete."
-grep -n '2015550199' small-out.sql
+LC_ALL=C grep -a -n '2015550199' small-out.sql
 ```
 
 ```text
@@ -325,7 +356,7 @@ statements on purpose. The error gives the line of the dump, such as 651
 in `dump.sql:651`. This command shows the start of that line:
 
 ```sh
-sed -n '651p' dump.sql | cut -c 1-300
+LC_ALL=C awk 'NR == 651 { print substr($0, 1, 300); exit }' dump.sql
 ```
 
 The line can hold real data. Write a statement of the same form with
@@ -355,7 +386,7 @@ Issues and Discussions are public. In the bug form:
 For the made-up dump, the text under "What happened" could be: "In the
 table `wp_acme_leads`, the phone number in the column `contact` stays. I
 expected another number." This one is only an example: a number in digits
-only is known to stay.
+only is known to stay in a column with such a name.
 
 Before you send the form, read each field once more, and check that every
 value in it is made up.
