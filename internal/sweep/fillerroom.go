@@ -65,7 +65,7 @@ func NewFillerRoom(prefix, limit int) *FillerRoom {
 // next free one from there on. Each comes from the run key, and never tells
 // of the original more than its place in the dump. A filler that refused
 // reports is no one's, and its slot is lost. ok is false when no slot is
-// free.
+// free, or when the last free ones are lost so.
 func (r *FillerRoom) filler(owner [8]byte, draw func(n int) string, refused func(v string) bool) (v string, ok bool) {
 	slot, has := r.held[owner]
 	if !has && r.full() {
@@ -78,8 +78,17 @@ func (r *FillerRoom) filler(owner [8]byte, draw func(n int) string, refused func
 	if r.held == nil {
 		r.held = map[[8]byte]uint64{}
 	}
-	slot = r.slot(first)
-	for n := 1; !r.full(); n++ {
+	// Each pass begins with a look for a free slot, as the pass before it can
+	// have lost the last one to a refused filler, and free needs one.
+	for n := 0; !r.full(); n++ {
+		switch {
+		case n == 0:
+			slot = r.slot(first)
+		case n < roomDraws:
+			slot = r.slot(draw(n))
+		default:
+			slot = r.free(slot)
+		}
 		if _, taken := r.taken[slot]; !taken {
 			r.take(slot)
 			if v := r.at(slot, first); !refused(v) {
@@ -89,11 +98,6 @@ func (r *FillerRoom) filler(owner [8]byte, draw func(n int) string, refused func
 				}
 				return v, true
 			}
-		}
-		if n < roomDraws {
-			slot = r.slot(draw(n))
-		} else {
-			slot = r.free(slot)
 		}
 	}
 	return "", false

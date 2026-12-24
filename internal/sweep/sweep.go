@@ -196,7 +196,7 @@ func (s *Sweeper) Sweep(value string, f Field) (string, Counts) {
 // tells apart, as long as it has some left (Q-016). An original that finds
 // none left in the prefix of a key gets a filler that differs as a whole
 // value; one that finds none left in a column shorter than a filler shares
-// one, but never one of KeyFiller.
+// one, of KeyFiller only when maxUniqueDraws draws give no other.
 func (s *Sweeper) Filler(value string, limit int, room *FillerRoom) string {
 	draw := func(n int) string { return s.gen.Distinct(value, limit, n) }
 	if room != nil {
