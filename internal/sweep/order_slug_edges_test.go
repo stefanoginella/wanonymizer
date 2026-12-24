@@ -16,8 +16,6 @@ func TestSweepReplacesAPhoneNumberInAFormCloseToAnOrderSlug(t *testing.T) {
 	const slug = "order-apr-01-2018-0844-pm"
 	for _, c := range []struct{ before, phone, after string }{
 		{"order-apr-", "31-2018-0844", "-pm"},        // no such day
-		{"order-apr-", "01-2010-0844", "-pm"},        // before WooCommerce
-		{"order-apr-", "01-2100-0844", "-pm"},        // too late a year
 		{"order-apr-", "01-2018-1344", "-pm"},        // no hour of 12
 		{"order-apr-", "01-2018-0044", "-pm"},        // no hour of 12
 		{"order-apr-", "01-2018-0860", "-pm"},        // no such minute
@@ -26,6 +24,7 @@ func TestSweepReplacesAPhoneNumberInAFormCloseToAnOrderSlug(t *testing.T) {
 		{"order-xpr-", "01-2018-0844", "-pm"},        // no month
 		{"order-", "01-2018-0844", "-pm"},            // no month
 		{"apr-", "01-2018-0844", "-pm"},              // no word before the month
+		{"--apr-", "01-2018-0844", "-pm"},            // no word before the month
 		{"orderapr-", "01-2018-0844", "-pm"},         // no month of its own
 		{"Order-Apr-", "01-2018-0844", "-PM"},        // no slug: capital letters
 		{"order-apr-", "01 2018 0844", "-pm"},        // no slug: spaces
@@ -44,6 +43,30 @@ func TestSweepReplacesAPhoneNumberInAFormCloseToAnOrderSlug(t *testing.T) {
 		}
 		if why := samePhoneShape(got[len(c.before):len(v)-len(c.after)], c.phone); why != "" {
 			t.Errorf("Value(%q) = %q: %s", v, got, why)
+		}
+	}
+}
+
+// Q-018.AC-03, Q-018 F-14: an order slug stays whatever its year is.
+func TestSweepKeepsAnOrderSlugOfEachYear(t *testing.T) {
+	s, _ := newSweeper(t, pseudo.Realistic, "order slug years")
+	for _, v := range []string{
+		"order-apr-01-2009-0844-pm", "order-apr-01-2012-0844-pm",
+		"order-apr-01-2026-0844-pm", "order-apr-01-2100-0844-pm",
+	} {
+		if got, c := s.Value(v, "", 0); got != v || c != (sweep.Counts{}) {
+			t.Errorf("Value(%q) = %q, %+v; want it as it is", v, got, c)
+		}
+	}
+}
+
+// Q-018.AC-03, Q-018 F-17: the word before the month can end in a letter
+// outside ASCII.
+func TestSweepKeepsAnOrderSlugAfterAWordOutsideASCII(t *testing.T) {
+	s, _ := newSweeper(t, pseudo.Realistic, "order slug words")
+	for _, v := range []string{"заказ-apr-01-2018-0844-pm", "commandé-apr-01-2018-0844-pm"} {
+		if got, c := s.Value(v, "", 0); got != v || c != (sweep.Counts{}) {
+			t.Errorf("Value(%q) = %q, %+v; want it as it is", v, got, c)
 		}
 	}
 }

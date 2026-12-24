@@ -62,7 +62,7 @@ const minPhoneDigits = 7
 // same order.
 //
 // Last, a match that reads the pixel size of an image file name is
-// dropped, and the text before the size read again (dropSize); and a
+// dropped, and the text before the size read again (dropSizes); and a
 // match that is the date and time in the slug of an order is dropped
 // (inOrderSlug).
 func phoneSpans(part string, base int, value string, cache *phoneCache) []span {
@@ -93,7 +93,7 @@ func phoneSpans(part string, base int, value string, cache *phoneCache) []span {
 				for _, h := range hits {
 					out = append(out, span{start: at + int(h.start), end: at + int(h.end), kind: kindPhone, country: int(h.country)})
 				}
-				out = dropSize(out, n, at, value, cache)
+				out = dropSizes(out, n, at, value, cache)
 				continue
 			}
 		}
@@ -152,11 +152,10 @@ func phoneSpans(part string, base int, value string, cache *phoneCache) []span {
 		if keyed {
 			cache.put(key, out[n:], at)
 		}
-		out = dropSize(out, n, at, value, cache)
+		out = dropSizes(out, n, at, value, cache)
 	}
 	out = slices.DeleteFunc(out, func(sp span) bool { return inOrderSlug(value, sp) })
-	slices.SortFunc(out, func(a, b span) int { return a.start - b.start })
-	return out
+	return merge(out)
 }
 
 const (

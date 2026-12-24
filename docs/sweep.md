@@ -182,22 +182,25 @@ what an earlier one found:
   A value that is a plain decimal number as a whole, such as an amount,
   a rate, or a map coordinate (`0.703279`, `120.491803`,
   `-122.4194155`), stays as it is, and so does a list of them with
-  commas between (`43.3625659,13.3453276`). One form is still read as a
+  commas between, each maybe with a space after it
+  (`43.3625659,13.3453276`). One form is still read as a
   phone number, alone and in such a list, because Italian and US numbers
   are written so: a number from 200 to 999 with exactly 7 decimals and
-  no minus sign (`333.1234567`). So an amount or a coordinate of that
-  form can still change. A number with a leading zero (`02.1234567`) or
-  a `+` is no plain decimal, and a decimal inside longer text is read as
-  any other text. A phone [name hint](#name-hints) comes first: under
-  `billing_phone`, a decimal gets other digits.
+  no minus sign (`333.1234567`). So an amount or a rate of that form can
+  still change; a map coordinate is never over 180. A number with a
+  leading zero (`02.1234567`) or a `+` is no plain decimal, and a decimal
+  inside longer text is read as any other text. Every
+  [name hint](#name-hints) comes first: under `billing_phone`, a decimal
+  gets other digits, and under an address hint such as `city`, a map
+  coordinate is emptied.
 
   The date and time in the slug of an order, a refund, or a subscription
   are no phone number, so a slug such as `order-apr-01-2018-0844-pm`
   stays as it is, also inside a URL and with what WordPress adds at its
   end (`-2`, `__trashed`). The word before the month can be in any
-  language. The rest must be as WooCommerce writes it: a real date from
-  2011 to 2099, with the English short name of the month, and a time on
-  the 12-hour clock with `am` or `pm`, all in lowercase. Digits in any
+  language. The rest must be as WooCommerce writes it: a real date, with
+  the English short name of the month, and a time on the 12-hour clock
+  with `am` or `pm`, all in lowercase. Digits in any
   other form, such as `order-201-555-0123`, are read as any other text.
 - Values of known users: in a value that no rule names (a row of a
   table or key without a rule, a column that the pack does not name,
@@ -218,35 +221,46 @@ what an earlier one found:
 ### Image file names
 
 The run changes no files, so an image whose file name changes in the dump
-is missing in the copy. These parts of an image file name are no phone
-number and no email address, so a name without personal data stays as it
-is, in the data of an attachment, in post content, and in every other
-swept value:
+is missing in the copy. In the data of an attachment, in post content,
+and in every other swept value, these two parts of an image file name are
+no phone number and no email address:
 
-- the pixel size at the end of the name, such as `-1024x1024` in
-  `made_up_02-1024x1024.jpg`;
-- a density mark, such as `@2x` in `logo@2x.png`, `@2x-245x245` in
-  `made-up@2x-245x245.png`, or `@0.5x2` in `made-up@0.5x2.png`, with the
-  parts that WordPress adds after it: a pixel size, a number, `-scaled`,
-  `-rotated`, or `-e` and 13 digits.
+- a pixel size, such as `-1024x1024` in `made_up_02-1024x1024.jpg`,
+  whatever follows it in the name (`made_up_02-1024x1024-scaled.jpg`);
+- a density mark, such as `@2x` in `logo@2x.png` or `@0.5x2` in
+  `made-up@0.5x2.png`, also with other text after a hyphen, such as
+  `@2x-245x245` or `@2x-min`. That text holds no dot: in
+  `logo@2x-studio.it.jpg`, the sweep reads an address.
 
 The name must end in one of these types, or in two of them
-(`.jpg.webp`): `png`, `jpg`, `jpeg`, `gif`, `webp`, `avif`, `svg`,
-`bmp`, `ico`, `tif`, `tiff`, and `heic`.
+(`.jpg.webp`): `png`, `jpg`, `jpeg`, `jpe`, `jfif`, `gif`, `webp`,
+`avif`, `svg`, `svgz`, `bmp`, `ico`, `tif`, `tiff`, `heic`, and `heif`.
+What the name holds from its pixel size on, or in all with a density
+mark, must not be longer than 255 bytes, the limit of the common file
+systems.
 
 A phone number or an email address that a detector finds in the rest of
 an image file name is still replaced: `333-1234567.jpg` gets other
-digits, and `jane@mail.com.jpg` another address. The run does not rename
-the file, so this image is missing in the copy.
+digits, and `jane@mail.com.jpg` another address. So other numbers in a
+name, such as `DSC_0123-2026.jpg`, can also change when they have the
+form of a phone number. An address takes the end of the name with it: the
+pixel size and the image type of `jane@mail.com-150x150.jpg` go too. The
+run does not rename the file, so such an image is missing in the copy.
 
 The name of an image size can hold a word of the
 [name hints](#name-hints), such as `et-pb-image--responsive--phone` of
 the Divi theme. In `_wp_attachment_metadata` and
 `_wp_attachment_backup_sizes`, such a name gives no hint to the image
-file names under it. The detectors still read these names, and there they
-also find a phone number right before the parts that WordPress adds, as in
-`201-555-0123-480x212.jpg`. Every other string under such a size name
-keeps the hint, and so does the same name in the value of a plugin.
+file names under it, which can hold spaces and folders and are at most
+4096 bytes long. Every other string under such a size name keeps the
+hint, and so does the same name in the value of a plugin.
+
+The detectors still read the image file names under such a size name.
+There, and in a name with other text after its density mark, they also
+find a phone number that is joined to other digits, as in
+`201-555-0123-1-480x212.jpg`, and one that is written with `_`
+(`333_1234567-480x212.jpg`). A date with a time, such as
+`20180401-084412` or `01-04-18-08-44-12`, stays there.
 
 ## Name hints
 
@@ -319,7 +333,9 @@ ip_address an IP address.
   `postcode`, `postal_code`, `zipcode`, `zip_code`, `birth_date`,
   `birthdate`, `birthday`, `date_of_birth`.
 
-A hint on a column, key, or field covers every string under it,
+A hint on a column, key, or field covers every string under it (but the
+name of an image size gives no hint to an image file name, see
+[Image file names](#image-file-names)),
 unless a nearer name holds a hint of its own: under acme_phone_book,
 first_name gets a first name and city is emptied, while a field with
 no hint of its own takes the phone hint: its digits get a phone
@@ -411,11 +427,17 @@ hex and bit literals, and the last one:
   `333.1234567` is found there (see
   [What the sweep finds](#what-the-sweep-finds)), unless a name hint
   covers their field;
-- a phone number whose last group reads as the pixel size of an image
-  file name together with an extension, as in `201-555-1234x1024.jpg`,
-  unless it is written with `+` or with brackets; and a phone number
-  written as digits only in an image file name under the name of an image
-  size (see [Image file names](#image-file-names));
+- in an image file name (see [Image file names](#image-file-names)):
+  - a phone number whose last group, of 1 to 5 digits with no zero at its
+    start, reads as the width of a pixel size, as in
+    `201-555-1234x1024.jpg`, unless the number is written with `+`, with
+    round brackets, or with square brackets;
+  - a phone number that is joined to other digits, such as those of a
+    pixel size or of a folder: `201-555-0123-1024x1024.jpg` and
+    `2026/01/333-1234567.jpg` keep their number, but for the names where
+    the sweep reads such numbers;
+  - a phone number written as digits only, also under the name of an image
+    size that holds a hint word;
 - a value with no digit under a phone hint, such as a name in
   `billing_phone` or `N/A`: a phone hint replaces only the digits of a
   value, with a number of the same shape, so such a value stays as it

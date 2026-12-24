@@ -2,25 +2,39 @@ package sweep
 
 import "strings"
 
-// plainDecimals reports whether v as a whole is a plain decimal number
+// decimalSpans reports whether v as a whole is a plain decimal number
 // (0.703279, -122.4194155), or a list of them with a comma, or a comma
 // and one space, between two (43.3625659,13.3453276): amounts, rates,
 // and map points, which the phone matcher reads as phone numbers (Q-018
-// D-01, D-02).
-func plainDecimals(v string) bool {
-	for {
-		n := decimalLen(v)
+// D-01, D-02). It returns the phone numbers of such a v: only a number
+// from 200 to 999 with 7 decimals and no minus sign (333.1234567) can be
+// one, the form with one point of Italian and US numbers (D-01).
+func (s *Sweeper) decimalSpans(v string) (out []span, plain bool) {
+	var phones [][2]int
+	for at := 0; ; {
+		n := decimalLen(v[at:])
 		if n == 0 {
-			return false
+			return nil, false
 		}
-		if n == len(v) {
-			return true
+		end := at + n
+		if n == len("333.1234567") && v[at] >= '2' && v[at+3] == '.' {
+			phones = append(phones, [2]int{at, end})
 		}
-		if v[n] != ',' {
-			return false
+		if end == len(v) {
+			break
 		}
-		v = strings.TrimPrefix(v[n+1:], " ")
+		if v[end] != ',' {
+			return nil, false
+		}
+		at = end + 1
+		if strings.HasPrefix(v[at:], " ") {
+			at++
+		}
 	}
+	for _, p := range phones {
+		out = append(out, phoneSpans(v[p[0]:p[1]], p[0], v, s.phones)...)
+	}
+	return out, true
 }
 
 // decimalLen returns the length of the plain decimal number that v
@@ -46,24 +60,4 @@ func decimalLen(v string) int {
 		return 0
 	}
 	return end
-}
-
-// decimalSpans returns the phone numbers of v, a value of plainDecimals:
-// only a number from 200 to 999 with 7 decimals and no minus sign
-// (333.1234567) can be one, the form with one point of Italian and US
-// numbers (Q-018 D-01).
-func (s *Sweeper) decimalSpans(v string) []span {
-	var out []span
-	for at := 0; at < len(v); {
-		if v[at] == ',' || v[at] == ' ' {
-			at++
-			continue
-		}
-		end := at + decimalLen(v[at:])
-		if end-at == len("333.1234567") && v[at] >= '2' && v[at+3] == '.' {
-			out = append(out, phoneSpans(v[at:end], at, v, s.phones)...)
-		}
-		at = end
-	}
-	return out
 }

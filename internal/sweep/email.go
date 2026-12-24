@@ -17,7 +17,7 @@ var reservedDomains = [...]string{"example.com", "example.net", "example.org", "
 // base, but those at a reserved domain (D-10).
 func emailSpans(part string, base int) []span {
 	var out []span
-	eachAddress(part, func(s, e int, domain string) {
+	eachAddress(part, false, func(s, e int, domain string) {
 		if !reservedDomain(domain) {
 			out = append(out, span{start: base + s, end: base + e, kind: kindEmail})
 		}
@@ -32,7 +32,7 @@ func emailSpans(part string, base int) []span {
 // photo@2x-300x300.png) is no address.
 func Addresses(text string) [][2]int {
 	var out [][2]int
-	eachAddress(text, func(s, e int, _ string) {
+	eachAddress(text, false, func(s, e int, _ string) {
 		out = append(out, [2]int{s, e})
 	})
 	return out
@@ -40,9 +40,9 @@ func Addresses(text string) [][2]int {
 
 // eachAddress calls f with the start and end offsets of each email
 // address in text and its domain in lower case, in order; a local part
-// keeps no leading dot, and the name of a high-density image is no
-// address.
-func eachAddress(text string, f func(s, e int, domain string)) {
+// keeps no leading dot. The name of a high-density image is no address:
+// with images, f gets these names, and no address.
+func eachAddress(text string, images bool, f func(s, e int, domain string)) {
 	if !strings.Contains(text, "@") {
 		return
 	}
@@ -56,10 +56,9 @@ func eachAddress(text string, f func(s, e int, domain string)) {
 			continue
 		}
 		domain := strings.ToLower(text[s+at+1 : e])
-		if reRetina.MatchString(domain) {
-			continue
+		if (e-s <= maxName && reDensity.MatchString(domain)) == images {
+			f(s, e, domain)
 		}
-		f(s, e, domain)
 	}
 }
 

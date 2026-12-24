@@ -64,11 +64,12 @@ func (a *Ahead) get(value string) ([]span, bool) {
 
 // Detect runs the detectors on value as Sweep runs them on a value
 // whose path names no version, and keeps what they find in a, unless a
-// holds value already. An empty value, a date or time, and plain
-// decimals get nothing, as Sweep does not run detect on them without a
-// hint. It reads nothing of s but its phone cache, which is safe for
-// concurrent use, so many goroutines may call it while another sweeps
-// with s.
+// holds value already. An empty value and a date or time get nothing,
+// as Sweep runs no detector on them without a hint. Plain decimals get
+// nothing in a either, as Sweep reads them in its own way: the matches of
+// decimalSpans go into the phone cache, from which Sweep takes them. It
+// reads nothing of s but that cache, which is safe for concurrent use,
+// so many goroutines may call it while another sweeps with s.
 func (s *Sweeper) Detect(a *Ahead, value []byte) {
 	if len(value) == 0 {
 		return
@@ -81,7 +82,10 @@ func (s *Sweeper) Detect(a *Ahead, value []byte) {
 		return
 	}
 	v := string(value) // the key to store, and what detect reads
-	if dateTime(v) || plainDecimals(v) {
+	if dateTime(v) {
+		return
+	}
+	if _, plain := s.decimalSpans(v); plain {
 		return
 	}
 	sp := detect(v, nil, s.phones)

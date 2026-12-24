@@ -434,7 +434,7 @@ func (s *valueSweep) value(v []byte, path []string, limit, depth int, inJSON boo
 		}
 	}
 	nv, c := s.sw.Sweep(string(v), sweep.Field{Path: path, Limit: limit, Kept: s.kept, Unique: s.unique, Name: s.nameWriter(inJSON),
-		Latin1: s.cs == dump.CharsetLatin1, Size: s.sizes.of(path)})
+		Latin1: s.cs == dump.CharsetLatin1, SizeName: s.sizes.of(path)})
 	s.counts = either(s.counts, c)
 	if nv == string(v) {
 		return v, false
