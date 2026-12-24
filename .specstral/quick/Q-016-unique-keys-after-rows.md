@@ -3,11 +3,13 @@ id: Q-016
 title: unique keys added after the rows
 type: feature
 rigor: strict
-status: building
+status: done
 spec_hash: 4e7b525b74e41adcbae61af759789f45c591c32ed5445d1591ff56857b89fb69
 ac_test_commits:
   - 3d50b366307353a9e3009f9b03d7f42363476b4a a02500c5c079
   - 1fdc177e3344d606e3942e2c21950aaf676374ca 4e7b525b74e4
+changelog:
+  - "Fixed: a column with a `PRIMARY KEY` or `UNIQUE` key that an `ALTER TABLE` adds after the rows, as phpMyAdmin writes it, now keeps distinct values, so the output imports; fillers also differ within a key on the first characters of a column. With `--strict`, such an export stops where a key column has no room for a filler."
 ---
 
 ## Spec
@@ -33,8 +35,8 @@ quick
 - [x] AC-01: a swept column with a key added after the rows keeps distinct values (5cc9e97: the first pass collects the keys per `CREATE TABLE`)
 - [x] AC-02: `--strict` gives a filler per value there, or stops (5cc9e97: the same change; no code of its own)
 - [x] AC-03: fillers differ within the characters that a prefix key holds (4c37aeb: `sweep.PrefixRoom`, one per column)
-- [ ] review
-- [ ] verify
+- [x] review (7 lenses, 1 more for unread files, 19 verifiers, 2 fix rounds, 2 re-reviews with security; open: F-23; skipped: UI/a11y: no UI; data/API contract: no new interface, format, schema, or config key; agent instructions: none changed)
+- [x] verify (checker at 4c21966: `make check`; 23 import tests on MariaDB 11.8, 0 skipped; `^TestQ012` on MySQL 5.7 and 8.0 and MariaDB 10.6 and 10.11; the fuzz targets of `internal/dump`; DoD; both AC-test commits red as recorded; session check: a phpMyAdmin-form dump, default and `--strict`, imports with distinct values, and an int key stops; CI run 51610532650 on PR #28: every other job green, `check-import` included; `test (macos-latest)` skipped: GitHub gave it no runner (B-094), and its two commands pass on a local macOS arm64)
 
 ## AC tests
 
