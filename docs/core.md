@@ -336,7 +336,9 @@ nulls stay, so its list keeps its elements. A field that is missing,
 `NULL`, or a boolean changes nothing. The run goes on,
 and the report counts these values by table and key. With `--prefix`,
 in the options and `sitemeta` tables of another prefix, it counts them by
-table and column. WordPress reads an empty value as a missing one.
+table and column. WordPress reads an empty value as a missing one. The
+value of a column that a `PRIMARY KEY` or a `UNIQUE` key holds becomes a
+distinct filler instead of an empty value (see [The sweep](sweep.md)).
 
 ### The dates that stay
 
@@ -358,12 +360,15 @@ The profile names of a user match the user's new names: in usermeta,
 synthetic style), and `nickname` is the new login; the `comment_author`
 of a comment with a `user_id` is the new `display_name`. mysqldump
 writes usermeta and comments before users, so to find these names the
-run reads the FILE twice: a first pass reads only the users tables and
+run reads the FILE twice: a first pass reads the users tables and
 keeps each user's new display name and login (some tens of bytes per
 user, not per row of usermeta or comments), then the run reads the
-whole dump. A gzip-compressed FILE is read twice too. A table takes the
-names of the users table of the longest prefix that its own name starts
-with, in the same database: `wp_2_comments` takes those of `wp_users`.
+whole dump. The first pass also reads the `PRIMARY KEY` and `UNIQUE`
+keys that each `ALTER TABLE` adds, so that the run knows them at the
+rows before them (see [The sweep](sweep.md)). A gzip-compressed FILE is
+read twice too. A table takes the names of the users table of the
+longest prefix that its own name starts with, in the same database:
+`wp_2_comments` takes those of `wp_users`.
 A user ID without a users row gets names of its own. The first pass
 also gives the sweep its known users: the login, email, display name,
 and URL of every user of every users table, also of one that a project

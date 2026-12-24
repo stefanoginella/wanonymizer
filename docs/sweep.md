@@ -53,12 +53,16 @@ change this per table (`action: keep`, `sweep`, or `empty`), and its
 never list keeps the values that it names where the sweep would
 replace them (see [The project config](usage.md#the-project-config)).
 
-A column that a `PRIMARY KEY` or a `UNIQUE` key of its `CREATE TABLE`
-holds, also as a part of a key of several columns, must keep its
-values distinct, or the import fails. There a value that the sweep
-would empty, a secret or an address part under a name hint, a value
-that is all token, or one whose replacement does not fit, gets a
-distinct filler (16 lowercase letters and digits from the run key,
+A column that a `PRIMARY KEY` or a `UNIQUE` key holds, also as a part
+of a key of several columns, must keep its values distinct, or the
+import fails. The run reads these keys from the table's `CREATE TABLE`
+and from each `ALTER TABLE` that adds one, also after the rows, as
+phpMyAdmin writes them (some forms do not reach the rows, see
+[Keys that the run misses](#keys-that-the-run-misses)). In such a
+column, a value that the sweep would empty, a secret or an address part
+under a name hint, a value that is all token, one whose replacement
+does not fit, or one that looks serialized and cannot be read whole,
+gets a distinct filler (16 lowercase letters and digits from the run key,
 cut to the column's length) instead of an empty value, and a phone
 number or an IP address whose replacement another value of such a
 column already got is drawn again, an IPv4 address inside
@@ -68,10 +72,29 @@ later replacement takes it, so a run on an output keeps its addresses
 distinct. One exception: a kept address that an earlier replacement
 in the column already holds is drawn again inside `240.0.0.0/4` and
 counted, so the column stays unique. The sweep's filler is drawn per
-original and cut to the column's length, and a value that finds no
-free one in 64 draws keeps the last, so in a short column, such as a
-`char(1)` with its 32 fillers, two originals can still share one, and
-the import then fails.
+original and cut to the column's length. A column shorter than 16
+characters has room for 32 fillers for each character, so 32 in a
+`char(1)` and 1,024 in a `char(2)`. Each such column has a room of its
+own, and the run uses all of it. Only when the column has more values
+than that do two originals share a filler, and the import then fails.
+
+A key can hold only the first characters of a column's values, such as
+``UNIQUE KEY (`ref`(4))``. In a run without `--strict`, the fillers of
+such a column also differ within these characters, and within those of
+the shortest prefix when several keys hold one. Each column has its own
+room there too, and the run uses all of it: 32 fillers for each
+character, so 32 for a prefix of 1, 1,024 for 2, and 32,768 for 3. When
+the column has more values than that, some of its fillers share these
+characters and differ as whole values only, and the import can fail.
+Only the fillers look at the prefix, and only at each other. A filler
+can share these first characters with a value that is no filler: a phone
+number, an IP address, an email, or another replacement, or a value that
+the sweep keeps. Two such values can share them too. The import then
+fails.
+
+To find a free filler in a short column or under a prefix, the run can
+change the first characters of a value's filler. So the same original can
+have another filler there than in the other columns of the run.
 
 With `--strict`, each non-empty string, hex, or bit value of such a
 column that no rule names gets a filler of its own instead of an empty
@@ -87,15 +110,40 @@ report:
   blob type, `binary`, or `varbinary`): a number type, also with its
   values quoted, `bit`, `date`, `datetime`, `timestamp`, `time`,
   `year`, `enum`, `set`, or any other;
-- a key holds a prefix of the column's values only, such as
-  ``UNIQUE KEY (`ref`(2))``, where two fillers can share the prefix;
+- a key holds a prefix of the column's values only, whatever its length,
+  such as ``UNIQUE KEY (`ref`(2))`` or ``UNIQUE KEY (`ref`(191))``;
 - no free filler fits the column's length in 64 draws, as in a
   `char(1)` column, which has 32 fillers, with more values than that,
   or nearly that many.
 
-A run without `--strict` sweeps such a column instead. The sweep reads
-these keys from the `CREATE TABLE` only, not from an `ALTER TABLE ...
-ADD UNIQUE` after the rows, as phpMyAdmin writes them.
+A run without `--strict` sweeps such a column instead.
+
+### Keys that the run misses
+
+Some forms of a `PRIMARY KEY` or `UNIQUE` key do not reach the rows. The
+run then empties values of the column as if no key held it, and the
+import can fail with error 1062 (duplicate entry). This happens with:
+
+- a table whose `CREATE TABLE IF NOT EXISTS` has no `DROP TABLE` before
+  it, with a key in the `CREATE TABLE` or added later. The run does not
+  use its columns, as an earlier table may stay in place;
+- two tables whose names differ only in case, such as `wp_Acme` and
+  `wp_acme`, in a dump with no `DROP TABLE`: the run misses the keys of
+  the second one;
+- rows after an `ALTER TABLE ... MODIFY` or `CHANGE` of their table, as
+  in an export of the structure with an export of the data after it;
+- a key on a column or a table under its new name, after a `CHANGE`, a
+  `RENAME COLUMN`, or a `RENAME TO`;
+- a key that comes after the dump has left the database with a `USE` and
+  returned to it;
+- a key in parentheses, as in `ALTER TABLE ... ADD (UNIQUE KEY ...)`.
+
+When an import fails with error 1062, look for one of these forms in the
+dump. For the first two, export again with a `DROP TABLE` before each
+table: mysqldump writes one by default, and phpMyAdmin has an option for
+it. For the third, export the structure and the data together, so that
+the rows come before the `MODIFY`. For a `USE`, export one database at a
+time.
 
 ## What the sweep finds
 
@@ -317,7 +365,10 @@ that the value keeps its elements.
 A swept value that starts like a serialized value and cannot be read
 whole is emptied, so that nothing inside it leaks; a string inside a
 JSON value that does so is emptied alone, and the JSON value keeps its
-structure. The report counts each by table and key or column, as for a value that a rule
+structure. In a column that a `PRIMARY KEY` or a `UNIQUE` key holds, the
+value or the string becomes a distinct filler instead, as empty values
+would clash there. The report counts each by table and key or column, as
+an unreadable value, also when it got a filler, as for a value that a rule
 rewrites (see [Values inside PHP-serialized data](core.md#values-inside-php-serialized-data)).
 WordPress reads an empty value as a missing one.
 

@@ -42,6 +42,14 @@ const (
 	ClassCreateTable              // CREATE TABLE: its columns are in Defs
 )
 
+// KeyPrefix is a column that a key holds by the first Length characters
+// of its values only, or bytes in a binary column. Length is 1, the
+// shortest, for a length that is no number from 1, which a server refuses.
+type KeyPrefix struct {
+	Column string
+	Length int
+}
+
 // Statement is a statement of the dump.
 type Statement struct {
 	Class Class
@@ -51,23 +59,28 @@ type Statement struct {
 	Kind string
 	// Line is the line on which the statement starts.
 	Line int
-	// Table is the table of an INSERT or a CREATE TABLE.
+	// Table is the table of an INSERT or a CREATE TABLE, and that of an
+	// ALTER TABLE once the statement's TokDelimiter token is returned: its
+	// name alone, also when it is written as db.table; "" when the reader
+	// cannot read it.
 	Table string
 	// Columns is the column list of an INSERT, nil when it has none.
 	Columns []string
 	// Defs is the columns of a CREATE TABLE. It is complete when the
 	// statement's TokDelimiter token is returned.
 	Defs []Column
-	// Unique names the columns of a CREATE TABLE that a PRIMARY KEY or a
-	// UNIQUE key holds, on the column or as an item of the column list,
-	// also as one part of a key of several columns, as the dump writes
-	// them. It is complete when the statement's TokDelimiter token is
-	// returned.
-	Unique []string
-	// Prefix names the columns of Unique that a key holds by a prefix of
-	// their values only, such as ref of UNIQUE KEY (`ref`(2)). It is
+	// Unique names the columns that a PRIMARY KEY or a UNIQUE key of a
+	// CREATE TABLE holds, on the column or as an item of the column list,
+	// or one that an ALTER TABLE adds, in an ADD or on the column of a
+	// MODIFY or a CHANGE (by its name before the statement), also as one
+	// part of a key of several columns, as the dump writes them. It is
 	// complete when the statement's TokDelimiter token is returned.
-	Prefix []string
+	Unique []string
+	// Prefix holds the columns of Unique that a key holds by a prefix of
+	// their values only, such as ref of UNIQUE KEY (`ref`(2)), one entry
+	// for each key that does. It is complete when the statement's
+	// TokDelimiter token is returned.
+	Prefix []KeyPrefix
 	// IfNotExists is set for a CREATE TABLE IF NOT EXISTS.
 	IfNotExists bool
 	// Like is set for a CREATE TABLE ... LIKE, whose columns are those of
@@ -221,6 +234,8 @@ const (
 	reasonBackslash     = "a backslash outside a string"
 	reasonQualified     = "a table name with a database name"
 	reasonColumns       = "more than 4096 columns"
+	reasonKeyColumns    = "PRIMARY KEY and UNIQUE keys of more than 4096 columns in all"
+	reasonKeyName       = "a column name of more than 256 bytes in a PRIMARY KEY or UNIQUE key, a MODIFY, or a CHANGE"
 	reasonDefs          = "the statement ends inside its column list"
 	reasonDelimiter     = "a DELIMITER line without one delimiter of plain characters"
 	reasonIntroducer    = "a charset introducer that the run does not know"
@@ -233,6 +248,17 @@ const (
 
 // maxColumns is MySQL's limit of columns in a table.
 const maxColumns = 4096
+
+// maxKeyColumns is the limit of the columns that the PRIMARY KEY and UNIQUE
+// keys of one statement name in all, so that they do not fill the memory
+// (Q-016). A table takes 64 keys, of 16 columns each in MySQL and 32 in
+// MariaDB.
+const maxKeyColumns = 4096
+
+// maxKeyName is the limit of the bytes of a column name that the reader
+// keeps for a key: 64 characters, the most that a server takes, of 4 bytes
+// each (Q-016).
+const maxKeyName = 256
 
 // reasonSwe7 is the stop on swe7, whose ctype table marks @ [ \ ] ^ `
 // { | } ~ as letters, so that a server's word or variable name runs on
@@ -1233,7 +1259,7 @@ func (r *Reader) passTok(t TokenType, raw []byte) error {
 	case subCreate:
 		return r.createTok(t, raw)
 	case subAlter:
-		r.alterTok(t, raw)
+		return r.alterTok(t, raw)
 	case subDrop:
 		r.dropTok(t, raw)
 	}
@@ -1433,18 +1459,9 @@ type createState struct {
 	item   uint8
 	not    bool // NOT came before
 	def    defaultCapture
-	// The PRIMARY KEY and UNIQUE items of the column list: key is where
-	// the current item is in one, part that the next token at depth 2
-	// starts a key part, and keyCols the columns that they name;
-	// named that the last token named one, and prefixCols those whose
-	// name a prefix length follows.
-	key        uint8
-	part       bool
-	named      bool
-	keyCols    []string
-	prefixCols []string
-	rule       uint8 // what the partition rule's comment needs next
-	open       bool  // the last token was a (
+	keys   keyState // the PRIMARY KEY and UNIQUE items of the column list
+	rule   uint8    // what the partition rule's comment needs next
+	open   bool     // the last token was a (
 }
 
 const (
@@ -1454,6 +1471,21 @@ const (
 	ruleGroup              // the rule's first group in parentheses
 	ruleRest               // nothing: only the rest of the rule may follow
 )
+
+// keyState reads the PRIMARY KEY and UNIQUE items of a CREATE TABLE's
+// column list or of an ALTER TABLE: phase is where the current item is in
+// one, part that the next token inside its parentheses starts a key part,
+// and cols the columns that they name; named that the last token named
+// one, prefix those whose name a prefix length follows, and length that
+// the next token is that length.
+type keyState struct {
+	phase  uint8
+	part   bool
+	named  bool
+	length bool
+	cols   []string
+	prefix []KeyPrefix
+}
 
 const (
 	keyNone       uint8 = iota // no key of unique values
@@ -1578,7 +1610,7 @@ func (r *Reader) column() *Column {
 func (r *Reader) defItem(t TokenType, raw []byte) error {
 	c := &r.ct
 	if c.depth == 1 && isPunct(t, raw, ',') {
-		c.item, c.not, c.key = itemStart, false, keyNone
+		c.item, c.not, c.keys.phase = itemStart, false, keyNone
 		return nil
 	}
 	col := r.column()
@@ -1589,12 +1621,7 @@ func (r *Reader) defItem(t TokenType, raw []byte) error {
 	case itemStart:
 		c.item = itemSkip
 		if c.depth == 1 && t == TokWord {
-			switch upper(raw) {
-			case "PRIMARY", "UNIQUE":
-				c.key = keyWait
-			case "CONSTRAINT":
-				c.key = keyConstraint
-			}
+			c.keys.start(raw)
 		}
 		if c.depth == 1 && len(r.st.Defs) == 0 && t == TokWord && isKeyword(raw, "LIKE") {
 			r.st.Like, c.item, c.phase2 = true, itemLike, ctLike
@@ -1614,14 +1641,14 @@ func (r *Reader) defItem(t TokenType, raw []byte) error {
 			c.item = itemAfterType
 			return nil
 		}
-		c.attr(t, raw, col)
+		return c.attr(t, raw, col)
 	case itemAfterType:
 		if c.depth == 2 && isPunct(t, raw, '(') {
 			c.item = itemLength
 			return nil
 		}
 		c.item = itemAttrs
-		c.attr(t, raw, col)
+		return c.attr(t, raw, col)
 	case itemLength, itemLengthEnd:
 		if c.depth == 1 {
 			c.item = itemAttrs
@@ -1632,61 +1659,104 @@ func (r *Reader) defItem(t TokenType, raw []byte) error {
 		}
 		c.item = itemLengthEnd
 	case itemAttrs:
-		c.attr(t, raw, col)
+		return c.attr(t, raw, col)
 	case itemSkip:
-		c.keyTok(t, raw)
+		return c.keys.tok(t, raw, c.depth-1)
 	}
 	return nil
 }
 
-// keyTok follows a token of an item of the column list that is no
-// column, after its first word, and keeps the columns of a PRIMARY KEY
-// or a UNIQUE key: the name that starts each of its key parts, at depth
-// 2 (a prefix length or an expression is deeper), and those of them
-// that a prefix length follows.
-func (c *createState) keyTok(t TokenType, raw []byte) {
-	named := c.named
-	c.named = false
-	switch c.key {
-	case keyConstraint:
-		if c.depth == 1 && t == TokWord {
-			switch upper(raw) {
-			case "PRIMARY", "UNIQUE":
-				c.key = keyWait
-			case "FOREIGN", "CHECK":
-				c.key = keyNone
-			}
-		}
-	case keyWait:
-		if c.depth == 2 && isPunct(t, raw, '(') {
-			c.key, c.part = keyParts, true
-		}
-	case keyParts:
-		switch {
-		case c.depth == 1:
-			c.key = keyDone
-		case c.depth == 2 && isPunct(t, raw, ','):
-			c.part = true
-		case c.depth == 2 && c.part:
-			c.part = false
-			if t == TokName || t == TokWord {
-				c.keyCols = append(c.keyCols, nameOf(t, raw))
-				c.named = true
-			}
-		case c.depth == 3 && named && isPunct(t, raw, '('):
-			// The ( of a prefix length, as in `ref`(2).
-			c.prefixCols = append(c.prefixCols, c.keyCols[len(c.keyCols)-1])
-		}
+// start begins an item at its first word, or the one after ADD, where no
+// key is.
+func (k *keyState) start(word []byte) {
+	switch upper(word) {
+	case "PRIMARY", "UNIQUE":
+		k.phase = keyWait
+	case "CONSTRAINT":
+		k.phase = keyConstraint
 	}
 }
 
-// attr follows a token of a column's attributes: NULL, NOT NULL, and
-// DEFAULT.
-func (c *createState) attr(t TokenType, raw []byte, col *Column) {
+// hold keeps the column name of a key, and stops at one too many.
+func (k *keyState) hold(name string) error {
+	if len(k.cols) == maxKeyColumns {
+		return stop(reasonKeyColumns)
+	}
+	k.cols = append(k.cols, name)
+	return nil
+}
+
+// keyName returns the column name of a key as nameOf does, and stops, before
+// it copies it, at one longer than a server takes.
+func keyName(t TokenType, raw []byte) (string, error) {
+	limit := maxKeyName
+	if t == TokName {
+		limit += 2 // its backticks
+	}
+	if len(raw) > limit {
+		return "", stop(reasonKeyName)
+	}
+	return nameOf(t, raw), nil
+}
+
+// tok follows a token of an item after its first word, at depth
+// parentheses inside the item, and keeps the columns of a PRIMARY KEY or
+// a UNIQUE key: the name that starts each of its key parts, at depth 1 (a
+// prefix length or an expression is deeper), and those of them that a
+// prefix length follows, with that length.
+func (k *keyState) tok(t TokenType, raw []byte, depth int) error {
+	named, length := k.named, k.length
+	k.named, k.length = false, false
+	switch k.phase {
+	case keyConstraint:
+		if depth == 0 && t == TokWord {
+			switch upper(raw) {
+			case "PRIMARY", "UNIQUE":
+				k.phase = keyWait
+			case "FOREIGN", "CHECK":
+				k.phase = keyNone
+			}
+		}
+	case keyWait:
+		if depth == 1 && isPunct(t, raw, '(') {
+			k.phase, k.part = keyParts, true
+		}
+	case keyParts:
+		switch {
+		case depth == 0:
+			k.phase = keyDone
+		case depth == 1 && isPunct(t, raw, ','):
+			k.part = true
+		case depth == 1 && k.part:
+			k.part = false
+			if t == TokName || t == TokWord {
+				name, err := keyName(t, raw)
+				if err != nil {
+					return err
+				}
+				k.named = true
+				return k.hold(name)
+			}
+		case depth == 2 && named && isPunct(t, raw, '('):
+			// The ( of a prefix length, as in `ref`(2).
+			k.prefix = append(k.prefix, KeyPrefix{Column: k.cols[len(k.cols)-1], Length: 1})
+			k.length = true
+		case length && t == TokNumber:
+			if n, err := strconv.Atoi(string(raw)); err == nil && n > 0 {
+				k.prefix[len(k.prefix)-1].Length = n
+			}
+		}
+	}
+	return nil
+}
+
+// attr follows a token of a column's attributes: NULL, NOT NULL, DEFAULT,
+// and its keys.
+func (c *createState) attr(t TokenType, raw []byte, col *Column) error {
 	not := c.not
 	c.not = false
 	if c.depth != 1 || t != TokWord {
-		return
+		return nil
 	}
 	switch upper(raw) {
 	case "NOT":
@@ -1697,8 +1767,9 @@ func (c *createState) attr(t TokenType, raw []byte, col *Column) {
 		c.def.start()
 	case "PRIMARY", "UNIQUE", "KEY":
 		// UNIQUE [KEY], [PRIMARY] KEY: the column's values are unique.
-		c.keyCols = append(c.keyCols, col.Name)
+		return c.keys.hold(col.Name)
 	}
+	return nil
 }
 
 // options follows a token after the column list, and stops on a CREATE
@@ -1736,8 +1807,7 @@ func (r *Reader) createEnd() error {
 	if r.ct.phase == ctDefs {
 		return stop(reasonDefs)
 	}
-	r.st.Unique = r.ct.keyCols
-	r.st.Prefix = r.ct.prefixCols
+	r.st.Unique, r.st.Prefix = r.ct.keys.cols, r.ct.keys.prefix
 	return nil
 }
 

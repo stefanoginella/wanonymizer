@@ -112,8 +112,8 @@ type Field struct {
 	// Kept: a rule keeps the value, or the value sits inside one, so no
 	// known user's value is matched (D-27).
 	Kept bool
-	// Unique: the value's column is in a UNIQUE or PRIMARY KEY of its
-	// CREATE TABLE (D-29), so that two originals never get one
+	// Unique: the value's column is in a UNIQUE or PRIMARY KEY, of its
+	// CREATE TABLE or added later (D-29), so that two originals never get one
 	// replacement there: a value that would come out empty (under a
 	// secret or an address hint, all token, or with a replacement that
 	// does not fit) gets a distinct filler instead, and a replacement
@@ -122,6 +122,12 @@ type Field struct {
 	// D-08), is drawn again, as is a kept IP address that an earlier
 	// replacement of another original holds (M-010 D-21).
 	Unique bool
+	// Room, not nil when a UNIQUE or PRIMARY KEY holds the column by a
+	// prefix of its values, or the column is shorter than a filler, records
+	// the column's fillers, so that they differ in those characters too, as
+	// long as these have room (Q-016). It counts for the fillers of a
+	// Unique field only.
+	Room *FillerRoom
 	// Name, when not nil, writes a name that the sweep gives, which
 	// internal/pseudo gives in UTF-8 (a known user's value, a name
 	// hint's replacement), as the value's charset holds it, in limit
@@ -174,28 +180,49 @@ func (s *Sweeper) Sweep(value string, f Field) (string, Counts) {
 	v, c := s.sweep(value, f, again)
 	if v == "" && value != "" && f.Unique {
 		// Empty values would clash in a UNIQUE column (D-29).
-		v = s.filler(value, f.Limit)
+		v = s.Filler(value, f.Limit, f.Room)
 	}
 	return v, c
 }
 
-// filler returns the filler that a non-empty value of a UNIQUE column
-// gets where Sweep would empty it (D-29), in a column of limit
-// characters (0 for none). It is drawn per original, so equal values
+// Filler returns the filler that a non-empty value of a UNIQUE column
+// gets where Sweep, or a caller that cannot read the value, would empty it
+// (D-29; Q-016 D-02), in a column of limit characters (0 for none). It is
+// drawn per original, so equal values
 // get the same one, and recorded with the run's other fillers of UNIQUE
-// columns, so that two originals share one only when maxUniqueDraws
-// draws find no free one, as in a short column.
-func (s *Sweeper) filler(value string, limit int) string {
-	return s.unique(kindFiller, value, func(n int) (string, bool) {
-		return s.gen.Distinct(value, limit, n), true
-	})
+// columns, so that no two originals share one.
+//
+// With room, no two originals of the column share the characters that room
+// tells apart, as long as it has some left (Q-016). An original that finds
+// none left in the prefix of a key gets a filler that differs as a whole
+// value; one that finds none left in a column shorter than a filler shares
+// one, of KeyFiller only when maxUniqueDraws draws give no other.
+func (s *Sweeper) Filler(value string, limit int, room *FillerRoom) string {
+	draw := func(n int) string { return s.gen.Distinct(value, limit, n) }
+	if room != nil {
+		owner := uniqueOwner(kindFiller, value)
+		for r := room; r != nil; r = r.whole {
+			if v, ok := r.filler([8]byte(owner[:8]), draw, s.ofKeyFiller); ok {
+				s.issue(kindFiller, v, owner)
+				return v
+			}
+		}
+	}
+	if room != nil && limit > 0 && limit < pseudo.DistinctLength {
+		v := draw(0)
+		for n := 1; n < maxUniqueDraws && s.ofKeyFiller(v); n++ {
+			v = draw(n)
+		}
+		return v
+	}
+	return s.unique(kindFiller, value, func(n int) (string, bool) { return draw(n), true })
 }
 
 // KeyFiller returns the filler of a value of a PRIMARY KEY or UNIQUE
 // column that --strict would empty (Q-003 D-03), in a column of limit
 // characters (0 for none). It is drawn per value, from the run key and
 // a counter of the run, never from the value, so two equal values get
-// two fillers. It is recorded with the fillers of filler, so it equals
+// two fillers. It is recorded with the fillers of Filler, so it equals
 // no other filler of the run, swept ones included. ok is false when
 // maxUniqueDraws draws find no free filler of limit characters; the
 // value then has none.
@@ -203,9 +230,21 @@ func (s *Sweeper) KeyFiller(limit int) (v string, ok bool) {
 	s.keyFillers++
 	draw := "\x00key filler " + strconv.FormatUint(s.keyFillers, 10)
 	owner := sha256.Sum256([]byte(kindKeyFiller + "\x00" + draw))
-	return s.claim(kindFiller, owner, func(n int) (string, bool) {
+	v, ok = s.claim(kindFiller, owner, func(n int) (string, bool) {
 		return s.gen.Distinct(draw, limit, n), true
 	})
+	if ok {
+		s.issued[issuedKey(kindFiller, v)] = keyFillerOwner
+	}
+	return v, ok
+}
+
+// keyFillerOwner is the holder in issued of every filler of KeyFiller.
+var keyFillerOwner = sha256.Sum256([]byte(kindKeyFiller))
+
+// ofKeyFiller reports whether v is a filler that KeyFiller gave.
+func (s *Sweeper) ofKeyFiller(v string) bool {
+	return s.issued[issuedKey(kindFiller, v)] == keyFillerOwner
 }
 
 // sweep sweeps one string value at f, as Sweep does, with no filler.
@@ -611,8 +650,8 @@ const (
 	// issued.
 	uniqueIP = "ip"
 	// kindFiller is the kind of the fillers of a UNIQUE column in
-	// issued, those of filler and KeyFiller; kindKeyFiller makes the
-	// holder of each KeyFiller one of its own.
+	// issued, those of Filler and KeyFiller; kindKeyFiller makes the
+	// holders of KeyFiller's unlike those of Filler.
 	kindFiller    = "filler"
 	kindKeyFiller = "key filler"
 	// maxUniqueDraws bounds the draws of one value of a UNIQUE column;
@@ -625,8 +664,14 @@ const (
 // records orig as its holder (D-29); a draw that is not ok is skipped.
 // After maxUniqueDraws draws it keeps the last ok one, which may clash.
 func (s *Sweeper) unique(kind, orig string, draw func(n int) (string, bool)) string {
-	v, _ := s.claim(kind, sha256.Sum256([]byte(kind+"\x00"+orig)), draw)
+	v, _ := s.claim(kind, uniqueOwner(kind, orig), draw)
 	return v
+}
+
+// uniqueOwner returns the holder that orig is of its replacement of kind
+// in a UNIQUE column.
+func uniqueOwner(kind, orig string) [sha256.Size]byte {
+	return sha256.Sum256([]byte(kind + "\x00" + orig))
 }
 
 // claim returns the first of draw(0), draw(1), and so on, that no other
@@ -644,13 +689,30 @@ func (s *Sweeper) claim(kind string, owner [sha256.Size]byte, draw func(n int) (
 			continue
 		}
 		last = v
-		key := kind + "\x00" + v
+		key := issuedKey(kind, v)
 		if o, taken := s.issued[key]; !taken || o == owner {
 			s.issued[key] = owner
 			return v, true
 		}
 	}
 	return last, false
+}
+
+// issue records owner as the holder of v, a replacement of kind, unless v
+// has one.
+func (s *Sweeper) issue(kind, v string, owner [sha256.Size]byte) {
+	if s.issued == nil {
+		s.issued = map[string][sha256.Size]byte{}
+	}
+	key := issuedKey(kind, v)
+	if _, taken := s.issued[key]; !taken {
+		s.issued[key] = owner
+	}
+}
+
+// issuedKey returns the key in issued of v, a replacement of kind.
+func issuedKey(kind, v string) string {
+	return kind + "\x00" + v
 }
 
 // hinted returns the replacement of a value whose name holds a hint of

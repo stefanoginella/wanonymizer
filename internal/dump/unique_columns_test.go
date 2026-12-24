@@ -38,7 +38,7 @@ func TestReaderNamesTheColumnsOfTheUniqueKeysOfACreateTable(t *testing.T) {
 // Q-003 D-03 (F-06): of those columns, a CREATE TABLE names the ones
 // that a key holds by a prefix of their values only, on a key of one
 // column or of several, but not one with a type length, an order, or an
-// expression.
+// expression; and the length of each prefix (Q-016.AC-03).
 func TestReaderNamesTheColumnsOfAKeyOnAPrefix(t *testing.T) {
 	input := "CREATE TABLE `wp_acme` (\n" +
 		"  `id` int NOT NULL AUTO_INCREMENT,\n" +
@@ -53,8 +53,8 @@ func TestReaderNamesTheColumnsOfAKeyOnAPrefix(t *testing.T) {
 	if end.Type != dump.TokDelimiter || end.Stmt.Class != dump.ClassCreateTable {
 		t.Fatalf("last statement = %+v, want the CREATE TABLE", end.Stmt)
 	}
-	got := slices.Sorted(slices.Values(end.Stmt.Prefix))
-	if want := []string{"a", "b"}; !slices.Equal(got, want) {
-		t.Errorf("Prefix = %q, want %q", got, want)
+	want := []dump.KeyPrefix{{Column: "a", Length: 191}, {Column: "b", Length: 2}}
+	if got := end.Stmt.Prefix; !slices.Equal(got, want) {
+		t.Errorf("Prefix = %+v, want %+v", got, want)
 	}
 }

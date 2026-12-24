@@ -30,8 +30,10 @@ type place struct {
 	// kept: a rule keeps the value, so no known user's value is matched
 	// in it (D-27).
 	kept bool
-	// unique: a UNIQUE or PRIMARY KEY holds its column (D-29).
+	// unique: a UNIQUE or PRIMARY KEY holds its column (D-29), and room is
+	// the column's (Q-016).
 	unique bool
+	room   *sweep.FillerRoom
 	// cs is the charset that the server reads the value in, which the
 	// names that the sweep gives are written in (M-010 D-03): its
 	// introducer's, else its statement's connection charset.
@@ -45,9 +47,10 @@ type place struct {
 // whose rule keeps it, after the sweep (M-004 D-01) at p: a string as
 // the sweep leaves it, every other literal and NULL as it is. A string
 // that starts like a serialized value and cannot be read whole is
-// written empty, and unreadable is called (D-09), as it is for each
-// such string inside a JSON value, which is emptied alone. It returns
-// what the sweep changed in the value: 0 or 1 per detector.
+// written empty, or as a filler in a key column (unread), and unreadable is
+// called (D-09), as it is for each such string inside a JSON value, which
+// is emptied alone. It returns what the sweep changed in the value: 0 or 1
+// per detector.
 func (r *run) sweepToken(tok dump.Token, p place, unreadable func()) (report.Counts, error) {
 	if tok.Type != dump.TokString || tok.Empty() {
 		return report.Counts{}, r.writeToken(tok)
@@ -59,7 +62,7 @@ func (r *run) sweepToken(tok dump.Token, p place, unreadable func()) (report.Cou
 	v, did, ok := sweepValue(r.sw, orig, p)
 	if !ok {
 		unreadable()
-		return report.Counts{}, r.writeValue(nil)
+		return report.Counts{}, r.writeValue(unread(r.sw, orig, p.limit, p.unique, p.room))
 	}
 	for range did.unreadable {
 		unreadable()
@@ -72,6 +75,18 @@ func (r *run) sweepToken(tok dump.Token, p place, unreadable func()) (report.Cou
 	// The kept bytes stay in the token's form, so that they keep its
 	// character set.
 	return countsOf(did.counts), r.writeValueLike(tok, v)
+}
+
+// unread returns what stays of v, a value or a string inside one that the
+// run cannot read whole, in limit characters (0 for none): nothing, or with
+// unique a distinct filler, as empty values would clash in a UNIQUE or
+// PRIMARY KEY (Q-016 D-02). room is place.room, nil for a string inside a
+// value.
+func unread(sw *sweep.Sweeper, v []byte, limit int, unique bool, room *sweep.FillerRoom) []byte {
+	if !unique {
+		return []byte{}
+	}
+	return []byte(sw.Filler(string(v), limit, room))
 }
 
 // sweepValue sweeps a decoded string value at p. A value that
@@ -363,9 +378,10 @@ type valueSweep struct {
 	// length as its limit.
 	fit bool
 	// kept: the value is one that a rule keeps (D-27); unique: its
-	// column is in a UNIQUE or PRIMARY KEY (D-29).
+	// column is in a UNIQUE or PRIMARY KEY (D-29); room: place.room.
 	kept   bool
 	unique bool
+	room   *sweep.FillerRoom
 	// cs is the charset that the names of the sweep are written in
 	// (M-010 D-03).
 	cs dump.Charset
@@ -399,7 +415,7 @@ type valueSweep struct {
 
 // newValueSweep returns the sweep of a value at p, with fit or not.
 func newValueSweep(sw *sweep.Sweeper, p place, fit bool) *valueSweep {
-	return &valueSweep{sw: sw, kept: p.kept, unique: p.unique, cs: p.cs, fit: fit}
+	return &valueSweep{sw: sw, kept: p.kept, unique: p.unique, room: p.room, cs: p.cs, fit: fit}
 }
 
 // value sweeps v, a value or a string inside one at the depth whose
@@ -420,7 +436,7 @@ func (s *valueSweep) value(v []byte, path []string, limit, depth int, inJSON boo
 			// A string inside a JSON value: only it is emptied, and
 			// the value keeps its structure (F-11).
 			s.leaves++
-			return []byte{}, false
+			return unread(s.sw, v, limit, s.unique, nil), false
 		}
 		if looksJSON(v) {
 			// Text that is not JSON is swept as text below.
@@ -429,8 +445,13 @@ func (s *valueSweep) value(v []byte, path []string, limit, depth int, inJSON boo
 			}
 		}
 	}
-	nv, c := s.sw.Sweep(string(v), sweep.Field{Path: path, Limit: limit, Kept: s.kept, Unique: s.unique, Name: s.nameWriter(inJSON),
-		Latin1: s.cs == dump.CharsetLatin1})
+	f := sweep.Field{Path: path, Limit: limit, Kept: s.kept, Unique: s.unique, Name: s.nameWriter(inJSON),
+		Latin1: s.cs == dump.CharsetLatin1}
+	if depth == 0 {
+		// The room is for the whole value, not for a string inside it.
+		f.Room = s.room
+	}
+	nv, c := s.sw.Sweep(string(v), f)
 	s.counts = either(s.counts, c)
 	if nv == string(v) {
 		return v, false
