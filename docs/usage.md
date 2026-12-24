@@ -198,9 +198,13 @@ size, but with two things: the users (see
 distinct email address that the sweep replaces, about 600 B to 800 B
 each, which the run keeps so that equal addresses get equal
 replacements and no two get the same one. So a dump with a million
-distinct emails in plugin data needs about 0.6 GB to 0.8 GB more. In a
-shop, it also grows with what the first pass reads: the rows of the
-tax and shipping rules, the customer of each order, and each user's
+distinct emails in plugin data needs about 0.6 GB to 0.8 GB more. It
+also grows with the replacements in the columns that a `PRIMARY KEY` or
+a `UNIQUE` key holds, as no two may be equal there: each distinct
+[filler](sweep.md#the-sweep), phone number, and IP address takes about
+200 B to 300 B, and a filler about 150 B more in a column, or under a
+key prefix, of less than 16 characters. In a shop, it also grows with
+what the first pass reads: the rows of the tax and shipping rules, the customer of each order, and each user's
 original first and last name, login, and email; and with each distinct
 hash that the `hash` rule draws again, such as a rate-limit key or a
 long action's args, about 40 bytes each, so that equal hashes get equal
