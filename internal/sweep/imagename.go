@@ -108,8 +108,10 @@ func endsImageName(rest string) bool {
 // only the end of, as in 201 555 0171-12-1024x768.jpg. They can overlap.
 //
 // It reads more of value than the key of the window holds, so it runs on
-// what the phone cache gives and never on what goes into it.
-func dropSizes(out []span, n, start int, value string, cache *phoneCache) []span {
+// what the phone cache gives and never on what goes into it. It reads no
+// number that starts before base, the start of the part that phoneSpans
+// got: an earlier detector took the text there.
+func dropSizes(out []span, n, base, start int, value string, cache *phoneCache) []span {
 	sized := func(sp span) bool { _, ok := sizeStart(value, sp); return ok }
 	if !slices.ContainsFunc(out[n:], sized) {
 		return out
@@ -120,7 +122,7 @@ func dropSizes(out []span, n, start int, value string, cache *phoneCache) []span
 	for _, sp := range found {
 		if size, ok := sizeStart(value, sp); ok {
 			out = append(out, phoneSpans(value[start:size], start, value[:size], cache)...)
-			s := numberStart(value, sp.start)
+			s := base + numberStart(value[base:], sp.start-base)
 			out = append(out, namePhones(value[s:size], s, cache)...)
 		} else {
 			out = append(out, sp)
@@ -139,20 +141,34 @@ func (f Field) ignoredSize(value string) int {
 	return f.SizeName
 }
 
-// densityPhones returns the phone numbers that namePhones finds in the
-// names of the high-density images in part, a part of a value at offset
-// base. A name with only the mark before its type (201-555-0123@2x.png)
-// is left to phoneSpans, as it was before Q-018; each other one was an
-// email address, so all of its text was replaced.
-func densityPhones(part string, base int, cache *phoneCache) []span {
-	var out []span
+// densityNames returns the start and end offsets, plus base, of the names
+// of the high-density images in part. A name with only the mark before its
+// type (201-555-0123@2x.png) is left to phoneSpans, as it was before
+// Q-018; each other one was an email address, so all of its text was
+// replaced.
+func densityNames(part string, base int) [][2]int {
+	var out [][2]int
 	eachAddress(part, true, func(s, e int, domain string) {
-		if rePlainDensity.MatchString(domain) {
-			return
+		if !rePlainDensity.MatchString(domain) {
+			out = append(out, [2]int{base + s, base + e})
 		}
-		s = numberStart(part, s) // an address takes no space and no bracket
-		out = append(out, namePhones(part[s:e], base+s, cache)...)
 	})
+	return out
+}
+
+// densityPhones returns the phone numbers that namePhones finds in part, a
+// part of a value at offset base, in what it holds of names, the sorted
+// densityNames of the value: an IP address can split a name.
+func densityPhones(names [][2]int, part string, base int, cache *phoneCache) []span {
+	var out []span
+	first, _ := slices.BinarySearchFunc(names, base+1, func(n [2]int, at int) int { return n[1] - at })
+	for _, n := range names[first:] {
+		if n[0] >= base+len(part) {
+			break
+		}
+		s := numberStart(part, max(0, n[0]-base)) // an address takes no space and no bracket
+		out = append(out, namePhones(part[s:min(len(part), n[1]-base)], base+s, cache)...)
+	}
 	return out
 }
 
@@ -179,11 +195,14 @@ const (
 // offset base of a value, maybe with folders before it. It finds a
 // number whatever stands next to it, where phoneSpans finds none that is
 // joined to other digits (201-555-0123-1-480x212.jpg), and takes _ as a
-// separator. It leaves out the parts that hold no number (reNamePart), a
-// date with a time, and the slug of an order. It runs only where all of
-// the name was replaced before Q-018 (AC-02): in the name of a
-// high-density image, and under the name of an image size that holds a
-// hint word.
+// separator. It leaves out the parts that hold no number (reNamePart), and
+// a number that lies as a whole in a date with a time or in the slug of an
+// order. A number that goes past the date on either side is one, also when
+// it takes digits of the date with it (20180401_0844_201-555-0123). It runs
+// in the name of a high-density image and under the name of an image size
+// that holds a hint word, where all of the name was replaced before Q-018
+// (AC-02), and on the text right before a pixel size that the phone
+// matcher read as the end of a number (dropSizes).
 //
 // It tries each run of groups of digits as a number of its own, the
 // longest first, and joins the numbers that overlap: which one is real
@@ -201,20 +220,28 @@ func namePhones(name string, base int, cache *phoneCache) []span {
 	for _, loc := range reNamePart.FindAllStringIndex(name, -1) {
 		clear(text[loc[0]:loc[1]])
 	}
-	for _, loc := range reDateTime.FindAllSubmatchIndex(text, -1) {
+	read := string(text)
+	var dates [][2]int // in order, with no overlap
+	for _, loc := range reDateTime.FindAllStringSubmatchIndex(read, -1) {
 		if loc[2] < 0 {
 			loc = loc[2:] // the second group
 		}
-		clear(text[loc[2]:loc[3]])
+		dates = append(dates, [2]int{loc[2], loc[3]})
 	}
-	read := string(text)
 	groups := reDigits.FindAllStringIndex(read, -1)
 	var out []span
 	end := 0 // of the last number of out
 	for i, g := range groups {
-		start := g[0]
-		for start > 0 && strings.IndexByte("+([", read[start-1]) >= 0 {
-			start--
+		for len(dates) > 0 && dates[0][1] <= g[0] {
+			dates = dates[1:]
+		}
+		dateEnd := 0 // of the date that holds g, 0 for none
+		if len(dates) > 0 && dates[0][0] <= g[0] {
+			dateEnd = dates[0][1]
+		}
+		lead := g[0] // the matcher takes two of + ( [ before a number
+		for lead > max(0, g[0]-2) && strings.IndexByte("+([", read[lead-1]) >= 0 {
+			lead--
 		}
 		last, digits := i, g[1]-g[0]
 		for j := i + 1; j < min(len(groups), i+maxPhoneGroups); j++ {
@@ -224,15 +251,10 @@ func namePhones(name string, base int, cache *phoneCache) []span {
 			}
 			last, digits = j, digits+n
 		}
-		for j := last; j >= i && groups[j][1] > end && digits >= minPhoneDigits; j-- {
-			number := read[start:groups[j][1]]
+		for j := last; j >= i && groups[j][1] > max(end, dateEnd) && digits >= minPhoneDigits; j-- {
 			digits -= groups[j][1] - groups[j][0]
-			sp := phoneSpans(number, 0, number, cache)
-			if len(sp) != 1 || start+sp[0].start > g[0] || sp[0].end != len(number) {
-				continue
-			}
-			s := span{start: start + sp[0].start, end: groups[j][1], kind: kindPhone, country: sp[0].country}
-			if inOrderSlug(name, s) {
+			s, ok := wholePhone(read[:groups[j][1]], lead, g[0], cache)
+			if !ok || inOrderSlug(name, s) {
 				continue
 			}
 			if len(out) > 0 && s.start < end {
@@ -245,6 +267,20 @@ func namePhones(name string, base int, cache *phoneCache) []span {
 		}
 	}
 	return out
+}
+
+// wholePhone returns the phone number of v that ends at its end and whose
+// first digit is at first, with the + and brackets from lead on that belong
+// to it: in +0412-345-678, the + does not.
+func wholePhone(v string, lead, first int, cache *phoneCache) (span, bool) {
+	for ; lead <= first; lead++ {
+		number := v[lead:]
+		sp := phoneSpans(number, 0, number, cache)
+		if len(sp) == 1 && lead+sp[0].start <= first && sp[0].end == len(number) {
+			return span{start: lead + sp[0].start, end: len(v), kind: kindPhone, country: sp[0].country}, true
+		}
+	}
+	return span{}, false
 }
 
 // reDigits is a group of digits.

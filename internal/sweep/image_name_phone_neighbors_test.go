@@ -99,3 +99,17 @@ func TestSweepReplacesAPhoneNumberWithSpacesBeforeADensityMark(t *testing.T) {
 		}
 	}
 }
+
+// Q-018 F-29 (AC-02, D-03): a + or a bracket that is no part of the phone
+// number after it does not hide the number.
+func TestSweepReplacesAPhoneNumberAfterAStraySignInAnImageName(t *testing.T) {
+	for _, c := range []struct{ before, phone string }{
+		{"made-up+", "0412-345-678"}, {"made-up(", "[201] 555-0123"},
+	} {
+		s, _ := newSweeper(t, pseudo.Realistic, "stray signs")
+		v := c.before + c.phone + "-1@2x-min.png"
+		if got, n := s.Value(v, "", 0); strings.Contains(got, c.phone) || !strings.HasPrefix(got, c.before) || n != (sweep.Counts{Phone: 1}) {
+			t.Errorf("Value(%q) = %q, %+v; want %s replaced", v, got, n, c.phone)
+		}
+	}
+}

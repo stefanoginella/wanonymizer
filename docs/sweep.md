@@ -260,7 +260,10 @@ There, and in a name with other text after its density mark, they also
 find a phone number that is joined to other digits, as in
 `201-555-0123-1-480x212.jpg`, and one that is written with `_`
 (`333_1234567-480x212.jpg`). A date with a time, such as
-`20180401-084412` or `01-04-18-08-44-12`, stays there.
+`20180401-084412` or `01-04-18-08-44-12`, stays there. A phone number
+right before or after such a date is replaced, as in
+`20180401_084412_201-555-0123-480x212.jpg`, and digits of the date can
+change with it.
 
 ## Name hints
 

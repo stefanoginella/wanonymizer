@@ -256,7 +256,11 @@ func (s *Sweeper) sweep(value string, f Field, again []span) (string, Counts) {
 		found = s.detect(value, f.Path)
 	}
 	if ignored {
-		found = withAgain(found, namePhones(value, 0, s.phones))
+		// As in detect, only on the parts that no earlier detector found.
+		others := slices.DeleteFunc(slices.Clone(found), func(sp span) bool { return sp.kind == kindPhone })
+		found = withAgain(found, claim(others, value, func(v string, base int) []span {
+			return namePhones(v, base, s.phones)
+		}))
 	}
 	spans, kept := s.dropNever(value, withAgain(found, again), f.Latin1)
 	if len(spans) == 0 {
@@ -327,12 +331,16 @@ func dateTime(v string) bool {
 func detect(value string, path []string, phones *phoneCache) []span {
 	version := versionName(path)
 	spans := tokens().spans(value)
-	spans = claim(spans, value, emailSpans)
+	var images [][2]int
+	spans = claim(spans, value, func(v string, base int) []span {
+		images = append(images, densityNames(v, base)...)
+		return emailSpans(v, base)
+	})
 	spans = claim(spans, value, func(v string, base int) []span {
 		return ipSpans(v, base, value, version)
 	})
 	return claim(spans, value, func(v string, base int) []span {
-		return withAgain(phoneSpans(v, base, value, phones), densityPhones(v, base, phones))
+		return withAgain(phoneSpans(v, base, value, phones), densityPhones(images, v, base, phones))
 	})
 }
 
@@ -444,7 +452,9 @@ func (s *Sweeper) Phone(value string, f Field) string {
 
 // claim merges the spans of an earlier detector into a sorted list
 // without overlaps, then adds what find finds in each part of value
-// between them; find gets a part and its offset in value.
+// between them; find gets a part and its offset in value. The result is
+// sorted with no overlaps too, whatever find returns: replace and
+// phoneHinted cut value at its spans.
 func claim(spans []span, value string, find func(part string, base int) []span) []span {
 	spans = merge(spans)
 	var out []span
@@ -459,7 +469,7 @@ func claim(spans []span, value string, find func(part string, base int) []span) 
 	if at < len(value) {
 		out = append(out, find(value[at:], at)...)
 	}
-	return out
+	return merge(out)
 }
 
 // merge sorts spans by start and joins those that overlap: the joined

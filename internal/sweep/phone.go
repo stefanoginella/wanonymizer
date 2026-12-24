@@ -93,7 +93,7 @@ func phoneSpans(part string, base int, value string, cache *phoneCache) []span {
 				for _, h := range hits {
 					out = append(out, span{start: at + int(h.start), end: at + int(h.end), kind: kindPhone, country: int(h.country)})
 				}
-				out = dropSizes(out, n, at, value, cache)
+				out = dropSizes(out, n, base, at, value, cache)
 				continue
 			}
 		}
@@ -152,7 +152,7 @@ func phoneSpans(part string, base int, value string, cache *phoneCache) []span {
 		if keyed {
 			cache.put(key, out[n:], at)
 		}
-		out = dropSizes(out, n, at, value, cache)
+		out = dropSizes(out, n, base, at, value, cache)
 	}
 	out = slices.DeleteFunc(out, func(sp span) bool { return inOrderSlug(value, sp) })
 	return merge(out)

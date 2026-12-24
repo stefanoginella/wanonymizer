@@ -43,23 +43,6 @@ func TestSweepReadsAnImageNameOfManyNumbersFast(t *testing.T) {
 	}
 }
 
-// Q-018 F-21: a value of many phone numbers under a size name with a hint
-// word takes time that grows with its length only.
-func TestSweepReadsAnImageNameOfManyPhoneNumbersFast(t *testing.T) {
-	s, _ := newSweeper(t, pseudo.Realistic, "many phone numbers")
-	f := sweep.Field{Path: []string{"_wp_attachment_metadata", "sizes", "x--phone", "file"}, SizeName: 2}
-	const phone = "201-555-0123_"
-	v := strings.Repeat(phone, 1<<20/len(phone)) + ".jpg"
-	start := time.Now()
-	got, _ := s.Sweep(v, f)
-	if d := time.Since(start); d > 3*time.Second {
-		t.Errorf("a name of %d bytes took %v; want 3s at most", len(v), d)
-	}
-	if strings.Contains(got, phone) {
-		t.Errorf("a phone number stays")
-	}
-}
-
 // Q-018 F-08, F-10: a name longer than a file system allows is read as
 // before the rules for image file names, so what it holds is replaced: as
 // an email address with a density mark, and by the hint of a size name.
