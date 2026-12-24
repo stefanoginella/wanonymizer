@@ -190,6 +190,15 @@ what an earlier one found:
   a `+` is no plain decimal, and a decimal inside longer text is read as
   any other text. A phone [name hint](#name-hints) comes first: under
   `billing_phone`, a decimal gets other digits.
+
+  The date and time in the slug of an order, a refund, or a subscription
+  are no phone number, so a slug such as `order-apr-01-2018-0844-pm`
+  stays as it is, also inside a URL and with what WordPress adds at its
+  end (`-2`, `__trashed`). The word before the month can be in any
+  language. The rest must be as WooCommerce writes it: a real date from
+  2011 to 2099, with the English short name of the month, and a time on
+  the 12-hour clock with `am` or `pm`, all in lowercase. Digits in any
+  other form, such as `order-201-555-0123`, are read as any other text.
 - Values of known users: in a value that no rule names (a row of a
   table or key without a rule, a column that the pack does not name,
   and the fields inside them), a whole value equal to the login, email,

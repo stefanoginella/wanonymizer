@@ -62,7 +62,9 @@ const minPhoneDigits = 7
 // same order.
 //
 // Last, a match that reads the pixel size of an image file name is
-// dropped, and the text before the size read again (dropSize).
+// dropped, and the text before the size read again (dropSize); and a
+// match that is the date and time in the slug of an order is dropped
+// (inOrderSlug).
 func phoneSpans(part string, base int, value string, cache *phoneCache) []span {
 	if n := digitCount(part); n < minPhoneDigits || n == len(part) && !strings.HasPrefix(part, "00") {
 		// Too few digits, or digits only: phoneKept keeps no number
@@ -152,6 +154,7 @@ func phoneSpans(part string, base int, value string, cache *phoneCache) []span {
 		}
 		out = dropSize(out, n, at, value, cache)
 	}
+	out = slices.DeleteFunc(out, func(sp span) bool { return inOrderSlug(value, sp) })
 	slices.SortFunc(out, func(a, b span) int { return a.start - b.start })
 	return out
 }
