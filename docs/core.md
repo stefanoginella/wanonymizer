@@ -258,7 +258,7 @@ removed with `--strict`.
 | the salts and keys (`auth_key`, `auth_salt`, and the others), `secret_key`, `recovery_mode_auth_*`, `recovery_keys`, `mailserver_pass`, `adminhash`, `delete_blog_hash`, `auto_core_update_notified`, `ftp_credentials` | the row is removed; WordPress makes new salts and keys when they are missing |
 | every transient: `_transient_*`, `_site_transient_*`, and their `_timeout_` rows | the row is removed; WordPress fetches or computes them again |
 | `siteurl`, `home` | kept (see [The site domain](restored-copy.md#the-site-domain)) |
-| `wp_user_roles` (under the table's prefix), `widget_*`, `theme_mods_*`, and every other option that core writes, such as `blogname`, `active_plugins`, `sidebars_widgets`, and `cron` | kept |
+| `wp_user_roles` (under the table's prefix), `widget_*`, `theme_mods_*`, and every other option that core writes, such as `blogname`, `active_plugins`, `sidebars_widgets`, and `cron` | kept (for the schedules in `cron`, see [Schedules of events and types of image sizes](sweep.md#schedules-of-events-and-types-of-image-sizes)) |
 | any other option | the row is kept and swept with the option's name; removed with `--strict` |
 
 ### posts and postmeta
@@ -318,8 +318,10 @@ written again. As WordPress does, a value is read inside the spaces and
 line ends around it, which stay as they are. The fields of these two
 values that no rule names are swept after the rules, with the key's
 name and with no known user, as the fields of a kept value are; a
-field that a rule replaced is not swept again. Every other serialized
-or JSON value is swept, field by field (see
+field that a rule replaced is not swept again. The `mime-type` of an
+image size stays under every name hint (see
+[Schedules of events and types of image sizes](sweep.md#schedules-of-events-and-types-of-image-sizes)).
+Every other serialized or JSON value is swept, field by field (see
 [Serialized and JSON values](sweep.md#serialized-and-json-values)).
 
 A value that the run cannot read whole (a wrong `s:` length, an

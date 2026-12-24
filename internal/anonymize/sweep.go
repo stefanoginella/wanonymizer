@@ -39,6 +39,8 @@ type place struct {
 	// unswept: the strings of a serialized or JSON value that no field's
 	// rule names keep their bytes, not swept (ruledValue; M-008 D-30).
 	unswept bool
+	// data is which value of WordPress it is, by its row's key.
+	data keyedData
 }
 
 // sweepToken writes a row value that leaves the run without a rule, or
@@ -369,6 +371,8 @@ type valueSweep struct {
 	// noHint: no name hint applies to the string being swept
 	// (withDefinitions).
 	noHint bool
+	// data is place.data.
+	data keyedData
 	// cs is the charset that the names of the sweep are written in
 	// (M-010 D-03).
 	cs dump.Charset
@@ -402,7 +406,7 @@ type valueSweep struct {
 
 // newValueSweep returns the sweep of a value at p, with fit or not.
 func newValueSweep(sw *sweep.Sweeper, p place, fit bool) *valueSweep {
-	return &valueSweep{sw: sw, kept: p.kept, unique: p.unique, cs: p.cs, fit: fit}
+	return &valueSweep{sw: sw, kept: p.kept, unique: p.unique, data: p.data, cs: p.cs, fit: fit}
 }
 
 // value sweeps v, a value or a string inside one at the depth whose
@@ -433,7 +437,7 @@ func (s *valueSweep) value(v []byte, path []string, limit, depth int, inJSON boo
 		}
 	}
 	nv, c := s.sw.Sweep(string(v), sweep.Field{Path: path, Limit: limit, Kept: s.kept, Unique: s.unique, Name: s.nameWriter(inJSON),
-		Latin1: s.cs == dump.CharsetLatin1, NoHint: s.noHint})
+		Latin1: s.cs == dump.CharsetLatin1, NoHint: s.noHint || !inJSON && s.data.setting(path)})
 	s.counts = either(s.counts, c)
 	if nv == string(v) {
 		return v, false

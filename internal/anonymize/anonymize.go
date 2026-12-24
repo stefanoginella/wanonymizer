@@ -617,6 +617,9 @@ type run struct {
 	// a table of the pack, by value position (M-004 D-01).
 	sweptRows report.Counts
 	sweptCols []sweptColumn
+	// rowData is what the key of the current row of a table without a
+	// rule says of the row's value (sweptData).
+	rowData keyedData
 	// sweepKey: in the current INSERT of a table without a rule that is
 	// the options or sitemeta table of another prefix, the position of
 	// its key column, whose keys take rows and values out by sweepKeys,
@@ -1211,6 +1214,7 @@ func (r *run) sweepKeyRowValue(tok dump.Token) error {
 	if row.noRule {
 		p.name = string(row.keyName)
 	}
+	p.data = r.keyedRow(r.sweepKey)
 	unreadable := func() { r.rep.UnreadableColumn(r.stmt.Table, col.name) }
 	var counts report.Counts
 	var err error
@@ -1930,7 +1934,7 @@ func (r *run) sweepRowValue(tok dump.Token) error {
 	if where == "" {
 		where = "(value " + strconv.Itoa(tok.Column+1) + ")"
 	}
-	counts, err := r.sweepToken(tok, place{name: c.name, limit: c.length, unique: c.unique},
+	counts, err := r.sweepToken(tok, place{name: c.name, limit: c.length, unique: c.unique, data: r.sweptData(tok, c.name)},
 		func() { r.rep.UnreadableColumn(r.stmt.Table, where) })
 	r.sweptRows.Add(counts)
 	return err
@@ -2717,7 +2721,7 @@ func (r *run) keyValue(tok dump.Token) error {
 	if elseHash(kr, tok) {
 		return r.hashValue(tok, col.name, col.length)
 	}
-	counts, read, err := r.fieldsValue(tok, col.name, kr, place{name: string(r.row.keyName), limit: col.length, kept: true},
+	counts, read, err := r.fieldsValue(tok, col.name, kr, place{name: string(r.row.keyName), limit: col.length, kept: true, data: r.keyedRow(r.keyCol)},
 		func() { r.rep.Unreadable(r.stmt.Table, r.row.keyName) })
 	r.row.swept.Add(counts)
 	r.row.sweptInside = read
@@ -2732,6 +2736,7 @@ func (r *run) sweepKeyValue(tok dump.Token) error {
 	if r.row.noRule {
 		p.name = string(r.row.keyName)
 	}
+	p.data = r.keyedRow(r.keyCol)
 	counts, err := r.sweepToken(tok, p,
 		func() { r.rep.Unreadable(r.stmt.Table, r.row.keyName) })
 	r.row.swept.Add(counts)

@@ -213,9 +213,11 @@ anywhere in it (split at underscores, hyphens, dots, spaces, and case
 changes, so that billing_phone, billingPhone, secret_key, and
 address_line_1 hold a hint, and telephone_id holds no ip), gets that
 kind's replacement, unless the value has the form of a setting (see
-[below](#values-that-stay-under-a-hint)) or is a setting of a form field
+[below](#values-that-stay-under-a-hint)), is a setting of a form field
 definition (see
-[Settings of a form field definition](#settings-of-a-form-field-definition)).
+[Settings of a form field definition](#settings-of-a-form-field-definition)),
+or is the schedule of an event or the type of an image size (see
+[Schedules of events and types of image sizes](#schedules-of-events-and-types-of-image-sizes)).
 A name that names a setting
 holds no hint. A name names a setting when its last word names one, so
 that email_type, geo_ip_enabled, email_base_color, first_name_label,
@@ -245,8 +247,9 @@ default_password, hide_my_site_password, api_key_override,
 secret_key_only, default_address, and hide_address are emptied, and so
 is woocommerce_default_customer_address, which holds a choice such as
 geolocation. Only a flag stays there, such as the yes or no of
-woocommerce_registration_generate_password, and the settings of a form
-field definition.
+woocommerce_registration_generate_password, the settings of a form
+field definition, and the schedules and types of images of
+[Schedules of events and types of image sizes](#schedules-of-events-and-types-of-image-sizes).
 Words that come before a field of data, such as send in send_to_email
 and notify in limit_login_admin_notify_email, are not on this list, so
 those names keep the email hint. A number at the end of a
@@ -280,9 +283,11 @@ ip_address an IP address.
 
 A hint on a column, key, or field covers every string under it,
 unless a nearer name holds a hint of its own, or the string is a setting
-of a form field definition, which no hint covers, a secret one included
-(see
-[Settings of a form field definition](#settings-of-a-form-field-definition)).
+of a form field definition, the schedule of an event, or the type of an
+image size. No hint covers these three, a secret one included (see
+[Settings of a form field definition](#settings-of-a-form-field-definition)
+and
+[Schedules of events and types of image sizes](#schedules-of-events-and-types-of-image-sizes)).
 The rest of this section is about every other string. Under acme_phone_book,
 first_name gets a first name and city is emptied, while a field with
 no hint of its own takes the phone hint: its digits get a phone
@@ -333,9 +338,12 @@ A flag and a setting word stay only in lower case and with no space
 around them, as No and On are also surnames. Every other value under a
 hint gets the replacement of its kind: a longer number, a text that holds
 such a form and more, and a placeholder in another form, such as
-[your-email] or %email%. Only the settings of a form field definition
-stay whatever their form is (see
-[Settings of a form field definition](#settings-of-a-form-field-definition)).
+[your-email] or %email%. Only the settings of a form field definition,
+the schedules of events, and the types of image sizes stay whatever
+their form is (see
+[Settings of a form field definition](#settings-of-a-form-field-definition)
+and
+[Schedules of events and types of image sizes](#schedules-of-events-and-types-of-image-sizes)).
 A value that equals the login or another value of
 a known user gets that user's replacement first, also when it has the form
 of a setting, but not under a secret or an address hint.
@@ -491,12 +499,46 @@ owner typed in a label is still replaced or cut out, and a whole value
 that equals a value of a known user gets that user's replacement, but for
 a flag under a hint.
 
+## Schedules of events and types of image sizes
+
+In two kinds of values of WordPress, a developer chose the names around a
+setting: the name of a hook, such as `acme_send_email`, and the name of an
+image size, such as `acme_email_header`. Such a name can hold a hint word,
+but it says nothing of the setting, and WordPress needs the setting to run
+the event or to show the image. So these strings stay under every name
+hint, a secret and an address one included:
+
+- the `schedule` of each event in the option `cron`, such as `daily` or a
+  schedule of the site's own. An event sits under a time, a hook, and the
+  digest of its arguments (32 hexadecimal digits). Its arguments, `args`,
+  still get the replacement of the hint, also one that is named
+  `schedule`;
+- the `mime-type` of each image size, such as `image/jpeg`, in two
+  postmeta keys: in `_wp_attachment_metadata`, the sizes under `sizes`,
+  and in `_wp_attachment_backup_sizes`, the sizes that an image had before
+  an edit in WordPress. Every other string of a size still gets the
+  replacement of the hint.
+
+This holds only in a serialized value, as WordPress stores these. It holds
+in each table without a rule too, such as the options and postmeta tables
+of another prefix in a run with `--prefix`, when the columns have the names
+that WordPress gives them (`option_name` and `option_value`, or `meta_key`
+and `meta_value`) and the key comes before the value in the row. The same
+names in another option or another key get the replacement of the hint.
+
+A string that stays here is swept as a value under a name with no hint, as
+a setting of a form field definition is: the detectors still read it, and
+in a table without a rule, a whole value that equals a value of a known
+user gets that user's replacement, but for a flag under a hint.
+
 ## Serialized and JSON values
 
 A swept value that WordPress reads as PHP-serialized is read whole:
 each string in it is swept with its array key or object property as
 its name (see also
-[Settings of a form field definition](#settings-of-a-form-field-definition)),
+[Settings of a form field definition](#settings-of-a-form-field-definition)
+and
+[Schedules of events and types of image sizes](#schedules-of-events-and-types-of-image-sizes)),
 and each changed string's `s:` length is written again, in
 bytes. A string that holds a serialized or JSON value of its own, as
 WordPress writes some values twice, is read again, up to 16 levels
@@ -550,8 +592,9 @@ hex and bit literals, and the last one:
   serialized object under a secret hint, such as `live` or
   `user_tokens`: they keep their names, and only the detectors of
   emails, IP addresses, phone numbers, and tokens run on them, while
-  every string value under the hint is emptied, but for a flag and a
-  setting of a form field definition;
+  every string value under the hint is emptied, but for a flag, a
+  setting of a form field definition, the schedule of an event, and the
+  type of an image size;
 - phone numbers written as digits only, grouped in another way than
   their region writes them, or national numbers of a region outside
   the list above, unless a name hint covers their field;
@@ -575,6 +618,10 @@ hex and bit literals, and the last one:
   array with these names that is no form field, such as an entry with a
   `type`, a `label`, and a `required` flag (see
   [Settings of a form field definition](#settings-of-a-form-field-definition));
+- the schedule of an event and the type of an image size under a name
+  hint, whatever they hold, but for what a detector finds in them and a
+  known user's whole value (see
+  [Schedules of events and types of image sizes](#schedules-of-events-and-types-of-image-sizes));
 - the letters outside ASCII at the start of an email's name: in
   `jörg@mail.de`, the address from `rg` on is replaced, and `jö`
   stays;
