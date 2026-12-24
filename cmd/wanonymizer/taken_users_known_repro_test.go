@@ -7,10 +7,10 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
 )
 
-// A review finding (security, packs/packs.go:969): a config table that
-// takes the built-in users table whole (M-006 D-19) stops the first pass
-// from giving the sweep its known users, so a login and a display name
-// stay in a table without a rule, and in wp_users itself with sweep.
+// A review finding (security, internal/packs/packs.go): a config table
+// that takes the built-in users table whole (M-006 D-19) stops the first
+// pass from giving the sweep its known users, so a login and a display
+// name stay in a table without a rule, and in wp_users itself with sweep.
 // Review finding F-84, M-006 D-23.
 func reproSQL(s string) string {
 	return strings.NewReplacer("~", "\x60", "^", "\x27").Replace(s)

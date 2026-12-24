@@ -361,7 +361,7 @@ the issue, the pack, or the test, as all of them are public.
 A pull request for a new pack holds these four parts:
 
 1. the pack, `packs/acme-repairs.yaml`;
-2. its line in `packs/packs.go`;
+2. its line in `internal/packs/packs.go`;
 3. a Go test with made-up values,
    `cmd/wanonymizer/acme_repairs_test.go`;
 4. its docs.

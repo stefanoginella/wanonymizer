@@ -1,12 +1,12 @@
 # The Contact Form 7 pack: the rules for the data of Contact Form 7 6.2.6 and Flamingo 2.7.0 (M-008, R-011).
 #
 # It loads after the WPForms pack, in the order of the built-in packs in
-# packs/packs.go: each table here has the suffix of a core table, so it
-# names no match columns, and its rules, keys, when blocks, and forms
-# blocks merge into that table's; a column or key that two packs rule
-# differently fails the load. The format, the rules, and what happens to
-# a table, a column, or a key without a rule are those of core.yaml; the
-# forms blocks are those of docs/packs.md "Form plugins".
+# internal/packs/packs.go: each table here has the suffix of a core
+# table, so it names no match columns, and its rules, keys, when blocks,
+# and forms blocks merge into that table's; a column or key that two
+# packs rule differently fails the load. The format, the rules, and what
+# happens to a table, a column, or a key without a rule are those of
+# core.yaml; the forms blocks are those of docs/packs.md "Form plugins".
 #
 # Written from the released zips of Contact Form 7 6.2.6 and Flamingo
 # 2.7.0. Contact Form 7 stores no submission: its data is the contact

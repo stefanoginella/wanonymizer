@@ -1,12 +1,12 @@
 # The Fluent Forms pack: the rules for the data of Fluent Forms 7.0.1 and Pro (written from the Pro 6.2.4 copy) (M-008, R-012).
 #
 # It loads after the Contact Form 7 pack, in the order of the built-in
-# packs in packs/packs.go: a table here whose suffix is the suffix of a
-# core table names no match columns, and its rules and keys merge into
-# that table's; a column or key that two packs rule differently fails
-# the load. The format, the rules, and what happens to a table, a column,
-# or a key without a rule are those of core.yaml; the forms blocks are
-# those of docs/packs.md "Form plugins".
+# packs in internal/packs/packs.go: a table here whose suffix is the
+# suffix of a core table names no match columns, and its rules and keys
+# merge into that table's; a column or key that two packs rule
+# differently fails the load. The format, the rules, and what happens to
+# a table, a column, or a key without a rule are those of core.yaml; the
+# forms blocks are those of docs/packs.md "Form plugins".
 #
 # Written from Fluent Forms 7.0.1 (free) and Fluent Forms Pro 6.2.4. A
 # submission keeps its values in fluentform_submissions.response, a JSON
