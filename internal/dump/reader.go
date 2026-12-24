@@ -234,6 +234,7 @@ const (
 	reasonBackslash     = "a backslash outside a string"
 	reasonQualified     = "a table name with a database name"
 	reasonColumns       = "more than 4096 columns"
+	reasonKeyColumns    = "PRIMARY KEY and UNIQUE keys of more than 4096 columns in all"
 	reasonDefs          = "the statement ends inside its column list"
 	reasonDelimiter     = "a DELIMITER line without one delimiter of plain characters"
 	reasonIntroducer    = "a charset introducer that the run does not know"
@@ -246,6 +247,12 @@ const (
 
 // maxColumns is MySQL's limit of columns in a table.
 const maxColumns = 4096
+
+// maxKeyColumns is the limit of the columns that the PRIMARY KEY and UNIQUE
+// keys of one statement name in all, so that they do not fill the memory
+// (Q-016). A table takes 64 keys, of 16 columns each in MySQL and 32 in
+// MariaDB.
+const maxKeyColumns = 4096
 
 // reasonSwe7 is the stop on swe7, whose ctype table marks @ [ \ ] ^ `
 // { | } ~ as letters, so that a server's word or variable name runs on
@@ -1246,7 +1253,7 @@ func (r *Reader) passTok(t TokenType, raw []byte) error {
 	case subCreate:
 		return r.createTok(t, raw)
 	case subAlter:
-		r.alterTok(t, raw)
+		return r.alterTok(t, raw)
 	case subDrop:
 		r.dropTok(t, raw)
 	}
@@ -1628,14 +1635,14 @@ func (r *Reader) defItem(t TokenType, raw []byte) error {
 			c.item = itemAfterType
 			return nil
 		}
-		c.attr(t, raw, col)
+		return c.attr(t, raw, col)
 	case itemAfterType:
 		if c.depth == 2 && isPunct(t, raw, '(') {
 			c.item = itemLength
 			return nil
 		}
 		c.item = itemAttrs
-		c.attr(t, raw, col)
+		return c.attr(t, raw, col)
 	case itemLength, itemLengthEnd:
 		if c.depth == 1 {
 			c.item = itemAttrs
@@ -1646,23 +1653,31 @@ func (r *Reader) defItem(t TokenType, raw []byte) error {
 		}
 		c.item = itemLengthEnd
 	case itemAttrs:
-		c.attr(t, raw, col)
+		return c.attr(t, raw, col)
 	case itemSkip:
-		c.keys.tok(t, raw, c.depth-1)
+		return c.keys.tok(t, raw, c.depth-1)
 	}
 	return nil
 }
 
-// start begins an item at its first word, or the one after ADD.
+// start begins an item at its first word, or the one after ADD, where no
+// key is.
 func (k *keyState) start(word []byte) {
 	switch upper(word) {
 	case "PRIMARY", "UNIQUE":
 		k.phase = keyWait
 	case "CONSTRAINT":
 		k.phase = keyConstraint
-	default:
-		k.phase = keyNone
 	}
+}
+
+// hold keeps the column name of a key, and stops at one too many.
+func (k *keyState) hold(name string) error {
+	if len(k.cols) == maxKeyColumns {
+		return stop(reasonKeyColumns)
+	}
+	k.cols = append(k.cols, name)
+	return nil
 }
 
 // tok follows a token of an item after its first word, at depth
@@ -1670,7 +1685,7 @@ func (k *keyState) start(word []byte) {
 // a UNIQUE key: the name that starts each of its key parts, at depth 1 (a
 // prefix length or an expression is deeper), and those of them that a
 // prefix length follows, with that length.
-func (k *keyState) tok(t TokenType, raw []byte, depth int) {
+func (k *keyState) tok(t TokenType, raw []byte, depth int) error {
 	named, length := k.named, k.length
 	k.named, k.length = false, false
 	switch k.phase {
@@ -1696,8 +1711,8 @@ func (k *keyState) tok(t TokenType, raw []byte, depth int) {
 		case depth == 1 && k.part:
 			k.part = false
 			if t == TokName || t == TokWord {
-				k.cols = append(k.cols, nameOf(t, raw))
 				k.named = true
+				return k.hold(nameOf(t, raw))
 			}
 		case depth == 2 && named && isPunct(t, raw, '('):
 			// The ( of a prefix length, as in `ref`(2).
@@ -1709,15 +1724,16 @@ func (k *keyState) tok(t TokenType, raw []byte, depth int) {
 			}
 		}
 	}
+	return nil
 }
 
-// attr follows a token of a column's attributes: NULL, NOT NULL, and
-// DEFAULT.
-func (c *createState) attr(t TokenType, raw []byte, col *Column) {
+// attr follows a token of a column's attributes: NULL, NOT NULL, DEFAULT,
+// and its keys.
+func (c *createState) attr(t TokenType, raw []byte, col *Column) error {
 	not := c.not
 	c.not = false
 	if c.depth != 1 || t != TokWord {
-		return
+		return nil
 	}
 	switch upper(raw) {
 	case "NOT":
@@ -1728,8 +1744,9 @@ func (c *createState) attr(t TokenType, raw []byte, col *Column) {
 		c.def.start()
 	case "PRIMARY", "UNIQUE", "KEY":
 		// UNIQUE [KEY], [PRIMARY] KEY: the column's values are unique.
-		c.keys.cols = append(c.keys.cols, col.Name)
+		return c.keys.hold(col.Name)
 	}
+	return nil
 }
 
 // options follows a token after the column list, and stops on a CREATE

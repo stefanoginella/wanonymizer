@@ -84,7 +84,9 @@ A run stops with exit 1 when the input holds:
   first row's, from its column list, or from the `CREATE TABLE` of its
   core table;
 - a hex or bit literal that is not well formed, such as `X'abc'`, or a
-  column list or `CREATE TABLE` of more than 4096 columns;
+  column list or `CREATE TABLE` of more than 4096 columns, or a
+  `CREATE TABLE` or an `ALTER TABLE` whose `PRIMARY KEY` and `UNIQUE`
+  keys name more than 4096 columns in all;
 - an `INSERT` into a table of a shop's tax or shipping rules
   (`woocommerce_tax_rates`, `woocommerce_tax_rate_locations`,
   `woocommerce_shipping_zone_locations`) whose column list leaves out a

@@ -55,32 +55,33 @@ var keyWords = map[string]bool{
 	"CONSTRAINT": true, "FOREIGN": true, "CHECK": true, "PARTITION": true,
 }
 
-func (r *Reader) alterTok(t TokenType, raw []byte) {
+// alterTok follows a significant token after the ALTER TABLE keywords.
+func (r *Reader) alterTok(t TokenType, raw []byte) error {
 	a := &r.alt
 	switch a.phase {
 	case altName:
 		if t == TokWord && isKeyword(raw, "IF") {
 			// D-37: ALTER TABLE IF EXISTS forgets the table's columns.
 			a.phase, a.forget = altIf, true
-			return
+			return nil
 		}
 		a.phase = altAfterName
 		if t == TokName || t == TokWord {
 			a.table, a.named = nameOf(t, raw), true
-			return
+			return nil
 		}
 		a.forget = true
-		return
+		return nil
 	case altIf:
 		a.phase = altName
 		if t != TokWord || !isKeyword(raw, "EXISTS") {
 			a.phase = altItems // no name: the table is unknown
 		}
-		return
+		return nil
 	case altAfterName:
 		if isPunct(t, raw, '.') {
 			a.phase = altQualified
-			return
+			return nil
 		}
 		a.phase, a.first = altItems, true
 	case altQualified:
@@ -91,16 +92,16 @@ func (r *Reader) alterTok(t TokenType, raw []byte) {
 		a.qualified = true
 		if t == TokName || t == TokWord {
 			a.table = nameOf(t, raw)
-			return
+			return nil
 		}
 		a.forget = true
-		return
+		return nil
 	}
-	a.itemTok(t, raw)
+	return a.itemTok(t, raw)
 }
 
 // itemTok follows a token of the items of an ALTER TABLE.
-func (a *alterState) itemTok(t TokenType, raw []byte) {
+func (a *alterState) itemTok(t TokenType, raw []byte) error {
 	if t == TokPunct {
 		switch raw[0] {
 		case '(':
@@ -110,7 +111,7 @@ func (a *alterState) itemTok(t TokenType, raw []byte) {
 		case ',':
 			if a.depth == 0 {
 				a.first = true
-				return
+				return nil
 			}
 		}
 	}
@@ -142,7 +143,7 @@ func (a *alterState) itemTok(t TokenType, raw []byte) {
 			// table.
 			a.forget, a.renamed = true, true
 		}
-		return
+		return nil
 	}
 	switch a.item {
 	case altItemAdd, altItemDrop:
@@ -163,7 +164,7 @@ func (a *alterState) itemTok(t TokenType, raw []byte) {
 		a.item = altItemKeep
 	case altItemColumn:
 		if word && isKeyword(raw, "COLUMN", "IF", "EXISTS") {
-			return
+			return nil
 		}
 		a.item = altItemKeep
 		if isNameToken(t, raw) {
@@ -171,11 +172,12 @@ func (a *alterState) itemTok(t TokenType, raw []byte) {
 		}
 	case altItemAttrs:
 		if word && a.depth == 0 && isKeyword(raw, "PRIMARY", "UNIQUE", "KEY") {
-			a.keys.cols = append(a.keys.cols, a.column)
+			return a.keys.hold(a.column)
 		}
 	default:
-		a.keys.tok(t, raw, a.depth)
+		return a.keys.tok(t, raw, a.depth)
 	}
+	return nil
 }
 
 // alterEnd ends an ALTER TABLE at its delimiter.
