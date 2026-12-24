@@ -196,6 +196,34 @@ func q003StopDump(t *testing.T, c q003StopCase, keyed bool) string {
 	return stopHeader + table + insert("wp_users", rows...)
 }
 
+// checkKeyStop runs --strict on the dump in, whose key on the column of c
+// leaves no room for a distinct filler, and checks that the run stops:
+// exit code 1, the failure line at the end of stdout, no original value
+// and no ruled canary on stderr, no report file, and a statement error
+// that names wp_users and the column.
+func checkKeyStop(t *testing.T, c q003StopCase, in string) {
+	t.Helper()
+	file := writeFile(t, t.TempDir(), "dump.sql", []byte(in))
+	reportDir := t.TempDir()
+	r := runCLI(t, []string{"anonymize", "--strict", "--report", filepath.Join(reportDir, "report.json"), file},
+		nil, testutil.SeededReader(c.name))
+	checkFailedRun(t, r, ";")
+	assertNoValue(t, "stderr", r.stderr, c.secrets)
+	assertEmptyDir(t, reportDir)
+
+	errLine := regexp.MustCompile(`^wanonymizer: ` + regexp.QuoteMeta(file) + `:\d+: `)
+	named := false
+	for _, l := range strings.Split(string(r.stderr), "\n") {
+		if errLine.MatchString(l) && strings.Contains(l, "wp_users") && strings.Contains(l, c.col) {
+			named = true
+		}
+	}
+	if !named {
+		t.Errorf("stderr has no error line %q<line>: … that names wp_users and %s; stderr:\n%s",
+			"wanonymizer: "+file+":", c.col, r.stderr)
+	}
+}
+
 // Q-003.AC-01 (D-03; F-01, F-02, F-05, F-06): with --strict, a column
 // with no rule in a PRIMARY KEY or UNIQUE key of the ruled wp_users,
 // whose type or key leaves no room for a distinct filler that imports (a
@@ -211,25 +239,7 @@ func q003StopDump(t *testing.T, c q003StopCase, keyed bool) string {
 func TestStrictKeyColumnWithNoRoomForADistinctFillerStopsTheRun(t *testing.T) {
 	for _, c := range q003StopCases() {
 		t.Run(c.name+" in a key stops the run", func(t *testing.T) {
-			file := writeFile(t, t.TempDir(), "dump.sql", []byte(q003StopDump(t, c, true)))
-			reportDir := t.TempDir()
-			r := runCLI(t, []string{"anonymize", "--strict", "--report", filepath.Join(reportDir, "report.json"), file},
-				nil, testutil.SeededReader(c.name))
-			checkFailedRun(t, r, ";")
-			assertNoValue(t, "stderr", r.stderr, c.secrets)
-			assertEmptyDir(t, reportDir)
-
-			errLine := regexp.MustCompile(`^wanonymizer: ` + regexp.QuoteMeta(file) + `:\d+: `)
-			named := false
-			for _, l := range strings.Split(string(r.stderr), "\n") {
-				if errLine.MatchString(l) && strings.Contains(l, "wp_users") && strings.Contains(l, c.col) {
-					named = true
-				}
-			}
-			if !named {
-				t.Errorf("stderr has no error line %q<line>: … that names wp_users and %s; stderr:\n%s",
-					"wanonymizer: "+file+":", c.col, r.stderr)
-			}
+			checkKeyStop(t, c, q003StopDump(t, c, true))
 		})
 		t.Run(c.name+" in no key does not stop the run", func(t *testing.T) {
 			r, _, report := anonymizeDump(t, q003StopDump(t, c, false), "--strict")
