@@ -65,8 +65,8 @@ func New(gen *pseudo.Generator) *Sweeper {
 // Know adds a value of a known user (D-03): the login, email, display
 // name, or URL that a users row held, and the replacement that the row
 // got for it. A swept value equal to orig as a whole, compared without
-// case, then gets repl. An empty orig is no value; the first repl of
-// one orig stays.
+// case, then gets repl, unless staysKnown keeps it. An empty orig is no
+// value; the first repl of one orig stays.
 func (s *Sweeper) Know(orig, repl string) {
 	if orig == "" {
 		return
@@ -166,7 +166,9 @@ func (s *Sweeper) Value(value, name string, limit int) (string, Counts) {
 //
 // Under each hint, a value that has the form of a setting which that hint
 // leaves (staysSetting) stays as it is and is not counted (Q-019 AC-01).
-// With f.NoHint, no hint applies.
+// With f.NoHint, no hint applies. A flag under a hint, and a common word
+// in a field that names no user, are not matched with a known user
+// (staysKnown; Q-019 AC-05).
 //
 // It returns the new value, every byte that no detector changed as it
 // is, and how many values each detector changed: 0 or 1 each. A
@@ -236,7 +238,7 @@ func (s *Sweeper) sweep(value string, f Field, again []span) (string, Counts) {
 		return s.hintedCounts(value, f, kind)
 	}
 	if !f.Kept {
-		if repl, ok := s.knownValue(value); ok {
+		if repl, ok := s.knownValue(value); ok && !staysKnown(value, f.Path, hinted) {
 			if s.isNever(value, f.Latin1) {
 				return value, Counts{Never: 1}
 			}

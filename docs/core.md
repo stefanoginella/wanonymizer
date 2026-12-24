@@ -373,8 +373,11 @@ config takes whole, whose rows then follow the config's choice (see
 [What the sweep finds](sweep.md#what-the-sweep-finds)), so a user's login,
 display name, or URL in a plugin table that the dump holds before its
 users table, as mysqldump writes `wp_actionscheduler_logs` before
-`wp_users`, is found too. A pipe or stdin cannot be read twice, so the
-tool refuses them (see [The dump file](input.md#the-dump-file)).
+`wp_users`, is found too. A login or a display name that is a common word,
+such as `info`, is replaced there only in a field that names a user (see
+[Common words](sweep.md#common-words)). A pipe or stdin cannot be read
+twice, so the tool refuses them (see
+[The dump file](input.md#the-dump-file)).
 
 A shop's dump needs the first pass too. The first pass also reads the
 shop's tax and shipping rules (the rows of `woocommerce_tax_rates`,

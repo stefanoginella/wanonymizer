@@ -1134,12 +1134,15 @@ drops them. `keep` writes the logins, emails, and password hashes as
 they are, so the old passwords work in the copy. `sweep`, or a suffix
 such as `wp_users` whose rules leave those columns unnamed, leaves them
 to the sweep: it replaces the emails that it finds and the logins and
-display names as values of known users, and it empties each
+display names as values of known users (but a display name that is a
+common word, such as `Marketing`, stays in the column `display_name`, see
+[Common words](sweep.md#common-words)), and it empties each
 `user_pass` by its name hint `pass` (see
 [Name hints](sweep.md#name-hints)) instead of writing core's fixed
 value. The users of a taken table stay known users: the first pass
 still reads their logins, emails, display names, and URLs by core's
-rules, so the sweep replaces them in every other swept table too (see
+rules, so the sweep replaces them in every other swept table too, a
+common word only in a field that names a user (see
 [The first pass and the names](core.md#the-first-pass-and-the-names)).
 
 The report names each built-in table taken, by its suffix, with the

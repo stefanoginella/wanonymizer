@@ -193,7 +193,9 @@ what an earlier one found:
   case (`jane doe` is `Jane Doe`), gets the new value that the user got
   for it, cut to its column's length as the users rules cut it: an
   email, a login, or a URL keeps its tag, and an email stays an address
-  at `example.com`. A value that a rule keeps is not
+  at `example.com`. A login or a display name that is a common word, such
+  as `info`, is matched only in a field that names a user (see
+  [Common words](#common-words)). A value that a rule keeps is not
   matched, so `siteurl` and `home` stay as they are when the first
   administrator's URL is the site's, as the WordPress installer sets
   it. Every user of the dump is known, as the first pass reads every
@@ -301,9 +303,12 @@ property names of its JSON and serialized objects keep their names, as
 field names such as live, smtp, and user_tokens do; only the value
 detectors run on them, as on every key. A hint empties a secret or an address
 part first, but for a flag. Then a value of a known user gets that user's
-replacement, and then the other hints apply. An email or IP hint replaces its value also when it is an
-address at example.com or 127.0.0.1, which the sweep keeps everywhere
-else. A replacement that does not fit its column is emptied.
+replacement, but for a flag, and for a common word in a field that names no
+user (see [Common words](#common-words)). Then the other hints apply, also
+to such a common word: info under contact_email gets a new address. An
+email or IP hint replaces its value also when it is an address at
+example.com or 127.0.0.1, which the sweep keeps everywhere else. A
+replacement that does not fit its column is emptied.
 
 The word key alone is no hint: the names of meta keys and cache keys
 hold names, not secrets. A column or key whose rule keeps its value
@@ -344,9 +349,12 @@ their form is (see
 [Settings of a form field definition](#settings-of-a-form-field-definition)
 and
 [Schedules of events and types of image sizes](#schedules-of-events-and-types-of-image-sizes)).
-A value that equals the login or another value of
-a known user gets that user's replacement first, also when it has the form
-of a setting, but not under a secret or an address hint.
+A flag stays also when it equals the login or another value of a known
+user, such as the login 1. A setting word, a short number, or a placeholder
+that equals such a value gets that user's replacement first, but not under
+a secret or an address hint. A setting word that is also one of the
+[common words](#common-words), such as default, gets it only in a field that
+names a user: under an email or IP hint in any other field, it stays.
 
 An IP address can be stored as 4 raw bytes, and these can be the same
 bytes as a setting: 49.50.51.52 is stored as the text 1234. Under an IP
@@ -401,6 +409,134 @@ the list.
   `message`, `allow`, `deny`, `allowlist`, `blocklist`,
   `whitelist`, `blacklist`, `anonymize`, `anonymized`, `masked`,
   `hashed`, `geolocation`, `proxy`.
+
+## Common words
+
+A site often has a user whose login or display name is a common word, such
+as info or marketing. Plugins store the same words as a setting: a type, a
+state, or a choice. So where such a word is a login or a display name of a
+user, a value that equals it, compared without case, gets the replacement
+of that user only in a field that names a user. In every other field it is
+no value of a known user and stays as it is, unless a name hint covers the
+field (see [Name hints](#name-hints)).
+
+A field names a user when its name holds one of these words, as a whole
+word: user, users, username, usernames, login, logins, author, or authors.
+A name is split into words as for a name hint, so post_author, acme_login,
+and createdByUser name a user, and authority does not. Only the nearest
+name counts, the one of the array key or property that holds the value: a
+color under user_settings is a setting. A name that is a whole number, such
+as the index in a list, does not count, and the next name around it does.
+Where the run knows no name, as for a column that the dump does not name,
+the value gets the replacement of the user.
+
+These are the common words. None of them is a given name or a surname of
+the name lists of the three locales. Common words that are also a common
+name in another language are not on the list, such as post, a surname in
+Dutch, and sales, one in Portuguese, so such a login is replaced in every
+field.
+
+- Roles in English: `admin`, `administrator`, `superadmin`, `sysadmin`,
+  `root`, `webmaster`, `hostmaster`, `postmaster`, `owner`, `manager`,
+  `editor`, `author`, `contributor`, `subscriber`, `customer`,
+  `customers`, `client`, `clients`, `member`, `members`, `user`,
+  `users`, `guest`, `guests`, `visitor`, `moderator`, `operator`,
+  `developer`, `designer`, `photographer`, `publisher`, `assistant`,
+  `secretary`, `treasurer`, `president`, `director`, `teacher`,
+  `trainer`, `student`, `students`, `staff`, `team`, `agent`, `agency`,
+  `partner`, `partners`, `supplier`, `suppliers`, `vendor`, `vendors`,
+  `affiliate`, `volunteer`.
+- Departments and mailboxes in English: `info`, `information`, `office`,
+  `support`, `help`, `helpdesk`, `contact`, `contacts`, `hello`, `mail`,
+  `mailbox`, `mailer`, `noreply`, `no-reply`, `newsletter`, `news`,
+  `press`, `media`, `marketing`, `social`, `communication`, `community`,
+  `service`, `services`, `reception`, `booking`, `bookings`,
+  `reservation`, `reservations`, `events`, `orders`, `billing`,
+  `invoice`, `invoices`, `accounting`, `accounts`, `finance`, `legal`,
+  `privacy`, `security`, `jobs`, `hr`, `it`, `seo`, `administration`,
+  `management`, `shop`, `store`, `webshop`, `warehouse`, `logistics`,
+  `shipping`, `delivery`, `production`, `quality`, `education`,
+  `school`, `library`, `company`, `business`, `studio`, `workshop`,
+  `website`, `web`, `blog`.
+- Types of content: `text`, `link`, `image`, `video`, `audio`,
+  `gallery`, `file`, `files`, `document`, `documents`, `folder`,
+  `category`, `categories`, `tag`, `tags`, `menu`, `widget`, `form`,
+  `forms`, `title`, `content`, `comment`, `comments`, `product`,
+  `products`, `order`, `coupon`, `cart`, `checkout`, `payment`,
+  `payments`, `refund`, `subscription`, `membership`, `event`, `course`,
+  `project`, `slider`, `popup`, `header`, `footer`, `sidebar`,
+  `profile`, `dashboard`, `home`, `homepage`, `search`, `email`, `sms`,
+  `phone`, `mobile`.
+- States and choices: `default`, `custom`, `none`, `all`, `auto`,
+  `automatic`, `manual`, `general`, `standard`, `basic`, `premium`,
+  `free`, `trial`, `public`, `private`, `active`, `inactive`, `enabled`,
+  `disabled`, `pending`, `draft`, `published`, `approved`, `spam`,
+  `open`, `closed`, `new`, `daily`, `weekly`, `monthly`, `yearly`,
+  `external`, `internal`, `local`, `global`, `primary`, `secondary`,
+  `anonymous`, `unknown`, `other`.
+- Settings and technical words: `error`, `warning`, `notice`, `success`,
+  `debug`, `log`, `logs`, `login`, `logout`, `register`, `registration`,
+  `account`, `settings`, `option`, `options`, `plugin`, `theme`,
+  `template`, `module`, `system`, `server`, `database`, `backup`,
+  `update`, `cron`, `cache`, `cookie`, `cookies`, `session`, `token`,
+  `api`, `app`, `cms`, `crm`, `ftp`, `smtp`, `wordpress`, `woocommerce`,
+  `test`, `tests`, `demo`, `example`, `staging`, `development`, `dev`,
+  `sandbox`, `temp`, `import`, `export`, `download`, `upload`.
+- Italian: `amministrazione`, `amministratore`, `segreteria`,
+  `segretaria`, `contabilita`, `contabilità`, `stampa`, `ufficio`,
+  `ufficiostampa`, `redazione`, `direzione`, `direttore`, `vendite`,
+  `acquisti`, `magazzino`, `spedizioni`, `logistica`, `produzione`,
+  `qualita`, `qualità`, `sicurezza`, `assistenza`, `supporto`,
+  `tecnico`, `commerciale`, `clienti`, `cliente`, `fornitori`,
+  `fornitore`, `utente`, `utenti`, `ospite`, `formazione`, `docente`,
+  `studenti`, `scuola`, `biblioteca`, `eventi`, `evento`,
+  `prenotazioni`, `ordini`, `ordine`, `fatture`, `fatturazione`,
+  `pagamenti`, `negozio`, `azienda`, `notizie`, `comunicazione`,
+  `contatti`, `contatto`, `informazioni`, `collaboratore`, `presidente`,
+  `gestione`, `autore`, `servizi`.
+- Spanish: `administracion`, `administración`, `administrador`,
+  `administradora`, `secretaria`, `contabilidad`, `facturacion`,
+  `facturación`, `facturas`, `ventas`, `compras`, `pedidos`, `tienda`,
+  `almacen`, `soporte`, `ayuda`, `clientes`, `proveedor`, `usuario`,
+  `usuarios`, `invitado`, `redaccion`, `prensa`, `comunicacion`,
+  `comunicación`, `noticias`, `contacto`, `correo`, `informacion`,
+  `información`, `direccion`, `gerente`, `recepcion`, `reservas`,
+  `eventos`, `formacion`, `formación`, `cursos`, `alumno`, `profesor`,
+  `escuela`, `calidad`, `seguridad`, `empresa`, `sistemas`, `prueba`,
+  `colaborador`, `autor`.
+- French: `administrateur`, `administratrice`, `accueil`,
+  `comptabilite`, `comptabilité`, `compta`, `facturation`, `factures`,
+  `ventes`, `achats`, `commande`, `commandes`, `boutique`, `magasin`,
+  `livraison`, `assistance`, `aide`, `fournisseur`, `membre`, `membres`,
+  `utilisateur`, `redaction`, `rédaction`, `redacteur`, `presse`,
+  `actualites`, `actualités`, `informations`, `direction`, `directeur`,
+  `directrice`, `evenements`, `formation`, `etudiant`, `professeur`,
+  `ecole`, `qualite`, `securite`, `atelier`, `association`, `mairie`,
+  `informatique`, `recrutement`, `abonne`, `contributeur`, `auteur`,
+  `gestion`, `gestionnaire`.
+- German: `verwaltung`, `sekretariat`, `buchhaltung`, `rechnung`,
+  `rechnungen`, `vertrieb`, `verkauf`, `einkauf`, `bestellungen`,
+  `versand`, `kundendienst`, `kundenservice`, `kunden`, `mitglied`,
+  `mitglieder`, `benutzer`, `redaktion`, `nachrichten`, `aktuelles`,
+  `kontakt`, `leitung`, `geschaeftsfuehrung`, `geschäftsführung`,
+  `empfang`, `reservierung`, `buchungen`, `veranstaltungen`,
+  `ausbildung`, `schule`, `sicherheit`, `datenschutz`, `produktion`,
+  `firma`, `technik`, `entwicklung`, `personal`, `vorstand`, `verein`,
+  `hilfe`, `werbung`, `mitarbeiter`, `gemeinde`, `praxis`, `kanzlei`.
+- Dutch: `beheer`, `beheerder`, `administratie`, `secretariaat`,
+  `boekhouding`, `facturen`, `factuur`, `verkoop`, `inkoop`,
+  `bestelling`, `bestellingen`, `webwinkel`, `magazijn`, `verzending`,
+  `klantenservice`, `klanten`, `leden`, `gebruiker`, `gebruikers`,
+  `redactie`, `nieuws`, `nieuwsbrief`, `informatie`, `directie`,
+  `receptie`, `reserveringen`, `bedrijf`, `bestuur`, `vereniging`,
+  `kantoor`, `medewerker`.
+- Portuguese: `administracao`, `administração`, `contabilidade`,
+  `faturamento`, `vendas`, `loja`, `suporte`, `ajuda`, `atendimento`,
+  `fornecedor`, `utilizador`, `convidado`, `redacao`, `imprensa`,
+  `comunicacao`, `comunicação`, `contato`, `direcao`, `diretoria`,
+  `diretor`, `recepcao`, `formacao`, `aluno`, `professor`, `escola`,
+  `qualidade`, `seguranca`, `teste`, `pagamentos`, `financeiro`,
+  `comercial`, `cadastro`.
 
 ## Names of address headers
 
@@ -497,7 +633,7 @@ A setting that stays is swept as a value under a name with no hint. So an
 email address, a phone number, a public IP address, or a key that the site
 owner typed in a label is still replaced or cut out, and a whole value
 that equals a value of a known user gets that user's replacement, but for
-a flag under a hint.
+a flag under a hint and a [common word](#common-words).
 
 ## Schedules of events and types of image sizes
 
@@ -529,7 +665,8 @@ names in another option or another key get the replacement of the hint.
 A string that stays here is swept as a value under a name with no hint, as
 a setting of a form field definition is: the detectors still read it, and
 in a table without a rule, a whole value that equals a value of a known
-user gets that user's replacement, but for a flag under a hint.
+user gets that user's replacement, but for a flag under a hint and a
+[common word](#common-words).
 
 ## Serialized and JSON values
 
@@ -584,6 +721,10 @@ hex and bit literals, and the last one:
   not read as JSON, such as JSON inside a longer text or deeper than 16
   levels (`note: {"to":"jane\u0040mail.com"}`); in a value that reads
   whole as JSON, the escapes are decoded and swept;
+- a login or a display name that is one of the
+  [common words](#common-words), such as `info` or `marketing`, in a field
+  whose name does not name a user, such as `created_by` or `display_name`,
+  and that no name hint covers;
 - keys and passwords without a provider prefix that the Betterleaks
   rules know, such as the secrets of PayPal or reCAPTCHA, unless a name
   hint covers their field: no rule looks for random-looking strings,
