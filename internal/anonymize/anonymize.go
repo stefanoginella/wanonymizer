@@ -617,11 +617,10 @@ type run struct {
 	// a table of the pack, by value position (M-004 D-01).
 	sweptRows report.Counts
 	sweptCols []sweptColumn
-	// rowData is what the key of the current row of a table without a
-	// rule says of the row's value, and rowValue the name of the column of
-	// that value, "" before the key (sweptData).
-	rowData  rowData
-	rowValue string
+	// rowKeys is, for each pair of keyValueColumns, what the keys of the
+	// current row of a table without a rule say of the value in the pair's
+	// value column, as far as the row is read (sweptData).
+	rowKeys [len(keyValueColumns)]rowData
 	// sweepKey: in the current INSERT of a table without a rule that is
 	// the options or sitemeta table of another prefix, the position of
 	// its key column, whose keys take rows and values out by sweepKeys,

@@ -334,9 +334,10 @@ when it is the whole value:
 - under an email or IP hint only, a placeholder: one name in single or
   double braces, such as {admin_email} or {{admin_email}}. The name starts
   with a letter A to Z, in either case, and holds only such letters,
-  digits, and the characters _ - . and :. It has at most 5 digits, and no
-  point between two digits, so {v93.184.216.34}, {tel:3471234567}, and a
-  hash in braces do not stay. Nor does a placeholder in which a detector
+  digits, and the characters _ - . and :. It has at most 5 digits, no
+  point between two digits, and no two colons in a row, so
+  {v93.184.216.34}, {tel:3471234567}, {fe80::1}, and a hash with more than
+  5 digits in braces do not stay. Nor does a placeholder in which a detector
   finds an email, an IP address, a phone number, or a key. Under an IP
   hint, a placeholder of 4 characters, such as {ab}, does not stay either,
   but for {ip}: it can be an IP address stored as 4 raw bytes;
@@ -445,9 +446,12 @@ names the value too: in a row with the key user_login, a common word gets
 the replacement of the user. This holds for these pairs of columns:
 option_name and option_value, meta_key and meta_value, key and value, and
 name and value, in any mix of capital and small letters, and only when the
-key comes before the value in the row. Inside a serialized or a JSON value,
-the nearest name still decides: under the key user_login, a string of a
-list gets the replacement, and a string named kind stays. The key gives the
+key comes before the value in the row. Other columns can stand between the
+two, also the key column of another pair. When the columns key and name
+both come before the column value, it is enough that the key in one of the
+two names a user. Inside a serialized or a JSON value, the nearest name
+still decides: under the key user_login, a string of a list gets the
+replacement, and a string named kind stays. The key gives the
 value no name hint in these tables: only the name of its column does. The
 options and sitemeta tables of another prefix are swept with the name of
 the key instead, for the name hints too (see the start of this page).

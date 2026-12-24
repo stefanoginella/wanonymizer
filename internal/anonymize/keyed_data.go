@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/stefanoginella/wanonymizer/internal/dump"
+	"github.com/stefanoginella/wanonymizer/internal/sweep"
 )
 
 // keyedData says which value of WordPress a row holds, by its key: one in
@@ -78,23 +79,32 @@ func (r *run) keyedRow(keyCol int) rowData {
 // none.
 func (r *run) sweptData(tok dump.Token, column string) rowData {
 	if tok.Column == 0 {
-		r.rowData, r.rowValue = rowData{}, ""
+		r.rowKeys = [len(keyValueColumns)]rowData{}
 	}
-	for _, c := range keyValueColumns {
-		if !strings.EqualFold(column, c.key) {
-			continue
+	for i, c := range keyValueColumns {
+		switch {
+		case strings.EqualFold(column, c.value):
+			return r.rowKeys[i]
+		case strings.EqualFold(column, c.key):
+			if tok.Type == dump.TokString {
+				key := tok.Decode()
+				r.learnKey(c.value, rowData{keyedDataOf(column, key), string(key)})
+			}
+			return rowData{}
 		}
-		r.rowData, r.rowValue = rowData{}, c.value
-		if tok.Type == dump.TokString {
-			key := tok.Decode()
-			r.rowData = rowData{keyedDataOf(column, key), string(key)}
+	}
+	return rowData{}
+}
+
+// learnKey records d for the value of the current row in the column named
+// value. Of two keys for one value, one that names a user counts, as a miss
+// would leak (Q-019 D-21).
+func (r *run) learnKey(value string, d rowData) {
+	for i, c := range keyValueColumns {
+		if c.value == value && (r.rowKeys[i].key == "" || sweep.UserField(d.key)) {
+			r.rowKeys[i] = d
 		}
-		return rowData{}
 	}
-	if r.rowValue == "" || !strings.EqualFold(column, r.rowValue) {
-		return rowData{}
-	}
-	return r.rowData
 }
 
 // setting reports whether the string at path, the names that hold it with

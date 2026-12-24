@@ -28,3 +28,20 @@ func TestSweepReplacesAnAddressANumberOrAHashInBraces(t *testing.T) {
 		}
 	}
 }
+
+// Q-019 F-40 (Q-019.AC-01, D-20; risk: personal data stays in the output):
+// a value in braces with :: in it, as a short IPv6 address has, is no
+// placeholder, so it is replaced under an email or IP hint, also behind a
+// letter, where no detector finds the address. One : and a point between
+// letters still stay.
+func TestSweepReplacesAShortIPv6AddressInBraces(t *testing.T) {
+	s, gen := newSweeper(t, pseudo.Realistic, "short IPv6 address in braces")
+	for _, h := range []hintedName{emailHint, ipHint} {
+		for _, v := range []string{"{v2a00::b}", "{{v2a00::b}}", "{fe80::1}", "{fe80::}"} {
+			checkReplaced(t, s, gen, h, v)
+		}
+		for _, v := range []string{"{user:email-1}", "{{contact.email}}"} {
+			checkKept(t, s, h, v)
+		}
+	}
+}

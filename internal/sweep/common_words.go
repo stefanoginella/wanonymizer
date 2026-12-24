@@ -192,7 +192,13 @@ func namesUser(f Field) bool {
 		if n := strings.TrimPrefix(name, "-"); n != "" && digitCount(n) == len(n) {
 			continue
 		}
-		return name == "" || slices.ContainsFunc(words(name), func(w string) bool { return userWords[w] })
+		return name == "" || UserField(name)
 	}
 	return true
+}
+
+// UserField reports whether name, that of a column, a key, or a field,
+// holds a word of userWords, so that it names a user (Q-019 D-08).
+func UserField(name string) bool {
+	return slices.ContainsFunc(words(name), func(w string) bool { return userWords[w] })
 }

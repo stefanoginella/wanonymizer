@@ -199,8 +199,9 @@ func (s *Sweeper) take(kind, value string) bool {
 
 // isPlaceholder reports whether v is one name in single or double braces,
 // such as {admin_email}: a letter, then letters, digits, _, -, ., and :
-// (Q-019 D-06), with at most 5 digits and no point between two of them, as
-// an IP address, a phone number, a hash, or a GUID has more (D-20).
+// (Q-019 D-06), with at most 5 digits, no point between two of them, and no
+// ::, as an IP address, a phone number, a hash, or a GUID has one of these
+// (D-20).
 func isPlaceholder(v string) bool {
 	name, ok := inBraces(v)
 	if !ok {
@@ -209,7 +210,7 @@ func isPlaceholder(v string) bool {
 	if inner, double := inBraces(name); double {
 		name = inner
 	}
-	if name == "" || !isLetter(name[0]) || digitCount(name) > 5 {
+	if name == "" || !isLetter(name[0]) || digitCount(name) > 5 || strings.Contains(name, "::") {
 		return false
 	}
 	for i := 1; i < len(name); i++ {
