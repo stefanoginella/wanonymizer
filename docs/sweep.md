@@ -73,6 +73,15 @@ free one in 64 draws keeps the last, so in a short column, such as a
 `char(1)` with its 32 fillers, two originals can still share one, and
 the import then fails.
 
+A flag, a setting word, or a short number that stays under a name hint
+(see [Name hints](#name-hints)) counts as taken in such a column too: no
+later filler and no later phone number equals it. When an earlier filler
+or phone number of the run already equals it, the value does not stay: it
+gets a replacement, or a filler where that one does not fit, and it is
+counted. This happens only with a filler in a column as short as the
+value, such as `no` in a `char(2)`, or with `0` and `1` under a phone
+hint.
+
 With `--strict`, each non-empty string, hex, or bit value of such a
 column that no rule names gets a filler of its own instead of an empty
 value: 16 lowercase letters and digits drawn per value from the run key
@@ -203,7 +212,8 @@ post_content, a kept option, or the meta of signups. A name that holds one of th
 anywhere in it (split at underscores, hyphens, dots, spaces, and case
 changes, so that billing_phone, billingPhone, secret_key, and
 address_line_1 hold a hint, and telephone_id holds no ip), gets that
-kind's replacement whatever its value. A name that names a setting
+kind's replacement, unless the value has the form of a setting (see
+[below](#values-that-stay-under-a-hint)). A name that names a setting
 holds no hint. A name names a setting when its last word names one, so
 that email_type, geo_ip_enabled, email_base_color, first_name_label,
 phone_format, woocommerce_myaccount_edit_address_endpoint,
@@ -229,10 +239,10 @@ allow, default, disable, enable, force, generate, hide, invalid,
 prevent, require, show, use, and validation. These words never stop
 the hint of a name whose kind is a secret or an address part:
 default_password, hide_my_site_password, api_key_override,
-secret_key_only, default_address, and hide_address are emptied, and
-so are
-woocommerce_registration_generate_password and
-woocommerce_default_customer_address, which hold a flag and a choice.
+secret_key_only, default_address, and hide_address are emptied, and so
+is woocommerce_default_customer_address, which holds a choice such as
+geolocation. Only a flag stays there, such as the yes or no of
+woocommerce_registration_generate_password.
 Words that come before a field of data, such as send in send_to_email
 and notify in limit_login_admin_notify_email, are not on this list, so
 those names keep the email hint. A number at the end of a
@@ -277,7 +287,7 @@ and nested arrays included. The keys of its serialized arrays and the
 property names of its JSON and serialized objects keep their names, as
 field names such as live, smtp, and user_tokens do; only the value
 detectors run on them, as on every key. A hint empties a secret or an address
-part first. Then a value of a known user gets that user's
+part first, but for a flag. Then a value of a known user gets that user's
 replacement, and then the other hints apply. An email or IP hint replaces its value also when it is an
 address at example.com or 127.0.0.1, which the sweep keeps everywhere
 else. A replacement that does not fit its column is emptied.
@@ -287,6 +297,87 @@ hold names, not secrets. A column or key whose rule keeps its value
 gives no hint either, so that a core setting whose name holds a hint
 word, such as require_name_email or admin_email_lifespan, keeps its
 value; the fields inside such a value still give theirs.
+
+### Values that stay under a hint
+
+A value that has the form of a setting holds no personal data, and the
+copy needs it. So it stays as it is, and the report does not count it,
+when it is the whole value:
+
+- under every hint, a secret and an address one included, a flag: yes,
+  no, on, off, true, false, 0, or 1;
+- under an email or IP hint only, a word of the list in
+  [Setting words](#setting-words), such as weekly or none;
+- under an email or IP hint only, a number of 1 to 5 digits, such as 7 or
+  10234;
+- under an email or IP hint only, a placeholder: one name in single or
+  double braces, such as {admin_email} or {{admin_email}}. The name starts
+  with a letter A to Z, in either case, and holds only such letters,
+  digits, and the characters _ - . and :. A placeholder in which a
+  detector finds an email, an IP address, a phone number, or a key does
+  not stay.
+
+A flag and a setting word stay only in lower case and with no space
+around them, as No and On are also surnames. Every other value under a
+hint gets the replacement of its kind: a longer number, a text that holds
+such a form and more, and a placeholder in another form, such as
+[your-email] or %email%. A value that equals the login or another value of
+a known user gets that user's replacement first, also when it has the form
+of a setting, but not under a secret or an address hint.
+
+An IP address can be stored as 4 raw bytes, and these can be the same
+bytes as a setting: 49.50.51.52 is stored as the text 1234. Under an IP
+hint, such an address stays (see
+[What the sweep does not find](#what-the-sweep-does-not-find)).
+
+## Setting words
+
+Plugins store these words as the value of an option, also under a name
+that holds an email or IP hint, such as a schedule under
+acme_digest_email. So such a word stays as it is there, in lower case and
+as the whole value (see
+[Values that stay under a hint](#values-that-stay-under-a-hint)). None of
+them is a given name or a surname of the name lists of the three locales,
+and common logins and mailbox names, such as admin and info, are not on
+the list.
+
+- Schedules and units of time: `always`, `never`, `once`, `now`,
+  `instant`, `instantly`, `immediate`, `immediately`, `manual`,
+  `manually`, `automatic`, `automatically`, `realtime`, `real-time`,
+  `hourly`, `twicedaily`, `twice_daily`, `daily`, `nightly`, `weekly`,
+  `biweekly`, `fortnightly`, `monthly`, `quarterly`, `yearly`,
+  `annually`, `seconds`, `minute`, `minutes`, `hour`, `hours`, `days`,
+  `week`, `month`, `months`, `year`, `years`, `digest`,
+  `summary`.
+- Choices: `none`, `default`, `auto`, `custom`, `both`, `all`, `any`,
+  `either`, `neither`, `inherit`, `global`, `local`, `same`, `optional`,
+  `required`, `normal`, `standard`, `basic`, `advanced`, `simple`,
+  `full`, `partial`, `minimal`, `compact`, `multiple`, `random`,
+  `unknown`, `empty`, `null`, `undefined`, `primary`, `secondary`.
+- States: `enable`, `enabled`, `disable`, `disabled`, `active`,
+  `inactive`, `pending`, `scheduled`, `queued`, `processing`,
+  `processed`, `sent`, `unsent`, `delivered`, `failed`, `success`,
+  `error`, `draft`, `published`, `complete`, `completed`, `canceled`,
+  `cancelled`, `expired`, `skipped`, `paused`, `stopped`, `running`,
+  `open`, `closed`, `visible`, `hidden`, `show`, `hide`, `public`,
+  `private`, `valid`, `invalid`.
+- Formats and types: `html`, `plain`, `text`, `plaintext`, `plain_text`,
+  `text/html`, `text/plain`, `multipart`, `multipart/alternative`,
+  `markdown`, `json`, `xml`, `csv`, `pdf`, `inline`, `attachment`,
+  `button`, `image`, `icon`, `logo`, `template`, `input`, `checkbox`,
+  `radio`, `select`, `dropdown`, `textarea`, `number`, `string`,
+  `boolean`, `url`, `ipv4`, `ipv6`.
+- Delivery methods, their encryption, and modes: `smtp`, `sendmail`,
+  `phpmail`, `wp_mail`, `webhook`, `queue`, `background`, `ssl`, `tls`,
+  `starttls`, `live`, `sandbox`, `debug`, `strict`.
+- Places in a page: `top`, `bottom`, `left`, `right`, `center`,
+  `middle`, `before`, `after`, `above`, `below`, `header`, `footer`,
+  `sidebar`, `popup`.
+- Actions, and what a plugin does with an address: `send`, `skip`,
+  `ignore`, `delete`, `keep`, `remove`, `replace`, `redirect`,
+  `message`, `allow`, `deny`, `allowlist`, `blocklist`,
+  `whitelist`, `blacklist`, `anonymize`, `anonymized`, `masked`,
+  `hashed`, `geolocation`, `proxy`.
 
 ## Serialized and JSON values
 
@@ -353,6 +444,13 @@ hex and bit literals, and the last one:
   `billing_phone` or `N/A`: a phone hint replaces only the digits of a
   value, with a number of the same shape, so such a value stays as it
   is, as a flag such as `on` under a `phone` key does;
+- a value under an email or IP hint that has the form of a setting: a
+  word of [Setting words](#setting-words), a number of 1 to 5 digits, or a
+  placeholder such as `{admin_email}`. It stays also when it is data, such
+  as a customer number of 5 digits in a field named `email`. The same goes
+  for an IP address stored as 4 raw bytes that are also the text of such a
+  setting or of a flag: `1234` is the address `49.50.51.52`, and `none`
+  is `110.111.110.101`;
 - the letters outside ASCII at the start of an email's name: in
   `jörg@mail.de`, the address from `rg` on is replaced, and `jö`
   stays;
@@ -393,7 +491,11 @@ no rules for:
   and Stripe extensions, and the five form plugins. Name hints apply to
   the JSON and serialized fields inside every swept value, a value that
   a rule keeps included (post content, kept options, and the `meta` of
-  signups), so another plugin's merge tag under a hinted field name is
-  emptied or replaced. The form packs name the fields of their
+  signups). There, another plugin's merge tag that is a whole value in
+  braces, such as `{admin_email}`, stays under an email or IP hint (see
+  [Values that stay under a hint](#values-that-stay-under-a-hint)). It is
+  emptied or replaced under every other hint but a phone one, and so is a
+  merge tag in another form, or one with other text around it, also under
+  an email or IP hint. The form packs name the fields of their
   notifications (see
   [The risk that stays with the form plugins](forms.md#the-risk-that-stays-with-the-form-plugins)).

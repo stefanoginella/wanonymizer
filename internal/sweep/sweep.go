@@ -159,6 +159,9 @@ func (s *Sweeper) Value(value, name string, limit int) (string, Counts) {
 // value, or a detector's span equal to an entry of the never list stays
 // as it is (Never; M-006 D-08).
 //
+// Under each hint, a value that has the form of a setting which that hint
+// leaves (staysSetting) stays as it is and is not counted (Q-019 AC-01).
+//
 // It returns the new value, every byte that no detector changed as it
 // is, and how many values each detector changed: 0 or 1 each. A
 // replacement that does not fit in what the limit leaves of the value is
@@ -236,6 +239,9 @@ func (s *Sweeper) sweep(value string, f Field, again []span) (string, Counts) {
 		}
 	}
 	if hinted && kind == hintPhone {
+		if s.staysSetting(value, f, kind) {
+			return value, Counts{}
+		}
 		return s.phoneHinted(value, f.Path, limit, u, false, true, f.Latin1)
 	}
 	if hinted {
@@ -318,8 +324,11 @@ func detect(value string, path []string, phones *phoneCache) []span {
 // hintedCounts returns the replacement of a value at f whose names hold
 // a hint of kind, as hinted does, counted under the kinds of the spans
 // that the detectors find in the value, or as a name hint when they
-// find none.
+// find none. A value that staysSetting names stays, not counted.
 func (s *Sweeper) hintedCounts(value string, f Field, kind hintKind) (string, Counts) {
+	if s.staysSetting(value, f, kind) {
+		return value, Counts{}
+	}
 	v, c := s.hinted(value, kind, f)
 	if c == (Counts{}) || c.Never > 0 {
 		return v, c
@@ -601,7 +610,7 @@ func (s *Sweeper) phone(orig string, country int, unique, anyScript bool) string
 	if !unique {
 		return draw(orig, country, 0)
 	}
-	return s.unique("phone", orig, func(n int) (string, bool) {
+	return s.unique(uniquePhone, orig, func(n int) (string, bool) {
 		return draw(orig, country, n), true
 	})
 }
@@ -654,7 +663,8 @@ func (s *Sweeper) claim(kind string, owner [sha256.Size]byte, draw func(n int) (
 }
 
 // hinted returns the replacement of a value whose name holds a hint of
-// kind (D-04), whatever the value: a secret or an address part
+// kind (D-04), whatever the value, as hintedCounts keeps the forms of a
+// setting before it (Q-019 AC-01): a secret or an address part
 // emptied, an email by the email rule, an IP address by the IP rule
 // (one of keptPrefixes kept), a name of the style, written by f.Name. A
 // replacement that cannot fit f's limit is empty. A value under a phone

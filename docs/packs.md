@@ -1278,8 +1278,10 @@ place of the line that the domain was kept: read the new address with
 
 The sweep replaces the emails, phone numbers, public IP addresses,
 tokens, and values of known users that it finds in the values that no
-rule changes, and the values under a hinted field name (see
-[The sweep](sweep.md)). An entry of `never` stops that,
+rule changes, and the values under a hinted field name, but for flags
+and other settings (see
+[Values that stay under a hint](sweep.md#values-that-stay-under-a-hint)).
+An entry of `never` stops that,
 and only that: where what the sweep would replace equals an entry, in
 ASCII without case, it stays as it is. In a statement that the server
 reads in latin1, an entry is compared in its latin1 (cp1252) bytes too. Use it for values that are not
