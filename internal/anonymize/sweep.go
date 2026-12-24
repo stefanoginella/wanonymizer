@@ -32,6 +32,8 @@ type place struct {
 	kept bool
 	// unique: a UNIQUE or PRIMARY KEY holds its column (D-29).
 	unique bool
+	// sizes: the value is the data of an attachment (imageSizes).
+	sizes imageSizes
 	// cs is the charset that the server reads the value in, which the
 	// names that the sweep gives are written in (M-010 D-03): its
 	// introducer's, else its statement's connection charset.
@@ -366,6 +368,8 @@ type valueSweep struct {
 	// column is in a UNIQUE or PRIMARY KEY (D-29).
 	kept   bool
 	unique bool
+	// sizes is place.sizes.
+	sizes imageSizes
 	// cs is the charset that the names of the sweep are written in
 	// (M-010 D-03).
 	cs dump.Charset
@@ -399,7 +403,7 @@ type valueSweep struct {
 
 // newValueSweep returns the sweep of a value at p, with fit or not.
 func newValueSweep(sw *sweep.Sweeper, p place, fit bool) *valueSweep {
-	return &valueSweep{sw: sw, kept: p.kept, unique: p.unique, cs: p.cs, fit: fit}
+	return &valueSweep{sw: sw, kept: p.kept, unique: p.unique, sizes: p.sizes, cs: p.cs, fit: fit}
 }
 
 // value sweeps v, a value or a string inside one at the depth whose
@@ -430,7 +434,7 @@ func (s *valueSweep) value(v []byte, path []string, limit, depth int, inJSON boo
 		}
 	}
 	nv, c := s.sw.Sweep(string(v), sweep.Field{Path: path, Limit: limit, Kept: s.kept, Unique: s.unique, Name: s.nameWriter(inJSON),
-		Latin1: s.cs == dump.CharsetLatin1})
+		Latin1: s.cs == dump.CharsetLatin1, Size: s.sizes.of(path)})
 	s.counts = either(s.counts, c)
 	if nv == string(v) {
 		return v, false

@@ -106,6 +106,10 @@ type Field struct {
 	// around it. An empty name is no name, as for a value that a rule
 	// keeps (D-15).
 	Path []string
+	// Size is the index in Path of the name of the image size that holds
+	// the value in the data of an attachment, 0 for none: that name gives
+	// an image file name no hint (Q-018 AC-02).
+	Size int
 	// Limit is the value's column's declared length in characters, 0
 	// for none.
 	Limit int
@@ -217,7 +221,7 @@ func (s *Sweeper) sweep(value string, f Field, again []span) (string, Counts) {
 		return value, Counts{}
 	}
 	limit, u := f.Limit, f.Unique
-	kind, hinted := hintOfPath(f.Path)
+	kind, hinted, ignored := hintOfPath(f.Path, f.sizeName(value))
 	if hinted && (kind == hintSecret || kind == hintAddress) {
 		return s.hintedCounts(value, f, kind)
 	}
@@ -252,6 +256,9 @@ func (s *Sweeper) sweep(value string, f Field, again []span) (string, Counts) {
 		found = s.decimalSpans(value)
 	} else {
 		found = s.detect(value, f.Path)
+	}
+	if ignored {
+		found = withAgain(found, s.namePhones(value))
 	}
 	spans, kept := s.dropNever(value, withAgain(found, again), f.Latin1)
 	if len(spans) == 0 {

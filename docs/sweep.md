@@ -129,8 +129,9 @@ what an earlier one found:
   of RFC 2606, which the tool's own replacements use: `example.com`,
   `example.net`, `example.org`, and every domain that ends in `.test`,
   `.example`, `.invalid`, or `.localhost`, with their subdomains. The
-  name of a high-density image, such as `logo@2x.png`, is no address;
-  an address at a domain such as `10x.vc` is one.
+  name of a high-density image is no address (see
+  [Image file names](#image-file-names)); an address at a domain such as
+  `10x.vc` is one.
 - Public IP addresses, IPv4 and IPv6: an IPv4 address of
   `240.0.0.0/4` or an IPv6 one of `2001:db8::/32`, the same for the
   same original, as in the comments (see
@@ -204,6 +205,39 @@ what an earlier one found:
   [The first pass and the names](core.md#the-first-pass-and-the-names)). With
   `--prefix`, only the users tables of PREFIX count. A login or a name
   inside longer text is not matched: in `Hi Jane Doe`, it stays.
+
+### Image file names
+
+The run changes no files, so an image whose file name changes in the dump
+is missing in the copy. These parts of an image file name are no phone
+number and no email address, so a name without personal data stays as it
+is, in the data of an attachment, in post content, and in every other
+swept value:
+
+- the pixel size at the end of the name, such as `-1024x1024` in
+  `made_up_02-1024x1024.jpg`;
+- a density mark, such as `@2x` in `logo@2x.png`, `@2x-245x245` in
+  `made-up@2x-245x245.png`, or `@0.5x2` in `made-up@0.5x2.png`, with the
+  parts that WordPress adds after it: a pixel size, a number, `-scaled`,
+  `-rotated`, or `-e` and 13 digits.
+
+The name must end in one of these types, or in two of them
+(`.jpg.webp`): `png`, `jpg`, `jpeg`, `gif`, `webp`, `avif`, `svg`,
+`bmp`, `ico`, `tif`, `tiff`, and `heic`.
+
+A phone number or an email address that a detector finds in the rest of
+an image file name is still replaced: `333-1234567.jpg` gets other
+digits, and `jane@mail.com.jpg` another address. The run does not rename
+the file, so this image is missing in the copy.
+
+The name of an image size can hold a word of the
+[name hints](#name-hints), such as `et-pb-image--responsive--phone` of
+the Divi theme. In `_wp_attachment_metadata` and
+`_wp_attachment_backup_sizes`, such a name gives no hint to the image
+file names under it. The detectors still read these names, and there they
+also find a phone number right before the parts that WordPress adds, as in
+`201-555-0123-480x212.jpg`. Every other string under such a size name
+keeps the hint, and so does the same name in the value of a plugin.
 
 ## Name hints
 
@@ -368,6 +402,11 @@ hex and bit literals, and the last one:
   `333.1234567` is found there (see
   [What the sweep finds](#what-the-sweep-finds)), unless a name hint
   covers their field;
+- a phone number whose last group reads as the pixel size of an image
+  file name together with an extension, as in `201-555-1234x1024.jpg`,
+  unless it is written with `+` or with brackets; and a phone number
+  written as digits only in an image file name under the name of an image
+  size (see [Image file names](#image-file-names));
 - a value with no digit under a phone hint, such as a name in
   `billing_phone` or `N/A`: a phone hint replaces only the digits of a
   value, with a number of the same shape, so such a value stays as it
