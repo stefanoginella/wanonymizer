@@ -24,5 +24,5 @@
 - `internal/pseudo/**`: the run key and the replacement values; a weak replacement can be reversed.
 - `internal/sweep/**`: the detectors; a miss leaks.
 - `internal/phonenumbers/**`: the in-repo copy of libphonenumber's Go port that the phone detector runs on (I-001 D-14, D-20); a defect makes the sweep miss phone numbers.
-- `packs/**`: the built-in rule packs; a missed column leaks.
+- `packs/**` and `internal/packs/**`: the built-in rule packs, and the loader that matches them to the tables; a missed column leaks.
 - `.github/workflows/**` and `.goreleaser.yaml`: CI and release; the released binary runs on raw personal data.

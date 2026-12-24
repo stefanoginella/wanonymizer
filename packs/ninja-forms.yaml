@@ -1,13 +1,13 @@
 # The Ninja Forms pack: the rules for the data of Ninja Forms 3.16.3 (M-008, R-011).
 #
 # It loads after the Fluent Forms pack, in the order of the built-in
-# packs in packs/packs.go: a table here whose suffix is the suffix of a
-# core table (postmeta, posts, options) names no match columns, and its
-# rules, keys, and forms blocks merge into that table's; a column or key
-# that two packs rule differently fails the load. The format, the rules,
-# and what happens to a table, a column, or a key without a rule are
-# those of core.yaml; the forms blocks are those of docs/packs.md "Form
-# plugins".
+# packs in internal/packs/packs.go: a table here whose suffix is the
+# suffix of a core table (postmeta, posts, options) names no match
+# columns, and its rules, keys, and forms blocks merge into that
+# table's; a column or key that two packs rule differently fails the
+# load. The format, the rules, and what happens to a table, a column, or
+# a key without a rule are those of core.yaml; the forms blocks are
+# those of docs/packs.md "Form plugins".
 #
 # Written from the wordpress.org zip of Ninja Forms 3.16.3; its paid
 # add-ons (Stripe, Mailchimp, File Uploads, …) are not read. Ninja Forms

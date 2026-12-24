@@ -19,7 +19,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/stefanoginella/wanonymizer/packs"
+	"github.com/stefanoginella/wanonymizer/internal/packs"
 )
 
 // errReader is the error of a reader that the package does not know.

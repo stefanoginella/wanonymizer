@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/stefanoginella/wanonymizer/packs"
+	"github.com/stefanoginella/wanonymizer/internal/packs"
 )
 
 // Review finding (M-006 AC-04, D-02): a config rule that changes the

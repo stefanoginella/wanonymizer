@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/stefanoginella/wanonymizer/packs"
+	"github.com/stefanoginella/wanonymizer/internal/packs"
 )
 
 // gfFileType is the type of a Gravity Forms file row: an entry meta key

@@ -3,7 +3,7 @@ package packs_test
 import (
 	"testing"
 
-	"github.com/stefanoginella/wanonymizer/packs"
+	"github.com/stefanoginella/wanonymizer/internal/packs"
 )
 
 // M-008 F-20 (D-27): a config entries block of another reader on keys

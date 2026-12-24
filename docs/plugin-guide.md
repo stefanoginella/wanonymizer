@@ -361,7 +361,7 @@ the issue, the pack, or the test, as all of them are public.
 A pull request for a new pack holds these four parts:
 
 1. the pack, `packs/acme-repairs.yaml`;
-2. its line in `packs/packs.go`;
+2. its line in `internal/packs/packs.go`;
 3. a Go test with made-up values,
    `cmd/wanonymizer/acme_repairs_test.go`;
 4. its docs.
@@ -392,8 +392,8 @@ that rule one column or key differently stop every run (see
 
 ### Step 2: add its line to the list
 
-In [`packs/packs.go`](../packs/packs.go), add a line at the end of the
-list `builtinPacks`:
+In [`internal/packs/packs.go`](../internal/packs/packs.go), add a line at
+the end of the list `builtinPacks`:
 
 ```go
 	{file: "acme-repairs.yaml", name: "Acme Repairs"},

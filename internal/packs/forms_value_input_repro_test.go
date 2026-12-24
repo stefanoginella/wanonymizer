@@ -3,7 +3,7 @@ package packs_test
 import (
 	"testing"
 
-	"github.com/stefanoginella/wanonymizer/packs"
+	"github.com/stefanoginella/wanonymizer/internal/packs"
 )
 
 // M-008 F-115: a WPForms type map whose only input is value, the input

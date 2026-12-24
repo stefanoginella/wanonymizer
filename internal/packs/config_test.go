@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stefanoginella/wanonymizer/packs"
+	"github.com/stefanoginella/wanonymizer/internal/packs"
 )
 
 // suffixTables are three pack tables whose suffixes the name

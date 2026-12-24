@@ -3,7 +3,7 @@ package packs_test
 import (
 	"testing"
 
-	"github.com/stefanoginella/wanonymizer/packs"
+	"github.com/stefanoginella/wanonymizer/internal/packs"
 )
 
 // M-006 D-19, D-21: a config action on a built-in suffix, with no match

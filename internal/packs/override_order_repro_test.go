@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stefanoginella/wanonymizer/packs"
+	"github.com/stefanoginella/wanonymizer/internal/packs"
 )
 
 // F-36, M-006.AC-04, D-02: the built-in rules that a config replaced

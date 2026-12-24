@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/stefanoginella/wanonymizer/internal/forms"
-	"github.com/stefanoginella/wanonymizer/packs"
+	"github.com/stefanoginella/wanonymizer/internal/packs"
 )
 
 // The definitions below take the shapes of R-011 and R-012 as the forms

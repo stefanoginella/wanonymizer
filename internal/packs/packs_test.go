@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stefanoginella/wanonymizer/packs"
+	"github.com/stefanoginella/wanonymizer/internal/packs"
 )
 
 // validPack is a pack that Load accepts; each case of the strict-decode

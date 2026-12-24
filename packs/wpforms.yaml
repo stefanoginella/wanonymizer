@@ -1,12 +1,12 @@
 # The WPForms pack: the rules for the data of WPForms Lite 2.0.5.3 and Pro (written from the Pro 2.0.3 copy) (M-008, R-012).
 #
 # It loads after the Gravity Forms pack, in the order of the built-in
-# packs in packs/packs.go: a table here whose suffix is the suffix of a
-# core table names no match columns, and its rules and keys merge into
-# that table's; a column or key that two packs rule differently fails
-# the load. The format, the rules, and what happens to a table, a column,
-# or a key without a rule are those of core.yaml; the forms blocks are
-# those of docs/packs.md "Form plugins".
+# packs in internal/packs/packs.go: a table here whose suffix is the
+# suffix of a core table names no match columns, and its rules and keys
+# merge into that table's; a column or key that two packs rule
+# differently fails the load. The format, the rules, and what happens to
+# a table, a column, or a key without a rule are those of core.yaml; the
+# forms blocks are those of docs/packs.md "Form plugins".
 #
 # Written from the official WPForms Lite 2.0.5.3 zip and a third-party
 # copy of WPForms Pro 2.0.3, whose shared code matches the official Lite

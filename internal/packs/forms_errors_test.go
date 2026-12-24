@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stefanoginella/wanonymizer/packs"
+	"github.com/stefanoginella/wanonymizer/internal/packs"
 )
 
 // M-008 F-70: a literal rule as a forms type's rule fails the load with

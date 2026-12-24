@@ -1,11 +1,20 @@
 # Roadmap
 
+## Next
+
+- Quick: Unique keys added after the rows (B-114, B-063)
+- Quick: Amounts, file names, and slugs stay as they are (B-115)
+- Quick: Settings keep their values (B-116)
+- Quick: Secrets under names without a hint (B-117)
+- Quick: Names under fields without a hint (B-118)
+- Quick: Gravity Forms values that stay (B-119, B-085, B-086, B-088)
+
 ## Later
 
 - Reader and encoding hardening: the dump reader accepts only the statement forms that the dump tools write, and the rewriter, the sweep, and the always lists handle every charset and escape style without losing, leaking, or overflowing a value (B-003, B-004, B-015, B-016, B-017, B-018, B-027).
 - Reversible pseudonymization: a mode that keeps an encrypted map of original and replacement values, and a command that restores them. The output of this mode stays personal data (R-002).
 - Companion logs and files: debug.log, WooCommerce logs, Nginx and Apache access and error logs, and any text or CSV file, rewritten with the same replacements as the dump and packed with it.
-- More plugin packs: email, security, and log plugins (MailPoet, WP Mail SMTP, Wordfence, Redirection, activity logs); Easy Digital Downloads, Goose Commerce, LearnDash, MemberPress, BuddyPress, bbPress; the forms of Elementor, Divi, Oxygen builder, and Bricks; also Teams for WooCommerce Memberships and Gravity Forms' legacy tables (B-028, B-037).
+- More plugin packs: email, security, and log plugins (MailPoet, WP Mail SMTP, Wordfence, Redirection, activity logs); Easy Digital Downloads, Goose Commerce, LearnDash, MemberPress, BuddyPress, bbPress; the forms of Elementor, Divi, Oxygen builder, and Bricks; also Teams for WooCommerce Memberships and Gravity Forms' legacy tables (B-028, B-037). Source: .specstral/.local/db-tests-2026-12-23/report.md.
 - More name locales for `--locale`: `it`, `de`, `nl`, `pt-BR`, `en-GB`, `en-IE`, `en-AU`, `en-CA`, and others, each once a source with a licence that allows shipping is found for both its given names and its surnames ([R-005](research/R-005-name-sources.md) lists the gaps).
 - A WP-CLI command or a WordPress plugin that wraps the tool on a live site.
 - winget and Scoop packages for Windows.
@@ -47,6 +56,7 @@
 - B-062: The MariaDB image of CI's `check-import` job is pinned by digest in a `docker run` line that Dependabot does not watch; a new 11.8 patch release needs a manual digest bump (Q-003 implementer) (added 2026-12-20)
 - B-069: `errName` in `internal/anonymize/anonymize.go` is now redundant: `run.stop` masks the whole cause of a `--config` run's stop error (Q-006 F-01 fix, 7830192), so the per-name masks at the 14 error sites can go (Q-006 fix round 1) (added 2026-12-21)
 - B-070: `always.Names` picks its mask byte from `*#~+=%^|` with `freeByte`, which falls back to a letter or a digit when the list entries together hold all 8; keeping the fallback to punctuation would keep a masked name from looking like text (Q-006 implementer) (added 2026-12-21)
+- B-125: A mistake in a `when` block of a project config makes the load error print the value that the block tests, so an email or a login in the config reaches stderr, against the constitution and M-006 report D-12: `when owner is jane.canary@mail.test: column note: unknown rule "fillr"` (`internal/packs/packs.go`, `label` and `addWhens`; also the errors in `address.go` and `forms.go` that use `label`). `tested` names a block without its values, but two blocks on one column then have the same name in the error that names both. The test `TestALoadErrorNamesItsLineAndNoValue` has no `when` case (Q-017 F-03, pre-existing) (added 2026-12-24)
 - B-080: Decide whether addresses vary: every address gets the same street (also on line 2), company, and city, so a tester cannot tell two addresses apart or search by city. Idea: pick each from a short made-up list, by the run key and the original country and postcode, so that the copy links no more addresses than the redrawn postcode does; never a city that a tax rate names; with no postcode, the fixed values stay. Changes I-001 D-16 and M-005 D-08, D-11, and AC-02. (added 2026-12-21)
 - B-085: Gravity Forms copies the value of a product, option, or shipping field into the same entry's `gform_product_info_*` rows (`products[].name`, `options[].option_name`, `options[].option_label`, `shipping.name`) and into the line items of `submission_data`; the pack keeps both (`packs/gravity-forms.yaml:175,249`), so a value that Q-008 turns into filler in its own row stays there. `gform_product_info_*` is a cache that Gravity Forms may build again, so its removal could be enough: check that, and `gform_order` and `payment_element_order` too ([R-015](research/R-015-form-choice-corrections.md)) (Q-008 F-17, High, pre-existing) (added 2026-12-21)
 - B-086: A Gravity Forms product field with a price that the visitor enters (`inputType` `price`) stores the typed text raw when it holds one digit (`Smith 5`), and the pack keeps it, in entries and in drafts (`packs/gravity-forms.yaml`, `product`); keep only a plain amount ([R-014](research/R-014-form-choice-values.md)) (Q-008 F-18, pre-existing) (added 2026-12-21)
@@ -75,6 +85,12 @@
 - B-111: `CONTRIBUTING.md` does not say under which license a contribution comes. Decide whether to say that it comes under the MIT license of the project (Q-015 implementer) (added 2026-12-23)
 - B-112: The link test (`cmd/wanonymizer/docs_links_test.go`) reads only `README.md` and `docs/`, so a broken link in `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, or the pull request template fails no check (Q-015 implementer) (added 2026-12-23)
 - B-113: Two corrections of `docs/plugin-guide.md`, "Rules for one site" step 5 and "A built-in pack" step 5: the reader copies the real `CREATE TABLE` into a made-up dump, and the page does not say that a comment or a default value in it can hold real data; and the checks to run after the two expected failures leave out `make test-memory`, which `make check` does not reach there (Q-015 fix rounds 1 and 2, pre-existing) (added 2026-12-23)
+- B-114: The run does not read a unique key that an `ALTER TABLE` adds after the rows, as phpMyAdmin writes it, so a swept column with such a key can be emptied in every row, and the import fails with 1062. Source: .specstral/.local/db-tests-2026-12-23/report.md. (added 2026-12-23)
+- B-115: The phone and email detectors and the phone hint change values that are no personal data: decimal numbers (`0.703279`, so tax and order amounts change), image file names in `_wp_attachment_metadata` and `_wp_attached_file` (`a_02-1024x1024.jpg`, `a@2x-245x245.png`, the Divi size `et-pb-image--responsive--phone`), and order slugs (`order-apr-01-2018-0844-pm`). Source: .specstral/.local/db-tests-2026-12-23/report.md. (added 2026-12-23)
+- B-116: Name hints and known users replace settings: the type, label, and position of a field definition under `billing_email`, flags such as `send_summary_email: no`, `REMOTE_ADDR` under an `ip_header` key, the schedule of a cron hook with `email` in its name, and a value such as `info` that equals a login (changes M-004 D-04 and D-35). Source: .specstral/.local/db-tests-2026-12-23/report.md. (added 2026-12-23)
+- B-117: Secrets stay under names without a secret hint: 2FA QR URLs and backup codes, `Authorization` headers in request logs, `twiliotoken`, plugin licenses and service keys, and the license key and `%40` email in a plugin's update URL. Source: .specstral/.local/db-tests-2026-12-23/report.md. (added 2026-12-23)
+- B-118: Personal data stays in fields without a hint (`f_name`, `l_name`, `contact_no`, `author_name`, `user_name`), as a known user's `user_nicename`, as a login in an array key, as an IP address inside a host name, and in a serialized value cut at 65,535 bytes, which `docs/sweep.md` says is emptied. Source: .specstral/.local/db-tests-2026-12-23/report.md. (added 2026-12-23)
+- B-119: The `display_meta` of a Gravity Forms form can hold a copy of its notifications, whose addresses stay, while the `notifications` column gets new ones. Source: .specstral/.local/db-tests-2026-12-23/report.md. (added 2026-12-23)
 
 ## Deferred
 

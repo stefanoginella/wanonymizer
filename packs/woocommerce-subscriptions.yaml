@@ -1,14 +1,14 @@
 # The Subscriptions pack: the rules for the data of WooCommerce Subscriptions 9.5.0 (M-007, R-010).
 #
 # It loads after woocommerce.yaml, in the order of the built-in packs in
-# packs/packs.go: a table here whose suffix is the suffix of a core or
-# WooCommerce table names no match columns, and its rules, keys, and when
-# blocks merge into that table's; a column, key, or when value that two
-# packs rule differently fails the load. A run that meets a row that this
-# pack rules says in its report that gateway IDs and subscription,
-# membership, and booking dates were kept. The format, the rules, and
-# what happens to a table, a column, or a key without a rule are those
-# of core.yaml.
+# internal/packs/packs.go: a table here whose suffix is the suffix of a
+# core or WooCommerce table names no match columns, and its rules, keys,
+# and when blocks merge into that table's; a column, key, or when value
+# that two packs rule differently fails the load. A run that meets a row
+# that this pack rules says in its report that gateway IDs and
+# subscription, membership, and booking dates were kept. The format, the
+# rules, and what happens to a table, a column, or a key without a rule
+# are those of core.yaml.
 #
 # A subscription is an order of the type shop_subscription, in HPOS
 # (wc_orders, wc_order_addresses, wc_order_operational_data,

@@ -33,7 +33,7 @@ import (
 
 	"go.yaml.in/yaml/v4"
 
-	"github.com/stefanoginella/wanonymizer/packs"
+	"github.com/stefanoginella/wanonymizer/internal/packs"
 )
 
 // LocalFormat is the format of the local file that this package reads.

@@ -6,10 +6,10 @@ import (
 	"strings"
 
 	"github.com/stefanoginella/wanonymizer/internal/dump"
+	"github.com/stefanoginella/wanonymizer/internal/packs"
 	"github.com/stefanoginella/wanonymizer/internal/pseudo"
 	"github.com/stefanoginella/wanonymizer/internal/rewrite"
 	"github.com/stefanoginella/wanonymizer/internal/wcloc"
-	"github.com/stefanoginella/wanonymizer/packs"
 )
 
 // shop is what the run knows of a shop's rules and orders (M-005): the

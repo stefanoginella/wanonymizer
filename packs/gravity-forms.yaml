@@ -1,9 +1,9 @@
 # The Gravity Forms pack: the rules for the data of Gravity Forms 3.2.3.1 and its Stripe, PayPal Checkout, Mailchimp, Signature, reCAPTCHA, and Web API add-ons (M-008, R-011).
 #
 # It loads after the WooCommerce extension packs, in the order of the
-# built-in packs in packs/packs.go: a table here whose suffix is the
-# suffix of a core table names no match columns, and its rules and keys
-# merge into that table's; a column or key that two packs rule
+# built-in packs in internal/packs/packs.go: a table here whose suffix
+# is the suffix of a core table names no match columns, and its rules
+# and keys merge into that table's; a column or key that two packs rule
 # differently fails the load. The format, the rules, and what happens to
 # a table, a column, or a key without a rule are those of core.yaml; the
 # forms blocks are those of docs/packs.md "Form plugins".
