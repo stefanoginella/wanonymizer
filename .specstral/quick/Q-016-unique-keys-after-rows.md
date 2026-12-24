@@ -7,6 +7,7 @@ status: building
 spec_hash: 4e7b525b74e41adcbae61af759789f45c591c32ed5445d1591ff56857b89fb69
 ac_test_commits:
   - 3d50b366307353a9e3009f9b03d7f42363476b4a a02500c5c079
+  - 1fdc177e3344d606e3942e2c21950aaf676374ca 4e7b525b74e4
 ---
 
 ## Spec
@@ -38,6 +39,7 @@ quick
 ## AC tests
 
 - 3d50b36: `WANONYMIZER_IMPORT_CONTAINER=<container> go test -count=1 -run '^Test(MariaDBImport(Key|Prefix)|StrictKey)' ./cmd/wanonymizer/` → 8 failing: with a key added after the rows, the values come out '' or with the same phone number or IP address (MariaDB 1062), and the 11 `--strict` stop cases exit 0; under a key on 2 characters, 40 to 46 of 300 fillers share them; the 3 older `TestStrictKey` tests pass
+- 1fdc177 (D-01): `WANONYMIZER_IMPORT_CONTAINER=<container> go test -count=1 -run '^Test(MariaDBImport(Key|Prefix|Unreadable)|StrictKey)' ./cmd/wanonymizer/` → 5 failing: unreadable serialized values come out '' (F-01), and the fillers of short columns and of key prefixes clash before their room is full (F-02, F-04; MariaDB 1062); 4 new tests green: the code already does what they check, and a mutation of it turns each red (F-10 to F-12)
 
 ## Findings
 
@@ -63,3 +65,9 @@ quick
 | F-18 | Low | low | no | spec/intent | internal/dump/alter.go:150 | ac-not-met: a key in `ADD ( ... )` is not read; no dump tool is known to write it | listed, B-121 |
 | F-19 | Low | high | yes | correctness | internal/anonymize/anonymize.go:2815 | edge-path: a string inside a ruled value of a key-value row is swept with no look at a unique key on the value column | listed |
 | F-20 | Low | medium | no | simplicity | internal/sweep/prefixroom.go:18 | unneeded-code: the packed record of a prefix room | listed (+3 more Low: a placeholder length in reader.go:1704, and 2 on repeated helpers in AC test files, which stay as committed) |
+
+## Decisions
+
+| ID | Decision | Why | Rejected alternative |
+|---|---|---|---|
+| D-02 | In a default run, a value that looks serialized and cannot be read whole gets a distinct filler in a column that a unique key holds, where M-004.AC-05 and M-004.D-09 say empty; it still counts as unreadable in both reports | AC-01 names every value that would come out empty; the filler comes from the run key, so nothing unread leaks, as for a secret under a unique key (M-004 report D-29) | Keep it empty: two such rows fail the import |
