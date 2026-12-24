@@ -90,6 +90,7 @@
 - B-117: Secrets stay under names without a secret hint: 2FA QR URLs and backup codes, `Authorization` headers in request logs, `twiliotoken`, plugin licenses and service keys, and the license key and `%40` email in a plugin's update URL. Source: .specstral/.local/db-tests-2026-12-23/report.md. (added 2026-12-23)
 - B-118: Personal data stays in fields without a hint (`f_name`, `l_name`, `contact_no`, `author_name`, `user_name`), as a known user's `user_nicename`, as a login in an array key, as an IP address inside a host name, and in a serialized value cut at 65,535 bytes, which `docs/sweep.md` says is emptied. Source: .specstral/.local/db-tests-2026-12-23/report.md. (added 2026-12-23)
 - B-119: The `display_meta` of a Gravity Forms form can hold a copy of its notifications, whose addresses stay, while the `notifications` column gets new ones. Source: .specstral/.local/db-tests-2026-12-23/report.md. (added 2026-12-23)
+- B-120: The run does not use the columns and keys of a `CREATE TABLE IF NOT EXISTS` with no `DROP TABLE` before it, as an earlier table may stay in place (M-002 D-37). A swept column with a `UNIQUE` key there is emptied in every row, so the import fails with 1062, and the declared lengths are not used either. Decide whether the run uses them when the dump holds no other sign of the table (Q-016 probe, pre-existing) (added 2026-12-24)
 
 ## Deferred
 
