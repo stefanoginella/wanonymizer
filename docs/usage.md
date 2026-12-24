@@ -203,7 +203,9 @@ also grows with the replacements in the columns that a `PRIMARY KEY` or
 a `UNIQUE` key holds, as no two may be equal there: each distinct
 [filler](sweep.md#the-sweep), phone number, and IP address takes about
 200 B to 300 B, and a filler about 150 B more in a column, or under a
-key prefix, of less than 16 characters. In a shop, it also grows with
+key prefix, of less than 16 characters. Each table with rows to which an
+`ALTER TABLE` adds such a key takes about 30 B, and 4 B for each column
+of these keys. In a shop, the memory also grows with
 what the first pass reads: the rows of the tax and shipping rules, the customer of each order, and each user's
 original first and last name, login, and email; and with each distinct
 hash that the `hash` rule draws again, such as a rate-limit key or a

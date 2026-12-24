@@ -36,7 +36,8 @@
 // its rules need: its when columns, its key, its user ID, and the login,
 // email, display name, and URL of a users row), the tokens of an
 // INSERT of keys before its first kept row and between two rows, the
-// column names and lengths of each CREATE TABLE, the new display name
+// column names and lengths of each CREATE TABLE, the numbers of the columns
+// of the keys that an ALTER TABLE adds to a table with rows, the new display name
 // and login of each user of the first pass, the values of the known
 // users of the sweep and their replacements, the location rows, order
 // links, and account names of the shop, the output of a key set whose
@@ -51,6 +52,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"regexp"
 	"slices"
@@ -393,6 +395,7 @@ func firstPass(opts Options, in *dump.Input, gen *pseudo.Generator, sw *sweep.Sw
 	r.users, r.shop, r.forms, r.added = userTables{}, sh, fs, added
 	err := r.stream()
 	fs.resolvePending()
+	added.end()
 	return r.users, r.firstStop, err
 }
 
@@ -419,68 +422,132 @@ type userTables map[int]map[string]*people
 
 // addedKeys are the PRIMARY KEY and UNIQUE keys that the ALTER TABLE
 // statements of the dump add, from the first pass (Q-016), so that the run
-// knows them at the rows before them. of holds them by the number of the
-// CREATE TABLE whose table they change, in dump order from 0 and of those
-// whose columns are known, which both passes number alike: a key reaches
-// the rows of its own table only, not those of an earlier or later table
-// of the same name. A table without such a key takes no place in it.
+// knows them at the rows before them. keys holds the columns of these keys,
+// and tables, in the order of n, those of each table by the number of its
+// CREATE TABLE, in dump order from 0 and of those whose columns are known,
+// which both passes number alike: a key reaches the rows of its own table
+// only, not those of an earlier or later table of the same name. The two are
+// all that stays of a table that the dump leaves, and only of one with rows
+// and such a key: 24 bytes, and 4 for each column that these keys hold.
 //
-// now and last are used in the first pass only. now holds by its exact
-// name the number of each table that the current database holds, or
-// noColumns, as two tables can have names that differ only in case; last
-// holds by name in lower case the exact name of the last one created. now
-// keeps a table whose columns the run forgets at an ALTER TABLE (D-25),
-// since a key that comes after that still holds the rows before it.
+// now and last are used in the first pass only. now holds by its exact name
+// each table that the current database holds, as two tables can have names
+// that differ only in case; last holds by name in lower case the last one
+// created of them. now keeps a table whose columns the run forgets at an
+// ALTER TABLE (D-25), since a key that comes after that still holds the rows
+// before it.
 type addedKeys struct {
-	of   map[int]keyColumns
-	now  map[string]int
-	last map[string]string
+	keys   []addedKey
+	tables []addedTable
+	now    map[string]*keyTable
+	last   map[string]*keyTable
 }
 
-// noColumns stands in addedKeys.now for a table whose columns the run does
-// not know, so that its keys go to no other table.
-const noColumns = -1
+// addedKey is a column that a key holds, by its number in the CREATE TABLE,
+// and its keyHold.prefix, or the most that fits for a longer one, which no
+// server takes.
+type addedKey struct{ column, prefix uint16 }
+
+// addedTable is a table of number n whose keys are addedKeys.keys[from:to].
+type addedTable struct{ n, from, to int }
+
+// keyTable is a table in the first pass: the number of its CREATE TABLE, its
+// columns, nil when the run does not know them, so that its keys go to no
+// other table, and whether an INSERT follows whose rows the run maps to them.
+type keyTable struct {
+	n    int
+	defs []column
+	rows bool
+}
 
 // create records, in the first pass, that a CREATE TABLE makes the table
-// name: the one of number n, or noColumns.
-func (a *addedKeys) create(name string, n int) {
+// name: the one of number n and of the columns defs, or nil for unknown ones.
+func (a *addedKeys) create(name string, n int, defs []column) {
+	a.leave(name)
 	if a.now == nil {
-		a.now, a.last = map[string]int{}, map[string]string{}
+		a.now, a.last = map[string]*keyTable{}, map[string]*keyTable{}
 	}
-	a.now[name], a.last[strings.ToLower(name)] = n, name
+	t := &keyTable{n: n, defs: defs}
+	a.now[name], a.last[strings.ToLower(name)] = t, t
 }
 
-// table returns the number of the table name of the current database: the
+// defs returns the columns of the table name of the current database: the
 // one of exactly that name, else the last one created whose name differs
-// in case, as a server that compares names without case reads it; or
-// noColumns.
-func (a *addedKeys) table(name string) int {
-	n, ok := a.now[name]
-	if !ok {
-		n, ok = a.now[a.last[strings.ToLower(name)]]
-	}
-	if !ok {
-		return noColumns
-	}
-	return n
-}
-
-// add records, in the first pass, the keys that the ALTER TABLE st adds. A
+// in case, as a server that compares names without case reads it; or nil. A
 // table named as db.table may be of another database; it is taken for the
 // one of this database, as where it changes the columns (forget), since a
 // key that the run misses breaks the import.
-func (a *addedKeys) add(st *dump.Statement) {
-	n := a.table(st.Table)
-	if n == noColumns {
+func (a *addedKeys) defs(name string) []column {
+	t := a.now[name]
+	if t == nil {
+		t = a.last[strings.ToLower(name)]
+	}
+	if t == nil {
+		return nil
+	}
+	return t.defs
+}
+
+// insert records, in the first pass, an INSERT into the table whose name in
+// lower case is key and whose columns the run knows then: those of the last
+// CREATE TABLE of that name.
+func (a *addedKeys) insert(key string) {
+	if t := a.last[key]; t != nil {
+		t.rows = true
+	}
+}
+
+// leave ends the table name, at a DROP TABLE or another CREATE TABLE.
+func (a *addedKeys) leave(name string) {
+	t := a.now[name]
+	if t == nil {
 		return
 	}
-	if a.of == nil {
-		a.of = map[int]keyColumns{}
+	a.keep(t)
+	delete(a.now, name)
+	if key := strings.ToLower(name); a.last[key] == t {
+		delete(a.last, key)
 	}
-	if a.of[n] == nil {
-		a.of[n] = keyColumns{}
+}
+
+// leaveAll ends every table, at a USE.
+func (a *addedKeys) leaveAll() {
+	for _, t := range a.now {
+		a.keep(t)
 	}
-	a.of[n].add(st)
+	a.now, a.last = nil, nil
+}
+
+// end ends the first pass: every table, and puts them in order for of.
+func (a *addedKeys) end() {
+	a.leaveAll()
+	slices.SortFunc(a.tables, func(t, u addedTable) int { return t.n - u.n })
+}
+
+// of returns, in the run, the keys of the table of number n.
+func (a *addedKeys) of(n int) []addedKey {
+	i, ok := slices.BinarySearchFunc(a.tables, n, func(t addedTable, n int) int { return t.n - n })
+	if !ok {
+		return nil
+	}
+	return a.keys[a.tables[i].from:a.tables[i].to]
+}
+
+// keep keeps for the run the keys that the ALTER TABLE statements added to
+// t, when it has rows that need them.
+func (a *addedKeys) keep(t *keyTable) {
+	if !t.rows {
+		return
+	}
+	from := len(a.keys)
+	for i, d := range t.defs {
+		if d.sofar != d.keyHold {
+			a.keys = append(a.keys, addedKey{uint16(i), uint16(min(d.sofar.prefix, math.MaxUint16))}) //nolint:gosec // G115: the reader takes at most 4,096 columns
+		}
+	}
+	if to := len(a.keys); to > from {
+		a.tables = append(a.tables, addedTable{t.n, from, to})
+	}
 }
 
 // keyHold is how the PRIMARY KEY and UNIQUE keys of a table hold one of its
@@ -499,7 +566,7 @@ func (h *keyHold) addKeys(o keyHold) {
 	}
 }
 
-// keyColumns are the columns that the keys of a table hold, by name in
+// keyColumns are the columns that the keys of a statement hold, by name in
 // lower case.
 type keyColumns map[string]keyHold
 
@@ -585,7 +652,9 @@ type column struct {
 	typ string
 	// keyHold is how the keys that the table has at any point of the dump
 	// hold the column (Q-016), and sofar those that it has at the current
-	// statement, which a CREATE TABLE ... LIKE copies.
+	// statement, which a CREATE TABLE ... LIKE copies. In the first pass,
+	// keyHold is as at the CREATE TABLE, so that the two differ by the keys
+	// that came later (addedKeys.keep).
 	keyHold
 	sofar keyHold
 	// room records, in the run, the fillers of a key column whose prefix or
@@ -1065,6 +1134,9 @@ func (r *run) start(st *dump.Statement) error {
 	names := st.Columns
 	if haveDefs {
 		names = namesOf(defs)
+		if r.first {
+			r.added.insert(strings.ToLower(st.Table))
+		}
 	}
 	table, match := r.pack.Match(st.Table, r.prefix, names)
 	switch match {
@@ -1735,8 +1807,7 @@ func (r *run) forget(st *dump.Statement) {
 		clear(r.tables)
 		clear(r.present)
 		clear(r.absent)
-		clear(r.added.now)
-		clear(r.added.last)
+		r.added.leaveAll()
 		return
 	}
 	if st.ForgetAll {
@@ -1748,7 +1819,7 @@ func (r *run) forget(st *dump.Statement) {
 	for _, name := range st.Drop {
 		key := strings.ToLower(name)
 		delete(r.present, key)
-		delete(r.added.now, name)
+		r.added.leave(name)
 		r.absent[key] = true
 	}
 	if st.NewNames {
@@ -1759,17 +1830,16 @@ func (r *run) forget(st *dump.Statement) {
 	}
 }
 
-// alterKeys follows the PRIMARY KEY and UNIQUE keys that the ALTER TABLE st
-// adds: the first pass records them for the run, and the run gives them to
-// the table's columns for a later copy of it (column.sofar).
+// alterKeys gives the PRIMARY KEY and UNIQUE keys that the ALTER TABLE st
+// adds to the table's columns (column.sofar): in the first pass for the run,
+// and in the run for a later copy of the table.
 func (r *run) alterKeys(st *dump.Statement) {
+	defs := r.tables[strings.ToLower(st.Table)]
 	if r.first {
-		r.added.add(st)
-		return
+		defs = r.added.defs(st.Table)
 	}
 	keys := keyColumns{}
 	keys.add(st)
-	defs := r.tables[strings.ToLower(st.Table)]
 	for i := range defs {
 		defs[i].sofar.addKeys(keys.of(defs[i].name))
 	}
@@ -1813,7 +1883,7 @@ func (r *run) createTable(st *dump.Statement) {
 		if r.first && !st.IfNotExists {
 			// Where the statement does not fail, it makes a new table: a
 			// later key is not of the earlier one.
-			r.added.create(st.Table, noColumns)
+			r.added.create(st.Table, 0, nil)
 		}
 		table, match := r.pack.Match(st.Table, r.prefix, nil)
 		switch {
@@ -1830,12 +1900,15 @@ func (r *run) createTable(st *dump.Statement) {
 		return
 	}
 	if r.first {
-		r.added.create(st.Table, r.creates)
+		r.added.create(st.Table, r.creates, defs)
 	} else {
-		later := r.added.of[r.creates]
+		for _, k := range r.added.of(r.creates) {
+			if i := int(k.column); i < len(defs) { // else the file changed in between
+				defs[i].addKeys(keyHold{unique: true, prefix: int(k.prefix)})
+			}
+		}
 		for i := range defs {
 			d := &defs[i]
-			d.addKeys(later.of(d.name))
 			d.room = nil
 			if d.unique {
 				d.room = sweep.NewFillerRoom(d.prefix, d.length)

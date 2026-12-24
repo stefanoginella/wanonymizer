@@ -34,6 +34,8 @@ func TestKeyAddedByAnAlterTableReachesTheRowsOfItsTableOnly(t *testing.T) {
 		filler   []bool // per INSERT: a filler, else an empty value
 	}{
 		{"rows on both sides", create + row + key + row, []bool{true, true}},
+		{"rows after the key only", create + key + row, []bool{true}},
+		{"rows under the name in another case", create + "INSERT INTO `WP_Acme` (`id`, `api_token`) VALUES (1, 'scnry-one');\n" + key, []bool{true}},
 		{"after a MODIFY", create + row + modify + key, []bool{true}},
 		{"named with its database", create + row + "ALTER TABLE `db`.`wp_acme` ADD UNIQUE KEY `t` (`api_token`);\n", []bool{true}},
 		{"in another case", create + row + "ALTER TABLE `WP_Acme` ADD UNIQUE KEY `t` (`API_Token`);\n", []bool{true}},
