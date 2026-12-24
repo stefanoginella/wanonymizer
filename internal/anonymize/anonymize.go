@@ -423,23 +423,46 @@ type userTables map[int]map[string]*people
 // CREATE TABLE whose table they change, in dump order from 0 and of those
 // whose columns are known, which both passes number alike: a key reaches
 // the rows of its own table only, not those of an earlier or later table
-// of the same name. A table without such a key takes no place in it. now,
-// used in the first pass only, holds by name in lower case the number of
-// each table that the current database holds. It keeps a table whose
-// columns the run forgets at an ALTER TABLE (D-25), since a key that comes
-// after that still holds the rows before it.
+// of the same name. A table without such a key takes no place in it.
+//
+// now and last are used in the first pass only. now holds by its exact
+// name the number of each table that the current database holds, or
+// noColumns, as two tables can have names that differ only in case; last
+// holds by name in lower case the exact name of the last one created. now
+// keeps a table whose columns the run forgets at an ALTER TABLE (D-25),
+// since a key that comes after that still holds the rows before it.
 type addedKeys struct {
-	of  map[int]keyColumns
-	now map[string]int
+	of   map[int]keyColumns
+	now  map[string]int
+	last map[string]string
 }
 
-// create records, in the first pass, that the CREATE TABLE number n makes
-// the table key, a name in lower case.
-func (a *addedKeys) create(key string, n int) {
+// noColumns stands in addedKeys.now for a table whose columns the run does
+// not know, so that its keys go to no other table.
+const noColumns = -1
+
+// create records, in the first pass, that a CREATE TABLE makes the table
+// name: the one of number n, or noColumns.
+func (a *addedKeys) create(name string, n int) {
 	if a.now == nil {
-		a.now = map[string]int{}
+		a.now, a.last = map[string]int{}, map[string]string{}
 	}
-	a.now[key] = n
+	a.now[name], a.last[strings.ToLower(name)] = n, name
+}
+
+// table returns the number of the table name of the current database: the
+// one of exactly that name, else the last one created whose name differs
+// in case, as a server that compares names without case reads it; or
+// noColumns.
+func (a *addedKeys) table(name string) int {
+	n, ok := a.now[name]
+	if !ok {
+		n, ok = a.now[a.last[strings.ToLower(name)]]
+	}
+	if !ok {
+		return noColumns
+	}
+	return n
 }
 
 // add records, in the first pass, the keys that the ALTER TABLE st adds. A
@@ -447,8 +470,8 @@ func (a *addedKeys) create(key string, n int) {
 // one of this database, as where it changes the columns (forget), since a
 // key that the run misses breaks the import.
 func (a *addedKeys) add(st *dump.Statement) {
-	n, ok := a.now[strings.ToLower(st.Table)]
-	if !ok {
+	n := a.table(st.Table)
+	if n == noColumns {
 		return
 	}
 	if a.of == nil {
@@ -1713,6 +1736,7 @@ func (r *run) forget(st *dump.Statement) {
 		clear(r.present)
 		clear(r.absent)
 		clear(r.added.now)
+		clear(r.added.last)
 		return
 	}
 	if st.ForgetAll {
@@ -1724,7 +1748,7 @@ func (r *run) forget(st *dump.Statement) {
 	for _, name := range st.Drop {
 		key := strings.ToLower(name)
 		delete(r.present, key)
-		delete(r.added.now, key)
+		delete(r.added.now, name)
 		r.absent[key] = true
 	}
 	if st.NewNames {
@@ -1786,10 +1810,10 @@ func (r *run) createTable(st *dump.Statement) {
 	r.exists(st.Table)
 	if !known {
 		delete(r.tables, key)
-		if !st.IfNotExists {
+		if r.first && !st.IfNotExists {
 			// Where the statement does not fail, it makes a new table: a
 			// later key is not of the earlier one.
-			delete(r.added.now, key)
+			r.added.create(st.Table, noColumns)
 		}
 		table, match := r.pack.Match(st.Table, r.prefix, nil)
 		switch {
@@ -1806,7 +1830,7 @@ func (r *run) createTable(st *dump.Statement) {
 		return
 	}
 	if r.first {
-		r.added.create(key, r.creates)
+		r.added.create(st.Table, r.creates)
 	} else {
 		later := r.added.of[r.creates]
 		for i := range defs {
