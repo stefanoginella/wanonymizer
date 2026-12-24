@@ -4,7 +4,7 @@ title: unique keys added after the rows
 type: feature
 rigor: strict
 status: building
-spec_hash: a02500c5c0793b4b02ede0e36163146567e63f49a0c8e15dec5c28db5907af51
+spec_hash: 4e7b525b74e41adcbae61af759789f45c591c32ed5445d1591ff56857b89fb69
 ac_test_commits:
   - 3d50b366307353a9e3009f9b03d7f42363476b4a a02500c5c079
 ---
@@ -15,9 +15,13 @@ phpMyAdmin writes a table's keys at the end of its export, in an `ALTER TABLE ..
 
 ### Acceptance criteria
 
-- AC-01: In a run without `--strict`, different values of a swept column that would come out empty, or with the same phone number or IP address, come out as different values, and the output imports into MariaDB, when an `ALTER TABLE` after the rows adds the `PRIMARY KEY` or `UNIQUE` key that holds the column.
+- AC-01: In a run without `--strict`, different values of a swept column that would come out empty, or with the same phone number or IP address, come out as different values, and the output imports into MariaDB, when an `ALTER TABLE` after the rows adds the `PRIMARY KEY` or `UNIQUE` key that holds the column, as far as the column's length has room for that many different fillers.
 - AC-02: With `--strict`, each non-empty value of a column that no rule names in a ruled table comes out as a filler of its own, and the output imports into MariaDB, when an `ALTER TABLE` after the rows adds the `PRIMARY KEY` or `UNIQUE` key that holds the column; where no such filler fits, the run stops with exit code 1 and an error that names the table and the column, as for a key in the `CREATE TABLE`.
-- AC-03: In a run without `--strict`, the fillers of a swept column differ within the first characters that its key holds, and the output imports into MariaDB, when a `PRIMARY KEY` or `UNIQUE` key, in the `CREATE TABLE` or added after the rows, holds only the first characters of the column's values and these have room for that many different fillers.
+- AC-03: In a run without `--strict`, the fillers of a swept column differ within the first characters that its key holds, and the output imports into MariaDB, when a `PRIMARY KEY` or `UNIQUE` key, in the `CREATE TABLE` or added after the rows, holds only the first characters of the column's values and these have room for that many different fillers; a filler can still share these characters with a value that is no filler, and the import can then fail.
+
+### Amendments
+
+- D-01: AC-01 holds as far as the column's length has room for that many different fillers (32 for each character), and AC-03 is about the fillers among themselves: a filler can share the characters that the key holds with a value that is no filler (F-03, F-04); the user's answer 1A at gate 3.
 
 ## Route
 
@@ -35,17 +39,13 @@ quick
 
 - 3d50b36: `WANONYMIZER_IMPORT_CONTAINER=<container> go test -count=1 -run '^Test(MariaDBImport(Key|Prefix)|StrictKey)' ./cmd/wanonymizer/` → 8 failing: with a key added after the rows, the values come out '' or with the same phone number or IP address (MariaDB 1062), and the 11 `--strict` stop cases exit 0; under a key on 2 characters, 40 to 46 of 300 fillers share them; the 3 older `TestStrictKey` tests pass
 
-## Blockers
-
-- Gate 3: F-03 and the end of F-04: AC-01 and AC-03 also promise an import where a filler and a kept value share the characters that a key holds, and where a column has more values than its length has fillers; name both as limits in the ACs?
-
 ## Findings
 
 | ID | Severity | Confidence | Pre-existing | Lens | Location | Text | Result |
 |---|---|---|---|---|---|---|---|
 | F-01 | High | high | yes | spec/intent | internal/anonymize/sweep.go:65 | ac-not-met: different values that look serialized and cannot be read whole all come out '' under a unique key (AC-01); also a broken string inside JSON (sweep.go:427) and a ruled value (anonymize.go:2905) | confirmed; to fix in round 1 (3 of 3) |
 | F-02 | High | high | no | spec/intent | internal/sweep/sweep.go:639 | ac-not-met: 64 random draws miss the last free prefixes, so 1,000 values under a key on 2 characters (room 1,024) share some (AC-03); no test fills the room | confirmed; to fix in round 1 (3 of 3) |
-| F-03 | Medium | high | no | spec/intent | internal/sweep/prefixroom.go:34 | ac-not-met: a filler can take the first characters of a value that the sweep keeps, also of one that comes later in the dump (AC-03) | confirmed; gate 3 |
+| F-03 | Medium | high | no | spec/intent | internal/sweep/prefixroom.go:34 | ac-not-met: a filler can take the first characters of a value that the sweep keeps, also of one that comes later in the dump (AC-03) | accepted: a limit that AC-03 names since D-01 |
 | F-04 | Medium | high | yes | spec/intent | internal/sweep/sweep.go:672 | ac-not-met: the fillers of short columns share one record for the whole run, so two char(1) columns use up each other's 32 fillers (AC-01) | confirmed; to fix in round 1 |
 | F-05 | Medium | high | no | correctness | internal/anonymize/anonymize.go:450 | wrong-result: with two tables whose names differ only in case, a key added after the rows goes to the wrong table or to none | confirmed; to fix in round 1 |
 | F-06 | Medium | high | no | security | internal/dump/reader.go:1699 | resource-exhaustion: the key parts of an ALTER TABLE are kept with no cap; a 20 KB gzip dump takes 663 MB (22 MB at the base) | confirmed; to fix in round 1 |
