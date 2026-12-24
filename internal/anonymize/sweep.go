@@ -47,9 +47,10 @@ type place struct {
 // whose rule keeps it, after the sweep (M-004 D-01) at p: a string as
 // the sweep leaves it, every other literal and NULL as it is. A string
 // that starts like a serialized value and cannot be read whole is
-// written empty, and unreadable is called (D-09), as it is for each
-// such string inside a JSON value, which is emptied alone. It returns
-// what the sweep changed in the value: 0 or 1 per detector.
+// written empty, or as a filler in a key column (unread), and unreadable is
+// called (D-09), as it is for each such string inside a JSON value, which
+// is emptied alone. It returns what the sweep changed in the value: 0 or 1
+// per detector.
 func (r *run) sweepToken(tok dump.Token, p place, unreadable func()) (report.Counts, error) {
 	if tok.Type != dump.TokString || tok.Empty() {
 		return report.Counts{}, r.writeToken(tok)
@@ -61,7 +62,7 @@ func (r *run) sweepToken(tok dump.Token, p place, unreadable func()) (report.Cou
 	v, did, ok := sweepValue(r.sw, orig, p)
 	if !ok {
 		unreadable()
-		return report.Counts{}, r.writeValue(nil)
+		return report.Counts{}, r.writeValue(unread(r.sw, orig, p.limit, p.unique, p.room))
 	}
 	for range did.unreadable {
 		unreadable()
@@ -74,6 +75,18 @@ func (r *run) sweepToken(tok dump.Token, p place, unreadable func()) (report.Cou
 	// The kept bytes stay in the token's form, so that they keep its
 	// character set.
 	return countsOf(did.counts), r.writeValueLike(tok, v)
+}
+
+// unread returns what stays of v, a value or a string inside one that the
+// run cannot read whole, in limit characters (0 for none): nothing, or with
+// unique a distinct filler, as empty values would clash in a UNIQUE or
+// PRIMARY KEY (Q-016 D-02). room is place.room, nil for a string inside a
+// value.
+func unread(sw *sweep.Sweeper, v []byte, limit int, unique bool, room *sweep.FillerRoom) []byte {
+	if !unique {
+		return []byte{}
+	}
+	return []byte(sw.Filler(string(v), limit, room))
 }
 
 // sweepValue sweeps a decoded string value at p. A value that
@@ -423,7 +436,7 @@ func (s *valueSweep) value(v []byte, path []string, limit, depth int, inJSON boo
 			// A string inside a JSON value: only it is emptied, and
 			// the value keeps its structure (F-11).
 			s.leaves++
-			return []byte{}, false
+			return unread(s.sw, v, limit, s.unique, nil), false
 		}
 		if looksJSON(v) {
 			// Text that is not JSON is swept as text below.

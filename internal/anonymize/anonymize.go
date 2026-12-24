@@ -2937,7 +2937,8 @@ func (r *run) fieldsColumn(tok dump.Token, c int, kr packs.KeyRule) error {
 // replaced, then each other string of it swept at p (ruledValue). An
 // empty or NULL value stays as it is (D-10). A value that cannot be read
 // with its rules, as not serialized or not JSON, or as a rule's path
-// meets its data in another shape, is emptied, and unreadable is called
+// meets its data in another shape, is emptied, or becomes a filler in a key
+// column (unread), and unreadable is called
 // (M-003 D-05, M-004 D-09), as it is for each string inside it that
 // looks serialized and cannot be read whole, which is emptied alone. A
 // value that its rules take past the column's declared length gets
@@ -2977,7 +2978,7 @@ func (r *run) fieldsValue(tok dump.Token, column string, kr packs.KeyRule, p pla
 		// its rules; any other would be read the same way, so that
 		// nothing unread is copied (D-05).
 		unreadable()
-		return report.Counts{}, false, r.writeValue(nil)
+		return report.Counts{}, false, r.writeValue(unread(r.sw, orig, p.limit, p.unique, p.room))
 	}
 	if ferr == nil {
 		ferr = err
@@ -3779,8 +3780,9 @@ func textParts(text string) []textPart {
 // the other detectors' finds. The replacements sit at example.com, a
 // reserved domain that the sweep keeps (D-10), so no replaced address
 // is swept again. A swept value that starts like a serialized value and
-// cannot be read whole is emptied, and unreadable is called (D-09). It
-// returns what the sweep changed in the value.
+// cannot be read whole is emptied, or becomes a filler in a key column
+// (unread), and unreadable is called (D-09). It returns what the sweep
+// changed in the value.
 func (r *run) sweptText(rule packs.Rule, orig []byte, p place, unreadable func()) ([]byte, report.Counts, error) {
 	v, err := r.replace(rule, orig, p.limit, p.cs)
 	if err != nil || len(v) == 0 {
@@ -3789,7 +3791,7 @@ func (r *run) sweptText(rule packs.Rule, orig []byte, p place, unreadable func()
 	out, did, ok := sweepValue(r.sw, v, p)
 	if !ok {
 		unreadable()
-		return []byte{}, report.Counts{}, nil
+		return unread(r.sw, orig, p.limit, p.unique, p.room), report.Counts{}, nil
 	}
 	for range did.unreadable {
 		unreadable()

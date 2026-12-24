@@ -180,14 +180,15 @@ func (s *Sweeper) Sweep(value string, f Field) (string, Counts) {
 	v, c := s.sweep(value, f, again)
 	if v == "" && value != "" && f.Unique {
 		// Empty values would clash in a UNIQUE column (D-29).
-		v = s.filler(value, f.Limit, f.Room)
+		v = s.Filler(value, f.Limit, f.Room)
 	}
 	return v, c
 }
 
-// filler returns the filler that a non-empty value of a UNIQUE column
-// gets where Sweep would empty it (D-29), in a column of limit
-// characters (0 for none). It is drawn per original, so equal values
+// Filler returns the filler that a non-empty value of a UNIQUE column
+// gets where Sweep, or a caller that cannot read the value, would empty it
+// (D-29; Q-016 D-02), in a column of limit characters (0 for none). It is
+// drawn per original, so equal values
 // get the same one, and recorded with the run's other fillers of UNIQUE
 // columns, so that no two originals share one.
 //
@@ -196,7 +197,7 @@ func (s *Sweeper) Sweep(value string, f Field) (string, Counts) {
 // none left in the prefix of a key gets a filler that differs as a whole
 // value; one that finds none left in a column shorter than a filler shares
 // one, but never one of KeyFiller.
-func (s *Sweeper) filler(value string, limit int, room *FillerRoom) string {
+func (s *Sweeper) Filler(value string, limit int, room *FillerRoom) string {
 	draw := func(n int) string { return s.gen.Distinct(value, limit, n) }
 	if room != nil {
 		owner := uniqueOwner(kindFiller, value)
@@ -221,7 +222,7 @@ func (s *Sweeper) filler(value string, limit int, room *FillerRoom) string {
 // column that --strict would empty (Q-003 D-03), in a column of limit
 // characters (0 for none). It is drawn per value, from the run key and
 // a counter of the run, never from the value, so two equal values get
-// two fillers. It is recorded with the fillers of filler, so it equals
+// two fillers. It is recorded with the fillers of Filler, so it equals
 // no other filler of the run, swept ones included. ok is false when
 // maxUniqueDraws draws find no free filler of limit characters; the
 // value then has none.
@@ -649,8 +650,8 @@ const (
 	// issued.
 	uniqueIP = "ip"
 	// kindFiller is the kind of the fillers of a UNIQUE column in
-	// issued, those of filler and KeyFiller; kindKeyFiller makes the
-	// holders of KeyFiller's unlike those of filler.
+	// issued, those of Filler and KeyFiller; kindKeyFiller makes the
+	// holders of KeyFiller's unlike those of Filler.
 	kindFiller    = "filler"
 	kindKeyFiller = "key filler"
 	// maxUniqueDraws bounds the draws of one value of a UNIQUE column;
