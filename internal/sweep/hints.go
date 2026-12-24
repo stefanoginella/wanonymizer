@@ -180,19 +180,22 @@ func nameKind(name string) (kind hintKind, hinted bool) {
 // innermost name that holds a hint gives the kind, so that first_name
 // under acme_phone_book gets a first name (F-76). A name with no hint
 // of its own, one that names a setting included, keeps the outer kind
-// (D-36): name under billing_address is an address part.
-func hintOfPath(path []string) (hintKind, bool) {
-	kind, found := hintKind(0), false
-	for _, name := range path {
+// (D-36): name under billing_address is an address part. The name at
+// size, the name of an image size, or 0 for none, gives no hint; ignored
+// reports that it holds one (Q-018 AC-02).
+func hintOfPath(path []string, size int) (kind hintKind, found, ignored bool) {
+	for i, name := range path {
 		k, ok := nameKind(name)
 		switch {
+		case ok && size > 0 && i == size:
+			ignored = true
 		case ok && k == hintSecret:
-			return hintSecret, true
+			return hintSecret, true, ignored
 		case ok:
 			kind, found = k, true
 		}
 	}
-	return kind, found
+	return kind, found, ignored
 }
 
 // setting reports whether w, the words of a name, name a setting

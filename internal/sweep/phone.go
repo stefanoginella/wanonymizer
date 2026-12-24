@@ -60,6 +60,11 @@ const minPhoneDigits = 7
 // window's key (phoneWindowKey), and goes into it when it does not: the
 // result is the one that the window gives without the cache, in the
 // same order.
+//
+// Last, a match that reads the pixel size of an image file name is
+// dropped, and the text before the size read again (dropSizes); and a
+// match that is the date and time in the slug of an order is dropped
+// (inOrderSlug).
 func phoneSpans(part string, base int, value string, cache *phoneCache) []span {
 	if n := digitCount(part); n < minPhoneDigits || n == len(part) && !strings.HasPrefix(part, "00") {
 		// Too few digits, or digits only: phoneKept keeps no number
@@ -76,6 +81,7 @@ func phoneSpans(part string, base int, value string, cache *phoneCache) []span {
 	var keyBuf [128]byte
 	buf := keyBuf[:0]
 	for _, w := range phoneWindows(part) {
+		n := len(out)
 		var key phoneKey
 		keyed := false // the window has a key: its result is cached
 		if cache != nil {
@@ -87,10 +93,10 @@ func phoneSpans(part string, base int, value string, cache *phoneCache) []span {
 				for _, h := range hits {
 					out = append(out, span{start: at + int(h.start), end: at + int(h.end), kind: kindPhone, country: int(h.country)})
 				}
+				out = dropSizes(out, n, base, at, value, cache)
 				continue
 			}
 		}
-		n := len(out)
 		text := part[w.start:w.end]
 		all = all[:0]
 		r := 0 // the index of region in phoneRegions
@@ -146,9 +152,10 @@ func phoneSpans(part string, base int, value string, cache *phoneCache) []span {
 		if keyed {
 			cache.put(key, out[n:], at)
 		}
+		out = dropSizes(out, n, base, at, value, cache)
 	}
-	slices.SortFunc(out, func(a, b span) int { return a.start - b.start })
-	return out
+	out = slices.DeleteFunc(out, func(sp span) bool { return inOrderSlug(value, sp) })
+	return merge(out)
 }
 
 const (

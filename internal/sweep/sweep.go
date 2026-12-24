@@ -106,6 +106,10 @@ type Field struct {
 	// around it. An empty name is no name, as for a value that a rule
 	// keeps (D-15).
 	Path []string
+	// SizeName is the index in Path of the name of the image size that
+	// holds the value in the data of an attachment, 0 for none: that name
+	// gives an image file name no hint (Q-018 AC-02).
+	SizeName int
 	// Limit is the value's column's declared length in characters, 0
 	// for none.
 	Limit int
@@ -151,7 +155,8 @@ func (s *Sweeper) Value(value, name string, limit int) (string, Counts) {
 // kind's replacement (D-04). Else the detectors run in their order, each
 // on the parts that no earlier one found: tokens (cut out, D-08),
 // emails (D-10), public IP addresses (D-07), and phone numbers (D-05,
-// D-06). Where the path holds hints of several kinds, a secret hint
+// D-06); of plain decimals, only the phone form is read (decimalSpans).
+// Where the path holds hints of several kinds, a secret hint
 // wins wherever it sits, and else the innermost name with a hint gives
 // the kind (D-36); a name with no hint of its own, one that names a
 // setting included, keeps the outer kind. A name with hints of several
@@ -216,7 +221,7 @@ func (s *Sweeper) sweep(value string, f Field, again []span) (string, Counts) {
 		return value, Counts{}
 	}
 	limit, u := f.Limit, f.Unique
-	kind, hinted := hintOfPath(f.Path)
+	kind, hinted, ignored := hintOfPath(f.Path, f.ignoredSize(value))
 	if hinted && (kind == hintSecret || kind == hintAddress) {
 		return s.hintedCounts(value, f, kind)
 	}
@@ -246,7 +251,18 @@ func (s *Sweeper) sweep(value string, f Field, again []span) (string, Counts) {
 		// (AC-02), and the phone matcher is slow on its 7 digits or more.
 		return value, Counts{}
 	}
-	spans, kept := s.dropNever(value, withAgain(s.detect(value, f.Path), again), f.Latin1)
+	found, plain := s.decimalSpans(value)
+	if !plain {
+		found = s.detect(value, f.Path)
+	}
+	if ignored {
+		// As in detect, only on the parts that no earlier detector found.
+		others := slices.DeleteFunc(slices.Clone(found), func(sp span) bool { return sp.kind == kindPhone })
+		found = withAgain(found, claim(others, value, func(v string, base int) []span {
+			return namePhones(v, base, s.phones)
+		}))
+	}
+	spans, kept := s.dropNever(value, withAgain(found, again), f.Latin1)
 	if len(spans) == 0 {
 		return value, Counts{Never: kept}
 	}
@@ -255,20 +271,29 @@ func (s *Sweeper) sweep(value string, f Field, again []span) (string, Counts) {
 	return v, rc
 }
 
-// withAgain returns spans, sorted by start, with each span of again
-// that overlaps none of them. It never writes into spans, which an
-// Ahead may hold.
+// withAgain returns spans with each span of again that overlaps none of
+// them, and with two phone numbers that overlap joined. Both lists are
+// sorted by start with no overlaps, and so is the result. It never writes
+// into spans, which an Ahead may hold.
 func withAgain(spans, again []span) []span {
-	out := slices.Clip(spans)
+	if len(again) == 0 {
+		return spans
+	}
+	out := slices.Clone(spans)
+	i := 0
 	for _, a := range again {
-		if !slices.ContainsFunc(spans, func(sp span) bool { return sp.start < a.end && a.start < sp.end }) {
+		for i < len(spans) && spans[i].end <= a.start {
+			i++
+		}
+		j := i
+		for j < len(spans) && spans[j].start < a.end && spans[j].kind == kindPhone && a.kind == kindPhone {
+			j++
+		}
+		if j == len(spans) || spans[j].start >= a.end {
 			out = append(out, a)
 		}
 	}
-	if len(out) > len(spans) {
-		slices.SortFunc(out, func(a, b span) int { return a.start - b.start })
-	}
-	return out
+	return merge(out)
 }
 
 // dateTime reports whether v is a MySQL date, datetime, or time as a
@@ -306,12 +331,16 @@ func dateTime(v string) bool {
 func detect(value string, path []string, phones *phoneCache) []span {
 	version := versionName(path)
 	spans := tokens().spans(value)
-	spans = claim(spans, value, emailSpans)
+	var images [][2]int
+	spans = claim(spans, value, func(v string, base int) []span {
+		images = append(images, densityNames(v, base)...)
+		return emailSpans(v, base)
+	})
 	spans = claim(spans, value, func(v string, base int) []span {
 		return ipSpans(v, base, value, version)
 	})
 	return claim(spans, value, func(v string, base int) []span {
-		return phoneSpans(v, base, value, phones)
+		return withAgain(phoneSpans(v, base, value, phones), densityPhones(images, v, base, phones))
 	})
 }
 
@@ -423,7 +452,9 @@ func (s *Sweeper) Phone(value string, f Field) string {
 
 // claim merges the spans of an earlier detector into a sorted list
 // without overlaps, then adds what find finds in each part of value
-// between them; find gets a part and its offset in value.
+// between them; find gets a part and its offset in value. The result is
+// sorted with no overlaps too, whatever find returns: replace and
+// phoneHinted cut value at its spans.
 func claim(spans []span, value string, find func(part string, base int) []span) []span {
 	spans = merge(spans)
 	var out []span
@@ -438,7 +469,7 @@ func claim(spans []span, value string, find func(part string, base int) []span) 
 	if at < len(value) {
 		out = append(out, find(value[at:], at)...)
 	}
-	return out
+	return merge(out)
 }
 
 // merge sorts spans by start and joins those that overlap: the joined

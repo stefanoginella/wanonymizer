@@ -188,10 +188,11 @@ prints this number:
 ```
 
 The commands leave out IP addresses and most dates, but the list can
-still hold versions and other numbers that are no phone number. It does
-not hold a number in digits only, such as `2015550147`: search for such a
-number with `values.txt`. For a dump of some hundred MB, these commands
-can take a minute or more.
+still hold versions and other numbers that are no phone number. It can
+also hold amounts, map coordinates, and the date in the slug of an order,
+which stay on purpose. It does not hold a number in digits only, such as
+`2015550147`: search for such a number with `values.txt`. For a dump of
+some hundred MB, these commands can take a minute or more.
 
 To see where a value of these lists stands, add it to `values.txt`, and
 run the commands of
@@ -228,6 +229,8 @@ report these, unless the list of bugs below the table names them:
 | What stayed | Where it is described |
 |---|---|
 | a name, a street, or another text without a pattern; a phone number in digits only or without its area code; a value in base64 or hex | [What the sweep does not find](sweep.md#what-the-sweep-does-not-find) |
+| a decimal number such as `120.491803`, also a phone number with one point such as `612.345678`; the date and time in the slug of an order, such as `order-apr-01-2018-0844-pm` | [What the sweep finds](sweep.md#what-the-sweep-finds) |
+| a pixel size or a density mark in an image file name, such as `made_up_02-1024x1024.jpg` or `logo@2x-min.png` | [Image file names](sweep.md#image-file-names) |
 | data of a plugin or a theme without rules | [What has no rules yet](sweep.md#what-has-no-rules-yet) |
 | the site domain | [The site domain](restored-copy.md#the-site-domain) |
 | dates and user IDs | [The dates that stay](core.md#the-dates-that-stay) |
@@ -292,6 +295,9 @@ These differences are expected, so do not report them:
   work, as you turned them off.
 - Images and other files are missing when you did not copy them: they are
   not in the dump.
+- An image is missing when its file name held a phone number or an email
+  address: the run changes the name in the dump, but not the file (see
+  [Image file names](sweep.md#image-file-names)).
 
 ## Step 7: show the problem in a small made-up dump
 

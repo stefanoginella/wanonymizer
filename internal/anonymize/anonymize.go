@@ -628,6 +628,9 @@ type run struct {
 	sweepVal     int
 	sweepKeys    *packs.OtherPrefixKeys
 	sweepRemoved int
+	// rowSizes is what the key of the current row of a table without a
+	// rule says of the row's value (sweptSizes).
+	rowSizes imageSizes
 
 	// The current INSERT of a table of the pack.
 	table    *packs.Table
@@ -1930,7 +1933,7 @@ func (r *run) sweepRowValue(tok dump.Token) error {
 	if where == "" {
 		where = "(value " + strconv.Itoa(tok.Column+1) + ")"
 	}
-	counts, err := r.sweepToken(tok, place{name: c.name, limit: c.length, unique: c.unique},
+	counts, err := r.sweepToken(tok, place{name: c.name, limit: c.length, unique: c.unique, sizes: r.sweptSizes(tok, c.name)},
 		func() { r.rep.UnreadableColumn(r.stmt.Table, where) })
 	r.sweptRows.Add(counts)
 	return err
@@ -2717,7 +2720,7 @@ func (r *run) keyValue(tok dump.Token) error {
 	if elseHash(kr, tok) {
 		return r.hashValue(tok, col.name, col.length)
 	}
-	counts, read, err := r.fieldsValue(tok, col.name, kr, place{name: string(r.row.keyName), limit: col.length, kept: true},
+	counts, read, err := r.fieldsValue(tok, col.name, kr, place{name: string(r.row.keyName), limit: col.length, kept: true, sizes: sizesOf(r.row.keyName)},
 		func() { r.rep.Unreadable(r.stmt.Table, r.row.keyName) })
 	r.row.swept.Add(counts)
 	r.row.sweptInside = read
@@ -2728,7 +2731,7 @@ func (r *run) keyValue(tok dump.Token) error {
 // key has no rule, swept with the key's name, or whose rule keeps it,
 // swept with none and no known user (M-004 D-01, D-15, D-27).
 func (r *run) sweepKeyValue(tok dump.Token) error {
-	p := place{limit: r.cols[r.valueCol].length, kept: !r.row.noRule, unique: r.cols[r.valueCol].unique}
+	p := place{limit: r.cols[r.valueCol].length, kept: !r.row.noRule, unique: r.cols[r.valueCol].unique, sizes: sizesOf(r.row.keyName)}
 	if r.row.noRule {
 		p.name = string(r.row.keyName)
 	}
