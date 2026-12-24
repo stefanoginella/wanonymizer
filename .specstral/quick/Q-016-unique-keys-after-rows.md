@@ -34,3 +34,32 @@ quick
 ## AC tests
 
 - 3d50b36: `WANONYMIZER_IMPORT_CONTAINER=<container> go test -count=1 -run '^Test(MariaDBImport(Key|Prefix)|StrictKey)' ./cmd/wanonymizer/` → 8 failing: with a key added after the rows, the values come out '' or with the same phone number or IP address (MariaDB 1062), and the 11 `--strict` stop cases exit 0; under a key on 2 characters, 40 to 46 of 300 fillers share them; the 3 older `TestStrictKey` tests pass
+
+## Blockers
+
+- Gate 3: F-03 and the end of F-04: AC-01 and AC-03 also promise an import where a filler and a kept value share the characters that a key holds, and where a column has more values than its length has fillers; name both as limits in the ACs?
+
+## Findings
+
+| ID | Severity | Confidence | Pre-existing | Lens | Location | Text | Result |
+|---|---|---|---|---|---|---|---|
+| F-01 | High | high | yes | spec/intent | internal/anonymize/sweep.go:65 | ac-not-met: different values that look serialized and cannot be read whole all come out '' under a unique key (AC-01); also a broken string inside JSON (sweep.go:427) and a ruled value (anonymize.go:2905) | confirmed; to fix in round 1 (3 of 3) |
+| F-02 | High | high | no | spec/intent | internal/sweep/sweep.go:639 | ac-not-met: 64 random draws miss the last free prefixes, so 1,000 values under a key on 2 characters (room 1,024) share some (AC-03); no test fills the room | confirmed; to fix in round 1 (3 of 3) |
+| F-03 | Medium | high | no | spec/intent | internal/sweep/prefixroom.go:34 | ac-not-met: a filler can take the first characters of a value that the sweep keeps, also of one that comes later in the dump (AC-03) | confirmed; gate 3 |
+| F-04 | Medium | high | yes | spec/intent | internal/sweep/sweep.go:672 | ac-not-met: the fillers of short columns share one record for the whole run, so two char(1) columns use up each other's 32 fillers (AC-01) | confirmed; to fix in round 1 |
+| F-05 | Medium | high | no | correctness | internal/anonymize/anonymize.go:450 | wrong-result: with two tables whose names differ only in case, a key added after the rows goes to the wrong table or to none | confirmed; to fix in round 1 |
+| F-06 | Medium | high | no | security | internal/dump/reader.go:1699 | resource-exhaustion: the key parts of an ALTER TABLE are kept with no cap; a 20 KB gzip dump takes 663 MB (22 MB at the base) | confirmed; to fix in round 1 |
+| F-07 | Medium | high | no | security | internal/anonymize/anonymize.go:441 | resource-exhaustion: the run keeps the columns of every CREATE TABLE to its end, also of dropped tables (653 MB, 6 MB at the base) | confirmed; to fix in round 1 |
+| F-08 | Medium | high | no | documentation quality | docs/sweep.md:59 | doc-wrong: the page names no form in which a key does not reach the rows (B-120, B-121) | confirmed; to fix in round 1 |
+| F-09 | Low | high | yes | documentation quality | docs/usage.md:196 | doc-missing: the memory list leaves out the distinct values of key columns (about 210 B each, 60 B more under a short prefix) | confirmed; to fix in round 1 |
+| F-10 | Medium | high | no | test quality | internal/anonymize/anonymize.go:1345 | missing-ac-test: no prefix-key test on a swept column of a table with rules, nor on the options table of another prefix (anonymize.go:1286) | confirmed; to fix in round 1 |
+| F-11 | Medium | high | no | test quality | internal/anonymize/anonymize.go:462 | missing-ac-test: the shortest of two prefixes is tested only when it comes last | confirmed; to fix in round 1 |
+| F-12 | Medium | high | no | test quality | internal/sweep/prefixroom.go:25 | missing-ac-test: no test of the fillers under a prefix of 3 characters or more | confirmed; to fix in round 1 |
+| F-13 | Low | high | no | security | internal/anonymize/anonymize.go:460 | resource-exhaustion: each ALTER TABLE scans its key list once per column | to fix in round 1 (the cap of F-06) |
+| F-14 | Low | high | no | performance | internal/sweep/sweep.go:199 | target-miss: a full prefix room costs 64 draws for each later value | to fix in round 1 (with F-02) |
+| F-15 | Low | high | no | documentation quality | docs/core.md:361 | doc-missing: the first pass also reads the keys that an ALTER TABLE adds; docs/sweep.md:108 and :75 are unclear on `--strict` and on short columns | to fix in round 1 |
+| F-16 | Low | medium | no | simplicity | internal/anonymize/anonymize.go:1735 | duplicate-logic: the run works out keys that the first pass then replaces; also the name `keysOf` (:471) and a dead default branch (reader.go:1663) | to fix in round 1 |
+| F-17 | Low | medium | no | test quality | internal/dump/alter.go:165 | missing-ac-test: no test of `MODIFY COLUMN IF EXISTS`, nor of a second CREATE TABLE with no DROP (anonymize.go:1746) | to fix in round 1 |
+| F-18 | Low | low | no | spec/intent | internal/dump/alter.go:150 | ac-not-met: a key in `ADD ( ... )` is not read; no dump tool is known to write it | listed, B-121 |
+| F-19 | Low | high | yes | correctness | internal/anonymize/anonymize.go:2815 | edge-path: a string inside a ruled value of a key-value row is swept with no look at a unique key on the value column | listed |
+| F-20 | Low | medium | no | simplicity | internal/sweep/prefixroom.go:18 | unneeded-code: the packed record of a prefix room | listed (+3 more Low: a placeholder length in reader.go:1704, and 2 on repeated helpers in AC test files, which stay as committed) |
