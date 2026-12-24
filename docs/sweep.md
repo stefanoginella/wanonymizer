@@ -53,9 +53,11 @@ change this per table (`action: keep`, `sweep`, or `empty`), and its
 never list keeps the values that it names where the sweep would
 replace them (see [The project config](usage.md#the-project-config)).
 
-A column that a `PRIMARY KEY` or a `UNIQUE` key of its `CREATE TABLE`
-holds, also as a part of a key of several columns, must keep its
-values distinct, or the import fails. There a value that the sweep
+A column that a `PRIMARY KEY` or a `UNIQUE` key holds, also as a part
+of a key of several columns, must keep its values distinct, or the
+import fails. The run reads these keys from the table's `CREATE TABLE`
+and from each `ALTER TABLE` that adds one, also after the rows, as
+phpMyAdmin writes them. In such a column, a value that the sweep
 would empty, a secret or an address part under a name hint, a value
 that is all token, or one whose replacement does not fit, gets a
 distinct filler (16 lowercase letters and digits from the run key,
@@ -93,9 +95,7 @@ report:
   `char(1)` column, which has 32 fillers, with more values than that,
   or nearly that many.
 
-A run without `--strict` sweeps such a column instead. The sweep reads
-these keys from the `CREATE TABLE` only, not from an `ALTER TABLE ...
-ADD UNIQUE` after the rows, as phpMyAdmin writes them.
+A run without `--strict` sweeps such a column instead.
 
 ## What the sweep finds
 

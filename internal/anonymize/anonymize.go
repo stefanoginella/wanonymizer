@@ -27,7 +27,10 @@
 // user's original account name (M-005, shop.go), so that the city and
 // postcode rules match the shop's tax and shipping rules (address.go)
 // and a billing or shipping name equal to the customer's account name
-// takes the customer's new name.
+// takes the customer's new name; and the PRIMARY KEY and UNIQUE keys that
+// an ALTER TABLE adds to a table, often after its rows, as phpMyAdmin
+// writes them, so that the run knows them from the table's CREATE TABLE
+// on (Q-016).
 //
 // It holds in memory the head of the current row (up to the values that
 // its rules need: its when columns, its key, its user ID, and the login,
@@ -279,13 +282,14 @@ func Run(opts Options, _ io.Reader, stdout, stderr io.Writer, random io.Reader) 
 	}
 	sh := newShop()
 	fs := newFormsState(pack.FormPostTypes())
+	created := &createdTables{}
 	// The first pass reads the file that the run opened, at an offset of
 	// its own, never the path again (M-011).
 	again, err := in.Again()
 	if err != nil {
 		return o.fail(err)
 	}
-	users, firstStop, firstErr := firstPass(opts, again, gen, sw, pack, sh, fs)
+	users, firstStop, firstErr := firstPass(opts, again, gen, sw, pack, sh, fs, created)
 	rep := report.New(opts.Version, styleName(opts.Style))
 	rep.Packs(pack.Names()...)
 	if opts.Strict {
@@ -298,7 +302,7 @@ func Run(opts Options, _ io.Reader, stdout, stderr io.Writer, random io.Reader) 
 		}
 	}
 	r := newRun(opts, in, out, gen, sw, pack, rep)
-	r.users, r.shop, r.forms = users, sh, fs
+	r.users, r.shop, r.forms, r.created = users, sh, fs, created
 	r.firstErr, r.firstStop = firstErr, firstStop
 	if opts.Config != nil {
 		r.always = always.New(opts.Config.Always, gen.Always)
@@ -375,17 +379,18 @@ func configNames(c *config.Config) *always.Names {
 // and gives sw the values of each user (D-03). It also reads into sh the
 // rows of the locations tables, each order's customer, and each user's
 // account name (M-005); and into fs the form definitions and the
-// entries' submitters (M-008). It writes nothing and its report is
-// dropped. On an error it returns the users so far with it, and the
-// count of tokens read when it stopped, -1 when it stopped at the end of
-// the input: the run, which reads the same tokens, stops at that count
-// or before it. The file is only read.
+// entries' submitters (M-008); and into created the columns of each
+// CREATE TABLE with the keys added to them (Q-016). It writes nothing
+// and its report is dropped. On an error it returns the users so far with
+// it, and the count of tokens read when it stopped, -1 when it stopped at
+// the end of the input: the run, which reads the same tokens, stops at
+// that count or before it. The file is only read.
 func firstPass(opts Options, in *dump.Input, gen *pseudo.Generator, sw *sweep.Sweeper, pack *packs.Pack, sh *shop,
-	fs *formsState) (userTables, int, error) {
+	fs *formsState, created *createdTables) (userTables, int, error) {
 	defer func() { _ = in.Close() }()
 	r := newRun(opts, in, nil, gen, sw, pack, report.New(opts.Version, styleName(opts.Style)))
 	r.first = true
-	r.users, r.shop, r.forms = userTables{}, sh, fs
+	r.users, r.shop, r.forms, r.created = userTables{}, sh, fs, created
 	err := r.stream()
 	fs.resolvePending()
 	return r.users, r.firstStop, err
@@ -411,6 +416,63 @@ type people struct {
 // table by its name in lower case. A table of another database never
 // takes their names.
 type userTables map[int]map[string]*people
+
+// createdTables are the columns of each CREATE TABLE of the dump whose
+// columns are known, in dump order, from the first pass, with every
+// PRIMARY KEY and UNIQUE key that the table has at any point of the dump:
+// those of its CREATE TABLE and those that a later ALTER TABLE adds
+// (Q-016). Both passes number the CREATE TABLEs alike, so a key reaches
+// the rows of its own table only, not those of an earlier or later table
+// of the same name. now, used in the first pass only, holds by name in
+// lower case the columns of the tables that the current database holds.
+// It keeps a table whose columns the run forgets at an ALTER TABLE (D-25),
+// since a key that comes after that still holds the rows before it.
+type createdTables struct {
+	cols [][]column
+	now  map[string][]column
+}
+
+// create adds, in the first pass, the CREATE TABLE of the table key, a
+// name in lower case, with the columns defs.
+func (c *createdTables) create(key string, defs []column) {
+	if c.now == nil {
+		c.now = map[string][]column{}
+	}
+	c.cols = append(c.cols, defs)
+	c.now[key] = defs
+}
+
+// addKeys marks, in the first pass, the columns of the keys that the
+// ALTER TABLE st adds. A table named as db.table may be of another
+// database; it is taken for the one of this database, as where it changes
+// the columns (forget), since a key that the run misses breaks the import.
+func (c *createdTables) addKeys(st *dump.Statement) {
+	markKeys(c.now[strings.ToLower(st.Table)], st)
+}
+
+// markKeys marks the columns of defs that a PRIMARY KEY or UNIQUE key of
+// st, a CREATE TABLE or an ALTER TABLE, holds, whole or by a prefix.
+func markKeys(defs []column, st *dump.Statement) {
+	for i := range defs {
+		d := &defs[i]
+		named := func(name string) bool { return strings.EqualFold(name, d.name) }
+		d.unique = d.unique || slices.ContainsFunc(st.Unique, named)
+		d.prefix = d.prefix || slices.ContainsFunc(st.Prefix, named)
+	}
+}
+
+// keysOf sets in defs, the columns of the CREATE TABLE number n of the
+// run, the keys that the first pass read for them.
+func (c *createdTables) keysOf(n int, defs []column) {
+	if n >= len(c.cols) {
+		return // the file changed since the first pass
+	}
+	for i, d := range c.cols[n] {
+		if i < len(defs) && defs[i].name == d.name {
+			defs[i].unique, defs[i].prefix = d.unique, d.prefix
+		}
+	}
+}
 
 // commit ends a run that succeeded. D-29: the report first, so that a
 // report that cannot be saved fails the run before the dump looks
@@ -462,9 +524,10 @@ func styleName(s pseudo.Style) string {
 }
 
 // column is a column of a table: its name and declared length, whether
-// a UNIQUE or PRIMARY KEY of its CREATE TABLE holds it (M-004 D-29),
-// and in an INSERT of a pack table the rule of its values, or the rules
-// of the fields of its serialized or JSON values (M-005 D-15).
+// a UNIQUE or PRIMARY KEY holds it, of its CREATE TABLE (M-004 D-29) or
+// that an ALTER TABLE adds to it (Q-016), and in an INSERT of a pack
+// table the rule of its values, or the rules of the fields of its
+// serialized or JSON values (M-005 D-15).
 type column struct {
 	name   string
 	length int
@@ -601,6 +664,10 @@ type run struct {
 	tables  map[string][]column
 	present map[string]bool
 	absent  map[string]bool
+	// created are the columns and keys of every CREATE TABLE, which the
+	// first pass fills, and creates counts those that the run has read.
+	created *createdTables
+	creates int
 
 	// The tables that a CREATE TABLE declared, named like a table of the
 	// pack, whose columns are unknown: listed at the end when no INSERT
@@ -1549,6 +1616,8 @@ func (r *run) end(st *dump.Statement) {
 	switch {
 	case st.Class == dump.ClassCreateTable:
 		r.createTable(st)
+	case r.first && st.Class == dump.ClassOther:
+		r.created.addKeys(st) // an ALTER TABLE's; no other statement has any
 	case r.mode == modeDrop:
 		r.rep.RowsRemoved(st.Table, r.rows)
 	case r.mode == modeEmpty:
@@ -1609,6 +1678,7 @@ func (r *run) forget(st *dump.Statement) {
 		clear(r.tables)
 		clear(r.present)
 		clear(r.absent)
+		clear(r.created.now)
 		return
 	}
 	if st.ForgetAll {
@@ -1620,6 +1690,7 @@ func (r *run) forget(st *dump.Statement) {
 	for _, name := range st.Drop {
 		key := strings.ToLower(name)
 		delete(r.present, key)
+		delete(r.created.now, key)
 		r.absent[key] = true
 	}
 	if st.NewNames {
@@ -1635,7 +1706,9 @@ func (r *run) forget(st *dump.Statement) {
 // its source. The columns are unknown when the server may not use them
 // (D-37): a CREATE TABLE IF NOT EXISTS of a table that is not known to
 // be absent may leave an earlier table in place, and a CREATE TABLE of
-// a table known to exist fails.
+// a table known to exist fails. The keys of the known columns are those
+// that the first pass read for this CREATE TABLE, the ones that a later
+// ALTER TABLE adds included (Q-016).
 func (r *run) createTable(st *dump.Statement) {
 	key := strings.ToLower(st.Table)
 	var defs []column
@@ -1648,10 +1721,9 @@ func (r *run) createTable(st *dump.Statement) {
 	case len(st.Defs) > 0:
 		defs, known = make([]column, len(st.Defs)), true
 		for i, d := range st.Defs {
-			named := func(u string) bool { return strings.EqualFold(u, d.Name) }
-			defs[i] = column{name: d.Name, length: d.Length, typ: d.Type,
-				unique: slices.ContainsFunc(st.Unique, named), prefix: slices.ContainsFunc(st.Prefix, named)}
+			defs[i] = column{name: d.Name, length: d.Length, typ: d.Type}
 		}
+		markKeys(defs, st)
 	}
 	if st.IfNotExists && !r.absent[key] || !st.IfNotExists && r.present[key] {
 		known = false
@@ -1659,6 +1731,11 @@ func (r *run) createTable(st *dump.Statement) {
 	r.exists(st.Table)
 	if !known {
 		delete(r.tables, key)
+		if !st.IfNotExists {
+			// Where the statement does not fail, it makes a new table: a
+			// later key is not of the earlier one.
+			delete(r.created.now, key)
+		}
 		table, match := r.pack.Match(st.Table, r.prefix, nil)
 		switch {
 		case match == packs.ColumnsUnknown:
@@ -1672,6 +1749,12 @@ func (r *run) createTable(st *dump.Statement) {
 		}
 		r.rep.TableWithoutRule(st.Table)
 		return
+	}
+	if r.first {
+		r.created.create(key, defs)
+	} else {
+		r.created.keysOf(r.creates, defs)
+		r.creates++
 	}
 	r.tables[key] = defs
 	names := namesOf(defs)

@@ -112,8 +112,8 @@ type Field struct {
 	// Kept: a rule keeps the value, or the value sits inside one, so no
 	// known user's value is matched (D-27).
 	Kept bool
-	// Unique: the value's column is in a UNIQUE or PRIMARY KEY of its
-	// CREATE TABLE (D-29), so that two originals never get one
+	// Unique: the value's column is in a UNIQUE or PRIMARY KEY, of its
+	// CREATE TABLE or added later (D-29), so that two originals never get one
 	// replacement there: a value that would come out empty (under a
 	// secret or an address hint, all token, or with a replacement that
 	// does not fit) gets a distinct filler instead, and a replacement

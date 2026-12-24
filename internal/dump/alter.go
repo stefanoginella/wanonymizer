@@ -2,8 +2,9 @@ package dump
 
 // alterState follows an ALTER TABLE, to tell whether it may change the
 // number, the order, or the lengths of the table's columns (D-25,
-// D-37). It fails closed: a form that it does not know forgets the
-// table's columns.
+// D-37), and which columns the PRIMARY KEY and UNIQUE keys that it adds
+// hold (Q-016). It fails closed: a form that it does not know forgets
+// the table's columns.
 type alterState struct {
 	phase     uint8
 	table     string
@@ -14,6 +15,8 @@ type alterState struct {
 	depth     int
 	item      uint8 // what the current item's first word was
 	first     bool  // at the first token of an item
+	keys      keyState
+	column    string // the column of the current MODIFY or CHANGE
 }
 
 const (
@@ -30,6 +33,8 @@ const (
 	altItemAdd                 // ADD: a key keeps, a column does not
 	altItemDrop                // DROP: a key keeps, a column does not
 	altItemRename              // RENAME: an index keeps, a column or the table does not
+	altItemColumn              // MODIFY or CHANGE: at the column's name
+	altItemAttrs               // after that name: the new name of a CHANGE, the type, and the attributes
 )
 
 // alterKeepWords start the items that keep the columns as they are: the
@@ -115,7 +120,7 @@ func (a *alterState) itemTok(t TokenType, raw []byte) {
 	}
 	if a.first {
 		a.first = false
-		a.item = altItemKeep
+		a.item, a.keys.phase = altItemKeep, keyNone
 		w := ""
 		if word {
 			w = upper(raw)
@@ -130,7 +135,7 @@ func (a *alterState) itemTok(t TokenType, raw []byte) {
 		case w == "MODIFY", w == "CHANGE":
 			// D-37: a MODIFY or a CHANGE may move the column, rename it,
 			// or change its length.
-			a.forget = true
+			a.forget, a.item = true, altItemColumn
 		case alterKeepWords[w]:
 		default:
 			// A form that the reader does not know may also rename the
@@ -143,6 +148,8 @@ func (a *alterState) itemTok(t TokenType, raw []byte) {
 	case altItemAdd, altItemDrop:
 		if !word || !keyWords[upper(raw)] {
 			a.forget = true // ADD [COLUMN], DROP [COLUMN]
+		} else if a.item == altItemAdd {
+			a.keys.start(raw)
 		}
 		a.item = altItemKeep
 	case altItemRename:
@@ -154,6 +161,20 @@ func (a *alterState) itemTok(t TokenType, raw []byte) {
 			a.forget, a.renamed = true, true // RENAME [TO | AS] name
 		}
 		a.item = altItemKeep
+	case altItemColumn:
+		if word && isKeyword(raw, "COLUMN", "IF", "EXISTS") {
+			return
+		}
+		a.item = altItemKeep
+		if isNameToken(t, raw) {
+			a.item, a.column = altItemAttrs, nameOf(t, raw)
+		}
+	case altItemAttrs:
+		if word && a.depth == 0 && isKeyword(raw, "PRIMARY", "UNIQUE", "KEY") {
+			a.keys.cols = append(a.keys.cols, a.column)
+		}
+	default:
+		a.keys.tok(t, raw, a.depth)
 	}
 }
 
@@ -164,6 +185,7 @@ func (r *Reader) alterEnd() {
 		r.st.ForgetAll, r.st.NewNames = true, true
 		return
 	}
+	r.st.Table, r.st.Unique, r.st.Prefix = a.table, a.keys.cols, a.keys.prefix
 	if a.forget || a.phase != altItems {
 		r.st.Forget = append(r.st.Forget, a.table)
 	}
