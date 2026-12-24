@@ -588,10 +588,10 @@ type column struct {
 	// statement, which a CREATE TABLE ... LIKE copies.
 	keyHold
 	sofar keyHold
-	// room records, in the run, the fillers of the column within its
-	// prefix (Q-016), nil for none; it is the column's own, never that of
-	// a copy of its table.
-	room *sweep.PrefixRoom
+	// room records, in the run, the fillers of a key column whose prefix or
+	// length is shorter than one (Q-016), nil for none; it is the column's
+	// own, never that of a copy of its table.
+	room *sweep.FillerRoom
 	rule packs.Rule // "" for a column that no rule names (D-09), or whose fields hold its rules
 	// fields: the rules of the fields of its values, when its rule is
 	// serialized: or json: (Fields not nil), or the literal rule with its
@@ -1836,7 +1836,10 @@ func (r *run) createTable(st *dump.Statement) {
 		for i := range defs {
 			d := &defs[i]
 			d.addKeys(later.of(d.name))
-			d.room = sweep.NewPrefixRoom(d.prefix)
+			d.room = nil
+			if d.unique {
+				d.room = sweep.NewFillerRoom(d.prefix, d.length)
+			}
 		}
 	}
 	r.creates++

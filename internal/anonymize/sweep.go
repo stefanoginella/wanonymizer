@@ -30,11 +30,10 @@ type place struct {
 	// kept: a rule keeps the value, so no known user's value is matched
 	// in it (D-27).
 	kept bool
-	// unique: a UNIQUE or PRIMARY KEY holds its column (D-29), and room,
-	// not nil when one holds it by a prefix, records the column's fillers
-	// within it (Q-016).
+	// unique: a UNIQUE or PRIMARY KEY holds its column (D-29), and room is
+	// the column's (Q-016).
 	unique bool
-	room   *sweep.PrefixRoom
+	room   *sweep.FillerRoom
 	// cs is the charset that the server reads the value in, which the
 	// names that the sweep gives are written in (M-010 D-03): its
 	// introducer's, else its statement's connection charset.
@@ -369,7 +368,7 @@ type valueSweep struct {
 	// column is in a UNIQUE or PRIMARY KEY (D-29); room: place.room.
 	kept   bool
 	unique bool
-	room   *sweep.PrefixRoom
+	room   *sweep.FillerRoom
 	// cs is the charset that the names of the sweep are written in
 	// (M-010 D-03).
 	cs dump.Charset
@@ -436,7 +435,7 @@ func (s *valueSweep) value(v []byte, path []string, limit, depth int, inJSON boo
 	f := sweep.Field{Path: path, Limit: limit, Kept: s.kept, Unique: s.unique, Name: s.nameWriter(inJSON),
 		Latin1: s.cs == dump.CharsetLatin1}
 	if depth == 0 {
-		// A key's prefix is of the whole value, not of a string inside it.
+		// The room is for the whole value, not for a string inside it.
 		f.Room = s.room
 	}
 	nv, c := s.sw.Sweep(string(v), f)

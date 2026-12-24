@@ -92,7 +92,7 @@ const (
 )
 
 // tagEncoding writes a tag: lowercase base32 of a digest.
-var tagEncoding = base32.NewEncoding("abcdefghijklmnopqrstuvwxyz234567").WithPadding(base32.NoPadding)
+var tagEncoding = base32.NewEncoding(DistinctAlphabet).WithPadding(base32.NoPadding)
 
 // Generator gives the replacements of one run. It is not safe for
 // concurrent use.
