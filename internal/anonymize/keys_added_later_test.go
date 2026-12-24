@@ -43,6 +43,7 @@ func TestKeyAddedByAnAlterTableReachesTheRowsOfItsTableOnly(t *testing.T) {
 		{"in the second database", create + row + "USE `b`;\n" + create + row + key, []bool{false, true}},
 		{"in a database without the table", create + row + "USE `b`;\n" + key, []bool{false}},
 		{"after a CREATE TABLE IF NOT EXISTS that the table outlives", create + row + "CREATE TABLE IF NOT EXISTS `wp_acme` (`id` int);\n" + key, []bool{true}},
+		{"after a second CREATE TABLE with no DROP", create + row + create + row + key, []bool{false, false}},
 		{"before a copy", create + row + key + likeCreate + likeRow, []bool{true, true}},
 		{"after a copy", create + row + likeCreate + key + likeRow, []bool{true, false}},
 	} {

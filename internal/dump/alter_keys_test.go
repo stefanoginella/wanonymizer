@@ -30,6 +30,7 @@ func TestReaderNamesTheColumnsOfTheUniqueKeysThatAnAlterTableAdds(t *testing.T) 
 		{"ALTER TABLE `db`.`wp_acme` ADD UNIQUE KEY (`a`);", []string{"a"}, nil},
 		{"ALTER TABLE IF EXISTS `wp_acme` ADD UNIQUE KEY (`a`);", []string{"a"}, nil},
 		{"ALTER TABLE `wp_acme` MODIFY COLUMN `a` varchar(8) NOT NULL UNIQUE, CHANGE `b` `b2` int(11) AUTO_INCREMENT PRIMARY KEY;", []string{"a", "b"}, nil},
+		{"ALTER TABLE `wp_acme` MODIFY COLUMN IF EXISTS `a` varchar(8) UNIQUE;", []string{"a"}, nil},
 		{"ALTER TABLE `wp_acme` MODIFY `id` int, ADD UNIQUE KEY (`a`);", []string{"a"}, nil},
 		// None.
 		{"ALTER TABLE `wp_acme` ADD CONSTRAINT `f` FOREIGN KEY (`a`) REFERENCES `o` (`b`), ADD CONSTRAINT CHECK (`c` > 0), ADD FULLTEXT KEY (`d`);", nil, nil},
