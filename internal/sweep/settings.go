@@ -6,10 +6,11 @@ import (
 	"strings"
 )
 
-// The values that have the form of a setting (Q-019 AC-01): they hold no
-// personal data, and a copy whose flags and schedules changed does not
-// work, so a name hint leaves them as they are. Each form is compared as
-// a whole and as written: No and On are surnames too (Q-019 D-05).
+// The values that have the form of a setting (Q-019 AC-01, AC-02): they
+// hold no personal data, and a copy whose flags and schedules changed does
+// not work, so a name hint leaves them as they are. Each form is compared
+// as a whole and as written: No and On are surnames too (Q-019 D-05). Only
+// the name of a request header, which has no case, is compared without it.
 
 // flags are the values that stay under every name hint, a secret and an
 // address one included (Q-019 D-02).
@@ -80,12 +81,71 @@ var isSettingValue = func() map[string]bool {
 // IP hint (Q-019 AC-01). docs/sweep.md prints the same list.
 func SettingWords() []string { return slices.Clone(settingValues[:]) }
 
+// remoteAddr is the server variable of PHP that holds the address of the
+// connection. It is no request header.
+const remoteAddr = "REMOTE_ADDR"
+
+// addressHeaders are the request headers that carry the visitor's
+// address, set by a proxy, a CDN, or a firewall. Security and login
+// plugins store the name of the one to read (Q-019 AC-02). docs/sweep.md
+// prints the same list. No name has 4 characters, and one of 16 starts
+// with a letter, as no public IPv6 address in raw bytes does.
+var addressHeaders = [...]string{
+	"X-Forwarded-For", "X-Forwarded", "Forwarded-For", "Forwarded",
+	"X-Real-IP", "Client-IP", "X-Client-IP", "X-Cluster-Client-IP",
+	"True-Client-IP", "CF-Connecting-IP", "CF-Connecting-IPv6",
+	"Fastly-Client-IP", "CloudFront-Viewer-Address", "X-Azure-ClientIP",
+	"X-Sucuri-ClientIP", "Incap-Client-IP",
+}
+
+// phpName returns the name that PHP gives a request header in $_SERVER:
+// HTTP_X_REAL_IP for X-Real-IP.
+func phpName(header string) string {
+	return "HTTP_" + strings.ToUpper(strings.ReplaceAll(header, "-", "_"))
+}
+
+// phpAddressNames holds the names in $_SERVER, as PHP writes them, and
+// lowerAddressHeaders the entries of addressHeaders in lower case.
+var phpAddressNames, lowerAddressHeaders = func() (php, lower map[string]bool) {
+	php, lower = map[string]bool{remoteAddr: true}, map[string]bool{}
+	for _, h := range addressHeaders {
+		php[phpName(h)], lower[strings.ToLower(h)] = true, true
+	}
+	return php, lower
+}()
+
+// AddressHeaderNames returns the names that stay under an IP hint (Q-019
+// AC-02): REMOTE_ADDR, and each header as a request and as PHP writes it.
+// docs/sweep.md prints the same list.
+func AddressHeaderNames() []string {
+	out := []string{remoteAddr}
+	for _, h := range addressHeaders {
+		out = append(out, h, phpName(h))
+	}
+	return out
+}
+
+// isAddressHeader reports whether v is the name of a server variable or
+// request header that carries the visitor's address: a name in $_SERVER
+// as PHP writes it, or a header's name in any case of its ASCII letters.
+func isAddressHeader(v string) bool {
+	if phpAddressNames[v] {
+		return true
+	}
+	for i := 0; i < len(v); i++ {
+		if !isLetter(v[i]) && !isDigit(v[i]) && v[i] != '-' {
+			return false
+		}
+	}
+	return lowerAddressHeaders[strings.ToLower(v)]
+}
+
 // staysSetting reports whether value, at f under a hint of kind, has a
 // form of a setting that this hint leaves as it is: a flag under each
-// kind, and a setting word, a number of 1 to 5 digits, or a placeholder
-// under an email or IP hint (Q-019 D-01, D-02). A placeholder in which a
-// detector finds something, such as an IP address in {ip:81.2.69.143},
-// does not stay.
+// kind; a setting word, a number of 1 to 5 digits, or a placeholder under
+// an email or IP hint (Q-019 D-01, D-02); and the name of an address
+// header under an IP hint. A placeholder in which a detector finds
+// something, such as an IP address in {ip:81.2.69.143}, does not stay.
 //
 // In a UNIQUE column the value counts as taken, so that no later filler
 // or phone number equals it. It does not stay there when an earlier one
@@ -95,6 +155,7 @@ func (s *Sweeper) staysSetting(value string, f Field, kind hintKind) bool {
 	case flags[value]:
 	case kind != hintEmail && kind != hintIP:
 		return false
+	case kind == hintIP && isAddressHeader(value):
 	case isSettingValue[value], len(value) <= 5 && value != "" && digitCount(value) == len(value):
 	case isPlaceholder(value) && len(s.detect(value, f.Path)) == 0:
 	default:

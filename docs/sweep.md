@@ -73,9 +73,9 @@ free one in 64 draws keeps the last, so in a short column, such as a
 `char(1)` with its 32 fillers, two originals can still share one, and
 the import then fails.
 
-A flag, a setting word, or a short number that stays under a name hint
-(see [Name hints](#name-hints)) counts as taken in such a column too: no
-later filler and no later phone number equals it. When an earlier filler
+A flag, a setting word, a short number, or the name of an address header
+that stays under a name hint (see [Name hints](#name-hints)) counts as
+taken in such a column too: no later filler and no later phone number equals it. When an earlier filler
 or phone number of the run already equals it, the value does not stay: it
 gets a replacement, or a filler where that one does not fit, and it is
 counted. This happens only with a filler in a column as short as the
@@ -315,7 +315,11 @@ when it is the whole value:
   with a letter A to Z, in either case, and holds only such letters,
   digits, and the characters _ - . and :. A placeholder in which a
   detector finds an email, an IP address, a phone number, or a key does
-  not stay.
+  not stay;
+- under an IP hint only, the name of a server variable or a request
+  header that carries the visitor's address, of the list in
+  [Names of address headers](#names-of-address-headers), such as
+  REMOTE_ADDR or X-Real-IP.
 
 A flag and a setting word stay only in lower case and with no space
 around them, as No and On are also surnames. Every other value under a
@@ -378,6 +382,50 @@ the list.
   `message`, `allow`, `deny`, `allowlist`, `blocklist`,
   `whitelist`, `blacklist`, `anonymize`, `anonymized`, `masked`,
   `hashed`, `geolocation`, `proxy`.
+
+## Names of address headers
+
+A site behind a proxy, a CDN, or a firewall gets the visitor's address in
+a request header. A security, login, or firewall plugin stores the name
+of the header to read, under a name such as ip_header. This name is a
+setting and no address, so it stays as it is under an IP hint, as the
+whole value (see
+[Values that stay under a hint](#values-that-stay-under-a-hint)). An IP
+address there is replaced, and so is a name that is not on this list.
+
+PHP keeps the address of the connection in the server variable
+`REMOTE_ADDR`, and each header under a name of its own. The names stay in
+these forms:
+
+- a name in PHP only as this list writes it, in capital letters;
+- a header in any mix of capital and small letters, such as x-real-ip, as
+  the name of a header has no case.
+
+| Request header | Name in PHP |
+|---|---|
+| `X-Forwarded-For` | `HTTP_X_FORWARDED_FOR` |
+| `X-Forwarded` | `HTTP_X_FORWARDED` |
+| `Forwarded-For` | `HTTP_FORWARDED_FOR` |
+| `Forwarded` | `HTTP_FORWARDED` |
+| `X-Real-IP` | `HTTP_X_REAL_IP` |
+| `Client-IP` | `HTTP_CLIENT_IP` |
+| `X-Client-IP` | `HTTP_X_CLIENT_IP` |
+| `X-Cluster-Client-IP` | `HTTP_X_CLUSTER_CLIENT_IP` |
+| `True-Client-IP` | `HTTP_TRUE_CLIENT_IP` |
+| `CF-Connecting-IP` | `HTTP_CF_CONNECTING_IP` |
+| `CF-Connecting-IPv6` | `HTTP_CF_CONNECTING_IPV6` |
+| `Fastly-Client-IP` | `HTTP_FASTLY_CLIENT_IP` |
+| `CloudFront-Viewer-Address` | `HTTP_CLOUDFRONT_VIEWER_ADDRESS` |
+| `X-Azure-ClientIP` | `HTTP_X_AZURE_CLIENTIP` |
+| `X-Sucuri-ClientIP` | `HTTP_X_SUCURI_CLIENTIP` |
+| `Incap-Client-IP` | `HTTP_INCAP_CLIENT_IP` |
+
+An IPv6 address can be stored as 16 raw bytes, and some of these names,
+such as CF-Connecting-IP, have 16 characters. No public address has the
+same bytes as such a name: public IPv6 addresses start with 2 or 3 in
+hexadecimal, and these names, which start with a letter, would start with
+4, 5, 6, or 7. No name of the list has 4 characters, the length of an
+IPv4 address in raw bytes.
 
 ## Serialized and JSON values
 
@@ -450,7 +498,9 @@ hex and bit literals, and the last one:
   as a customer number of 5 digits in a field named `email`. The same goes
   for an IP address stored as 4 raw bytes that are also the text of such a
   setting or of a flag: `1234` is the address `49.50.51.52`, and `none`
-  is `110.111.110.101`;
+  is `110.111.110.101`. The name of an address header, which stays under
+  an IP hint, is never data (see
+  [Names of address headers](#names-of-address-headers));
 - the letters outside ASCII at the start of an email's name: in
   `jörg@mail.de`, the address from `rg` on is replaced, and `jö`
   stays;
