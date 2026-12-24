@@ -282,14 +282,14 @@ func Run(opts Options, _ io.Reader, stdout, stderr io.Writer, random io.Reader) 
 	}
 	sh := newShop()
 	fs := newFormsState(pack.FormPostTypes())
-	created := &createdTables{}
+	added := &addedKeys{}
 	// The first pass reads the file that the run opened, at an offset of
 	// its own, never the path again (M-011).
 	again, err := in.Again()
 	if err != nil {
 		return o.fail(err)
 	}
-	users, firstStop, firstErr := firstPass(opts, again, gen, sw, pack, sh, fs, created)
+	users, firstStop, firstErr := firstPass(opts, again, gen, sw, pack, sh, fs, added)
 	rep := report.New(opts.Version, styleName(opts.Style))
 	rep.Packs(pack.Names()...)
 	if opts.Strict {
@@ -302,7 +302,7 @@ func Run(opts Options, _ io.Reader, stdout, stderr io.Writer, random io.Reader) 
 		}
 	}
 	r := newRun(opts, in, out, gen, sw, pack, rep)
-	r.users, r.shop, r.forms, r.created = users, sh, fs, created
+	r.users, r.shop, r.forms, r.added = users, sh, fs, added
 	r.firstErr, r.firstStop = firstErr, firstStop
 	if opts.Config != nil {
 		r.always = always.New(opts.Config.Always, gen.Always)
@@ -379,18 +379,18 @@ func configNames(c *config.Config) *always.Names {
 // and gives sw the values of each user (D-03). It also reads into sh the
 // rows of the locations tables, each order's customer, and each user's
 // account name (M-005); and into fs the form definitions and the
-// entries' submitters (M-008); and into created the columns of each
-// CREATE TABLE with the keys added to them (Q-016). It writes nothing
+// entries' submitters (M-008); and into added the keys that each ALTER
+// TABLE adds (Q-016). It writes nothing
 // and its report is dropped. On an error it returns the users so far with
 // it, and the count of tokens read when it stopped, -1 when it stopped at
 // the end of the input: the run, which reads the same tokens, stops at
 // that count or before it. The file is only read.
 func firstPass(opts Options, in *dump.Input, gen *pseudo.Generator, sw *sweep.Sweeper, pack *packs.Pack, sh *shop,
-	fs *formsState, created *createdTables) (userTables, int, error) {
+	fs *formsState, added *addedKeys) (userTables, int, error) {
 	defer func() { _ = in.Close() }()
 	r := newRun(opts, in, nil, gen, sw, pack, report.New(opts.Version, styleName(opts.Style)))
 	r.first = true
-	r.users, r.shop, r.forms, r.created = userTables{}, sh, fs, created
+	r.users, r.shop, r.forms, r.added = userTables{}, sh, fs, added
 	err := r.stream()
 	fs.resolvePending()
 	return r.users, r.firstStop, err
@@ -417,66 +417,88 @@ type people struct {
 // takes their names.
 type userTables map[int]map[string]*people
 
-// createdTables are the columns of each CREATE TABLE of the dump whose
-// columns are known, in dump order, from the first pass, with every
-// PRIMARY KEY and UNIQUE key that the table has at any point of the dump:
-// those of its CREATE TABLE and those that a later ALTER TABLE adds
-// (Q-016). Both passes number the CREATE TABLEs alike, so a key reaches
+// addedKeys are the PRIMARY KEY and UNIQUE keys that the ALTER TABLE
+// statements of the dump add, from the first pass (Q-016), so that the run
+// knows them at the rows before them. of holds them by the number of the
+// CREATE TABLE whose table they change, in dump order from 0 and of those
+// whose columns are known, which both passes number alike: a key reaches
 // the rows of its own table only, not those of an earlier or later table
-// of the same name. now, used in the first pass only, holds by name in
-// lower case the columns of the tables that the current database holds.
-// It keeps a table whose columns the run forgets at an ALTER TABLE (D-25),
-// since a key that comes after that still holds the rows before it.
-type createdTables struct {
-	cols [][]column
-	now  map[string][]column
+// of the same name. A table without such a key takes no place in it. now,
+// used in the first pass only, holds by name in lower case the number of
+// each table that the current database holds. It keeps a table whose
+// columns the run forgets at an ALTER TABLE (D-25), since a key that comes
+// after that still holds the rows before it.
+type addedKeys struct {
+	of  map[int]keyColumns
+	now map[string]int
 }
 
-// create adds, in the first pass, the CREATE TABLE of the table key, a
-// name in lower case, with the columns defs.
-func (c *createdTables) create(key string, defs []column) {
-	if c.now == nil {
-		c.now = map[string][]column{}
+// create records, in the first pass, that the CREATE TABLE number n makes
+// the table key, a name in lower case.
+func (a *addedKeys) create(key string, n int) {
+	if a.now == nil {
+		a.now = map[string]int{}
 	}
-	c.cols = append(c.cols, defs)
-	c.now[key] = defs
+	a.now[key] = n
 }
 
-// addKeys marks, in the first pass, the columns of the keys that the
-// ALTER TABLE st adds. A table named as db.table may be of another
-// database; it is taken for the one of this database, as where it changes
-// the columns (forget), since a key that the run misses breaks the import.
-func (c *createdTables) addKeys(st *dump.Statement) {
-	markKeys(c.now[strings.ToLower(st.Table)], st)
+// add records, in the first pass, the keys that the ALTER TABLE st adds. A
+// table named as db.table may be of another database; it is taken for the
+// one of this database, as where it changes the columns (forget), since a
+// key that the run misses breaks the import.
+func (a *addedKeys) add(st *dump.Statement) {
+	n, ok := a.now[strings.ToLower(st.Table)]
+	if !ok {
+		return
+	}
+	if a.of == nil {
+		a.of = map[int]keyColumns{}
+	}
+	if a.of[n] == nil {
+		a.of[n] = keyColumns{}
+	}
+	a.of[n].add(st)
 }
 
-// markKeys marks the columns of defs that a PRIMARY KEY or UNIQUE key of
-// st, a CREATE TABLE or an ALTER TABLE, holds, whole or by a prefix, of
-// which each keeps the shortest.
-func markKeys(defs []column, st *dump.Statement) {
-	for i := range defs {
-		d := &defs[i]
-		named := func(name string) bool { return strings.EqualFold(name, d.name) }
-		d.unique = d.unique || slices.ContainsFunc(st.Unique, named)
-		for _, p := range st.Prefix {
-			if named(p.Column) && (d.prefix == 0 || p.Length < d.prefix) {
-				d.prefix = p.Length
-			}
-		}
+// keyHold is how the PRIMARY KEY and UNIQUE keys of a table hold one of its
+// columns: unique, one of them does, and prefix, the length of the shortest
+// prefix of its values that one holds it by, 0 when each holds them whole.
+type keyHold struct {
+	unique bool
+	prefix int
+}
+
+// addKeys adds to h the keys of o.
+func (h *keyHold) addKeys(o keyHold) {
+	h.unique = h.unique || o.unique
+	if o.prefix > 0 && (h.prefix == 0 || o.prefix < h.prefix) {
+		h.prefix = o.prefix
 	}
 }
 
-// keysOf sets in defs, the columns of the CREATE TABLE number n of the
-// run, the keys that the first pass read for them.
-func (c *createdTables) keysOf(n int, defs []column) {
-	if n >= len(c.cols) {
-		return // the file changed since the first pass
+// keyColumns are the columns that the keys of a table hold, by name in
+// lower case.
+type keyColumns map[string]keyHold
+
+// add adds the columns of the keys of st, a CREATE TABLE or an ALTER TABLE.
+func (k keyColumns) add(st *dump.Statement) {
+	hold := func(name string, o keyHold) {
+		name = strings.ToLower(name)
+		h := k[name]
+		h.addKeys(o)
+		k[name] = h
 	}
-	for i, d := range c.cols[n] {
-		if i < len(defs) && defs[i].name == d.name {
-			defs[i].unique, defs[i].prefix = d.unique, d.prefix
-		}
+	for _, name := range st.Unique {
+		hold(name, keyHold{unique: true})
 	}
+	for _, p := range st.Prefix {
+		hold(p.Column, keyHold{unique: true, prefix: p.Length})
+	}
+}
+
+// of returns how the keys hold the column name.
+func (k keyColumns) of(name string) keyHold {
+	return k[strings.ToLower(name)]
 }
 
 // commit ends a run that succeeded. D-29: the report first, so that a
@@ -536,16 +558,18 @@ func styleName(s pseudo.Style) string {
 type column struct {
 	name   string
 	length int
-	unique bool
-	// typ is the column's type in lower case, such as "varchar", and
-	// prefix the length of the shortest prefix of its values that a key
-	// holds it by, 0 when each key holds them whole. room records, in the
-	// run, the fillers of the column within that prefix (Q-016), nil for
-	// none; it is the column's own, never that of a copy of its table.
-	typ    string
-	prefix int
-	room   *sweep.PrefixRoom
-	rule   packs.Rule // "" for a column that no rule names (D-09), or whose fields hold its rules
+	// typ is the column's type in lower case, such as "varchar".
+	typ string
+	// keyHold is how the keys that the table has at any point of the dump
+	// hold the column (Q-016), and sofar those that it has at the current
+	// statement, which a CREATE TABLE ... LIKE copies.
+	keyHold
+	sofar keyHold
+	// room records, in the run, the fillers of the column within its
+	// prefix (Q-016), nil for none; it is the column's own, never that of
+	// a copy of its table.
+	room *sweep.PrefixRoom
+	rule packs.Rule // "" for a column that no rule names (D-09), or whose fields hold its rules
 	// fields: the rules of the fields of its values, when its rule is
 	// serialized: or json: (Fields not nil), or the literal rule with its
 	// text (M-007 D-07).
@@ -673,9 +697,10 @@ type run struct {
 	tables  map[string][]column
 	present map[string]bool
 	absent  map[string]bool
-	// created are the columns and keys of every CREATE TABLE, which the
-	// first pass fills, and creates counts those that the run has read.
-	created *createdTables
+	// added are the keys that the ALTER TABLE statements add, which the
+	// first pass fills, and creates counts the CREATE TABLEs of known
+	// columns so far.
+	added   *addedKeys
 	creates int
 
 	// The tables that a CREATE TABLE declared, named like a table of the
@@ -1133,7 +1158,7 @@ func (r *run) sweepInsert(st *dump.Statement, defs []column) {
 	r.cols = r.cols[:0]
 	for _, name := range names {
 		d := byName[strings.ToLower(name)]
-		r.cols = append(r.cols, column{name: name, length: d.length, unique: d.unique, typ: d.typ, prefix: d.prefix, room: d.room})
+		r.cols = append(r.cols, column{name: name, length: d.length, typ: d.typ, keyHold: d.keyHold, room: d.room})
 	}
 }
 
@@ -1342,7 +1367,7 @@ func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column, k ki
 		rule := kr.Rule
 		lower := strings.ToLower(name)
 		d := byName[lower]
-		c := column{name: name, length: d.length, unique: d.unique, typ: d.typ, prefix: d.prefix, room: d.room, rule: rule}
+		c := column{name: name, length: d.length, typ: d.typ, keyHold: d.keyHold, room: d.room, rule: rule}
 		if kr.Fields != nil || rule == packs.Literal || rule == packs.EmailSlug {
 			c.fields = kr
 		}
@@ -1625,8 +1650,8 @@ func (r *run) end(st *dump.Statement) {
 	switch {
 	case st.Class == dump.ClassCreateTable:
 		r.createTable(st)
-	case r.first && st.Class == dump.ClassOther:
-		r.created.addKeys(st) // an ALTER TABLE's; no other statement has any
+	case st.Class == dump.ClassOther && len(st.Unique) > 0:
+		r.alterKeys(st) // an ALTER TABLE's; no other statement has any
 	case r.mode == modeDrop:
 		r.rep.RowsRemoved(st.Table, r.rows)
 	case r.mode == modeEmpty:
@@ -1687,7 +1712,7 @@ func (r *run) forget(st *dump.Statement) {
 		clear(r.tables)
 		clear(r.present)
 		clear(r.absent)
-		clear(r.created.now)
+		clear(r.added.now)
 		return
 	}
 	if st.ForgetAll {
@@ -1699,7 +1724,7 @@ func (r *run) forget(st *dump.Statement) {
 	for _, name := range st.Drop {
 		key := strings.ToLower(name)
 		delete(r.present, key)
-		delete(r.created.now, key)
+		delete(r.added.now, key)
 		r.absent[key] = true
 	}
 	if st.NewNames {
@@ -1710,14 +1735,30 @@ func (r *run) forget(st *dump.Statement) {
 	}
 }
 
+// alterKeys follows the PRIMARY KEY and UNIQUE keys that the ALTER TABLE st
+// adds: the first pass records them for the run, and the run gives them to
+// the table's columns for a later copy of it (column.sofar).
+func (r *run) alterKeys(st *dump.Statement) {
+	if r.first {
+		r.added.add(st)
+		return
+	}
+	keys := keyColumns{}
+	keys.add(st)
+	defs := r.tables[strings.ToLower(st.Table)]
+	for i := range defs {
+		defs[i].sofar.addKeys(keys.of(defs[i].name))
+	}
+}
+
 // createTable keeps the columns of a CREATE TABLE and lists the table in
 // the report (D-21). A CREATE TABLE ... LIKE copies the known columns of
 // its source. The columns are unknown when the server may not use them
 // (D-37): a CREATE TABLE IF NOT EXISTS of a table that is not known to
 // be absent may leave an earlier table in place, and a CREATE TABLE of
-// a table known to exist fails. The keys of the known columns are those
-// that the first pass read for this CREATE TABLE, the ones that a later
-// ALTER TABLE adds included (Q-016).
+// a table known to exist fails. The keys of the known columns are its own,
+// or for a copy those that its source has so far, and those that the first
+// pass read from the later ALTER TABLE statements (Q-016).
 func (r *run) createTable(st *dump.Statement) {
 	key := strings.ToLower(st.Table)
 	var defs []column
@@ -1726,13 +1767,18 @@ func (r *run) createTable(st *dump.Statement) {
 	case st.Like:
 		if src, ok := r.tables[strings.ToLower(st.LikeTable)]; ok && st.LikeTable != "" {
 			defs, known = append([]column(nil), src...), true
+			for i := range defs {
+				defs[i].keyHold = defs[i].sofar
+			}
 		}
 	case len(st.Defs) > 0:
 		defs, known = make([]column, len(st.Defs)), true
+		keys := keyColumns{}
+		keys.add(st)
 		for i, d := range st.Defs {
-			defs[i] = column{name: d.Name, length: d.Length, typ: d.Type}
+			h := keys.of(d.Name)
+			defs[i] = column{name: d.Name, length: d.Length, typ: d.Type, keyHold: h, sofar: h}
 		}
-		markKeys(defs, st)
 	}
 	if st.IfNotExists && !r.absent[key] || !st.IfNotExists && r.present[key] {
 		known = false
@@ -1743,7 +1789,7 @@ func (r *run) createTable(st *dump.Statement) {
 		if !st.IfNotExists {
 			// Where the statement does not fail, it makes a new table: a
 			// later key is not of the earlier one.
-			delete(r.created.now, key)
+			delete(r.added.now, key)
 		}
 		table, match := r.pack.Match(st.Table, r.prefix, nil)
 		switch {
@@ -1760,14 +1806,16 @@ func (r *run) createTable(st *dump.Statement) {
 		return
 	}
 	if r.first {
-		r.created.create(key, defs)
+		r.added.create(key, r.creates)
 	} else {
-		r.created.keysOf(r.creates, defs)
-		r.creates++
+		later := r.added.of[r.creates]
 		for i := range defs {
-			defs[i].room = sweep.NewPrefixRoom(defs[i].prefix)
+			d := &defs[i]
+			d.addKeys(later.of(d.name))
+			d.room = sweep.NewPrefixRoom(d.prefix)
 		}
 	}
+	r.creates++
 	r.tables[key] = defs
 	names := namesOf(defs)
 	table, match := r.pack.Match(st.Table, r.prefix, names)
