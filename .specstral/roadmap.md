@@ -90,6 +90,7 @@
 - B-117: Secrets stay under names without a secret hint: 2FA QR URLs and backup codes, `Authorization` headers in request logs, `twiliotoken`, plugin licenses and service keys, and the license key and `%40` email in a plugin's update URL. Source: .specstral/.local/db-tests-2026-12-23/report.md. (added 2026-12-23)
 - B-118: Personal data stays in fields without a hint (`f_name`, `l_name`, `contact_no`, `author_name`, `user_name`), as a known user's `user_nicename`, as a login in an array key, as an IP address inside a host name, and in a serialized value cut at 65,535 bytes, which `docs/sweep.md` says is emptied. Source: .specstral/.local/db-tests-2026-12-23/report.md. (added 2026-12-23)
 - B-119: The `display_meta` of a Gravity Forms form can hold a copy of its notifications, whose addresses stay, while the `notifications` column gets new ones. Source: .specstral/.local/db-tests-2026-12-23/report.md. (added 2026-12-23)
+- B-126: Rename the image files too: a run replaces a phone number or an email address in an image file name (`333-1234567.jpg`), but the file on disk keeps its name, so the image is missing in the copy. A later mode could take the uploads folder and write a copy whose files have the new names of the dump, as the companion files row of `## Later` plans for logs. Source: user. (added 2026-12-24)
 
 ## Deferred
 
