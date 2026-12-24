@@ -9,8 +9,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/stefanoginella/wanonymizer/internal/anonymize"
+	"github.com/stefanoginella/wanonymizer/internal/packs"
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
-	"github.com/stefanoginella/wanonymizer/packs"
 )
 
 // actionRow reads the rows of wp_actionscheduler_actions in the output

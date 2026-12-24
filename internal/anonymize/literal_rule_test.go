@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	"github.com/stefanoginella/wanonymizer/internal/anonymize"
+	"github.com/stefanoginella/wanonymizer/internal/packs"
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
-	"github.com/stefanoginella/wanonymizer/packs"
 )
 
 // literalText is the text of the literal rules of literalPack: UTF-8 with

@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/stefanoginella/wanonymizer/packs"
+	"github.com/stefanoginella/wanonymizer/internal/packs"
 )
 
 // M-006.AC-04, D-02 (review finding F-04): a config key pattern applies

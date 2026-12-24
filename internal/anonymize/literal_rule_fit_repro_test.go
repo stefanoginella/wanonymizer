@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/stefanoginella/wanonymizer/internal/anonymize"
+	"github.com/stefanoginella/wanonymizer/internal/packs"
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
-	"github.com/stefanoginella/wanonymizer/packs"
 )
 
 // M-007 F-11, F-24 (D-07: a literal is never cut; constitution: partial

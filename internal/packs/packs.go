@@ -1,5 +1,6 @@
-// Package packs holds the built-in rule packs, embedded as YAML data
-// (M-002 D-05), and matches the tables of a dump to their rules (D-07).
+// Package packs loads the built-in rule packs, the YAML files that the
+// packs folder at the root of the module embeds (M-002 D-05), and matches
+// the tables of a dump to their rules (D-07).
 //
 // A pack names tables by suffix. A table of the dump is a pack table
 // when its name ends in the suffix, or with a prefix is exactly the
@@ -173,7 +174,6 @@ package packs
 
 import (
 	"cmp"
-	"embed"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -184,6 +184,8 @@ import (
 	"strings"
 
 	"go.yaml.in/yaml/v4"
+
+	packfiles "github.com/stefanoginella/wanonymizer/packs"
 )
 
 // Format is the pack format that Load reads.
@@ -718,12 +720,6 @@ func (t *Table) holds(columns []string) bool {
 	return true
 }
 
-// builtin holds the built-in packs: core.yaml and the packs that merge
-// into it (M-005, M-007).
-//
-//go:embed *.yaml
-var builtin embed.FS
-
 // coreFile is the built-in pack that Builtin loads first.
 const coreFile = "core.yaml"
 
@@ -758,7 +754,7 @@ var builtinPacks = []builtinPack{
 
 // Core returns the core pack, decoded from the embedded core.yaml.
 func Core() (*Pack, error) {
-	data, err := builtin.ReadFile(coreFile)
+	data, err := packfiles.Files.ReadFile(coreFile)
 	if err == nil {
 		var p *Pack
 		if p, err = Load(data); err == nil {
@@ -801,7 +797,7 @@ func BuiltinWithConfig(config []byte) (*Pack, []Override, error) {
 // builtinPacks, and an error for an embedded pack that it does not
 // list, which would never load.
 func builtinDocs() ([]packDoc, error) {
-	names, err := fs.Glob(builtin, "*.yaml")
+	names, err := fs.Glob(packfiles.Files, "*.yaml")
 	if err != nil {
 		return nil, err
 	}
@@ -813,7 +809,7 @@ func builtinDocs() ([]packDoc, error) {
 	docs := make([]packDoc, len(builtinPacks))
 	for i, b := range builtinPacks {
 		docs[i] = packDoc{name: b.file, title: b.name, ext: b.extension, last: b.last}
-		if docs[i].data, err = builtin.ReadFile(b.file); err != nil {
+		if docs[i].data, err = packfiles.Files.ReadFile(b.file); err != nil {
 			return nil, fmt.Errorf("pack %s: %w", b.file, err)
 		}
 	}

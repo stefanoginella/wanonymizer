@@ -392,8 +392,8 @@ that rule one column or key differently stop every run (see
 
 ### Step 2: add its line to the list
 
-In [`packs/packs.go`](../packs/packs.go), add a line at the end of the
-list `builtinPacks`:
+In [`internal/packs/packs.go`](../internal/packs/packs.go), add a line at
+the end of the list `builtinPacks`:
 
 ```go
 	{file: "acme-repairs.yaml", name: "Acme Repairs"},

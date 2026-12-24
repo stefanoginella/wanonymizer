@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stefanoginella/wanonymizer/packs"
+	"github.com/stefanoginella/wanonymizer/internal/packs"
 )
 
 // keysPack is a pack with a table of keys whose meta key rules a field

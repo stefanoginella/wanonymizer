@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/stefanoginella/wanonymizer/internal/anonymize"
+	"github.com/stefanoginella/wanonymizer/internal/packs"
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
-	"github.com/stefanoginella/wanonymizer/packs"
 )
 
 // F-27 (M-005 D-42): a tax rate INSERT whose column list leaves out

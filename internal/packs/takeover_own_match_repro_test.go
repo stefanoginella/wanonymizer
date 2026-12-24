@@ -3,7 +3,7 @@ package packs_test
 import (
 	"testing"
 
-	"github.com/stefanoginella/wanonymizer/packs"
+	"github.com/stefanoginella/wanonymizer/internal/packs"
 )
 
 // A config action on a built-in suffix with a match of its own: a core

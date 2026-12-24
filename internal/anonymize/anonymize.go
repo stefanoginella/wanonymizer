@@ -63,12 +63,12 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/config"
 	"github.com/stefanoginella/wanonymizer/internal/dump"
 	"github.com/stefanoginella/wanonymizer/internal/forms"
+	"github.com/stefanoginella/wanonymizer/internal/packs"
 	"github.com/stefanoginella/wanonymizer/internal/pseudo"
 	"github.com/stefanoginella/wanonymizer/internal/report"
 	"github.com/stefanoginella/wanonymizer/internal/rewrite"
 	"github.com/stefanoginella/wanonymizer/internal/sweep"
 	"github.com/stefanoginella/wanonymizer/internal/wcloc"
-	"github.com/stefanoginella/wanonymizer/packs"
 )
 
 // Options are the settings of one run.

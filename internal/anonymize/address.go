@@ -6,10 +6,10 @@ import (
 	"unsafe"
 
 	"github.com/stefanoginella/wanonymizer/internal/dump"
+	"github.com/stefanoginella/wanonymizer/internal/packs"
 	"github.com/stefanoginella/wanonymizer/internal/pseudo"
 	"github.com/stefanoginella/wanonymizer/internal/rewrite"
 	"github.com/stefanoginella/wanonymizer/internal/wcloc"
-	"github.com/stefanoginella/wanonymizer/packs"
 )
 
 // The city and postcode rules read their address (M-005 D-22, D-25): its

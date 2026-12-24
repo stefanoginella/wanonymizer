@@ -15,11 +15,11 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/cp1252"
 	"github.com/stefanoginella/wanonymizer/internal/dump"
 	"github.com/stefanoginella/wanonymizer/internal/forms"
+	"github.com/stefanoginella/wanonymizer/internal/packs"
 	"github.com/stefanoginella/wanonymizer/internal/pseudo"
 	"github.com/stefanoginella/wanonymizer/internal/report"
 	"github.com/stefanoginella/wanonymizer/internal/rewrite"
 	"github.com/stefanoginella/wanonymizer/internal/wcloc"
-	"github.com/stefanoginella/wanonymizer/packs"
 )
 
 // The run's form state (M-008 D-05, D-11): the forms blocks of a pack

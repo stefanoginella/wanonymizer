@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/stefanoginella/wanonymizer/internal/forms"
-	"github.com/stefanoginella/wanonymizer/packs"
+	"github.com/stefanoginella/wanonymizer/internal/packs"
 )
 
 // Q-005 F-02 (Q-005.AC-01): Gravity Forms trims a posted value

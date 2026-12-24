@@ -4,8 +4,8 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/stefanoginella/wanonymizer/internal/packs"
 	"github.com/stefanoginella/wanonymizer/internal/rewrite"
-	"github.com/stefanoginella/wanonymizer/packs"
 )
 
 // nfFieldsKey is the nf3_field_meta key of a repeater's fields setting.

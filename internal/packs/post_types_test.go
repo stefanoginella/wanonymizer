@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stefanoginella/wanonymizer/packs"
+	"github.com/stefanoginella/wanonymizer/internal/packs"
 )
 
 // postTypesPack is a postmeta and a posts table whose forms blocks read
