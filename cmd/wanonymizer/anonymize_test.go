@@ -7,9 +7,9 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
 )
 
-// M-004.AC-01 (supersedes M-003.AC-08 and M-002.AC-03), M-004.AC-04,
-// M-011.AC-03 (supersedes M-003.AC-08):
-// each input of M-002 D-06, in each style, comes out as its expected
+// M-004.AC-01 (supersedes M-003.AC-08 and M-002.AC-03), Q-019.AC-01
+// (supersedes M-004.AC-04), M-011.AC-03 (supersedes M-003.AC-08): each
+// input of M-002 D-06, in each style, comes out as its expected
 // template: every byte that no rule of the core pack and no detector
 // changes as it is, each users value replaced in its style and fitting
 // its column, the rows of the tables without a rule kept and swept (an
@@ -72,14 +72,14 @@ func TestAnonymizeWritesTheGoldenDumpOfEachInput(t *testing.T) {
 	}
 }
 
-// M-004.AC-01 (supersedes M-003.AC-08), M-004.AC-02, M-004.AC-04, edge:
-// with --prefix wp2_, only wp2_users gets the users rules; wp_users is a
-// users table of another prefix, so it has no rule (M-002 D-13): its
-// rows are kept and swept, user_email by its name hint, a login of a
-// user of wp2_users as that user's new login (M-004 D-03), and
-// user_pass emptied by the secret hint pass (D-31); display_name and
-// user_activation_key hold no hint and nothing that a detector finds, so
-// they stay as they are.
+// M-004.AC-01 (supersedes M-003.AC-08), M-004.AC-02, Q-019.AC-01
+// (supersedes M-004.AC-04), edge: with --prefix wp2_, only wp2_users
+// gets the users rules; wp_users is a users table of another prefix, so
+// it has no rule (M-002 D-13): its rows are kept and swept, user_email
+// by its name hint, a login of a user of wp2_users as that user's new
+// login (M-004 D-03), and user_pass emptied by the secret hint pass
+// (D-31); display_name and user_activation_key hold no hint and nothing
+// that a detector finds, so they stay as they are.
 func TestAnonymizePrefixReplacesOnlyTheUsersTableOfThatPrefix(t *testing.T) {
 	in := readTestdata(t, "mysqldump-8.4.sql")
 	want := readTestdata(t, "mysqldump-8.4.prefix-wp2.want.sql")

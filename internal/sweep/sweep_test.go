@@ -360,13 +360,14 @@ func phoneHint(_ *testing.T, _ *pseudo.Generator, _ pseudo.Style, got string) st
 	return ""
 }
 
-// M-004.AC-04 (D-04): a field whose name is on the name-hint list, as
-// whole words split at _, -, ., and case changes, holds its kind's
-// replacement whatever its value: a name of the style for a first,
-// last, or full name, the email rule's replacement, a number of D-06
-// for a phone written as digits only, a documentation address for an
-// IP, and an empty value for a password, secret, token, or API key and
-// for an address part.
+// Q-019.AC-01 (supersedes M-004.AC-04) (M-004 D-04): a field whose name
+// is on the name-hint list, as whole words split at _, -, ., and case
+// changes, holds its kind's replacement for a value that has not the
+// form of a setting: a name of the style for a first, last, or full
+// name, the email rule's replacement, a number of D-06 for a phone
+// written as digits only, a documentation address for an IP, and an
+// empty value for a password, secret, token, or API key and for an
+// address part.
 func TestSweepGivesANameHintedFieldItsKindsReplacement(t *testing.T) {
 	for _, st := range styles {
 		t.Run(st.name, func(t *testing.T) {
@@ -384,9 +385,9 @@ func TestSweepGivesANameHintedFieldItsKindsReplacement(t *testing.T) {
 	}
 }
 
-// M-004.AC-04 (D-04), edges: a hint is a whole word of the name, so
-// telephone_id is no IP field and zip_file no address part; a value
-// with no name keeps its bytes.
+// Q-019.AC-01 (supersedes M-004.AC-04) (M-004 D-04), edges: a hint is a
+// whole word of the name, so telephone_id is no IP field and zip_file
+// no address part; a value with no name keeps its bytes.
 func TestSweepMatchesNameHintsAsWholeWordsOnly(t *testing.T) {
 	s, _ := newSweeper(t, pseudo.Realistic, "hint words")
 	if got, c := s.Value("Kcnry-77", "telephone_id", 0); c.IP != 0 || isAddr(got) {
@@ -407,9 +408,9 @@ func isAddr(s string) bool {
 // reHeading is a Markdown heading line.
 var reHeading = regexp.MustCompile(`^(#{1,6}) `)
 
-// M-004.AC-04 (D-04): the name-hint list of docs/sweep.md, the code spans
-// of the section whose heading says name hint, is the list that the sweep
-// uses, no name more or less.
+// Q-019.AC-01 (supersedes M-004.AC-04) (M-004 D-04): the name-hint list
+// of docs/sweep.md, the code spans of the section whose heading says
+// name hint, is the list that the sweep uses, no name more or less.
 func TestNameHintsAreTheListThatTheDocsName(t *testing.T) {
 	doc, err := os.ReadFile(filepath.Join("..", "..", "docs", "sweep.md"))
 	if err != nil {

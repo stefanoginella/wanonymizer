@@ -6,11 +6,13 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/pseudo"
 )
 
-// F-75 (D-32): the option, setting, and field names of real plugins get
-// the outcome that the name-hint rule gives them: a setting keeps its
-// value, and a field of personal data gets its hint's replacement. Each
-// value is one that no value detector changes, so a changed value is
-// the hint's work.
+// Q-019.AC-01 (supersedes M-004.AC-04), M-004 F-75 (D-32): the option,
+// setting, and field names of real plugins get the outcome that the
+// name-hint rule gives them: a setting keeps its value, a flag stays
+// under every hint, a secret or an address one too (Q-019 D-02), and a
+// field of personal data gets its hint's replacement. Each value is one
+// that no value detector changes, so a changed value is the hint's
+// work.
 func TestSweepGivesRealPluginNamesTheirHintOutcome(t *testing.T) {
 	const (
 		kept      = "kept"
@@ -93,10 +95,10 @@ func TestSweepGivesRealPluginNamesTheirHintOutcome(t *testing.T) {
 		{"Post SMTP", "prevent_sender_email_override", "on", kept},
 		{"WP Mail SMTP", "from_email_force", "1", kept},
 		{"WP Mail SMTP", "send_to_email", "Acme Alerts", email},
-		{"WooCommerce", "woocommerce_registration_generate_password", "yes", emptied},
+		{"WooCommerce", "woocommerce_registration_generate_password", "yes", kept},
 		{"WooCommerce", "woocommerce_default_customer_address", "geolocation", emptied},
-		{"WooCommerce", "woocommerce_ship_to_billing_address_only", "no", emptied},
-		{"WooCommerce", "address_override", "no", emptied},
+		{"WooCommerce", "woocommerce_ship_to_billing_address_only", "no", kept},
+		{"WooCommerce", "address_override", "no", kept},
 		{"WooCommerce", "receiver_email", "Acme Payments", email},
 		{"WooCommerce", "identity_token", "Kcnry-token-1", emptied},
 		{"WooCommerce", "test_secret_key", "Kcnry-secret-6", emptied},
@@ -107,7 +109,7 @@ func TestSweepGivesRealPluginNamesTheirHintOutcome(t *testing.T) {
 		{"Contact Form 7", "invalid_tel", "Please enter a telephone number.", kept},
 		{"WordPress", "require_name_email", "1", kept},
 		{"WordPress", "default_email_category", "1", kept},
-		{"WordPress", "default_password_nag", "1", emptied},
+		{"WordPress", "default_password_nag", "1", kept},
 		{"WordPress", "new_admin_email", "Acme Admin", email},
 		{"WordPress", "mailserver_pass", "Kcnry-pass-5", emptied},
 	}

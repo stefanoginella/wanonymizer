@@ -45,9 +45,10 @@ func coreRun(t *testing.T, fx coreFixture, style, seed string, extra ...string) 
 }
 
 // M-004.AC-01 (supersedes M-003.AC-01 to AC-05), M-004.AC-02,
-// M-004.AC-04, M-004.AC-05, M-003.AC-06, M-011.AC-03 (supersedes
-// M-003.AC-01, M-003.AC-02): each WordPress 7.1 fixture, in each style,
-// from a FILE, comes out as its expected template:
+// Q-019.AC-01 (supersedes M-004.AC-04), M-004.AC-05, M-003.AC-06,
+// M-011.AC-03 (supersedes M-003.AC-01, M-003.AC-02): each WordPress 7.1
+// fixture, in each style, from a FILE, comes out as its expected
+// template:
 //
 //   - usermeta (AC-01): first_name and last_name are the words of the
 //     user's new display name and nickname the new login, names of their
@@ -220,19 +221,19 @@ func TestAnonymizePostPasswordIsTheFixedValueThatTheReadmeNames(t *testing.T) {
 }
 
 // M-004.AC-01 (supersedes M-003.AC-05, M-003.AC-08), M-004.AC-02,
-// M-004.AC-04, M-011.AC-03 (supersedes M-003.AC-08), Q-010.AC-01, edge:
-// from a FILE,
-// with --prefix wp_2_, only the tables of site 2 get
-// rules: their rows follow the rules of their single-site form, and the
-// global tables and the tables of wp_ are tables of another prefix with
-// no rule, so their rows are kept and swept by value and by column name:
-// user_email and email hold the email replacement, IP a documentation
-// address, and user_pass is empty by the secret hint pass (D-31);
-// display_name and activation_key hold no hint and nothing that a
-// detector finds, so they stay as they are. wp_options and wp_sitemeta
-// also lose the rows of the keys that a built-in rule removes, such as
-// network_admin_hash and the site transients, and keep the values that a
-// built-in rule replaces, such as site_admins (Q-010.AC-01).
+// Q-019.AC-01 (supersedes M-004.AC-04), M-011.AC-03 (supersedes
+// M-003.AC-08), Q-010.AC-01, edge: from a FILE, with --prefix wp_2_,
+// only the tables of site 2 get rules: their rows follow the rules of
+// their single-site form, and the global tables and the tables of wp_
+// are tables of another prefix with no rule, so their rows are kept and
+// swept by value and by column name: user_email and email hold the
+// email replacement, IP a documentation address, and user_pass is empty
+// by the secret hint pass (D-31); display_name and activation_key hold
+// no hint and nothing that a detector finds, so they stay as they are.
+// wp_options and wp_sitemeta also lose the rows of the keys that a
+// built-in rule removes, such as network_admin_hash and the site
+// transients, and keep the values that a built-in rule replaces, such
+// as site_admins (Q-010.AC-01).
 func TestAnonymizePrefixGivesRulesOnlyToTheCoreTablesOfThatPrefix(t *testing.T) {
 	fx := coreFixtures[1]
 	want := readTestdata(t, fx.name+".prefix-wp2.want.sql")

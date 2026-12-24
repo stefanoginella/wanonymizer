@@ -288,15 +288,16 @@ var hintCases = []hintCase{
 	{"address part", "city", "Scnryville", emptyCheck},
 }
 
-// M-004.AC-04 (D-04), the test design's grid, with M-011.AC-03
-// (supersedes M-010.AC-01) and M-010.AC-05: each kind of name hint, as a column of a table without a
-// rule, a key without a rule, a key of a serialized array, and a JSON
-// property, holds its kind's replacement whatever its value: secrets
-// and address parts empty, the email rule's replacement, a number of
-// D-06 for digits only, an address of 240.0.0.0/4 or 2001:db8::/32, and
-// names of the style, of the en lists; the same original gets the same
-// replacement in each of the four places, and the serialized and JSON
-// values keep their structure.
+// Q-019.AC-01 (supersedes M-004.AC-04) (M-004 D-04), the test design's
+// grid, with M-011.AC-03 (supersedes M-010.AC-01) and M-010.AC-05: each
+// kind of name hint, as a column of a table without a rule, a key
+// without a rule, a key of a serialized array, and a JSON property,
+// holds its kind's replacement for a value that has not the form of a
+// setting: secrets and address parts empty, the email rule's
+// replacement, a number of D-06 for digits only, an address of
+// 240.0.0.0/4 or 2001:db8::/32, and names of the style, of the en
+// lists; the same original gets the same replacement in each of the
+// four places, and the serialized and JSON values keep their structure.
 func TestAnonymizeGivesEachHintKindItsReplacementAsAColumnAKeyAndAField(t *testing.T) {
 	cols := []string{"`id` int NOT NULL"}
 	row := []string{"1"}

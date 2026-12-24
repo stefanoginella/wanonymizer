@@ -78,14 +78,14 @@ func TestAnonymizeKeepsAKeptValueEqualToAKnownUsersValue(t *testing.T) {
 	}
 }
 
-// M-004.AC-02 and M-004.AC-04 as M-004 D-29 amends them for UNIQUE and
-// PRIMARY KEY columns, so that the output imports (AC-08): in such a
-// column a secret or an address-part hint writes a distinct non-empty
-// filler per original, with no byte of it; a phone hint gives 20,000
-// distinct 7-digit numbers distinct D-06 numbers; an IP hint gives 2,000
-// distinct public IPv4 addresses 2,000 distinct replacements in
-// 240.0.0.0/4 (M-010.AC-05, D-01); and a secret-hinted column without a
-// key is still empty (AC-04).
+// M-004.AC-02 and Q-019.AC-01 (supersedes M-004.AC-04), as M-004 D-29
+// amends them for UNIQUE and PRIMARY KEY columns, so that the output
+// imports (M-004.AC-08): in such a column a secret or an address-part
+// hint writes a distinct non-empty filler per original, with no byte of
+// it; a phone hint gives 20,000 distinct 7-digit numbers distinct D-06
+// numbers; an IP hint gives 2,000 distinct public IPv4 addresses 2,000
+// distinct replacements in 240.0.0.0/4 (M-010.AC-05, D-01); and a
+// secret-hinted column without a key is still empty (Q-019.AC-01).
 func TestAnonymizeKeepsTheValuesOfAUniqueColumnDistinct(t *testing.T) {
 	const phones, ips = 20000, 2000
 	var keyRows, phoneRows, ipRows []string
@@ -169,14 +169,14 @@ func TestAnonymizeKeepsTheValuesOfAUniqueColumnDistinct(t *testing.T) {
 	}
 }
 
-// M-004.AC-04 as M-004 D-31 amends it: a secret hint on a key without a
-// rule, a column, or a field covers every string under it, so each
-// string of its serialized or JSON value is empty, integer-keyed lists
-// and nested arrays included, and the value keeps its structure; a
-// phone hint gives each string under it a D-06 number; a string under a
-// field with no hint stays. The SMTP password of WP Mail SMTP (option
-// wp_mail_smtp, field smtp, pass), its mail key, and Jetpack's tokens are
-// the plugin cases of AC-08.
+// Q-019.AC-01 (supersedes M-004.AC-04) as M-004 D-31 amends it: a
+// secret hint on a key without a rule, a column, or a field covers
+// every string under it, so each string of its serialized or JSON value
+// is empty, integer-keyed lists and nested arrays included, and the
+// value keeps its structure; a phone hint gives each string under it a
+// D-06 number; a string under a field with no hint stays. The SMTP
+// password of WP Mail SMTP (option wp_mail_smtp, field smtp, pass), its
+// mail key, and Jetpack's tokens are the plugin cases of M-004.AC-08.
 func TestAnonymizeEmptiesEveryStringUnderASecretHint(t *testing.T) {
 	smtp := func(pass string) string {
 		return phpArr([]phpElem{
@@ -257,12 +257,13 @@ func TestAnonymizeEmptiesEveryStringUnderASecretHint(t *testing.T) {
 	}
 }
 
-// M-004.AC-04 as M-004 D-32 amends it, and AC-08 (settings kept): a name
-// hint applies only when its words end the name, so the plugin settings
-// email_type, geo_ip_enabled, woocommerce_email_base_color, and the like
-// keep their values, as keys, columns, and serialized fields; names that
-// end with a hint (acme_billing_phone, billing_email, client_ip) still
-// get its replacement.
+// Q-019.AC-01 (supersedes M-004.AC-04) as M-004 D-32 amends it, and
+// M-004.AC-08 (settings kept): a name hint applies only when its words
+// end the name, so the plugin settings email_type, geo_ip_enabled,
+// woocommerce_email_base_color, and the like keep their values, as
+// keys, columns, and serialized fields; names that end with a hint
+// (acme_billing_phone, billing_email, client_ip) still get its
+// replacement.
 func TestAnonymizeKeepsSettingsWhoseNameOnlyStartsWithAHintWord(t *testing.T) {
 	order := func(email string) string {
 		return phpArr([]phpElem{

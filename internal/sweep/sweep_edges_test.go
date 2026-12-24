@@ -213,12 +213,12 @@ func TestSweepCutsOutAStripeWebhookSecret(t *testing.T) {
 	}
 }
 
-// M-004.AC-04 as M-004 D-31 amends D-04: pass, the plurals passwords,
-// tokens, secrets, and api_keys, the one-word compounds apitoken,
-// secretkey, and accesstoken, and the key compounds mail_key,
-// encryption_key, and auth_key are secret hints: a name that ends with
-// one is emptied whatever its value; the bare word key, and pass inside
-// another word or before other words, are none.
+// Q-019.AC-01 (supersedes M-004.AC-04) as M-004 D-31 amends D-04: pass,
+// the plurals passwords, tokens, secrets, and api_keys, the one-word
+// compounds apitoken, secretkey, and accesstoken, and the key compounds
+// mail_key, encryption_key, and auth_key are secret hints: a name that
+// ends with one is emptied, but for a flag; the bare word key, and pass
+// inside another word or before other words, are none.
 func TestSweepEmptiesTheValuesOfSecretHints(t *testing.T) {
 	s, _ := newSweeper(t, pseudo.Realistic, "d31 hints")
 	for _, name := range []string{
@@ -237,10 +237,10 @@ func TestSweepEmptiesTheValuesOfSecretHints(t *testing.T) {
 	}
 }
 
-// M-004.AC-04 as M-004 D-32 amends D-04: a name hint applies only when
-// its words end the name, so a setting whose name holds a hint word
-// before other words keeps its value; a name that ends with a hint
-// still gets the hint's replacement.
+// Q-019.AC-01 (supersedes M-004.AC-04) as M-004 D-32 amends D-04: a
+// name hint applies only when its words end the name, so a setting
+// whose name holds a hint word before other words keeps its value; a
+// name that ends with a hint still gets the hint's replacement.
 func TestSweepAppliesANameHintOnlyWhenItsWordsEndTheName(t *testing.T) {
 	s, gen := newSweeper(t, pseudo.Realistic, "d32 hints")
 	for _, c := range [][2]string{
