@@ -168,7 +168,11 @@ func (a *alterState) itemTok(t TokenType, raw []byte) error {
 		}
 		a.item = altItemKeep
 		if isNameToken(t, raw) {
-			a.item, a.column = altItemAttrs, nameOf(t, raw)
+			name, err := keyName(t, raw)
+			if err != nil {
+				return err
+			}
+			a.item, a.column = altItemAttrs, name
 		}
 	case altItemAttrs:
 		if word && a.depth == 0 && isKeyword(raw, "PRIMARY", "UNIQUE", "KEY") {

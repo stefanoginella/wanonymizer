@@ -235,6 +235,7 @@ const (
 	reasonQualified     = "a table name with a database name"
 	reasonColumns       = "more than 4096 columns"
 	reasonKeyColumns    = "PRIMARY KEY and UNIQUE keys of more than 4096 columns in all"
+	reasonKeyName       = "a column name of more than 256 bytes in a PRIMARY KEY or UNIQUE key, a MODIFY, or a CHANGE"
 	reasonDefs          = "the statement ends inside its column list"
 	reasonDelimiter     = "a DELIMITER line without one delimiter of plain characters"
 	reasonIntroducer    = "a charset introducer that the run does not know"
@@ -253,6 +254,11 @@ const maxColumns = 4096
 // (Q-016). A table takes 64 keys, of 16 columns each in MySQL and 32 in
 // MariaDB.
 const maxKeyColumns = 4096
+
+// maxKeyName is the limit of the bytes of a column name that the reader
+// keeps for a key: 64 characters, the most that a server takes, of 4 bytes
+// each (Q-016).
+const maxKeyName = 256
 
 // reasonSwe7 is the stop on swe7, whose ctype table marks @ [ \ ] ^ `
 // { | } ~ as letters, so that a server's word or variable name runs on
@@ -1680,6 +1686,19 @@ func (k *keyState) hold(name string) error {
 	return nil
 }
 
+// keyName returns the column name of a key as nameOf does, and stops, before
+// it copies it, at one longer than a server takes.
+func keyName(t TokenType, raw []byte) (string, error) {
+	limit := maxKeyName
+	if t == TokName {
+		limit += 2 // its backticks
+	}
+	if len(raw) > limit {
+		return "", stop(reasonKeyName)
+	}
+	return nameOf(t, raw), nil
+}
+
 // tok follows a token of an item after its first word, at depth
 // parentheses inside the item, and keeps the columns of a PRIMARY KEY or
 // a UNIQUE key: the name that starts each of its key parts, at depth 1 (a
@@ -1711,8 +1730,12 @@ func (k *keyState) tok(t TokenType, raw []byte, depth int) error {
 		case depth == 1 && k.part:
 			k.part = false
 			if t == TokName || t == TokWord {
+				name, err := keyName(t, raw)
+				if err != nil {
+					return err
+				}
 				k.named = true
-				return k.hold(nameOf(t, raw))
+				return k.hold(name)
 			}
 		case depth == 2 && named && isPunct(t, raw, '('):
 			// The ( of a prefix length, as in `ref`(2).
