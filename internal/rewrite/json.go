@@ -93,12 +93,12 @@ func RewriteJSON(value []byte, rules []Rule) ([]byte, error) {
 // D-15): a string that a rule names is no leaf. Its errors are those of
 // RewriteJSON, and come before any call of v.
 func RewriteJSONWith(value []byte, rules []Rule, v Visitor) ([]byte, error) {
-	s := &jsonScan{src: value}
+	s := &jsonScan{src: value, marks: jsonMarks{mark: v.Mark}}
 	s.setRules(rules)
 	if err := s.top(); err != nil {
 		return nil, err
 	}
-	s = &jsonScan{src: value, visit: v.Leaf, visitASCII: v.LeafASCII, key: v.Key}
+	s = &jsonScan{src: value, visit: v.Leaf, visitASCII: v.LeafASCII, key: v.Key, marks: s.marks.second(v.Marked)}
 	s.setRules(rules)
 	s.walk = v.Leaf != nil || v.LeafASCII != nil || len(s.rules) > 0
 	if err := s.top(); err != nil {
@@ -134,6 +134,8 @@ type jsonScan struct {
 	visitASCII func(path []string, old []byte, style JSONStyle) ([]byte, bool)
 	key        func(old []byte) []byte
 	edits      []jsonEdit
+	// marks holds what the names of each object say of it (Visitor.Mark).
+	marks jsonMarks
 	// rules are the rules with a Replace, parts their paths split at ".",
 	// and states the state of each at the top: at the first part. A
 	// recursive rule (**.name) has no state at the top: recs are their
@@ -380,6 +382,7 @@ func (s *jsonScan) object(path []string, states []state) error {
 	if err := s.enter(); err != nil {
 		return err
 	}
+	at, group := s.marks.at, s.marks.open(s.walk)
 	if s.pos < len(s.src) && s.src[s.pos] == '}' {
 		s.pos++
 		s.depth--
@@ -398,9 +401,10 @@ func (s *jsonScan) object(path []string, states []state) error {
 		}
 		var name string
 		var old []byte
-		if s.walk || len(states) > 0 || len(s.recs) > 0 {
+		if s.walk || len(states) > 0 || len(s.recs) > 0 || s.marks.mark != nil {
 			old = s.decode(key)
 			name = string(old)
+			s.marks.name(s.walk, group, at, old)
 			if s.walk && s.key != nil {
 				k, edit := levelKey{old: old}, -1
 				if nk := s.key(old); !bytes.Equal(nk, old) {
@@ -477,7 +481,9 @@ func (s *jsonScan) array(path []string, states []state) error {
 		s.depth--
 		return nil
 	}
+	at := s.marks.at.element()
 	for i := 0; ; i++ {
+		s.marks.at = at
 		next, err := s.enterItem(states, true, "", i)
 		if err != nil {
 			return err
@@ -703,6 +709,9 @@ func (s *jsonScan) leaf(path []string, t jsonString) {
 		return // rules only
 	}
 	old := s.decode(t)
+	if s.marks.marked != nil {
+		s.marks.marked(s.marks.at.own, s.marks.at.group)
+	}
 	var nb []byte
 	ascii := false
 	if s.visitASCII != nil {

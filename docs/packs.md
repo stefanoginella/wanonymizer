@@ -1280,7 +1280,9 @@ The sweep replaces the emails, phone numbers, public IP addresses,
 tokens, and values of known users that it finds in the values that no
 rule changes, and the values under a hinted field name, but for flags
 and other settings (see
-[Values that stay under a hint](sweep.md#values-that-stay-under-a-hint)).
+[Values that stay under a hint](sweep.md#values-that-stay-under-a-hint)
+and
+[Settings of a form field definition](sweep.md#settings-of-a-form-field-definition)).
 An entry of `never` stops that,
 and only that: where what the sweep would replace equals an entry, in
 ASCII without case, it stays as it is. In a statement that the server

@@ -213,7 +213,10 @@ anywhere in it (split at underscores, hyphens, dots, spaces, and case
 changes, so that billing_phone, billingPhone, secret_key, and
 address_line_1 hold a hint, and telephone_id holds no ip), gets that
 kind's replacement, unless the value has the form of a setting (see
-[below](#values-that-stay-under-a-hint)). A name that names a setting
+[below](#values-that-stay-under-a-hint)) or is a setting of a form field
+definition (see
+[Settings of a form field definition](#settings-of-a-form-field-definition)).
+A name that names a setting
 holds no hint. A name names a setting when its last word names one, so
 that email_type, geo_ip_enabled, email_base_color, first_name_label,
 phone_format, woocommerce_myaccount_edit_address_endpoint,
@@ -242,7 +245,8 @@ default_password, hide_my_site_password, api_key_override,
 secret_key_only, default_address, and hide_address are emptied, and so
 is woocommerce_default_customer_address, which holds a choice such as
 geolocation. Only a flag stays there, such as the yes or no of
-woocommerce_registration_generate_password.
+woocommerce_registration_generate_password, and the settings of a form
+field definition.
 Words that come before a field of data, such as send in send_to_email
 and notify in limit_login_admin_notify_email, are not on this list, so
 those names keep the email hint. A number at the end of a
@@ -275,7 +279,11 @@ ip_address an IP address.
   `birthdate`, `birthday`, `date_of_birth`.
 
 A hint on a column, key, or field covers every string under it,
-unless a nearer name holds a hint of its own: under acme_phone_book,
+unless a nearer name holds a hint of its own, or the string is a setting
+of a form field definition, which no hint covers, a secret one included
+(see
+[Settings of a form field definition](#settings-of-a-form-field-definition)).
+The rest of this section is about every other string. Under acme_phone_book,
 first_name gets a first name and city is emptied, while a field with
 no hint of its own takes the phone hint: its digits get a phone
 number, and a value with no digit stays as it is. A nearer name with
@@ -325,7 +333,10 @@ A flag and a setting word stay only in lower case and with no space
 around them, as No and On are also surnames. Every other value under a
 hint gets the replacement of its kind: a longer number, a text that holds
 such a form and more, and a placeholder in another form, such as
-[your-email] or %email%. A value that equals the login or another value of
+[your-email] or %email%. Only the settings of a form field definition
+stay whatever their form is (see
+[Settings of a form field definition](#settings-of-a-form-field-definition)).
+A value that equals the login or another value of
 a known user gets that user's replacement first, also when it has the form
 of a setting, but not under a secret or an address hint.
 
@@ -427,11 +438,66 @@ hexadecimal, and these names, which start with a letter, would start with
 4, 5, 6, or 7. No name of the list has 4 characters, the length of an
 IPv4 address in raw bytes.
 
+## Settings of a form field definition
+
+A plugin that edits the fields of a checkout, a registration, or another
+form stores each field as an array of settings, often under the field's
+name, such as billing_email or account_password. That name holds a hint,
+but the settings are no personal data, and the form in the copy needs
+them. So in a serialized or a JSON value, a string stays under every name
+hint, a secret and an address one included, when both of these are true:
+
+- its name is on the list below, written in the same way, with the same
+  capital and small letters;
+- the array or object that holds it is a form field definition: it has a
+  type or a label, and also a required flag, a placeholder, or a
+  validation. The order of these names does not matter. Only the nearest
+  array or object counts: a label beside a definition, or in an array of
+  its own inside it, still gets the replacement of the hint.
+
+These are the settings that stay:
+
+- What the field is: `type`, `metakey`.
+- The texts around it: `label`, `placeholder`, `help`, `prepend`,
+  `append`.
+- What the form checks: `required`, `is_required`, `isRequired`,
+  `validate`, `validation`, `validation_rules`, `minlength`,
+  `maxlength`, `min_chars`, `max_chars`.
+- Its place and its look: `position`, `priority`, `in_row`,
+  `in_sub_row`, `in_column`, `in_group`, `class`, `label_class`,
+  `input_class`, `cssready`, `layout`, `icon`.
+- How the browser fills it, and how the site prints its value:
+  `autocomplete`, `display_format`, `return_format`.
+
+The first three names of the third group are the required flags, and the
+next three are the validations. The value of such a flag does not matter:
+a field that is not required has a required flag too.
+
+When a setting of the list holds a list, as WooCommerce stores the
+validations and the CSS classes of a checkout field, each string of that
+list stays too. A list is an array whose keys are all integers. The
+strings of a list inside that list, and those of an array with names of
+its own, get the replacement of the hint.
+
+Every other string of a definition gets the replacement of the hint: the
+default value, the options of a choice field, and each name that is not
+on the list. Some of these names are settings too, such as the name, the
+title, the description, and the instructions of a field, but in other
+data they can hold what a person typed.
+
+A setting that stays is swept as a value under a name with no hint. So an
+email address, a phone number, a public IP address, or a key that the site
+owner typed in a label is still replaced or cut out, and a whole value
+that equals a value of a known user gets that user's replacement, but for
+a flag under a hint.
+
 ## Serialized and JSON values
 
 A swept value that WordPress reads as PHP-serialized is read whole:
 each string in it is swept with its array key or object property as
-its name, and each changed string's `s:` length is written again, in
+its name (see also
+[Settings of a form field definition](#settings-of-a-form-field-definition)),
+and each changed string's `s:` length is written again, in
 bytes. A string that holds a serialized or JSON value of its own, as
 WordPress writes some values twice, is read again, up to 16 levels
 deep, and every length around it is written again. A value whose first
@@ -484,7 +550,8 @@ hex and bit literals, and the last one:
   serialized object under a secret hint, such as `live` or
   `user_tokens`: they keep their names, and only the detectors of
   emails, IP addresses, phone numbers, and tokens run on them, while
-  every string value under the hint is emptied;
+  every string value under the hint is emptied, but for a flag and a
+  setting of a form field definition;
 - phone numbers written as digits only, grouped in another way than
   their region writes them, or national numbers of a region outside
   the list above, unless a name hint covers their field;
@@ -501,6 +568,13 @@ hex and bit literals, and the last one:
   is `110.111.110.101`. The name of an address header, which stays under
   an IP hint, is never data (see
   [Names of address headers](#names-of-address-headers));
+- the settings of a form field definition under a name hint, such as its
+  label, its placeholder, and its CSS classes, but for what a detector
+  finds in them and a known user's whole value. They stay also when the
+  site owner typed a name or a password there. The same goes for each
+  array with these names that is no form field, such as an entry with a
+  `type`, a `label`, and a `required` flag (see
+  [Settings of a form field definition](#settings-of-a-form-field-definition));
 - the letters outside ASCII at the start of an email's name: in
   `jörg@mail.de`, the address from `rg` on is replaced, and `jö`
   stays;
@@ -546,6 +620,9 @@ no rules for:
   [Values that stay under a hint](#values-that-stay-under-a-hint)). It is
   emptied or replaced under every other hint but a phone one, and so is a
   merge tag in another form, or one with other text around it, also under
-  an email or IP hint. The form packs name the fields of their
+  an email or IP hint, unless it is a setting of a form field definition
+  (see
+  [Settings of a form field definition](#settings-of-a-form-field-definition)).
+  The form packs name the fields of their
   notifications (see
   [The risk that stays with the form plugins](forms.md#the-risk-that-stays-with-the-form-plugins)).

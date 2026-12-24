@@ -366,6 +366,9 @@ type valueSweep struct {
 	// column is in a UNIQUE or PRIMARY KEY (D-29).
 	kept   bool
 	unique bool
+	// noHint: no name hint applies to the string being swept
+	// (withDefinitions).
+	noHint bool
 	// cs is the charset that the names of the sweep are written in
 	// (M-010 D-03).
 	cs dump.Charset
@@ -430,7 +433,7 @@ func (s *valueSweep) value(v []byte, path []string, limit, depth int, inJSON boo
 		}
 	}
 	nv, c := s.sw.Sweep(string(v), sweep.Field{Path: path, Limit: limit, Kept: s.kept, Unique: s.unique, Name: s.nameWriter(inJSON),
-		Latin1: s.cs == dump.CharsetLatin1})
+		Latin1: s.cs == dump.CharsetLatin1, NoHint: s.noHint})
 	s.counts = either(s.counts, c)
 	if nv == string(v) {
 		return v, false
@@ -624,13 +627,13 @@ func (s *valueSweep) place(x string, cp1252, apply bool) bool {
 // that hold it (serialLeaf), and each key by the value detectors.
 func (s *valueSweep) visitor(path []string, depth int, inJSON bool) rewrite.Visitor {
 	if s.fit {
-		return rewrite.Visitor{Key: s.key, LeafRoom: func(fields []string, old []byte, room int) ([]byte, int) {
+		return s.withDefinitions(rewrite.Visitor{Key: s.key, LeafRoom: func(fields []string, old []byte, room int) ([]byte, int) {
 			return s.serialLeaf(path, fields, old, room, depth, inJSON)
-		}}
+		}})
 	}
-	return rewrite.Visitor{Key: s.key, LeafCount: func(fields []string, old []byte) ([]byte, int) {
+	return s.withDefinitions(rewrite.Visitor{Key: s.key, LeafCount: func(fields []string, old []byte) ([]byte, int) {
 		return s.serialLeaf(path, fields, old, 0, depth, inJSON)
-	}}
+	}})
 }
 
 // serialLeaf sweeps the leaf old of a serialized value at path, under
@@ -676,7 +679,7 @@ func (s *valueSweep) jsonVisitor(path []string, depth int) rewrite.Visitor {
 		s.named, s.uni = outer, outerUni
 		return nv, ascii
 	}
-	return rewrite.Visitor{LeafASCII: leaf, Key: s.key}
+	return s.withDefinitions(rewrite.Visitor{LeafASCII: leaf, Key: s.key})
 }
 
 // leafLimit returns the limit of a string old inside a value: its own

@@ -131,6 +131,11 @@ type Field struct {
 	// cp1252, so the never list compares its entries' cp1252 bytes too
 	// (M-006 D-16).
 	Latin1 bool
+	// NoHint: the value is a setting that no name hint covers, though
+	// Path holds one, such as the label of a form field definition
+	// (FieldSetting). It is swept as a value whose names hold no hint
+	// (Q-019 D-07), but a flag under a hint stays, as under every hint.
+	NoHint bool
 }
 
 // Value sweeps one string value whose column, key, or field is name
@@ -161,6 +166,7 @@ func (s *Sweeper) Value(value, name string, limit int) (string, Counts) {
 //
 // Under each hint, a value that has the form of a setting which that hint
 // leaves (staysSetting) stays as it is and is not counted (Q-019 AC-01).
+// With f.NoHint, no hint applies.
 //
 // It returns the new value, every byte that no detector changed as it
 // is, and how many values each detector changed: 0 or 1 each. A
@@ -220,6 +226,12 @@ func (s *Sweeper) sweep(value string, f Field, again []span) (string, Counts) {
 	}
 	limit, u := f.Limit, f.Unique
 	kind, hinted := hintOfPath(f.Path)
+	if f.NoHint {
+		if hinted && flags[value] {
+			return value, Counts{}
+		}
+		hinted = false
+	}
 	if hinted && (kind == hintSecret || kind == hintAddress) {
 		return s.hintedCounts(value, f, kind)
 	}
