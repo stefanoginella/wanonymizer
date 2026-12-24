@@ -27,7 +27,7 @@ quick
 
 - [x] AC-01: a swept column with a key added after the rows keeps distinct values (5cc9e97: the first pass collects the keys per `CREATE TABLE`)
 - [x] AC-02: `--strict` gives a filler per value there, or stops (5cc9e97: the same change; no code of its own)
-- [ ] AC-03: fillers differ within the characters that a prefix key holds
+- [x] AC-03: fillers differ within the characters that a prefix key holds (4c37aeb: `sweep.PrefixRoom`, one per column)
 - [ ] review
 - [ ] verify
 
