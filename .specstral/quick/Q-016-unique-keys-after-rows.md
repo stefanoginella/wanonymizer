@@ -3,8 +3,10 @@ id: Q-016
 title: unique keys added after the rows
 type: feature
 rigor: strict
-status: defined
+status: building
 spec_hash: a02500c5c0793b4b02ede0e36163146567e63f49a0c8e15dec5c28db5907af51
+ac_test_commits:
+  - 3d50b366307353a9e3009f9b03d7f42363476b4a a02500c5c079
 ---
 
 ## Spec
@@ -20,3 +22,15 @@ phpMyAdmin writes a table's keys at the end of its export, in an `ALTER TABLE ..
 ## Route
 
 quick
+
+## Checklist
+
+- [ ] AC-01: a swept column with a key added after the rows keeps distinct values
+- [ ] AC-02: `--strict` gives a filler per value there, or stops
+- [ ] AC-03: fillers differ within the characters that a prefix key holds
+- [ ] review
+- [ ] verify
+
+## AC tests
+
+- 3d50b36: `WANONYMIZER_IMPORT_CONTAINER=<container> go test -count=1 -run '^Test(MariaDBImport(Key|Prefix)|StrictKey)' ./cmd/wanonymizer/` → 8 failing: with a key added after the rows, the values come out '' or with the same phone number or IP address (MariaDB 1062), and the 11 `--strict` stop cases exit 0; under a key on 2 characters, 40 to 46 of 300 fillers share them; the 3 older `TestStrictKey` tests pass
