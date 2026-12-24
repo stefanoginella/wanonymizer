@@ -270,7 +270,7 @@ func FuzzWalkKeepsEveryByteWhenNothingChanges(f *testing.F) {
 		marks := rewrite.Visitor{
 			Leaf:   func(_ []string, old []byte) []byte { return old },
 			Mark:   func(name []byte) uint8 { return 1 << (len(name) % 8) },
-			Marked: func(uint8, uint8) {},
+			Marked: func(rewrite.Holder) {},
 		}
 		if got, err := rewrite.WalkWith(in, marks); err == nil && !bytes.Equal(got, in) {
 			t.Errorf("WalkWith with marks and no change gave %q for %q", got, in)

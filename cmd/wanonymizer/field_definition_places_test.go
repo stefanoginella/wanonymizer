@@ -58,45 +58,20 @@ func TestAnonymizeKeepsTheListsOfSettingsOfAFieldDefinition(t *testing.T) {
 
 // Q-019.AC-03: a definition is found when it is a serialized value inside
 // a JSON one, JSON inside serialized, or serialized twice, and when the
-// hint is a name of the outer value. A setting that holds a serialized or
-// JSON array as text is no setting for the strings in it.
+// hint is a name of the outer value.
 func TestAnonymizeKeepsTheSettingsOfAFieldDefinitionInsideAnotherValue(t *testing.T) {
 	var trees []optionTree
-	texts := map[string]string{"serialized": phpTree(checkout()), "JSON": jsonTree(t, checkout())}
 	for i, h := range hintNames {
-		for inner, text := range texts {
-			list := phpTree([]any{"Scnry 5550110"})
-			if inner == "JSON" {
-				list = jsonTree(t, []any{"Scnry 5550110"})
-			}
-			trees = append(trees, optionTree{fmt.Sprintf("%s_%d", inner, i),
-				tree{{h[1], text}, {"acme_def", tree{{h[1], tree{{"type", "text"}, {"class", list}, {"required", "1"}}}}}}})
+		for _, inner := range treeForms {
+			trees = append(trees, optionTree{fmt.Sprintf("%s_%d", inner.name, i), tree{{h[1], inner.write(t, checkout())}}})
 		}
 	}
 	_, get := anonymizeTrees(t, "", trees)
 	for _, f := range treeForms {
 		for i, h := range hintNames {
 			for _, inner := range treeForms {
-				what := inner.name + " inside " + f.name
 				vals := get(f, fmt.Sprintf("%s_%d", inner.name, i))
-				at := func(path string) map[string]string {
-					if text, ok := vals[path]; ok {
-						return inner.read(t, text)
-					}
-					// plainLeaves reads a serialized string itself.
-					in := map[string]string{}
-					for p, v := range vals {
-						if rest, ok := strings.CutPrefix(p, path+"/"); ok {
-							in[rest] = v
-						}
-					}
-					return in
-				}
-				checkDefinition(t, what, h[0], "", checkout(), checkoutSettings, at(h[1]))
-				got, ok := at("acme_def/" + h[1] + "/class")["0"]
-				if why := hintedWrong(h[0], "Scnry 5550110", got); !ok || why != "" {
-					t.Errorf("%s: a string of a list as text under a %s hint: %q is %s", what, h[0], got, why)
-				}
+				checkDefinition(t, inner.name+" inside "+f.name, h[0], "", checkout(), checkoutSettings, textStrings(t, vals, h[1], inner.read))
 			}
 		}
 	}

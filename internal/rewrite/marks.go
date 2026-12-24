@@ -1,20 +1,21 @@
 package rewrite
 
-// holder is where a value sits, as Visitor.Marked tells it: the mark of
+// Holder is where a value sits, as Visitor.Marked tells it: the marks of
 // the name that holds it, or that holds the list that it is an element
-// of, and the marks of that name's group. It is empty where no name
-// holds the value, or a list inside a list does.
-type holder struct {
-	own, group uint8
-	list       bool // the value is an element of a list
+// of (Own), and those of all the names of that name's group (Group). It
+// has no marks where no name holds the value, or a list inside a list
+// does.
+type Holder struct {
+	Own, Group uint8
+	List       bool // the value is an element of a list
 }
 
 // element returns the holder of the elements of a list that sits at h.
-func (h holder) element() holder {
-	if h.list {
-		return holder{list: true}
+func (h Holder) element() Holder {
+	if h.List {
+		return Holder{List: true}
 	}
-	h.list = true
+	h.List = true
 	return h
 }
 
@@ -37,14 +38,14 @@ func (g *groupMarks) add(name []byte, mark func([]byte) uint8) {
 
 // under returns the holder of the value of name in the group g, which
 // sits at h.
-func (g groupMarks) under(h holder, name []byte, mark func([]byte) uint8) holder {
+func (g groupMarks) under(h Holder, name []byte, mark func([]byte) uint8) Holder {
 	if g.list {
 		return h.element()
 	}
 	if g.marks == 0 || intKey(name) {
-		return holder{group: g.marks}
+		return Holder{Group: g.marks}
 	}
-	return holder{own: mark(name), group: g.marks}
+	return Holder{Own: mark(name), Group: g.marks}
 }
 
 // itemsMarks returns the groupMarks of items, the elements of a
@@ -64,10 +65,10 @@ func itemsMarks(items []item, mark func([]byte) uint8) groupMarks {
 // that order.
 type jsonMarks struct {
 	mark   func(name []byte) uint8 // nil for none
-	marked func(own, group uint8)
+	marked func(h Holder)
 	groups []groupMarks
 	next   int    // the second pass: the index of the next object
-	at     holder // where the value being read sits
+	at     Holder // where the value being read sits
 }
 
 // open starts an object and returns its index in groups.
@@ -86,7 +87,7 @@ func (m *jsonMarks) open(walk bool) int {
 // name reads a name of the object of index i, which sits at h: the first
 // pass adds it to the marks of the object, and the second one sets where
 // its value sits.
-func (m *jsonMarks) name(walk bool, i int, h holder, name []byte) {
+func (m *jsonMarks) name(walk bool, i int, h Holder, name []byte) {
 	switch {
 	case m.mark == nil:
 	case walk:
@@ -96,7 +97,8 @@ func (m *jsonMarks) name(walk bool, i int, h holder, name []byte) {
 	}
 }
 
-// second returns the marks for the second pass over the same text.
-func (m *jsonMarks) second(marked func(own, group uint8)) jsonMarks {
-	return jsonMarks{mark: m.mark, marked: marked, groups: m.groups}
+// second returns the marks for the second pass over the same text, a
+// value that sits at h.
+func (m *jsonMarks) second(marked func(h Holder), h Holder) jsonMarks {
+	return jsonMarks{mark: m.mark, marked: marked, groups: m.groups, at: h}
 }

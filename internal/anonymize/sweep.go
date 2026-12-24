@@ -39,8 +39,8 @@ type place struct {
 	// unswept: the strings of a serialized or JSON value that no field's
 	// rule names keep their bytes, not swept (ruledValue; M-008 D-30).
 	unswept bool
-	// data is which value of WordPress it is, by its row's key.
-	data keyedData
+	// data is what its row's key says of it.
+	data rowData
 }
 
 // sweepToken writes a row value that leaves the run without a rule, or
@@ -368,11 +368,11 @@ type valueSweep struct {
 	// column is in a UNIQUE or PRIMARY KEY (D-29).
 	kept   bool
 	unique bool
-	// noHint: no name hint applies to the string being swept
-	// (withDefinitions).
-	noHint bool
+	// at is where the string being swept sits among the settings of a form
+	// field definition (withDefinitions).
+	at rewrite.Holder
 	// data is place.data.
-	data keyedData
+	data rowData
 	// cs is the charset that the names of the sweep are written in
 	// (M-010 D-03).
 	cs dump.Charset
@@ -437,7 +437,7 @@ func (s *valueSweep) value(v []byte, path []string, limit, depth int, inJSON boo
 		}
 	}
 	nv, c := s.sw.Sweep(string(v), sweep.Field{Path: path, Limit: limit, Kept: s.kept, Unique: s.unique, Name: s.nameWriter(inJSON),
-		Latin1: s.cs == dump.CharsetLatin1, NoHint: s.noHint || !inJSON && s.data.setting(path)})
+		Latin1: s.cs == dump.CharsetLatin1, NoHint: sweep.FieldSetting(s.at.Own, s.at.Group) || !inJSON && s.data.setting(path), RowKey: s.data.key})
 	s.counts = either(s.counts, c)
 	if nv == string(v) {
 		return v, false

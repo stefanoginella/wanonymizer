@@ -73,14 +73,17 @@ free one in 64 draws keeps the last, so in a short column, such as a
 `char(1)` with its 32 fillers, two originals can still share one, and
 the import then fails.
 
-A flag, a setting word, a short number, or the name of an address header
-that stays under a name hint (see [Name hints](#name-hints)) counts as
-taken in such a column too: no later filler and no later phone number equals it. When an earlier filler
+A flag, a setting word, a short number, a placeholder, or the name of an
+address header that stays under a name hint (see
+[Name hints](#name-hints)) counts as taken in such a column too: no later
+filler and no later phone number equals it. When an earlier filler
 or phone number of the run already equals it, the value does not stay: it
 gets a replacement, or a filler where that one does not fit, and it is
 counted. This happens only with a filler in a column as short as the
 value, such as `no` in a `char(2)`, or with `0` and `1` under a phone
-hint.
+hint. A flag with no digit under a phone hint, such as `no`, stays there
+also when a filler equals it, as that hint replaces only digits, unless it
+equals the login or another value of a known user.
 
 With `--strict`, each non-empty string, hex, or bit value of such a
 column that no rule names gets a filler of its own instead of an empty
@@ -247,9 +250,9 @@ prevent, require, show, use, and validation. These words never stop
 the hint of a name whose kind is a secret or an address part:
 default_password, hide_my_site_password, api_key_override,
 secret_key_only, default_address, and hide_address are emptied, and so
-is woocommerce_default_customer_address, which holds a choice such as
-geolocation. Only a flag stays there, such as the yes or no of
-woocommerce_registration_generate_password, the settings of a form
+is acme_default_customer_address, which can hold a choice such as
+geolocation. Only these stay there: a flag, such as the yes or no of
+acme_registration_generate_password, the settings of a form
 field definition, and the schedules and types of images of
 [Schedules of events and types of image sizes](#schedules-of-events-and-types-of-image-sizes).
 Words that come before a field of data, such as send in send_to_email
@@ -331,17 +334,21 @@ when it is the whole value:
 - under an email or IP hint only, a placeholder: one name in single or
   double braces, such as {admin_email} or {{admin_email}}. The name starts
   with a letter A to Z, in either case, and holds only such letters,
-  digits, and the characters _ - . and :. A placeholder in which a
-  detector finds an email, an IP address, a phone number, or a key does
-  not stay;
+  digits, and the characters _ - . and :. It has at most 5 digits, and no
+  point between two digits, so {v93.184.216.34}, {tel:3471234567}, and a
+  hash in braces do not stay. Nor does a placeholder in which a detector
+  finds an email, an IP address, a phone number, or a key. Under an IP
+  hint, a placeholder of 4 characters, such as {ab}, does not stay either,
+  but for {ip}: it can be an IP address stored as 4 raw bytes;
 - under an IP hint only, the name of a server variable or a request
-  header that carries the visitor's address, of the list in
-  [Names of address headers](#names-of-address-headers), such as
-  REMOTE_ADDR or X-Real-IP.
+  header that carries the visitor's address, such as REMOTE_ADDR,
+  HTTP_X_REAL_IP, or X-Real-IP (see
+  [Names of address headers](#names-of-address-headers)).
 
 A flag and a setting word stay only in lower case and with no space
 around them, as No and On are also surnames. Every other value under a
-hint gets the replacement of its kind: a longer number, a text that holds
+hint gets the replacement of its kind, which under a phone hint changes
+only the digits: a longer number, a text that holds
 such a form and more, and a placeholder in another form, such as
 [your-email] or %email%. Only the settings of a form field definition,
 the schedules of events, and the types of image sizes stay whatever
@@ -350,16 +357,18 @@ their form is (see
 and
 [Schedules of events and types of image sizes](#schedules-of-events-and-types-of-image-sizes)).
 A flag stays also when it equals the login or another value of a known
-user, such as the login 1. A setting word, a short number, or a placeholder
-that equals such a value gets that user's replacement first, but not under
-a secret or an address hint. A setting word that is also one of the
+user, such as the login 1. A setting word, a short number, a placeholder,
+or the name of an address header that equals such a value gets that user's
+replacement first. A setting word that is also one of the
 [common words](#common-words), such as default, gets it only in a field that
 names a user: under an email or IP hint in any other field, it stays.
 
 An IP address can be stored as 4 raw bytes, and these can be the same
-bytes as a setting: 49.50.51.52 is stored as the text 1234. Under an IP
-hint, such an address stays (see
-[What the sweep does not find](#what-the-sweep-does-not-find)).
+bytes as a setting of 4 characters. Under an IP hint, such an address
+stays when the setting is a flag, a setting word, a number, or {ip}:
+49.50.51.52 is stored as the text 1234, and it stays. It is replaced when
+the setting is any other placeholder: 123.97.98.125 is stored as the text
+{ab} (see [What the sweep does not find](#what-the-sweep-does-not-find)).
 
 ## Setting words
 
@@ -430,11 +439,27 @@ as the index in a list, does not count, and the next name around it does.
 Where the run knows no name, as for a column that the dump does not name,
 the value gets the replacement of the user.
 
+In a key and value table without a rule, such as a plugin's table or the
+postmeta table of another prefix in a run with --prefix, the key of the row
+names the value too: in a row with the key user_login, a common word gets
+the replacement of the user. This holds for these pairs of columns:
+option_name and option_value, meta_key and meta_value, key and value, and
+name and value, in any mix of capital and small letters, and only when the
+key comes before the value in the row. Inside a serialized or a JSON value,
+the nearest name still decides: under the key user_login, a string of a
+list gets the replacement, and a string named kind stays. The key gives the
+value no name hint in these tables: only the name of its column does. The
+options and sitemeta tables of another prefix are swept with the name of
+the key instead, for the name hints too (see the start of this page).
+
 These are the common words. None of them is a given name or a surname of
-the name lists of the three locales. Common words that are also a common
-name in another language are not on the list, such as post, a surname in
-Dutch, and sales, one in Portuguese, so such a login is replaced in every
-field.
+the name lists of the three locales, so page, a surname there, is not on
+the list. Three more names are left out: post, a surname in Dutch, sales,
+one in Portuguese, and dev, a given name. So a login that is one of these
+four is matched in the same fields as any other login. But some words of
+the list, such as link, are also names of persons in other languages. A
+login or a display name that is such a word stays in a field that names no
+user.
 
 - Roles in English: `admin`, `administrator`, `superadmin`, `sysadmin`,
   `root`, `webmaster`, `hostmaster`, `postmaster`, `owner`, `manager`,
@@ -480,7 +505,7 @@ field.
   `template`, `module`, `system`, `server`, `database`, `backup`,
   `update`, `cron`, `cache`, `cookie`, `cookies`, `session`, `token`,
   `api`, `app`, `cms`, `crm`, `ftp`, `smtp`, `wordpress`, `woocommerce`,
-  `test`, `tests`, `demo`, `example`, `staging`, `development`, `dev`,
+  `test`, `tests`, `demo`, `example`, `staging`, `development`,
   `sandbox`, `temp`, `import`, `export`, `download`, `upload`.
 - Italian: `amministrazione`, `amministratore`, `segreteria`,
   `segretaria`, `contabilita`, `contabilità`, `stampa`, `ufficio`,
@@ -546,41 +571,39 @@ of the header to read, under a name such as ip_header. This name is a
 setting and no address, so it stays as it is under an IP hint, as the
 whole value (see
 [Values that stay under a hint](#values-that-stay-under-a-hint)). An IP
-address there is replaced, and so is a name that is not on this list.
+address there is replaced, and so is a name in any other form than these
+three:
 
-PHP keeps the address of the connection in the server variable
-`REMOTE_ADDR`, and each header under a name of its own. The names stay in
-these forms:
+- the name that PHP gives a request header in $_SERVER, such as
+  HTTP_X_REAL_IP for X-Real-IP: each name that starts with HTTP_ and a
+  capital letter and then holds only capital letters, digits, and _. There
+  is no list of these names, as a plugin can store the name of any header
+  that holds the address. A name in which a detector finds something, such as a phone
+  number, does not stay;
+- a server variable that is no request header, only as it is written here,
+  in capital letters: `REMOTE_ADDR`, the address of the connection, and
+  `SUCURI_RIP`, which the firewall of Sucuri sets;
+- a request header of the list below, in any mix of capital and small
+  letters, such as x-real-ip, as the name of a header has no case. Another
+  name with hyphens is replaced, as Anna-Maria has the same form.
 
-- a name in PHP only as this list writes it, in capital letters;
-- a header in any mix of capital and small letters, such as x-real-ip, as
-  the name of a header has no case.
+These are the request headers:
 
-| Request header | Name in PHP |
-|---|---|
-| `X-Forwarded-For` | `HTTP_X_FORWARDED_FOR` |
-| `X-Forwarded` | `HTTP_X_FORWARDED` |
-| `Forwarded-For` | `HTTP_FORWARDED_FOR` |
-| `Forwarded` | `HTTP_FORWARDED` |
-| `X-Real-IP` | `HTTP_X_REAL_IP` |
-| `Client-IP` | `HTTP_CLIENT_IP` |
-| `X-Client-IP` | `HTTP_X_CLIENT_IP` |
-| `X-Cluster-Client-IP` | `HTTP_X_CLUSTER_CLIENT_IP` |
-| `True-Client-IP` | `HTTP_TRUE_CLIENT_IP` |
-| `CF-Connecting-IP` | `HTTP_CF_CONNECTING_IP` |
-| `CF-Connecting-IPv6` | `HTTP_CF_CONNECTING_IPV6` |
-| `Fastly-Client-IP` | `HTTP_FASTLY_CLIENT_IP` |
-| `CloudFront-Viewer-Address` | `HTTP_CLOUDFRONT_VIEWER_ADDRESS` |
-| `X-Azure-ClientIP` | `HTTP_X_AZURE_CLIENTIP` |
-| `X-Sucuri-ClientIP` | `HTTP_X_SUCURI_CLIENTIP` |
-| `Incap-Client-IP` | `HTTP_INCAP_CLIENT_IP` |
+- Common names: `X-Forwarded-For`, `X-Forwarded`, `Forwarded-For`,
+  `Forwarded`, `X-Original-Forwarded-For`, `X-Real-IP`, `Client-IP`,
+  `X-Client-IP`, `X-Cluster-Client-IP`, `True-Client-IP`.
+- Names of one CDN, host, or firewall: `CF-Connecting-IP`,
+  `CF-Connecting-IPv6`, `Fastly-Client-IP`, `CloudFront-Viewer-Address`,
+  `Fly-Client-IP`, `DO-Connecting-IP`, `X-Vercel-Forwarded-For`,
+  `X-Azure-ClientIP`, `X-Azure-SocketIP`, `X-Sucuri-ClientIP`,
+  `Incap-Client-IP`.
 
 An IPv6 address can be stored as 16 raw bytes, and some of these names,
 such as CF-Connecting-IP, have 16 characters. No public address has the
 same bytes as such a name: public IPv6 addresses start with 2 or 3 in
 hexadecimal, and these names, which start with a letter, would start with
-4, 5, 6, or 7. No name of the list has 4 characters, the length of an
-IPv4 address in raw bytes.
+4, 5, 6, or 7. No name in one of the three forms has 4 characters, the
+length of an IPv4 address in raw bytes.
 
 ## Settings of a form field definition
 
@@ -619,21 +642,31 @@ a field that is not required has a required flag too.
 
 When a setting of the list holds a list, as WooCommerce stores the
 validations and the CSS classes of a checkout field, each string of that
-list stays too. A list is an array whose keys are all integers. The
-strings of a list inside that list, and those of an array with names of
-its own, get the replacement of the hint.
+list stays too. A list is an array whose keys are all integers. The same
+holds when the setting holds the list as text, serialized or JSON, such as
+the text ["form-row-wide"] in class. The strings of a list inside that
+list, and those of an array with names of its own, get the replacement of
+the hint, also when they are stored as text.
 
 Every other string of a definition gets the replacement of the hint: the
 default value, the options of a choice field, and each name that is not
-on the list. Some of these names are settings too, such as the name, the
+on the list. Only a value that the hint leaves in every place stays there
+too, such as a default value that is a flag, or one that is a setting word
+under an email or IP hint (see
+[Values that stay under a hint](#values-that-stay-under-a-hint)). Some of
+the names that are not on the list are settings too, such as the name, the
 title, the description, and the instructions of a field, but in other
 data they can hold what a person typed.
 
 A setting that stays is swept as a value under a name with no hint. So an
 email address, a phone number, a public IP address, or a key that the site
-owner typed in a label is still replaced or cut out, and a whole value
-that equals a value of a known user gets that user's replacement, but for
-a flag under a hint and a [common word](#common-words).
+owner typed in a label is still replaced or cut out. What no detector
+finds stays, also under a phone or an email hint: a phone number in digits
+only, and an email address at a domain in letters outside ASCII. A whole
+value that equals a value of a known user gets that user's replacement, but
+for a flag under a hint and a [common word](#common-words). In a value that
+a rule keeps, no known user is matched, so a setting that equals such a
+value stays there.
 
 ## Schedules of events and types of image sizes
 
@@ -648,12 +681,14 @@ hint, a secret and an address one included:
   schedule of the site's own. An event sits under a time, a hook, and the
   digest of its arguments (32 hexadecimal digits). Its arguments, `args`,
   still get the replacement of the hint, also one that is named
-  `schedule`;
+  `schedule`, but for a value that the hint leaves in every place, such as
+  a flag (see
+  [Values that stay under a hint](#values-that-stay-under-a-hint));
 - the `mime-type` of each image size, such as `image/jpeg`, in two
   postmeta keys: in `_wp_attachment_metadata`, the sizes under `sizes`,
   and in `_wp_attachment_backup_sizes`, the sizes that an image had before
   an edit in WordPress. Every other string of a size still gets the
-  replacement of the hint.
+  replacement of the hint, but for the same values.
 
 This holds only in a serialized value, as WordPress stores these. It holds
 in each table without a rule too, such as the options and postmeta tables
@@ -724,7 +759,8 @@ hex and bit literals, and the last one:
 - a login or a display name that is one of the
   [common words](#common-words), such as `info` or `marketing`, in a field
   whose name does not name a user, such as `created_by` or `display_name`,
-  and that no name hint covers;
+  and that no name hint covers. In some key and value tables, the key of
+  the row is such a name too (see [Common words](#common-words));
 - keys and passwords without a provider prefix that the Betterleaks
   rules know, such as the secrets of PayPal or reCAPTCHA, unless a name
   hint covers their field: no rule looks for random-looking strings,
@@ -743,31 +779,39 @@ hex and bit literals, and the last one:
   `billing_phone` or `N/A`: a phone hint replaces only the digits of a
   value, with a number of the same shape, so such a value stays as it
   is, as a flag such as `on` under a `phone` key does;
+- a flag (`yes`, `no`, `on`, `off`, `true`, `false`, `0`, or `1`) under
+  every name hint. It stays also when it is data, such as a password that
+  is `1`;
 - a value under an email or IP hint that has the form of a setting: a
   word of [Setting words](#setting-words), a number of 1 to 5 digits, or a
   placeholder such as `{admin_email}`. It stays also when it is data, such
-  as a customer number of 5 digits in a field named `email`. The same goes
-  for an IP address stored as 4 raw bytes that are also the text of such a
-  setting or of a flag: `1234` is the address `49.50.51.52`, and `none`
-  is `110.111.110.101`. The name of an address header, which stays under
-  an IP hint, is never data (see
+  as a customer number of 5 digits in a field named `email`, or a name in
+  braces with a point, `{ann.example}`;
+- an IP address stored as 4 raw bytes, under an IP hint, when these bytes
+  are also the text of a flag, a setting word, a number, or `{ip}`: `1234`
+  is the address `49.50.51.52`, and `none` is `110.111.110.101`. The name
+  of an address header, which stays under an IP hint too, never has the
+  bytes of a public IP address (see
   [Names of address headers](#names-of-address-headers));
 - the settings of a form field definition under a name hint, such as its
   label, its placeholder, and its CSS classes, but for what a detector
-  finds in them and a known user's whole value. They stay also when the
-  site owner typed a name or a password there. The same goes for each
+  finds in them and, outside of a value that a rule keeps, a known user's
+  whole value. They stay also when the site owner typed a name, a
+  password, a phone number in digits only, or an email address at a domain
+  in letters outside ASCII there. The same goes for each
   array with these names that is no form field, such as an entry with a
   `type`, a `label`, and a `required` flag (see
   [Settings of a form field definition](#settings-of-a-form-field-definition));
 - the schedule of an event and the type of an image size under a name
-  hint, whatever they hold, but for what a detector finds in them and a
-  known user's whole value (see
+  hint, whatever they hold, but for what a detector finds in them and,
+  outside of a value that a rule keeps, a known user's whole value (see
   [Schedules of events and types of image sizes](#schedules-of-events-and-types-of-image-sizes));
 - the letters outside ASCII at the start of an email's name: in
   `jörg@mail.de`, the address from `rg` on is replaced, and `jö`
   stays;
 - email addresses with a domain in letters outside ASCII
-  (`jo@müller.de`);
+  (`jo@müller.de`), unless a name hint other than a phone one covers their
+  field;
 - hex and bit literals (`0x...`, `b'...'`), such as a blob that
   `mysqldump --hex-blob` or phpMyAdmin writes as hex: kept as they are,
   and emptied with `--strict` in a column that no rule names (in a
@@ -805,11 +849,12 @@ no rules for:
   a rule keeps included (post content, kept options, and the `meta` of
   signups). There, another plugin's merge tag that is a whole value in
   braces, such as `{admin_email}`, stays under an email or IP hint (see
-  [Values that stay under a hint](#values-that-stay-under-a-hint)). It is
-  emptied or replaced under every other hint but a phone one, and so is a
-  merge tag in another form, or one with other text around it, also under
-  an email or IP hint, unless it is a setting of a form field definition
-  (see
+  [Values that stay under a hint](#values-that-stay-under-a-hint)). Under a
+  phone hint, only the digits of a merge tag change, so `{field_3}` gets
+  another digit and `{admin_email}` stays. Under every other hint, a merge
+  tag is emptied or replaced, and so is one in another form, or one with
+  other text around it, under an email or IP hint, unless it is a setting
+  of a form field definition (see
   [Settings of a form field definition](#settings-of-a-form-field-definition)).
   The form packs name the fields of their
   notifications (see

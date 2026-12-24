@@ -42,7 +42,7 @@ func TestWalkGivesEachStringTheMarksOfItsNameAndItsGroup(t *testing.T) {
 			var own, group uint8
 			v := rewrite.Visitor{
 				Mark:   func(name []byte) uint8 { return bits[string(name)] },
-				Marked: func(o, g uint8) { own, group = o, g },
+				Marked: func(h rewrite.Holder) { own, group = h.Own, h.Group },
 				Leaf: func(_ []string, old []byte) []byte {
 					got[string(old)] = fmt.Sprintf("%d/%d", own, group)
 					return old

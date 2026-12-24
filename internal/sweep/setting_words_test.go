@@ -1,8 +1,6 @@
 package sweep_test
 
 import (
-	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"testing"
@@ -17,15 +15,8 @@ import (
 // a common login or mailbox name, or a given name or surname of a shipped
 // name list, compared without case and accents.
 func TestTheSettingWordsAreThoseOfTheDocsAndHoldNoName(t *testing.T) {
-	page, err := os.ReadFile(filepath.Join("..", "..", "docs", "sweep.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	words := slices.Sorted(slices.Values(sweep.SettingWords()))
-	listed := slices.Sorted(slices.Values(testutil.DocsList(page, testutil.SettingWordsHeading)))
-	if !slices.Equal(words, listed) {
-		t.Errorf("the setting words of docs/sweep.md %q differ from the sweep's %q", listed, words)
-	}
+	words := sweep.SettingValues()
+	checkDocsList(t, testutil.SettingWordsHeading, words)
 	not := map[string]string{}
 	for _, l := range testutil.Locales {
 		for _, n := range append(pseudo.GivenNames(pseudo.Locale(l)), pseudo.Surnames(pseudo.Locale(l))...) {
@@ -38,10 +29,7 @@ func TestTheSettingWordsAreThoseOfTheDocsAndHoldNoName(t *testing.T) {
 	for _, w := range []string{"admin", "info", "support", "sales"} {
 		not[w] = "a common login or mailbox name"
 	}
-	for i, w := range words {
-		if i > 0 && words[i-1] == w {
-			t.Errorf("the setting word %q is listed twice", w)
-		}
+	for _, w := range words {
 		if why, ok := not[testutil.LoginForm(w)]; ok {
 			t.Errorf("the setting word %q is %s", w, why)
 		}
@@ -59,6 +47,20 @@ func TestSweepReplacesAPlaceholderThatHoldsAnAddressOrAKey(t *testing.T) {
 		} {
 			checkReplaced(t, s, gen, h, v)
 		}
+	}
+}
+
+// Q-019.AC-02 (D-19): under an IP hint, a placeholder of 4 characters is
+// replaced, as its bytes can be an IPv4 address, but {ip} stays; one of
+// another length, and each under an email hint, stays.
+func TestSweepReplacesAPlaceholderOfFourBytesUnderAnIPHint(t *testing.T) {
+	s, gen := newSweeper(t, pseudo.Realistic, "placeholders of 4 bytes")
+	for _, v := range []string{"{ab}", "{IP}", "{a1}"} {
+		checkReplaced(t, s, gen, ipHint, v)
+		checkKept(t, s, emailHint, v)
+	}
+	for _, v := range []string{"{ip}", "{{ip}}", "{a}", "{abc}", "{{a}}"} {
+		checkKept(t, s, ipHint, v)
 	}
 }
 

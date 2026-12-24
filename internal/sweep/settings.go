@@ -4,6 +4,8 @@ import (
 	"crypto/sha256"
 	"slices"
 	"strings"
+
+	"github.com/stefanoginella/wanonymizer/internal/pseudo"
 )
 
 // The values that have the form of a setting (Q-019 AC-01, AC-02): they
@@ -13,7 +15,8 @@ import (
 // the name of a request header, which has no case, is compared without it.
 
 // flags are the values that stay under every name hint, a secret and an
-// address one included (Q-019 D-02).
+// address one included (Q-019 D-02), also where they equal a value of a
+// known user (D-12) or no hint applies to the value (Field.NoHint).
 var flags = map[string]bool{
 	"yes": true, "no": true, "on": true, "off": true,
 	"true": true, "false": true, "0": true, "1": true,
@@ -77,13 +80,14 @@ var isSettingValue = func() map[string]bool {
 	return m
 }()
 
-// SettingWords returns the setting words, which stay under an email or
+// SettingValues returns the setting words, which stay under an email or
 // IP hint (Q-019 AC-01). docs/sweep.md prints the same list.
-func SettingWords() []string { return slices.Clone(settingValues[:]) }
+func SettingValues() []string { return slices.Clone(settingValues[:]) }
 
-// remoteAddr is the server variable of PHP that holds the address of the
-// connection. It is no request header.
-const remoteAddr = "REMOTE_ADDR"
+// serverAddresses are the server variables of PHP, other than those of the
+// request headers, that hold the visitor's address: the one of the
+// connection, and the one that the firewall of Sucuri sets.
+var serverAddresses = [...]string{"REMOTE_ADDR", "SUCURI_RIP"}
 
 // addressHeaders are the request headers that carry the visitor's
 // address, set by a proxy, a CDN, or a firewall. Security and login
@@ -92,75 +96,76 @@ const remoteAddr = "REMOTE_ADDR"
 // with a letter, as no public IPv6 address in raw bytes does.
 var addressHeaders = [...]string{
 	"X-Forwarded-For", "X-Forwarded", "Forwarded-For", "Forwarded",
-	"X-Real-IP", "Client-IP", "X-Client-IP", "X-Cluster-Client-IP",
-	"True-Client-IP", "CF-Connecting-IP", "CF-Connecting-IPv6",
-	"Fastly-Client-IP", "CloudFront-Viewer-Address", "X-Azure-ClientIP",
-	"X-Sucuri-ClientIP", "Incap-Client-IP",
+	"X-Original-Forwarded-For", "X-Real-IP", "Client-IP", "X-Client-IP",
+	"X-Cluster-Client-IP", "True-Client-IP", "CF-Connecting-IP",
+	"CF-Connecting-IPv6", "Fastly-Client-IP", "CloudFront-Viewer-Address",
+	"Fly-Client-IP", "DO-Connecting-IP", "X-Vercel-Forwarded-For",
+	"X-Azure-ClientIP", "X-Azure-SocketIP", "X-Sucuri-ClientIP",
+	"Incap-Client-IP",
 }
 
-// phpName returns the name that PHP gives a request header in $_SERVER:
-// HTTP_X_REAL_IP for X-Real-IP.
-func phpName(header string) string {
-	return "HTTP_" + strings.ToUpper(strings.ReplaceAll(header, "-", "_"))
-}
-
-// phpAddressNames holds the names in $_SERVER, as PHP writes them, and
-// lowerAddressHeaders the entries of addressHeaders in lower case.
-var phpAddressNames, lowerAddressHeaders = func() (php, lower map[string]bool) {
-	php, lower = map[string]bool{remoteAddr: true}, map[string]bool{}
-	for _, h := range addressHeaders {
-		php[phpName(h)], lower[strings.ToLower(h)] = true, true
+// isAddressName holds the entries of serverAddresses, and those of
+// addressHeaders in lower case.
+var isAddressName = func() map[string]bool {
+	m := map[string]bool{}
+	for _, v := range serverAddresses {
+		m[v] = true
 	}
-	return php, lower
+	for _, h := range addressHeaders {
+		m[pseudo.LowerASCII(h)] = true
+	}
+	return m
 }()
 
-// AddressHeaderNames returns the names that stay under an IP hint (Q-019
-// AC-02): REMOTE_ADDR, and each header as a request and as PHP writes it.
-// docs/sweep.md prints the same list.
-func AddressHeaderNames() []string {
-	out := []string{remoteAddr}
-	for _, h := range addressHeaders {
-		out = append(out, h, phpName(h))
-	}
-	return out
+// AddressHeaderNames returns the names that stay under an IP hint by a
+// fixed list (Q-019 AC-02): the server variables, and the headers as a
+// request writes them. docs/sweep.md prints the same list.
+func AddressHeaderNames() []string { return slices.Concat(serverAddresses[:], addressHeaders[:]) }
+
+// isAddressHeader reports whether v is a name of the fixed lists: a server
+// variable as PHP writes it, or a header in any case of its ASCII letters.
+func isAddressHeader(v string) bool {
+	return isAddressName[v] || isAddressName[pseudo.LowerASCII(v)]
 }
 
-// isAddressHeader reports whether v is the name of a server variable or
-// request header that carries the visitor's address: a name in $_SERVER
-// as PHP writes it, or a header's name in any case of its ASCII letters.
-func isAddressHeader(v string) bool {
-	if phpAddressNames[v] {
-		return true
-	}
-	for i := 0; i < len(v); i++ {
-		if !isLetter(v[i]) && !isDigit(v[i]) && v[i] != '-' {
-			return false
-		}
-	}
-	return lowerAddressHeaders[strings.ToLower(v)]
+// isRequestVariable reports whether v has the form of the name that PHP
+// gives a request header in $_SERVER, such as HTTP_X_REAL_IP: HTTP_, a
+// capital letter, then capital letters, digits, and _ only (Q-019 D-18). A
+// plugin can store any of them that holds the address.
+func isRequestVariable(v string) bool {
+	name, ok := strings.CutPrefix(v, "HTTP_")
+	return ok && name != "" && isUpper(name[0]) && strings.Trim(name, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") == ""
 }
 
 // staysSetting reports whether value, at f under a hint of kind, has a
-// form of a setting that this hint leaves as it is: a flag under each
-// kind; a setting word, a number of 1 to 5 digits, or a placeholder under
-// an email or IP hint (Q-019 D-01, D-02); and the name of an address
-// header under an IP hint. A placeholder in which a detector finds
-// something, such as an IP address in {ip:81.2.69.143}, does not stay.
-//
-// In a UNIQUE column the value counts as taken, so that no later filler
-// or phone number equals it. It does not stay there when an earlier one
-// of another original already equals it, as a kept IP address (keep).
+// form of a setting that this hint leaves as it is, but for a flag, which
+// stays under every hint (sweep): a setting word, a number of 1 to 5
+// digits, or a placeholder under an email or IP hint (Q-019 D-01); and the
+// name of an address header under an IP hint. A placeholder or a name in
+// which a detector finds something does not stay, nor does a placeholder
+// that can be an IPv4 address in 4 raw bytes, such as {ab}, but for {ip}
+// (Q-019 D-13, D-19).
 func (s *Sweeper) staysSetting(value string, f Field, kind hintKind) bool {
 	switch {
-	case flags[value]:
 	case kind != hintEmail && kind != hintIP:
 		return false
-	case kind == hintIP && isAddressHeader(value):
 	case isSettingValue[value], len(value) <= 5 && value != "" && digitCount(value) == len(value):
-	case isPlaceholder(value) && len(s.detect(value, f.Path)) == 0:
+	case kind == hintIP && isAddressHeader(value):
+	case kind == hintIP && isRequestVariable(value), isPlaceholder(value) && (kind != hintIP || len(value) != 4 || value == "{ip}"):
+		if len(s.detect(value, f.Path)) > 0 {
+			return false
+		}
 	default:
 		return false
 	}
+	return s.free(value, f, kind)
+}
+
+// free reports whether value, a setting at f under a hint of kind, can
+// stay there. In a UNIQUE column it then counts as taken, so that no later
+// filler or phone number equals it, and it cannot stay when an earlier one
+// of another original already equals it, as a kept IP address (keep).
+func (s *Sweeper) free(value string, f Field, kind hintKind) bool {
 	if !f.Unique {
 		return true
 	}
@@ -177,16 +182,25 @@ func (s *Sweeper) staysSetting(value string, f Field, kind hintKind) bool {
 const uniquePhone = "phone"
 
 // take records value, which a UNIQUE column keeps, as a replacement of
-// kind that its own original holds, and reports whether it is free: false
-// when another original holds it.
+// kind that its own original holds, and reports whether it stays: false
+// when an earlier replacement of another original holds it.
 func (s *Sweeper) take(kind, value string) bool {
-	_, ok := s.claim(kind, sha256.Sum256([]byte(kind+"\x00"+value)), func(int) (string, bool) { return value, true })
-	return ok
+	if s.issued == nil {
+		s.issued = map[string][sha256.Size]byte{}
+	}
+	key := kind + "\x00" + value
+	self := sha256.Sum256([]byte(key))
+	o, taken := s.issued[key]
+	if !taken {
+		s.issued[key] = self
+	}
+	return !taken || o == self
 }
 
 // isPlaceholder reports whether v is one name in single or double braces,
 // such as {admin_email}: a letter, then letters, digits, _, -, ., and :
-// (Q-019 D-06).
+// (Q-019 D-06), with at most 5 digits and no point between two of them, as
+// an IP address, a phone number, a hash, or a GUID has more (D-20).
 func isPlaceholder(v string) bool {
 	name, ok := inBraces(v)
 	if !ok {
@@ -195,11 +209,13 @@ func isPlaceholder(v string) bool {
 	if inner, double := inBraces(name); double {
 		name = inner
 	}
-	if name == "" || !isLetter(name[0]) {
+	if name == "" || !isLetter(name[0]) || digitCount(name) > 5 {
 		return false
 	}
 	for i := 1; i < len(name); i++ {
-		if c := name[i]; !isLetter(c) && !isDigit(c) && strings.IndexByte("_-.:", c) < 0 {
+		c := name[i]
+		if !isLetter(c) && !isDigit(c) && strings.IndexByte("_-.:", c) < 0 ||
+			c == '.' && isDigit(name[i-1]) && digitAt(name, i+1) {
 			return false
 		}
 	}

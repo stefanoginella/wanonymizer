@@ -136,6 +136,11 @@ type Field struct {
 	// (FieldSetting). It is swept as a value whose names hold no hint
 	// (Q-019 D-07), but a flag under a hint stays, as under every hint.
 	NoHint bool
+	// RowKey is the key of the value's row in a key and value table without
+	// a rule, "" for none. It names the value too, after its column, but
+	// only for the match of a common word with a known user (namesUser;
+	// Q-019 D-21): it gives no hint.
+	RowKey string
 }
 
 // Value sweeps one string value whose column, key, or field is name
@@ -164,11 +169,11 @@ func (s *Sweeper) Value(value, name string, limit int) (string, Counts) {
 // value, or a detector's span equal to an entry of the never list stays
 // as it is (Never; M-006 D-08).
 //
-// Under each hint, a value that has the form of a setting which that hint
-// leaves (staysSetting) stays as it is and is not counted (Q-019 AC-01).
-// With f.NoHint, no hint applies. A flag under a hint, and a common word
-// in a field that names no user, are not matched with a known user
-// (staysKnown; Q-019 AC-05).
+// Under each hint, a flag, and any other value that has the form of a
+// setting which that hint leaves (staysSetting), stays as it is and is not
+// counted (Q-019 AC-01): a flag before all else, also with f.NoHint, where
+// no hint applies. A common word in a field that names no user is not
+// matched with a known user (staysKnown; Q-019 AC-05).
 //
 // It returns the new value, every byte that no detector changed as it
 // is, and how many values each detector changed: 0 or 1 each. A
@@ -228,17 +233,15 @@ func (s *Sweeper) sweep(value string, f Field, again []span) (string, Counts) {
 	}
 	limit, u := f.Limit, f.Unique
 	kind, hinted := hintOfPath(f.Path)
-	if f.NoHint {
-		if hinted && flags[value] {
-			return value, Counts{}
-		}
-		hinted = false
+	if hinted && flags[value] && s.free(value, f, kind) {
+		return value, Counts{}
 	}
+	hinted = hinted && !f.NoHint
 	if hinted && (kind == hintSecret || kind == hintAddress) {
 		return s.hintedCounts(value, f, kind)
 	}
 	if !f.Kept {
-		if repl, ok := s.knownValue(value); ok && !staysKnown(value, f.Path, hinted) {
+		if repl, ok := s.knownValue(value); ok && !staysKnown(value, f) {
 			if s.isNever(value, f.Latin1) {
 				return value, Counts{Never: 1}
 			}
@@ -253,9 +256,6 @@ func (s *Sweeper) sweep(value string, f Field, again []span) (string, Counts) {
 		}
 	}
 	if hinted && kind == hintPhone {
-		if s.staysSetting(value, f, kind) {
-			return value, Counts{}
-		}
 		return s.phoneHinted(value, f.Path, limit, u, false, true, f.Latin1)
 	}
 	if hinted {
@@ -600,16 +600,7 @@ func (s *Sweeper) takeKept(value string, path []string) []span {
 // taken there, and reports whether it stays: false when an earlier
 // replacement of another original holds it (M-010 D-21).
 func (s *Sweeper) keep(a netip.Addr) bool {
-	if s.issued == nil {
-		s.issued = map[string][sha256.Size]byte{}
-	}
-	key := uniqueIP + "\x00" + a.String() // as the generator writes it, lower case
-	self := sha256.Sum256([]byte(key))
-	o, taken := s.issued[key]
-	if !taken {
-		s.issued[key] = self
-	}
-	return !taken || o == self
+	return s.take(uniqueIP, a.String()) // as the generator writes it, lower case
 }
 
 // phone returns the number of D-06 that replaces orig, read with the

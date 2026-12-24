@@ -18,11 +18,12 @@ import (
 // commonWords are the logins and display names that a value is matched
 // with only in a field that names a user (Q-019 D-04): roles,
 // departments, mailboxes, and settings. docs/sweep.md prints the same
-// list. No word is a given name or a surname of internal/pseudo, nor one
-// known as common in Italian, German, Dutch, or Portuguese, as such a
-// login would stay in the output: so no page, no post, a surname in
-// Dutch, and no sales, one in Portuguese. A word with an accent is a
-// second entry, for a display name.
+// list. No word is a given name or a surname of internal/pseudo, as such a
+// login would stay in the output: so no page. Nor are post, a surname in
+// Dutch, sales, one in Portuguese (Q-019 D-16), and dev, a given name, on
+// it. Some words that are, such as link, are names of persons in other
+// languages too, and such a login stays in a field that names no user. A
+// word with an accent is a second entry, for a display name.
 //
 //nolint:misspell // the words are of seven languages
 var commonWords = [...]string{
@@ -75,7 +76,7 @@ var commonWords = [...]string{
 	"module", "system", "server", "database", "backup", "update",
 	"cron", "cache", "cookie", "cookies", "session", "token", "api",
 	"app", "cms", "crm", "ftp", "smtp", "wordpress", "woocommerce",
-	"test", "tests", "demo", "example", "staging", "development", "dev",
+	"test", "tests", "demo", "example", "staging", "development",
 	"sandbox", "temp", "import", "export", "download", "upload",
 	// Italian.
 	"amministrazione", "amministratore", "segreteria", "segretaria",
@@ -169,23 +170,25 @@ var userWords = map[string]bool{
 }
 
 // staysKnown reports whether value, which equals a value of a known user,
-// is not matched with that user at path: a flag under a name hint, which
-// stays there (Q-019 D-12), and a common word in a field that names no
-// user. A name hint still covers the word (Q-019 D-10).
-func staysKnown(value string, path []string, hinted bool) bool {
-	if hinted && flags[value] {
-		return true
-	}
-	return (isCommonWord[strings.ToLower(value)] || isCommonWord[pseudo.LowerASCII(value)]) && !namesUser(path)
+// is not matched with that user at f: a common word in a field that names
+// no user. A name hint still covers the word (Q-019 D-10).
+func staysKnown(value string, f Field) bool {
+	return (isCommonWord[strings.ToLower(value)] || isCommonWord[pseudo.LowerASCII(value)]) && !namesUser(f)
 }
 
-// namesUser reports whether the field of a value at path names a user:
-// the nearest name that is no whole number, as the index of a list is,
-// holds a word of userWords (Q-019 D-08). A value with no such name, as
-// one of a column that the dump does not name, may sit in a user field,
-// so it counts as one: a miss would leak.
-func namesUser(path []string) bool {
-	for _, name := range slices.Backward(path) {
+// namesUser reports whether the field of a value at f names a user: the
+// nearest name that is no whole number, as the index of a list is, holds a
+// word of userWords (Q-019 D-08). f.RowKey is nearer than the column's
+// name, and farther than each name inside the value (D-21). A value with
+// no such name, as one of a column that the dump does not name, may sit in
+// a user field, so it counts as one: a miss would leak.
+func namesUser(f Field) bool {
+	names := f.Path
+	if f.RowKey != "" {
+		column := min(1, len(names))
+		names = slices.Concat(names[:column], []string{f.RowKey}, names[column:])
+	}
+	for _, name := range slices.Backward(names) {
 		if n := strings.TrimPrefix(name, "-"); n != "" && digitCount(n) == len(n) {
 			continue
 		}

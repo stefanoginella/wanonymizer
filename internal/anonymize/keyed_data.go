@@ -25,51 +25,74 @@ const (
 	attachmentBackup
 )
 
-// keyedRows holds, by keyedData, the key and the columns of its row.
-var keyedRows = [...]struct{ keyColumn, key, valueColumn string }{
-	cronOption:       {"option_name", "cron", "option_value"},
-	attachmentData:   {"meta_key", "_wp_attachment_metadata", "meta_value"},
-	attachmentBackup: {"meta_key", "_wp_attachment_backup_sizes", "meta_value"},
+// keyValueColumns are the names of the two columns of a table that hold a
+// row's key and its value: those of WordPress, and two short pairs that
+// plugins use. docs/sweep.md prints the same pairs.
+var keyValueColumns = [...]struct{ key, value string }{
+	{"option_name", "option_value"},
+	{"meta_key", "meta_value"},
+	{"key", "value"},
+	{"name", "value"},
+}
+
+// keyedRows holds, by keyedData, the key column and the key of its row.
+var keyedRows = [...]struct{ column, key string }{
+	cronOption:       {"option_name", "cron"},
+	attachmentData:   {"meta_key", "_wp_attachment_metadata"},
+	attachmentBackup: {"meta_key", "_wp_attachment_backup_sizes"},
 }
 
 // keyedDataOf returns the keyedData of the value of a row whose column
 // named column holds key.
 func keyedDataOf(column string, key []byte) keyedData {
 	for d := cronOption; int(d) < len(keyedRows); d++ {
-		if string(key) == keyedRows[d].key && strings.EqualFold(column, keyedRows[d].keyColumn) {
+		if string(key) == keyedRows[d].key && strings.EqualFold(column, keyedRows[d].column) {
 			return d
 		}
 	}
 	return 0
 }
 
-// keyedRow returns the keyedData of the value of the current row, whose key
-// is in the column of position keyCol, -1 for none.
-func (r *run) keyedRow(keyCol int) keyedData {
-	if keyCol < 0 {
-		return 0
-	}
-	return keyedDataOf(r.cols[keyCol].name, r.row.keyName)
+// rowData is what a row's key says of its value.
+type rowData struct {
+	keyedData
+	// key is the key, in a table without a rule, where the value is swept
+	// with the name of its column (sweep.Field.RowKey); else "".
+	key string
 }
 
-// sweptData returns the keyedData of tok, a value of the column named
-// column in a row of a table without a rule, such as the postmeta table of
-// another prefix in a --prefix run. It takes the values of each row in
-// order, as it learns the key before the value: a value that comes before
-// its key is no keyedData.
-func (r *run) sweptData(tok dump.Token, column string) keyedData {
+// keyedRow returns the rowData of the value of the current row, which is
+// swept with the name of its key, in the column of position keyCol, -1 for
+// none.
+func (r *run) keyedRow(keyCol int) rowData {
+	if keyCol < 0 {
+		return rowData{}
+	}
+	return rowData{keyedData: keyedDataOf(r.cols[keyCol].name, r.row.keyName)}
+}
+
+// sweptData returns the rowData of tok, a value of the column named column
+// in a row of a table without a rule, such as the postmeta table of another
+// prefix in a --prefix run. It takes the values of each row in order, as it
+// learns the key before the value: a value that comes before its key has
+// none.
+func (r *run) sweptData(tok dump.Token, column string) rowData {
 	if tok.Column == 0 {
-		r.rowData = 0
+		r.rowData, r.rowValue = rowData{}, ""
 	}
-	if strings.EqualFold(column, "option_name") || strings.EqualFold(column, "meta_key") {
-		r.rowData = 0
-		if tok.Type == dump.TokString {
-			r.rowData = keyedDataOf(column, tok.Decode())
+	for _, c := range keyValueColumns {
+		if !strings.EqualFold(column, c.key) {
+			continue
 		}
-		return 0
+		r.rowData, r.rowValue = rowData{}, c.value
+		if tok.Type == dump.TokString {
+			key := tok.Decode()
+			r.rowData = rowData{keyedDataOf(column, key), string(key)}
+		}
+		return rowData{}
 	}
-	if r.rowData == 0 || !strings.EqualFold(column, keyedRows[r.rowData].valueColumn) {
-		return 0
+	if r.rowValue == "" || !strings.EqualFold(column, r.rowValue) {
+		return rowData{}
 	}
 	return r.rowData
 }

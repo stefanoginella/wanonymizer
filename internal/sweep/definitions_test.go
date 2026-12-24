@@ -1,8 +1,6 @@
 package sweep_test
 
 import (
-	"os"
-	"path/filepath"
 	"slices"
 	"testing"
 
@@ -15,18 +13,8 @@ import (
 // form field definition are those of docs/sweep.md, each once, and none is
 // a name that can hold an answer, a default value, a choice, or a secret.
 func TestTheFieldSettingsAreThoseOfTheDocsAndHoldNoAnswer(t *testing.T) {
-	page, err := os.ReadFile(filepath.Join("..", "..", "docs", "sweep.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	names := slices.Sorted(slices.Values(sweep.FieldSettings()))
-	listed := slices.Sorted(slices.Values(testutil.DocsList(page, testutil.FieldSettingsHeading)))
-	if !slices.Equal(names, listed) {
-		t.Errorf("the field settings of docs/sweep.md %q differ from the sweep's %q", listed, names)
-	}
-	if len(slices.Compact(slices.Clone(names))) != len(names) {
-		t.Errorf("a field setting is listed twice: %q", names)
-	}
+	names := sweep.FieldSettings()
+	checkDocsList(t, testutil.FieldSettingsHeading, names)
 	for _, n := range []string{
 		"default", "default_value", "value", "values", "answer", "key", "options", "choices", "content", "name",
 		"id", "title", "description", "instructions", "message",

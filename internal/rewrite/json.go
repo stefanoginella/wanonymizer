@@ -98,7 +98,7 @@ func RewriteJSONWith(value []byte, rules []Rule, v Visitor) ([]byte, error) {
 	if err := s.top(); err != nil {
 		return nil, err
 	}
-	s = &jsonScan{src: value, visit: v.Leaf, visitASCII: v.LeafASCII, key: v.Key, marks: s.marks.second(v.Marked)}
+	s = &jsonScan{src: value, visit: v.Leaf, visitASCII: v.LeafASCII, key: v.Key, marks: s.marks.second(v.Marked, v.At)}
 	s.setRules(rules)
 	s.walk = v.Leaf != nil || v.LeafASCII != nil || len(s.rules) > 0
 	if err := s.top(); err != nil {
@@ -710,7 +710,7 @@ func (s *jsonScan) leaf(path []string, t jsonString) {
 	}
 	old := s.decode(t)
 	if s.marks.marked != nil {
-		s.marks.marked(s.marks.at.own, s.marks.at.group)
+		s.marks.marked(s.marks.at)
 	}
 	var nb []byte
 	ascii := false
