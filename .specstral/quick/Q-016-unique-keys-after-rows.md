@@ -65,8 +65,8 @@ quick
 | F-18 | Low | low | no | spec/intent | internal/dump/alter.go:150 | ac-not-met: a key in `ADD ( ... )` is not read; no dump tool is known to write it | listed, B-121 |
 | F-19 | Low | high | yes | correctness | internal/anonymize/anonymize.go:2815 | edge-path: a string inside a ruled value of a key-value row is swept with no look at a unique key on the value column; so are an unreadable form entry value (forms.go) and an unreadable string in a field that a rule keeps | listed |
 | F-20 | Low | medium | no | simplicity | internal/sweep/prefixroom.go:18 | unneeded-code: the packed record of a prefix room | listed (+3 more Low: a placeholder length in reader.go:1704, and 2 on repeated helpers in AC test files, which stay as committed) |
-| F-21 | Medium | high | no | security | internal/anonymize/anonymize.go:483 | resource-exhaustion: the first pass keeps each key column that an ALTER TABLE names, also of dropped tables and of columns that the table does not have, with no cap in all; a 219 KB gzip dump takes 1,324 MB (21 MB at the base) | confirmed; to fix in round 2 |
-| F-22 | Medium | high | no | correctness | internal/sweep/fillerroom.go:96 | crash: with `--strict`, the search for a free filler never ends when the last free one of a short column is a `KeyFiller` filler (13 of 30 runs hang with 20 values in each of two char(1) columns) | confirmed; to fix in round 2 |
+| F-21 | Medium | high | no | security | internal/anonymize/anonymize.go:483 | resource-exhaustion: the first pass keeps each key column that an ALTER TABLE names, also of dropped tables and of columns that the table does not have, with no cap in all; a 219 KB gzip dump takes 1,324 MB (21 MB at the base) | fixed in d68783b (red: 4 of 4 cases, peak heap 98 to 106 MB, limit 64 MB) |
+| F-22 | Medium | high | no | correctness | internal/sweep/fillerroom.go:96 | crash: with `--strict`, the search for a free filler never ends when the last free one of a short column is a `KeyFiller` filler (13 of 30 runs hang with 20 values in each of two char(1) columns) | fixed in 0f20be9 (red: 2 of 2 cases do not end within 5 s) |
 
 ## Decisions
 
