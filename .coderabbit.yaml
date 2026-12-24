@@ -45,8 +45,9 @@ reviews:
     - path: "internal/packs/**"
       instructions: |
         Loader of the rule packs. It decodes the packs and matches them to
-        the tables of a dump. A table, column, or key that it fails to
-        match leaks: look for names that get no rule or the wrong rule.
+        the tables of a dump. A table, column, or key that a pack rules,
+        and that the loader fails to match, can leak: look for names that
+        a pack rules but that get no rule or the wrong rule.
     - path: ".github/workflows/**"
       instructions: |
         CI and release for a binary that runs on raw personal data. Check

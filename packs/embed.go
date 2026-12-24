@@ -1,6 +1,7 @@
 // Package packs embeds the YAML files of the built-in rule packs, which
 // lie in this folder because Go embeds no file from outside the folder of
-// the Go file. The code that loads them is in internal/packs.
+// the Go file. The code that loads them is in internal/packs. This
+// package is for this module only, and it can change in any release.
 package packs
 
 import "embed"

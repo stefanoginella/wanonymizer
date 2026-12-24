@@ -1,11 +1,11 @@
 // Package anonymize runs one anonymization: it reads the dump's tokens
-// from internal/dump, matches each table to its rules through packs,
-// asks internal/pseudo for the replacements, rewrites the fields of
-// serialized values through internal/rewrite, removes the rows of keys
-// that a rule removes, sweeps through internal/sweep every string value
-// that leaves the run without a rule or that a rule keeps (M-004 D-01),
-// counts into internal/report, and writes the result through
-// internal/dump.
+// from internal/dump, matches each table to its rules through
+// internal/packs, asks internal/pseudo for the replacements, rewrites
+// the fields of serialized values through internal/rewrite, removes the
+// rows of keys that a rule removes, sweeps through internal/sweep every
+// string value that leaves the run without a rule or that a rule keeps
+// (M-004 D-01), counts into internal/report, and writes the result
+// through internal/dump.
 //
 // The sweep checks the rows of the tables without a rule and of the keys
 // without a rule, which stay, the columns that no rule names, and the

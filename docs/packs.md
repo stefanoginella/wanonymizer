@@ -1446,7 +1446,8 @@ request. This section tells how the packs load together.
 
 A pack is the same YAML as a config file: `format: 1`, and at least one
 table. The built-in packs live in [`packs/`](../packs/), embedded in the
-binary, and load in a fixed order that the code lists: `core.yaml`
+binary, and load in a fixed order, that of the list `builtinPacks` in
+[`internal/packs/packs.go`](../internal/packs/packs.go): `core.yaml`
 first, then `woocommerce.yaml`, then the packs of the WooCommerce
 extensions, then the packs of the form plugins (see
 [The built-in packs](#the-built-in-packs)). A pack
