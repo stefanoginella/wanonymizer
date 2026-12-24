@@ -41,6 +41,10 @@ quick
 - 3d50b36: `WANONYMIZER_IMPORT_CONTAINER=<container> go test -count=1 -run '^Test(MariaDBImport(Key|Prefix)|StrictKey)' ./cmd/wanonymizer/` → 8 failing: with a key added after the rows, the values come out '' or with the same phone number or IP address (MariaDB 1062), and the 11 `--strict` stop cases exit 0; under a key on 2 characters, 40 to 46 of 300 fillers share them; the 3 older `TestStrictKey` tests pass
 - 1fdc177: `WANONYMIZER_IMPORT_CONTAINER=<container> go test -count=1 -run '^Test(MariaDBImport(Key|Prefix|Unreadable)|StrictKey)' ./cmd/wanonymizer/` → 5 failing: unreadable serialized values come out '' (F-01), and the fillers of short columns and of key prefixes clash before their room is full (F-02, F-04; MariaDB 1062); 4 new tests green: the code already does what they check, and a mutation of it turns each red (F-10 to F-12)
 
+## Blockers
+
+- F-23: a crafted 6 KB gzip dump that repeats one column name can still take over 1 GB of memory; the smallest fix is about 3 lines in `alterKeys` (mark one column of each name), its red test is in `.specstral/.local/tmp/Q-016-F-23.md`; fix it, or accept it with B-122?
+
 ## Findings
 
 | ID | Severity | Confidence | Pre-existing | Lens | Location | Text | Result |
@@ -67,6 +71,7 @@ quick
 | F-20 | Low | medium | no | simplicity | internal/sweep/prefixroom.go:18 | unneeded-code: the packed record of a prefix room | listed (+3 more Low: a placeholder length in reader.go:1704, and 2 on repeated helpers in AC test files, which stay as committed) |
 | F-21 | Medium | high | no | security | internal/anonymize/anonymize.go:483 | resource-exhaustion: the first pass keeps each key column that an ALTER TABLE names, also of dropped tables and of columns that the table does not have, with no cap in all; a 219 KB gzip dump takes 1,324 MB (21 MB at the base) | fixed in d68783b (red: 4 of 4 cases, peak heap 98 to 106 MB, limit 64 MB) |
 | F-22 | Medium | high | no | correctness | internal/sweep/fillerroom.go:96 | crash: with `--strict`, the search for a free filler never ends when the last free one of a short column is a `KeyFiller` filler (13 of 30 runs hang with 20 values in each of two char(1) columns) | fixed in 0f20be9 (red: 2 of 2 cases do not end within 5 s) |
+| F-23 | Medium | high | no | security | internal/anonymize/anonymize.go:1844 | resource-exhaustion: a key on a column name that a CREATE TABLE repeats 4,096 times keeps 4,096 entries, so a crafted 6 KB gzip dump takes 1,315 MB (28 MB at the base); a server refuses such a table | blocker: found after fix round 2 |
 
 ## Decisions
 
