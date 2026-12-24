@@ -122,6 +122,11 @@ type Field struct {
 	// D-08), is drawn again, as is a kept IP address that an earlier
 	// replacement of another original holds (M-010 D-21).
 	Unique bool
+	// Room, not nil when a UNIQUE or PRIMARY KEY holds the column by a
+	// prefix of its values, records the column's fillers within that
+	// prefix, so that they differ there too (Q-016). It counts for the
+	// fillers of a Unique field only.
+	Room *PrefixRoom
 	// Name, when not nil, writes a name that the sweep gives, which
 	// internal/pseudo gives in UTF-8 (a known user's value, a name
 	// hint's replacement), as the value's charset holds it, in limit
@@ -174,7 +179,7 @@ func (s *Sweeper) Sweep(value string, f Field) (string, Counts) {
 	v, c := s.sweep(value, f, again)
 	if v == "" && value != "" && f.Unique {
 		// Empty values would clash in a UNIQUE column (D-29).
-		v = s.filler(value, f.Limit)
+		v = s.filler(value, f.Limit, f.Room)
 	}
 	return v, c
 }
@@ -184,8 +189,22 @@ func (s *Sweeper) Sweep(value string, f Field) (string, Counts) {
 // characters (0 for none). It is drawn per original, so equal values
 // get the same one, and recorded with the run's other fillers of UNIQUE
 // columns, so that two originals share one only when maxUniqueDraws
-// draws find no free one, as in a short column.
-func (s *Sweeper) filler(value string, limit int) string {
+// draws find no free one, as in a short column. With room, two originals
+// of the column also share no prefix of its key, unless maxUniqueDraws
+// draws find no free prefix; the value then gets the filler that it has
+// without room.
+func (s *Sweeper) filler(value string, limit int, room *PrefixRoom) string {
+	if room != nil {
+		owner := uniqueOwner(kindFiller, value)
+		v, ok := s.claim(kindFiller, owner, func(n int) (string, bool) {
+			v := s.gen.Distinct(value, limit, n)
+			return v, room.free(v, owner)
+		})
+		if ok {
+			room.take(v, owner)
+			return v
+		}
+	}
 	return s.unique(kindFiller, value, func(n int) (string, bool) {
 		return s.gen.Distinct(value, limit, n), true
 	})
@@ -625,8 +644,14 @@ const (
 // records orig as its holder (D-29); a draw that is not ok is skipped.
 // After maxUniqueDraws draws it keeps the last ok one, which may clash.
 func (s *Sweeper) unique(kind, orig string, draw func(n int) (string, bool)) string {
-	v, _ := s.claim(kind, sha256.Sum256([]byte(kind+"\x00"+orig)), draw)
+	v, _ := s.claim(kind, uniqueOwner(kind, orig), draw)
 	return v
+}
+
+// uniqueOwner returns the holder that orig is of its replacement of kind
+// in a UNIQUE column.
+func uniqueOwner(kind, orig string) [sha256.Size]byte {
+	return sha256.Sum256([]byte(kind + "\x00" + orig))
 }
 
 // claim returns the first of draw(0), draw(1), and so on, that no other

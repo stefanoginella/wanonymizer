@@ -42,6 +42,14 @@ const (
 	ClassCreateTable              // CREATE TABLE: its columns are in Defs
 )
 
+// KeyPrefix is a column that a key holds by the first Length characters
+// of its values only, or bytes in a binary column. Length is 1, the
+// shortest, for a length that is no number from 1, which a server refuses.
+type KeyPrefix struct {
+	Column string
+	Length int
+}
+
 // Statement is a statement of the dump.
 type Statement struct {
 	Class Class
@@ -68,10 +76,11 @@ type Statement struct {
 	// part of a key of several columns, as the dump writes them. It is
 	// complete when the statement's TokDelimiter token is returned.
 	Unique []string
-	// Prefix names the columns of Unique that a key holds by a prefix of
-	// their values only, such as ref of UNIQUE KEY (`ref`(2)). It is
-	// complete when the statement's TokDelimiter token is returned.
-	Prefix []string
+	// Prefix holds the columns of Unique that a key holds by a prefix of
+	// their values only, such as ref of UNIQUE KEY (`ref`(2)), one entry
+	// for each key that does. It is complete when the statement's
+	// TokDelimiter token is returned.
+	Prefix []KeyPrefix
 	// IfNotExists is set for a CREATE TABLE IF NOT EXISTS.
 	IfNotExists bool
 	// Like is set for a CREATE TABLE ... LIKE, whose columns are those of
@@ -1454,13 +1463,15 @@ const (
 // column list or of an ALTER TABLE: phase is where the current item is in
 // one, part that the next token inside its parentheses starts a key part,
 // and cols the columns that they name; named that the last token named
-// one, and prefix those whose name a prefix length follows.
+// one, prefix those whose name a prefix length follows, and length that
+// the next token is that length.
 type keyState struct {
 	phase  uint8
 	part   bool
 	named  bool
+	length bool
 	cols   []string
-	prefix []string
+	prefix []KeyPrefix
 }
 
 const (
@@ -1658,10 +1669,10 @@ func (k *keyState) start(word []byte) {
 // parentheses inside the item, and keeps the columns of a PRIMARY KEY or
 // a UNIQUE key: the name that starts each of its key parts, at depth 1 (a
 // prefix length or an expression is deeper), and those of them that a
-// prefix length follows.
+// prefix length follows, with that length.
 func (k *keyState) tok(t TokenType, raw []byte, depth int) {
-	named := k.named
-	k.named = false
+	named, length := k.named, k.length
+	k.named, k.length = false, false
 	switch k.phase {
 	case keyConstraint:
 		if depth == 0 && t == TokWord {
@@ -1690,7 +1701,12 @@ func (k *keyState) tok(t TokenType, raw []byte, depth int) {
 			}
 		case depth == 2 && named && isPunct(t, raw, '('):
 			// The ( of a prefix length, as in `ref`(2).
-			k.prefix = append(k.prefix, k.cols[len(k.cols)-1])
+			k.prefix = append(k.prefix, KeyPrefix{Column: k.cols[len(k.cols)-1], Length: 1})
+			k.length = true
+		case length && t == TokNumber:
+			if n, err := strconv.Atoi(string(raw)); err == nil && n > 0 {
+				k.prefix[len(k.prefix)-1].Length = n
+			}
 		}
 	}
 }

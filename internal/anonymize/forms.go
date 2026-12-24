@@ -720,7 +720,7 @@ func (r *run) formKey(key []byte) (int, bool) {
 // by the rules of the column's fields, else swept as a kept value.
 func (r *run) formColumnValue(tok dump.Token, c, bi int) error {
 	col := r.cols[c]
-	p := place{name: col.name, limit: col.length, kept: true, unique: col.unique}
+	p := place{name: col.name, limit: col.length, kept: true, unique: col.unique, room: col.room}
 	counts, done, err := r.formValue(tok, &r.fcols.blocks[bi], &r.frow[bi], "", col.fields, col.name, p,
 		func() { r.rep.UnreadableColumn(r.stmt.Table, col.name) })
 	if err != nil {
@@ -748,7 +748,7 @@ func (r *run) formKeyValue(tok dump.Token) error {
 	row := &r.row
 	bi := row.fkey
 	col := r.cols[r.valueCol]
-	p := place{name: string(row.keyName), limit: col.length, kept: true, unique: col.unique}
+	p := place{name: string(row.keyName), limit: col.length, kept: true, unique: col.unique, room: col.room}
 	kr := row.key
 	if kr.Fields == nil {
 		kr = packs.KeyRule{}

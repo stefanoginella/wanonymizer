@@ -451,13 +451,18 @@ func (c *createdTables) addKeys(st *dump.Statement) {
 }
 
 // markKeys marks the columns of defs that a PRIMARY KEY or UNIQUE key of
-// st, a CREATE TABLE or an ALTER TABLE, holds, whole or by a prefix.
+// st, a CREATE TABLE or an ALTER TABLE, holds, whole or by a prefix, of
+// which each keeps the shortest.
 func markKeys(defs []column, st *dump.Statement) {
 	for i := range defs {
 		d := &defs[i]
 		named := func(name string) bool { return strings.EqualFold(name, d.name) }
 		d.unique = d.unique || slices.ContainsFunc(st.Unique, named)
-		d.prefix = d.prefix || slices.ContainsFunc(st.Prefix, named)
+		for _, p := range st.Prefix {
+			if named(p.Column) && (d.prefix == 0 || p.Length < d.prefix) {
+				d.prefix = p.Length
+			}
+		}
 	}
 }
 
@@ -533,9 +538,13 @@ type column struct {
 	length int
 	unique bool
 	// typ is the column's type in lower case, such as "varchar", and
-	// prefix that a key holds it by a prefix of its values only.
+	// prefix the length of the shortest prefix of its values that a key
+	// holds it by, 0 when each key holds them whole. room records, in the
+	// run, the fillers of the column within that prefix (Q-016), nil for
+	// none; it is the column's own, never that of a copy of its table.
 	typ    string
-	prefix bool
+	prefix int
+	room   *sweep.PrefixRoom
 	rule   packs.Rule // "" for a column that no rule names (D-09), or whose fields hold its rules
 	// fields: the rules of the fields of its values, when its rule is
 	// serialized: or json: (Fields not nil), or the literal rule with its
@@ -1124,7 +1133,7 @@ func (r *run) sweepInsert(st *dump.Statement, defs []column) {
 	r.cols = r.cols[:0]
 	for _, name := range names {
 		d := byName[strings.ToLower(name)]
-		r.cols = append(r.cols, column{name: name, length: d.length, unique: d.unique, typ: d.typ, prefix: d.prefix})
+		r.cols = append(r.cols, column{name: name, length: d.length, unique: d.unique, typ: d.typ, prefix: d.prefix, room: d.room})
 	}
 }
 
@@ -1274,7 +1283,7 @@ func (r *run) sweepKeyRowValue(tok dump.Token) error {
 		r.sweptRows.Add(report.Counts{NameHint: 1})
 		return r.writeValue(v)
 	}
-	p := place{limit: col.length, unique: col.unique}
+	p := place{limit: col.length, unique: col.unique, room: col.room}
 	if row.noRule {
 		p.name = string(row.keyName)
 	}
@@ -1333,7 +1342,7 @@ func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column, k ki
 		rule := kr.Rule
 		lower := strings.ToLower(name)
 		d := byName[lower]
-		c := column{name: name, length: d.length, unique: d.unique, typ: d.typ, prefix: d.prefix, rule: rule}
+		c := column{name: name, length: d.length, unique: d.unique, typ: d.typ, prefix: d.prefix, room: d.room, rule: rule}
 		if kr.Fields != nil || rule == packs.Literal || rule == packs.EmailSlug {
 			c.fields = kr
 		}
@@ -1755,6 +1764,9 @@ func (r *run) createTable(st *dump.Statement) {
 	} else {
 		r.created.keysOf(r.creates, defs)
 		r.creates++
+		for i := range defs {
+			defs[i].room = sweep.NewPrefixRoom(defs[i].prefix)
+		}
 	}
 	r.tables[key] = defs
 	names := namesOf(defs)
@@ -2013,7 +2025,7 @@ func (r *run) sweepRowValue(tok dump.Token) error {
 	if where == "" {
 		where = "(value " + strconv.Itoa(tok.Column+1) + ")"
 	}
-	counts, err := r.sweepToken(tok, place{name: c.name, limit: c.length, unique: c.unique},
+	counts, err := r.sweepToken(tok, place{name: c.name, limit: c.length, unique: c.unique, room: c.room},
 		func() { r.rep.UnreadableColumn(r.stmt.Table, where) })
 	r.sweptRows.Add(counts)
 	return err
@@ -2589,7 +2601,7 @@ func (r *run) sweptTextColumn(tok dump.Token, c int, rule packs.Rule) error {
 	col := r.cols[c]
 	// WriteValue drops an introducer: the value is read in the
 	// connection charset.
-	p := place{limit: col.length, kept: true, unique: col.unique, cs: r.stmt.Charset()}
+	p := place{limit: col.length, kept: true, unique: col.unique, room: col.room, cs: r.stmt.Charset()}
 	v, counts, err := r.sweptText(rule, tok.Decode(), p, func() { r.rep.UnreadableColumn(r.stmt.Table, col.name) })
 	if err != nil {
 		return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", r.errName(col.name), err))
@@ -2702,7 +2714,7 @@ func keyFillerRoom(col column) string {
 		return "its type is unknown"
 	case !stringTypes[col.typ]:
 		return "its type " + col.typ + " is not a string type"
-	case col.prefix:
+	case col.prefix > 0:
 		return "a key holds a prefix of its values"
 	}
 	return ""
@@ -2722,7 +2734,7 @@ var stringTypes = map[string]bool{
 // D-27).
 func (r *run) sweepColumn(tok dump.Token, c int, rule packs.Rule) error {
 	col := r.cols[c]
-	p := place{limit: col.length, kept: rule == packs.Keep, unique: col.unique}
+	p := place{limit: col.length, kept: rule == packs.Keep, unique: col.unique, room: col.room}
 	if rule == "" {
 		p.name = col.name
 	}
@@ -2770,7 +2782,7 @@ func (r *run) keyValue(tok dump.Token) error {
 		// user of its own address follows the entry's submitter, as a
 		// name key does (M-008 D-02).
 		col := r.cols[r.valueCol]
-		p := place{limit: col.length, kept: true, unique: col.unique, cs: r.stmt.Charset()}
+		p := place{limit: col.length, kept: true, unique: col.unique, room: col.room, cs: r.stmt.Charset()}
 		r.valueUser, r.formNames = r.row.fperson, r.row.fentry
 		v, counts, err := r.sweptText(kr.Rule, tok.Decode(), p, func() { r.rep.Unreadable(r.stmt.Table, r.row.keyName) })
 		r.valueUser, r.formNames = nil, false
@@ -2811,7 +2823,8 @@ func (r *run) keyValue(tok dump.Token) error {
 // key has no rule, swept with the key's name, or whose rule keeps it,
 // swept with none and no known user (M-004 D-01, D-15, D-27).
 func (r *run) sweepKeyValue(tok dump.Token) error {
-	p := place{limit: r.cols[r.valueCol].length, kept: !r.row.noRule, unique: r.cols[r.valueCol].unique}
+	col := r.cols[r.valueCol]
+	p := place{limit: col.length, kept: !r.row.noRule, unique: col.unique, room: col.room}
 	if r.row.noRule {
 		p.name = string(r.row.keyName)
 	}
@@ -2833,7 +2846,7 @@ func (r *run) fieldsColumn(tok dump.Token, c int, kr packs.KeyRule) error {
 		return r.hashValue(tok, col.name, col.length)
 	}
 	counts, _, err := r.fieldsValue(tok, col.name, kr,
-		place{name: col.name, limit: col.length, kept: true, unique: col.unique},
+		place{name: col.name, limit: col.length, kept: true, unique: col.unique, room: col.room},
 		func() { r.rep.UnreadableColumn(r.stmt.Table, col.name) })
 	s := &r.sweptCols[c]
 	if tok.Type == dump.TokString && !tok.Empty() {

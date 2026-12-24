@@ -75,6 +75,21 @@ free one in 64 draws keeps the last, so in a short column, such as a
 `char(1)` with its 32 fillers, two originals can still share one, and
 the import then fails.
 
+A key can hold only the first characters of a column's values, such as
+``UNIQUE KEY (`ref`(4))``. The fillers of such a column also differ
+within these characters, and within those of the shortest prefix when
+several keys hold one. Each column has its own room there: 32 fillers
+for each character, so 32 for a prefix of 1, 1,024 for 2, and 32,768
+for 3. To find a free prefix, the run draws a value's filler again, so
+the same original can have another filler in such a column than in the
+other columns of the run. Where 64 draws find no free prefix, because
+the column has more values than the prefix has room for, or nearly that
+many, the filler is distinct as a whole value only, and the import can
+fail. Only the fillers look at the prefix: a phone number, an IP
+address, an email, or another replacement in such a column, and a value
+that the sweep keeps, can share these first characters with another
+value, and the import then fails too.
+
 With `--strict`, each non-empty string, hex, or bit value of such a
 column that no rule names gets a filler of its own instead of an empty
 value: 16 lowercase letters and digits drawn per value from the run key
