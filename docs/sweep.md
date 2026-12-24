@@ -177,6 +177,18 @@ what an earlier one found:
   when they are written with other separators. The new number is not
   checked against any list: it can be a working number of someone else,
   though it links to no one in the dump.
+
+  A value that is a plain decimal number as a whole, such as an amount,
+  a rate, or a map coordinate (`0.703279`, `120.491803`,
+  `-122.4194155`), stays as it is, and so does a list of them with
+  commas between (`43.3625659,13.3453276`). One form is still read as a
+  phone number, alone and in such a list, because Italian and US numbers
+  are written so: a number from 200 to 999 with exactly 7 decimals and
+  no minus sign (`333.1234567`). So an amount or a coordinate of that
+  form can still change. A number with a leading zero (`02.1234567`) or
+  a `+` is no plain decimal, and a decimal inside longer text is read as
+  any other text. A phone [name hint](#name-hints) comes first: under
+  `billing_phone`, a decimal gets other digits.
 - Values of known users: in a value that no rule names (a row of a
   table or key without a rule, a column that the pack does not name,
   and the fields inside them), a whole value equal to the login, email,
@@ -349,6 +361,13 @@ hex and bit literals, and the last one:
 - phone numbers written as digits only, grouped in another way than
   their region writes them, or national numbers of a region outside
   the list above, unless a name hint covers their field;
+- phone numbers with one point that read as a plain decimal number, when
+  they are the whole value or part of a list of decimals: the Spanish
+  `612.345678`, the Indian `98765.43210`, or a number that starts with
+  its country code and no `+` (`1.2015550123`). Only the form of
+  `333.1234567` is found there (see
+  [What the sweep finds](#what-the-sweep-finds)), unless a name hint
+  covers their field;
 - a value with no digit under a phone hint, such as a name in
   `billing_phone` or `N/A`: a phone hint replaces only the digits of a
   value, with a number of the same shape, so such a value stays as it

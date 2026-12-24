@@ -151,7 +151,8 @@ func (s *Sweeper) Value(value, name string, limit int) (string, Counts) {
 // kind's replacement (D-04). Else the detectors run in their order, each
 // on the parts that no earlier one found: tokens (cut out, D-08),
 // emails (D-10), public IP addresses (D-07), and phone numbers (D-05,
-// D-06). Where the path holds hints of several kinds, a secret hint
+// D-06); of plain decimals, only the phone form is read (decimalSpans).
+// Where the path holds hints of several kinds, a secret hint
 // wins wherever it sits, and else the innermost name with a hint gives
 // the kind (D-36); a name with no hint of its own, one that names a
 // setting included, keeps the outer kind. A name with hints of several
@@ -246,7 +247,13 @@ func (s *Sweeper) sweep(value string, f Field, again []span) (string, Counts) {
 		// (AC-02), and the phone matcher is slow on its 7 digits or more.
 		return value, Counts{}
 	}
-	spans, kept := s.dropNever(value, withAgain(s.detect(value, f.Path), again), f.Latin1)
+	var found []span
+	if plainDecimals(value) {
+		found = s.decimalSpans(value)
+	} else {
+		found = s.detect(value, f.Path)
+	}
+	spans, kept := s.dropNever(value, withAgain(found, again), f.Latin1)
 	if len(spans) == 0 {
 		return value, Counts{Never: kept}
 	}
