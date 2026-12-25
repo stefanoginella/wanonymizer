@@ -3,8 +3,10 @@ id: Q-022
 title: gravity forms values that stay
 type: feature
 rigor: strict
-status: defined
+status: building
 spec_hash: 43ac111773cb81e9b48bb3309aef3e1d8d83a6117e87e987afeabfa06f5c25a2
+ac_test_commits:
+  - a0b5cb94610b29396224ba95f2591649e4b86984 43ac111773cb
 ---
 
 ## Spec
@@ -33,3 +35,26 @@ quick
 | D-04 | Each typed prefix and suffix becomes filler, also a common one such as `Jr.` | The user's choice: the same rule as for every other typed text | Keep a fixed list of common titles: a list in the code, in English only. Empty them: a required suffix shows as missing |
 | D-05 | The rules for the copies in `display_meta` are in the pack: the value column of a definitions block may now have the rules of its fields (`json:`), which the loader refused before | A pack is data, not code (`architecture.md`). The format gets no new key, and each config that loads today still loads | Fixed paths in the Go code: a project config could not change them |
 | D-06 | A `display_meta` that the run cannot read is emptied, and the report counts it | The general rule of `docs/packs.md` for each value that the run cannot read, and the constitution's "never silent": the addresses in it would stay unseen. Before, the run kept it | Keep it as it is: an address could stay with no line in the report |
+| D-07 | The loader has a short list of the two columns whose `json:` rules also read PHP-serialized data: `display_meta` of `gf_form_meta` and of `gf_form_revisions` | Both can hold the form that a Gravity Forms version before 1.8 wrote, and D-05 allows no new key | Every `json:` rule reads both forms: the format would mean something else in each pack and config, and a value that is emptied today could stay |
+| D-08 | An amount of `submission_data` that is stored as a text is still swept, as every kept field is | Gravity Forms writes the prices and quantities of the items as numbers, which the sweep never reads; only an option's price can be a text, and Q-018 keeps plain decimals in the sweep | A new rule that keeps an amount without the sweep: a change of the pack format for amounts of 9 digits with thousands marks. `sweep: false` on the row: it also turns the sweep off for the address keys of the Stripe add-on, which only the sweep empties |
+
+## Checklist
+
+- [x] AC-01: the copies of the notifications and confirmations in display_meta get the replacements of the notifications column
+- [ ] AC-02: the rows gform_product_info_* and payment_element_order are removed and reported
+- [ ] AC-03: the item, option, and coupon texts of submission_data become filler, its amounts stay
+- [ ] AC-04: a typed price that is no plain amount becomes filler
+- [x] AC-05: the suffix and a prefix outside the field's own list become filler
+- [ ] review
+- [ ] verify
+
+## AC tests
+
+- a0b5cb9: go test -short -count=1 ./cmd/wanonymizer/ ./internal/forms/ ./packs/ → 7 failing in cmd/wanonymizer: the display_meta copies keep their addresses and names, an unreadable display_meta is not emptied, the copied rows stay and no report names them, and the submission_data texts, typed prices, prefixes, and suffixes stay
+
+## Blockers
+
+- Gate 3: AC-02 asks that the report names the removed keys, but the text report and the `--report` JSON only count the rows that a rule removes. Which keys does the new part of the report name: only those of the entry tables of a form pack, those of every table of keys, or none (AC-02 then asks for the count only)?
+- Gate 3: AC-01 moves `display_meta` from `kept` to `replaced` in both reports, so the two tests of M-011.AC-03 in `cmd/wanonymizer/base_file_runs_test.go`, which compare whole reports with a recorded base, fail for the fixture `forms`. May the comparison make this one move in the recorded copy before it compares?
+- Gate 3: AC-03 is not met in two cases, as no rule keeps a field ID and fills a text: a product with a negative price is a discount whose `id` is an integer, which makes the row unreadable, so its amounts are lost; and a coupon that takes nothing off is a line item, so its code stays in that `id`. Does the pack format get a new rule that keeps an ID of digits only, stored as a number or as a text, and makes every other text filler?
+- Gate 3: D-03 limits the digits of a plain amount before the decimal mark, but not after it, so a phone or card number typed with one decimal mark (`201.5550142`, `4111.1111111111111`) is a plain amount and stays unswept, against the reason of D-03 ("a phone or card number does not fit"). How many decimals may a plain amount have: at most 2, at most 3, or any number?
