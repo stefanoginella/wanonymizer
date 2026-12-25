@@ -39,6 +39,16 @@ var gfPriceTypes = map[string]bool{"product": true, "option": true, "shipping": 
 // gfProductInputs are the input types of a product field with choices.
 var gfProductInputs = map[string]bool{"radio": true, "select": true, "checkbox": true}
 
+// gfNameType is the type of a Gravity Forms name field, and gfPrefixInput
+// and gfSuffixInput are its inputs whose values can be typed text: the
+// prefix, a choice of the field's own list of prefixes, or typed text in a
+// field without one; and the suffix, always typed text (R-021).
+const (
+	gfNameType    = "name"
+	gfPrefixInput = "2"
+	gfSuffixInput = "8"
+)
+
 // gfPrice is a price as an entry stores it after a choice, a plain
 // number with no symbol and no thousands separator (10, 10.5, 0, -5).
 // GFCommon::to_number writes no zeros at the end of its decimals, but an
@@ -75,8 +85,9 @@ var gfDraftKeys = map[string]bool{"submitted_values": true, "partial_entry": tru
 
 // readGravity reads a form's display_meta JSON: each field of its
 // fields list, and of a nested fields list (a repeater's), by its id; a
-// choice field (gfHasChoices) with its choices (gravityChoices), and a
-// price that the visitor enters (gfIsPrice) as a Price with no choice.
+// choice field (gfHasChoices) with its choices (gravityChoices), a price
+// that the visitor enters (gfIsPrice) as a Price with no choice, and a
+// name field with its prefixes (gravityPrefixes).
 func readGravity(value []byte) ([]Field, error) {
 	form := object(value)
 	if form == nil {
@@ -96,6 +107,8 @@ func readGravity(value []byte) ([]Field, error) {
 					field.Choices = gravityChoices(f["choices"])
 				case gfIsPrice(typ, in):
 					field.Choices, field.Price = []string{}, true
+				case packs.LowerASCII(typ) == gfNameType:
+					field.Prefixes = gravityPrefixes(id, f["inputs"])
 				}
 				out = append(out, field)
 			}
@@ -254,6 +267,21 @@ func gravityChoices(list json.RawMessage) []string {
 					out = append(out, f)
 				}
 			}
+		}
+	}
+	return out
+}
+
+// gravityPrefixes returns what an entry stores for each prefix of the
+// name field id (gravityChoices): the choices of its prefix input, which
+// its inputs list holds, not the field itself (R-021); nil for a field
+// with no list of prefixes, or an empty one.
+func gravityPrefixes(id string, inputs json.RawMessage) []string {
+	var out []string
+	for _, raw := range gfList(inputs) {
+		in := object(raw)
+		if k, ok := text(in["id"]); ok && k == id+"."+gfPrefixInput {
+			out = append(out, gravityChoices(in["choices"])...)
 		}
 	}
 	return out

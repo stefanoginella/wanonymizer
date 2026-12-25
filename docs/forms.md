@@ -58,6 +58,7 @@ entries (see [The first pass and the names](core.md#the-first-pass-and-the-names
 | A field of the kind | In the output |
 |---|---|
 | a name: first, middle, last, or whole | a name in the style and language of the run; where the entry's submitter is a logged-in user and the name equals the user's original account name (`first_name` and `last_name` in usermeta), the user's new name, as in an order, so one person stays one person in the copy; a name given for someone else gets a name of its own |
+| the prefix and the suffix of a Gravity Forms name field | a prefix that is a choice of the field's own list of prefixes in the form's current definition kept, and swept; any other prefix, also in a field without such a list, and each suffix, also a common one such as `Jr.`, the whole value ASCII filler words of the original's length in bytes. In a dump whose charset is neither UTF-8 nor latin1, a prefix with a non-ASCII character that is not written as JSON matches no choice |
 | an email | the new address that the same address gets everywhere in the run |
 | a phone | the number that the sweep gives the same number, as in an address |
 | an address | its country and state kept; its street lines `1 Example Street`, its city `Example City`, and its postcode drawn again, still valid for its country when it was (a country's English name, as Gravity Forms stores it, such as `United Kingdom`, or any two letters, read as a country code; a postcode that its country's pattern does not take, or of a code with no pattern, keeps its shape, and one whose pattern allows no other value stays as it is); with no country in the entry, or a name that the run does not know, each digit of the postcode drawn again and its letters kept. While a postcode waits for its country, as in Gravity Forms and Ninja Forms, which keep each part in a row of its own, the run holds the entry's output, at most 64 MiB. The joined address that WPForms keeps beside the parts becomes filler |
@@ -74,8 +75,9 @@ entries (see [The first pass and the names](core.md#the-first-pass-and-the-names
 Inside a serialized or JSON entry value, such as a Gravity Forms list,
 a WPForms entry's `fields`, or a Fluent Forms `response`, each string
 takes the rule of its field, and the value keeps its structure, but a
-value of a choice field that is no choice of it, or a visitor's price
-that is no plain amount, becomes filler whole, as the table says. The
+value of a choice field that is no choice of it, a visitor's price that
+is no plain amount, or a typed prefix or suffix of a Gravity Forms name
+becomes filler whole, as the table says. The
 plugin's own keys beside the fields have rules of their own, such as the
 Stripe payer fields of Fluent Forms; the rest is swept.
 
@@ -257,14 +259,10 @@ and can still point to a person together with other records:
   entry and payment dates: with the site's gateway account, an ID
   opens the payer's record. The report has no line on these for the
   form packs.
-- Two places in a Gravity Forms entry keep text that can be typed, or
-  a value that is no choice of its field, beyond what the sweep finds:
-  - Gravity Forms copies the value of a product, option, or shipping
-    field into the entry's `gform_product_info_*` rows. The copy stays,
-    also where the field's own value is no choice, or no plain amount,
-    and becomes filler.
-  - The prefix and the suffix of a name field stay. The suffix is a text
-    that the visitor types, and so is a prefix without choices.
+- Gravity Forms copies the value of a product, option, or shipping field
+  into the entry's `gform_product_info_*` rows. The copy stays, beyond
+  what the sweep finds, also where the field's own value is no choice, or
+  no plain amount, and becomes filler.
 - A plain amount in a Gravity Forms product field whose price the visitor
   enters stays, and the sweep does not read it. So a phone number that a
   visitor typed there stays when it has the form of an amount: at most 9

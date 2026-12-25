@@ -27,9 +27,10 @@
 # a choice field that is no choice of it, such as a typed Other answer or
 # a choice that was renamed later, becomes filler (Q-005 D-01, Q-008
 # D-01), and so does a price that the visitor enters, unless it is a plain
-# amount (Q-022 D-03); card fragments and stored passwords are emptied
-# (D-08). The form definitions keep every byte, but for the copies of the
-# notifications and confirmations in them (Q-022 D-05); the
+# amount (Q-022 D-03), and the suffix of a name and a prefix that is no
+# choice of its field (Q-022 D-04); card fragments and stored passwords are
+# emptied (D-08). The form definitions keep every byte, but for the copies
+# of the notifications and confirmations in them (Q-022 D-05); the
 # notifications' literal addresses get the run's email replacement and
 # the sender's name a name, their merge tags kept, in both places. The feed messages are emptied (D-09), the secrets are
 # emptied, and the payment tables and gateway IDs are kept (D-08). The
@@ -379,8 +380,12 @@ tables:
         types:
           # Names: the first and middle names (.3, .4) a first name, the
           # last name (.6) a last name, a simple name (one value) a full
-          # name; the prefix and suffix (.2, .8) are choices, kept.
-          name: {"2": keep, "3": first-name, "4": first-name, "6": last-name, "8": keep, "*": name}
+          # name. The prefix (.2) is kept and swept when it is a choice of
+          # the field's own list of prefixes. Any other prefix, also in a
+          # field without a list, and each suffix (.8), also a common one
+          # such as Jr., is typed text: it has the input other, and is
+          # filler of its byte length, whole (Q-022 D-04).
+          name: {"2": keep, "3": first-name, "4": first-name, "6": last-name, "8": filler, "other": filler, "*": name}
           email: email
           phone: phone
           # An address (.1 to .6): street lines, city, state, postcode,
@@ -502,7 +507,7 @@ tables:
         form: form_id
         value: submission
         types:
-          name: {"2": keep, "3": first-name, "4": first-name, "6": last-name, "8": keep, "*": name}
+          name: {"2": keep, "3": first-name, "4": first-name, "6": last-name, "8": filler, "other": filler, "*": name}
           email: email
           phone: phone
           address: {"1": street, "2": street, "3": city, "4": state, "5": postcode, "6": country}
@@ -520,7 +525,8 @@ tables:
           signature: file-url
           # A value that is no choice of its field, or no plain amount in a
           # field for a visitor's price, has the input other, as in
-          # gf_entry_meta.
+          # gf_entry_meta, and so have a name's suffix and a prefix that is
+          # no choice.
           select: {"other": filler, "*": keep}
           multiselect: {"other": filler, "*": keep}
           checkbox: {"other": filler, "*": keep}
