@@ -457,14 +457,37 @@ forms:
   `:`, and in a percent-encoded text;
 - JSON inside a text: `{"Authorization":"Basic dTpw"}` becomes
   `{"Authorization":"Basic "}`, also with a list of values, over several
-  lines, as a pair (`{"name":"Authorization","value":"Basic dTpw"}`), and
-  when the quotes are escaped (`\"` or `\u0022`);
+  lines, as a pair whose first key is `name`, `key`, or `header`
+  (`{"name":"Authorization","value":"Basic dTpw"}`), and when the quotes
+  are escaped (`\"` or `\u0022`);
 - an array as PHP prints it: `[HTTP_AUTHORIZATION] => Basic dTpw`, also as
   `var_dump()` and `var_export()` write it, and serialized data inside a
   text;
-- a call in code, such as `setRequestHeader("Authorization", "Basic dTpw")`;
-- HTML: with tags around the name or the value, and with `&quot;` or
-  `&#039;` for a quote.
+- a call in code that sets a header by its name, such as
+  `setRequestHeader("Authorization", "Basic dTpw")` or `headers.set(...)`:
+  the name of the call holds `header`, or it is `set`, `append`, or `add`;
+- HTML: with tags around the name, the scheme, or the value, with `&quot;`
+  or `&#039;` for a quote, with the value in the next cell of a table
+  (`<th>Authorization</th><td>Basic dTpw</td>`) or in the `<dd>` after its
+  `<dt>`, and in an XML tag of that name.
+
+In any other form, such as a heading before a paragraph, another call, or
+another pair of name and value, the name alone does not say that a
+credential comes. There the sweep cuts text only after one of the schemes
+below, and only a word that can be a secret (see below) or a list of
+parameters. So `<h2>Authorization</h2><p>Basic authentication is easy</p>`,
+a shortcode after such a heading, and `__( 'Authorization', 'acme-shop' )`
+stay.
+
+A variable or a call in code, in PHP and in JavaScript, is no credential
+and stays, with the scheme before it: `'Bearer ' . $token`,
+`"Bearer $token"`, `` `Bearer ${token}` ``, `{'Authorization': token}`, and
+`headers.Authorization = getToken()`. For the same reason, a value with no
+quotes after a name in quotes stays, but for a word that can be a secret
+after one of the schemes. A placeholder such as `{token}` or `<token>`
+after a scheme stays too. A name with no quotes in a script can hide a
+secret: in `{Authorization: opensesamePlease}`, the sweep reads the value
+as a variable.
 
 How much of the text is the credential depends on what comes before it:
 
@@ -472,23 +495,29 @@ How much of the text is the credential depends on what comes before it:
   in quotes: Basic, Bearer, Digest, Negotiate, NTLM, OAuth, Token, ApiKey,
   Hawk, AWS, and AWS4-HMAC-SHA256. Where it is a list of parameters, as in
   `Digest username="...", response="..."`, the whole list is cut out, also
-  over folded lines. A list of parameters is cut out after any other scheme
-  too. A second credential after a comma counts as the first one does.
+  over folded lines, and where a parameter is empty (`opaque=,`). A list of
+  parameters is cut out after any other scheme too. A second credential
+  after a comma counts as the first one does.
 - With no such scheme, the whole value is cut out where it stands in
   quotes, in a list, or after a name in quotes or brackets, as in
-  `{"Authorization":"open sesame"}`. A flag, a number, `null`, an object, a
-  link, and a variable or a call in code stay.
+  `{"Authorization":"open sesame"}`. A flag, a number, `null`, a link, and a
+  variable stay. A text in braces or square brackets inside quotes is a
+  credential (`"{7F3A-9C2E}"`), and an object or a list with no quotes
+  around it is none.
 - With no such scheme in a plain text, such as `Authorization: 7f3a9c2e`,
   only a word that can be a secret is cut out: one of more than 3
   characters with letters and digits, with a capital after its first
-  letter, or of 16 letters or more. The sweep looks for it up to the first
+  letter, or of 16 letters or more. It can stand in braces:
+  `Authorization: {7F3A-9C2E}`. The sweep looks for it up to the first
   mark, such as a full stop, and behind no more than 3 other words. So
   `Authorization: pending` and `Authorization: approved (ID 4821)` stay, and
   so does a password of small letters only, such as
   `Authorization: opensesame`.
 
-The parameter `authorization` of a link is read as
-[Secrets in links](#secrets-in-links) says.
+Right after a `?`, `&`, or `#`, also written as `&amp;` or percent-encoded,
+the name with a `=` right after it is a parameter of a link, which is read
+as [Secrets in links](#secrets-in-links) says. With a `:` or a `=>`, it is a
+header there too.
 
 ## Secrets in links
 
@@ -507,7 +536,7 @@ included:
   or `licence`. Here a license name empties every value, whatever its
   form. In `data[token]`, the name is `token` inside `data`. After a scheme
   and a space, as in `?authorization=Basic dTpw`, the next word is emptied
-  too;
+  too, also where a percent-encoded link has a `+` for the space;
 - the value of `key` inside a license or settings group, such as
   `license[key]`, when it has the
   [form of a key](#license-names-and-the-name-key);
@@ -542,13 +571,17 @@ The sweep reads a link in these forms:
   then loses the text after the `=`. Code with a property after the `?`,
   such as `e.id?t.token=a:b`, stays.
 
-A `;` between two parameters is read as an `&` is, but it ends no value:
-`?token=7f3a;v=2` becomes `?token=`. A value ends at the next `&` or `#`, or
-where the link ends: at a space, a quote, `<`, or `>`, each also
-percent-encoded in a percent-encoded link or written as an HTML entity. An
-apostrophe and a mark outside ASCII, such as `–`, end the link only when no
-letter, digit, `&`, or `=` comes right after them, so `name=O'Brien&token=x`
-is one link.
+A `;` between two parameters is read as an `&` is, but only after a name
+and its value (`?v=2;token=7f3a`): in a script, as in `a/b?c:d;token=e`, it
+ends a statement. It ends no value: `?token=7f3a;v=2` becomes `?token=`. A
+value ends at the next `&` or `#`, or where the link ends: at a space, a `"`,
+a `` ` ``, `<`, or `>`, each also percent-encoded in a percent-encoded link or
+written as an HTML entity. An apostrophe that stands right before the link
+ends it too, as in `load('https://example.com/?token=7f3a'+id)`, when no
+letter, digit, or parameter comes right after it. Any other apostrophe, and
+each mark outside ASCII such as `–` or `&#8217;`, is a part of the link, so
+`q=dogs'%20bowl&token=x` is one link. It ends the link only before a space,
+the end, `"`, `<`, `>`, or closing punctuation, such as `,` or `)`.
 
 Punctuation at the end of a link in a text stays:
 

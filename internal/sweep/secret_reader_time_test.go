@@ -17,8 +17,12 @@ var slowUnits = []string{
 	"authorization: a b c ", "<b>authorization</b>: <", "&quot;authorization&quot;:&quot;1", `\"authorization\":\\\"`, "authorization%3A%20",
 	"authorization: a='", "authorization: a=\",'", "authorization:\\", "authorization: (", "s:13:\"authorization\";a:1:{i:0;",
 	"\"authorization\",\"value\":\"a://", "authorization: digest a=1 , ", "\"1\",", "&amp;",
+	"'authorization' => '", "authorization: `", "authorization: token a=' ", "authorization: digest a='b\", ", "authorization: digest a=\"+", "authorization: digest a=\\\"b",
+	"<td>authorization</td><td>", "<b>authorization</b><b>basic</b><b>", "<b>basic</b>", "<p>authorization: basic</p><", "authorization: {", "authorization: [a b=\"",
+	"authorization: $a", "\"authorization\":\"$a[", "{authorization:a", ".authorization=a.b", "#authorization:", "&amp;authorization=", "authorization: basic {{", "authorization: a='", "x.set('authorization','",
 	"?", "?token=", "/?token=(", "/?token=)", "/?token=a) ", "[/?token=a]", "/?token=a]", "?a=1&key=2", "/?key=?key=", "/?a;b", "/?a'b", "a b?token=",
 	"package_download/", "/package_download/)a", "%253F", "/%3Ftoken%3D", "k.it?a=1 ", "a.a?", "/embed/#?secret=", "/?authorization=basic ",
+	"/?q=a'%20", "'/?a='&b", "'/?a=1'&b=", "/?a=1;b=2:c=", "/?a''", "/?a–", "/?token='&#8217;", "/?authorization%3Dbasic+", "'/?token='", "l'/a",
 	"a%40", "a%40a.", "a@a%40", "%2E%40a%2E", "a@a.it%40",
 }
 

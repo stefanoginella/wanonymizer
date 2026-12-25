@@ -12,12 +12,13 @@ import (
 // that has the name of one holds a secret (nameKind), and in a text the
 // credential after such a name is cut out, as a token is.
 //
-// The reading of a text has three rules. (1) Between the name and its
-// value stands what a log or a page writes there (reWay). (2) After a
-// known scheme, or before a parameter, comes the credential: all its
-// parameters, or else one word (schemed). (3) With neither, a value that
-// is set off from the text is the credential as a whole (whole), and in a
-// plain text only a word that can be a secret is (plain).
+// The reading of a text has three steps. (1) What stands around the name
+// says whether a value of the header comes for sure (way): a strong sign.
+// Else only a known scheme with a word that can be a secret after it counts.
+// (2) After a known scheme comes the credential: all its parameters, or one
+// word (schemed). (3) With no scheme, a value that is set off from the text
+// is the credential as a whole, and in a plain text only a word that can be
+// a secret is (plain). A variable or a call in code is no credential.
 
 // authNames are the names of the headers, in lower case, the longest
 // first. Only the whole name counts: payment_authorization is no header.
@@ -90,7 +91,7 @@ func nextAuthName(v string, i int) (start, end int) {
 			continue
 		}
 		for _, n := range authNames {
-			if s := end - len(n); s >= i && strings.EqualFold(v[s:end], n) && startsName(v, s) {
+			if s := end - len(n); s >= i && strings.EqualFold(v[s:end], n) && startsName(v, s, end) {
 				return s, end
 			}
 		}
@@ -98,27 +99,27 @@ func nextAuthName(v string, i int) (start, end int) {
 	return -1, -1
 }
 
-// startsName reports whether the name of a header can start at v[i]: no
-// name goes on before it, and it names no parameter of a link, which
-// link.go reads. The last character of an escape, as in \r\nAuthorization
-// or %20Authorization, is no part of a name.
-func startsName(v string, i int) bool {
+// startsName reports whether v[i:end] is the whole name of a header: no name
+// goes on before it, and it is no parameter of a link, which has a = right
+// after its name and which link.go reads. The last character of an escape,
+// as in \r\nAuthorization or %20Authorization, is no part of a name.
+func startsName(v string, i, end int) bool {
 	if i == 0 {
 		return true
+	}
+	r := authReader{v: v, level: maxLinkLevel}
+	if before, _ := r.decoded(max(0, i-maxBefore), i); reParamMark.MatchString(before) {
+		eq := r.char(end)
+		return eq.c != '=' || r.char(end+eq.n).c == '>'
 	}
 	p := v[i-1]
 	if i > 1 && v[i-2] == '\\' && (p == 'n' || p == 'r' || p == 't') {
 		return true
 	}
-	r := authReader{v: v, level: maxLinkLevel}
-	x := r.charBefore(i)
-	switch {
-	case x.n > 1 && x.c == ';': // the end of a percent-encoded &amp;
-		return !hasSuffixFold(v[:i-x.n], "amp") && !hasSuffixFold(v[:i-x.n], "38")
-	case x.n > 1:
-		return x.c != '?' && x.c != '&' && x.c != '#' && !unicode.IsLetter(x.c)
+	if x := r.charBefore(i); x.n > 1 {
+		return !unicode.IsLetter(x.c)
 	}
-	return !isAlnum(rune(p)) && strings.IndexByte("_-?&#", p) < 0
+	return !isAlnum(rune(p)) && p != '_' && p != '-'
 }
 
 // The parts of reWay, on the decoded text after a name.
@@ -137,40 +138,77 @@ var (
 		`(array\s*(?:\(\d+\)\s*)?[({]|a:\d+:\{|\[)?` + reGap + reItem)
 	// reNext is what stands between two values of a list.
 	reNext = regexp.MustCompile(`(?is)^\s*[,;]?\s*` + reItem)
+	// reBefore is what stands before the name of a header: the start of its
+	// tag (1), the key of a pair of name and value (2), a call that sets a
+	// header (3), and code, where a name with no quotes is a property (4) or
+	// a variable (5).
+	reBefore = regexp.MustCompile("(?is)(?:(<(?:[\\w.-]+:)?)|(\\b(?:name|key|header)[\"'`]?\\s*(?:=>?|:)\\s*[\"'`]?)" +
+		"|(\\b(?:\\w*header\\w*|set|append|add)\\s*\\(\\s*[\"'`]?)|([{,]\\s*)|([.$]|\\b(?:var|let|const)\\s+))$")
+	// reReads is the start of a call that sets no header.
+	reReads = regexp.MustCompile(`(?i)^(?:get|has|is|remove|delete|unset)`)
+	// reParamMark is what stands before the name of a parameter of a link.
+	reParamMark = regexp.MustCompile(`(?i)(?:[?&#]|&(?:amp|#0*38|#x26);)$`)
+	// reCell is the end of the cell or the term that holds a name and the
+	// start of the one that holds its value.
+	reCell = regexp.MustCompile(`(?i)</t[hd]>\s*<td\b|</dt>\s*<dd\b`)
 	// reQuotedKey is what comes after a text in quotes that is the name of
 	// another value, and reKey is such a name with no quotes, as PHP
 	// prints it.
 	reQuotedKey = regexp.MustCompile(`^\]?\s*(?:=>|:)`)
-	reKey       = regexp.MustCompile(`^[\w.$-]+\]?\s*=>`)
-	// reCell is the end of one cell or term of a page and the start of
-	// the next one.
-	reCell = regexp.MustCompile(`</[^<>]*>\s*<[^/<>]`)
-	// reTags is one tag or more.
-	reTags = regexp.MustCompile(`^(?:<[^<>]*>\s*)+`)
-	// reCode is the start of a variable or a call in code.
-	reCode = regexp.MustCompile(`^(?:\$[A-Za-z_]|[$%]\{|[A-Za-z_]\w*(?:(?:->|::|\.)\w+)*\()`)
-	// reKeptText is a whole value that is no credential: a number, null,
-	// an object, or a link. (A flag is one too.)
-	reKeptText = regexp.MustCompile(`(?is)^(?:[+-]?\d[\d.,]*|null|\{.*\}|\[.*\]|[a-z][a-z0-9+.-]*:(?:\\*/){2}\S*|[^\pL\pN]*)$`)
+	reKey       = regexp.MustCompile(`^\[?[\w.$-]+\]?\s*=>`)
+	// reTags is one tag or more, but no code, and reBlock is a tag that ends
+	// a line of the page.
+	reTags  = regexp.MustCompile(`^(?:<[^<>?%][^<>]*>\s*)+`)
+	reBlock = regexp.MustCompile(`(?i)</?(?:p|div|h\d|[uod]l|li|d[td]|t[rhd]|table|br|hr|pre|section|!--)\b`)
+	// reVar is a variable or a placeholder in code, and reVarStart is its
+	// start. reCode is also the start of a call.
+	reVar      = regexp.MustCompile(`[$%]\{[^{}]*\}|\{\$[^{}]*\}|\{\{[^{}]*\}\}|%(?:\d\$)?s\b|\$[A-Za-z_]+\d?[A-Za-z_]*(?:(?:->|::)\w+|\[[^\]]*\])*\b`)
+	reVarStart = regexp.MustCompile(`^(?:[$%]\{|\{[{$]|%(?:\d\$)?s\b|\$[A-Za-z_]+\d?[A-Za-z_]*\b)`)
+	reCode     = regexp.MustCompile(`^(?:[$%]\{|\{[{$]|\$[A-Za-z_]+\d?[A-Za-z_]*\b|new\s|[A-Za-z_]\w*(?:(?:->|::|\.)\w+)*\()`)
+	// reJoin is what comes after a text in quotes in code that joins it with
+	// a variable, and reJoined is a quote that ends such a text, also one
+	// that a parameter opens: 'Digest username="' + name.
+	reJoin   = regexp.MustCompile(`^\s*(?:[+.]|\|\|)`)
+	reJoined = regexp.MustCompile("^[\"'`]([\"'`])?\\s*[+.]")
+	// reField and reAssigned are the variable that code gives a property.
+	reField    = regexp.MustCompile(`^[A-Za-z_$][A-Za-z_$.]*\d?[A-Za-z_$.]*\s*[,;})]`)
+	reAssigned = regexp.MustCompile(`^[A-Za-z_$][A-Za-z_$.]*\d?[A-Za-z_$.]*[ \t]*(?:[,;})\r\n]|$)`)
+	// reKeptText is a whole value that is no credential: a number, null, or
+	// a link. (A flag is one too.)
+	reKeptText = regexp.MustCompile(`(?is)^(?:[+-]?\d[\d.,]*|null|[a-z][a-z0-9+.-]*:(?:\\*/){2}\S*|[^\pL\pN]*)$`)
+	// reBraced is a single word in braces, and no object.
+	reBraced = regexp.MustCompile(`^\{[^{}:=,]*\}$`)
+	// reShortcode is a shortcode after its [: no comma is between its
+	// attributes, as it is between the parameters of a credential.
+	reShortcode = regexp.MustCompile(`^(?:/|[\w-]+(?:\s+[\w-]+=(?:"[^"]*"|'[^']*'|[^\s"',=\]]+))+\s*/?\])`)
+	// rePlace is a placeholder, or a credential, in < and >.
+	rePlace    = regexp.MustCompile(`^<[^<>\s/]+>`)
 	reTimeWord = regexp.MustCompile(`^(?i:` + reDateTime + `)`)
 )
 
-// maxWay bounds the bytes between a name and its value, and maxItem those
-// that are read of the text after a value of a list.
+// maxWay bounds the bytes between a name and its value, maxBefore those
+// that are read before a name, and maxItem those that are read of the text
+// at or after a value.
 const (
-	maxWay  = 1024
-	maxItem = 64
+	maxWay    = 1024
+	maxBefore = 48
+	maxItem   = 64
 )
 
-// authPlace is where the value of a header stands, by the way to it.
+// authPlace is where the value of a header stands, by what is around its
+// name.
 type authPlace struct {
 	at       int
-	sure     bool     // a value comes; else only a scheme shows that one does
-	apart    bool     // a name in quotes or brackets sets the value off from the text
-	list     bool     // the value is an element of a list
-	numbered bool     // the position of the element stands before it
-	newLine  bool     // the value is not on the line of the name
-	quote    authChar // the quote right before the name, where it opens a text
+	strong   bool           // a value comes; else only a scheme shows that one does
+	key      bool           // the name is in quotes: a value with none is code or a number
+	apart    bool           // the name is in brackets, as PHP prints it
+	list     bool           // the value is an element of a list
+	square   bool           // the list is one in square brackets
+	numbered bool           // the position of the element stands before it
+	dump     bool           // var_dump() wrote the value: quotes in it are not escaped
+	newLine  bool           // the value is not on the line of the name
+	variable *regexp.Regexp // the variable that can be the value in code, or nil
+	quote    authChar       // the quote that opened the text that the value is in
 }
 
 // header reads the header whose name is v[start:end] and adds its
@@ -187,8 +225,7 @@ func (r *authReader) header(v string, start, end, next int) {
 		if !p.list || at < 0 {
 			return
 		}
-		at = r.lines(at)
-		text, places := r.decoded(at, at+maxItem)
+		text, places := r.decoded(at, at+2*maxItem)
 		m := reNext.FindStringSubmatchIndex(text)
 		p.at, p.numbered = places[m[1]], m[2] >= 0
 		ok = p.at > at
@@ -200,33 +237,38 @@ func (r *authReader) header(v string, start, end, next int) {
 func (r *authReader) way(start, end, limit int) (authPlace, bool) {
 	text, places := r.decoded(end, min(limit, end+maxWay))
 	m := reWay.FindStringSubmatchIndex(text)
-	way, pair, key := text[:m[1]], m[6] >= 0, m[2] < m[3] && text[0] != '>'
-	tags := strings.Contains(way, "<")
-	p := authPlace{at: places[m[1]], apart: key, list: m[8] >= 0, numbered: m[10] >= 0, newLine: strings.Contains(way, "\n")}
-	sign := ""
+	before, _ := r.decoded(max(0, start-maxBefore), start)
+	b := reBefore.FindStringSubmatchIndex(before)
+	is := func(group int) bool { return b != nil && b[2*group] >= 0 }
+
+	way, closing, pair, sign := text[:m[1]], text[m[2]:m[3]], m[6] >= 0, ""
 	if m[4] >= 0 {
 		sign = text[m[4]:m[5]]
 	}
-	switch sign {
-	case ":", "=", "=>":
-		if sign == ":" && strings.HasPrefix(text[m[5]:], ":") { // a class, as in PHP code
-			return p, false
-		}
-		p.sure = true
-	case ",":
-		// A call, as in header("Authorization", "x"), or a pair. In a list
-		// of names, only a scheme shows a value.
-		p.sure = pair || r.inCall(start)
-	case ";": // serialized data
-		p.sure = strings.Contains(way[m[5]:], "s:") || m[8] >= 0
+	p := authPlace{
+		at: places[m[1]], key: closing != "" && isQuote(rune(closing[0])), apart: closing == "]",
+		list: m[8] >= 0, square: m[8] >= 0 && text[m[8]] == '[', numbered: m[10] >= 0,
+		dump: strings.Contains(way, "string("), newLine: strings.Contains(way, "\n") && !reCell.MatchString(way),
+	}
+	switch {
+	case (sign == ":" || sign == "=") && strings.HasPrefix(text[m[5]:], sign):
+		return p, false // a class or a comparison in code
+	case sign == ":" || sign == "=" || sign == "=>":
+		// In code, .name:x is a condition or a style.
+		p.strong = !strings.HasSuffix(way, ":") || strings.TrimRight(before, ".#") == before
+	case sign == ";": // serialized data
+		p.strong = p.list || strings.Contains(way, "s:")
 		if p.numbered && !p.list { // the next element of a list of names
 			return p, false
 		}
+	case pair:
+		p.strong = is(2)
+	case sign == ",":
+		p.strong = p.key && is(3) && !reReads.MatchString(before[b[0]:])
 	default:
-		p.sure = pair || reCell.MatchString(text[:min(len(text), m[1]+1)]) || reCell.MatchString(way) ||
-			strings.TrimSpace(way) == ">" && r.charBefore(start).c == '<' // the name of a tag
+		p.strong = closing == ">" && is(1) || reCell.MatchString(way)
 	}
-	if !p.sure && !tags && (!key || sign == "") {
+	if !p.strong && !strings.Contains(way, "<") && (!p.key || !pair && sign == "") {
 		return p, false
 	}
 	r.level = 0
@@ -234,17 +276,18 @@ func (r *authReader) way(start, end, limit int) (authPlace, bool) {
 		_, level, _ := linkChar(r.v, at)
 		r.level = max(r.level, level)
 	}
-	if !key {
-		p.quote = r.charBefore(start)
+	switch {
+	case p.key:
+	case is(4) && sign == ":":
+		p.variable = reField
+	case is(5) && sign == "=":
+		p.variable = reAssigned
+	default:
+		if x := r.charBefore(start); isQuote(x.c) {
+			p.quote = x
+		}
 	}
 	return p, true
-}
-
-// inCall reports whether the name in quotes that starts at v[i] is the
-// first argument of a call.
-func (r *authReader) inCall(i int) bool {
-	q := r.charBefore(i)
-	return isQuote(q.c) && strings.HasSuffix(strings.TrimRight(r.v[:i-q.n], " "), "(")
 }
 
 // value reads the value at p and adds its credentials. It returns where the
@@ -256,49 +299,43 @@ func (r *authReader) value(p authPlace, next int) int {
 		if !x.opens() || p.quote.closedBy(x) {
 			return -1
 		}
-		from := p.at + x.n
-		end, after := r.quoteEnd(from, x, false)
-		if text, _ := r.decoded(after, after+maxItem); after > end && reQuotedKey.MatchString(text) {
-			return -1
-		}
-		if at, to, ok := r.schemed(from, next); ok {
-			r.cut(at, max(to, end))
-			return max(to, after)
-		}
-		if !p.sure {
-			return -1
-		}
-		if !staysWhole(r.v[from:end]) {
-			r.cut(from, end)
-		}
-		return after
+		return r.quoted(p, x, next)
 	}
-	if x.n == 0 || p.at >= next || strings.ContainsRune("{}[]),;", x.c) || p.list && x.c == '(' {
-		return -1 // an object, a list in a list, or no value
-	}
-	if text, _ := r.decoded(p.at, p.at+maxItem); reKey.MatchString(text) {
+	if x.n == 0 || p.at >= next || strings.ContainsRune("}]),;", x.c) || p.list && x.c == '(' || r.startsKey(p.at) {
 		return -1
 	}
-	quoted := -1 // the end of the text in quotes that the header starts
-	if p.quote.opens() {
-		if end, after := r.quoteEnd(p.at, p.quote, false); after > end {
-			quoted = end
+	if _, known := r.scheme(p.at); p.square && !known {
+		if text, _ := r.decoded(p.at, p.at+maxWay); reShortcode.MatchString(text) {
+			return -1
 		}
 	}
-	if at, to, ok := r.schemed(p.at, next); ok {
-		to = max(to, quoted)
-		r.cut(at, to)
-		return r.second(to, next)
+	ahead, _ := r.decoded(p.at, p.at+maxItem)
+	quoted, joined := -1, false // the end of the text in quotes that the header starts
+	if p.quote.opens() {
+		if end, after := r.quoteEnd(p.at, p.quote, nil); after > end {
+			quoted, joined = end, r.joined(end, after)
+		}
 	}
-	if !p.sure {
+	if at, to, ok := r.schemed(p, p.at, next); ok {
+		if at < to {
+			to = max(to, quoted)
+			r.cut(at, to)
+		}
+		return r.second(p, to, next)
+	}
+	if !p.strong || p.key || reCode.MatchString(ahead) || p.variable != nil && p.variable.MatchString(ahead) {
 		return -1
 	}
 	if quoted < 0 {
 		r.v = r.v[:next]
 	}
 	switch {
-	case reCode.MatchString(r.v[p.at:min(len(r.v), p.at+maxItem)]):
-		return -1
+	case x.c == '{': // an object, but for a single word
+		to := trimText(r.v, p.at, r.word(p.at), nil)
+		if word := r.v[p.at:to]; secretWord(word) && reBraced.MatchString(word) {
+			r.cut(p.at, to)
+		}
+		return to
 	case p.apart || p.numbered:
 		end := r.whole(p.at)
 		if !staysWhole(r.v[p.at:end]) {
@@ -306,72 +343,135 @@ func (r *authReader) value(p authPlace, next int) int {
 		}
 		return end
 	case quoted >= 0:
-		if text := r.v[p.at:quoted]; !staysWhole(text) && slices.ContainsFunc(strings.Fields(text), secretWord) {
+		if text := r.v[p.at:quoted]; !joined && !staysWhole(text) && holdsSecret(text) {
 			r.cut(p.at, quoted)
 		}
+	default:
+		r.plain(p)
+	}
+	return -1
+}
+
+// quoted reads the value at p that the quote x opens, as value does.
+func (r *authReader) quoted(p authPlace, x authChar, next int) int {
+	from := p.at + x.n
+	end, after := r.quoteEnd(from, x, nil)
+	if tail, _ := r.decoded(after, after+maxItem); after > end && reQuotedKey.MatchString(tail) {
 		return -1
 	}
-	r.plain(p)
-	return -1
+	p.key, p.quote = false, x
+	if p.dump {
+		p.quote = authChar{}
+	}
+	at, to, ok := r.schemed(p, from, next)
+	switch text := r.v[from:end]; {
+	case ok && at < to:
+		r.cut(at, max(to, end))
+		return max(to, after)
+	case !ok && p.strong && !r.joined(end, after) && !staysWhole(text):
+		r.cut(from, end)
+	}
+	return after
+}
+
+// joined reports whether code joins the text in quotes that ends at v[end],
+// before the quote that ends at v[after], with what comes next, so that it
+// is only the scheme: 'AcmeKey ' . $key.
+func (r *authReader) joined(end, after int) bool {
+	tail, _ := r.decoded(after, after+maxItem)
+	return after > end && r.v[end-1] == ' ' && reJoin.MatchString(tail)
 }
 
 // schemed returns the place of the credential in the value at v[i], without
 // its scheme, and false when neither a known scheme nor a parameter shows
-// one. The credential is empty where the scheme stands alone.
-func (r *authReader) schemed(i, next int) (from, to int, ok bool) {
-	from = i
-	folded := false
+// one. The credential is empty where the scheme stands alone or before a
+// variable. Where p has no strong sign, or a name in quotes and a value with
+// none, only a word that can be a secret is a credential.
+func (r *authReader) schemed(p authPlace, i, next int) (from, to int, ok bool) {
+	weak := !p.strong || p.key
+	from, end, folded := i, i, false
 	for {
-		end, known := r.scheme(from)
+		e, known := r.scheme(from)
 		if !known {
 			break
 		}
-		ok = true
+		end, ok = e, true
 		if from, folded = r.blanks(end); from == end {
-			return from, from, true
+			break
 		}
 	}
 	if !ok {
-		if v := r.v; i < next { // no scheme: not behind the next name
-			r.v = v[:next]
-			defer func() { r.v = v }()
-		}
-		if to, ok = r.params(from); ok {
-			return from, to, true
-		}
-		end := r.word(from)
-		at, _ := r.blanks(end)
-		if at == end {
+		if weak {
 			return 0, 0, false
 		}
-		if to, ok = r.params(at); ok && !secretWord(r.v[from:end]) {
-			from = at // the scheme stays, but for one that can be a secret
-		}
-		return from, to, ok
+		return r.otherScheme(p, i, next)
 	}
+	none := from
 	x := r.char(from)
-	if x.c == '<' { // the credential in a tag of its own
+	if weak && folded || from == end && x.c != '<' {
+		return none, none, true
+	}
+	digits := false // only a word with digits is a credential
+	if x.c == '<' { // tags, with the credential after them, or a placeholder
 		text, places := r.decoded(from, min(max(from, next), from+maxWay))
-		at := places[len(reTags.FindString(text))]
-		if end := r.word(at); end > at && r.char(end).c == '<' {
-			from, x = at, r.char(at)
+		if place := rePlace.FindString(text); secretWord(place) && holdsDigit(place) {
+			return from, places[len(place)], true
+		}
+		tags := reTags.FindString(text)
+		from = places[len(tags)]
+		if _, known := r.scheme(from); known && tags != "" {
+			return r.schemed(p, from, next)
+		}
+		c := r.char(r.word(from)).c
+		digits = reBlock.MatchString(tags)
+		weak = weak || c != '<' && c != 0 && !isLineEnd(c)
+		if x = r.char(from); tags == "" {
+			return none, none, true
 		}
 	}
 	if isQuote(x.c) {
-		if !r.opensCredential(from, x) {
-			return from, from, true
+		if p.quote.closedBy(x) || !r.opensCredential(from, x) {
+			return none, none, true
 		}
-		to, _ = r.quoteEnd(from+x.n, x, true)
-		return from + x.n, to, true
+		from += x.n
+		to, _ = r.quoteEnd(from, x, &p.quote)
+	} else {
+		if to, ok = r.params(from, p.quote); ok && !digits {
+			return from, to, true
+		}
+		if to = r.word(from); to == from || from == next || folded && (r.v[to-1] == ':' || r.startsKey(from)) {
+			return none, none, true // nothing, or the next header
+		}
+		to = trimText(r.v, from, to, nil)
 	}
-	if to, params := r.params(from); params {
+	ahead, _ := r.decoded(from, from+maxItem)
+	word := r.v[from:to]
+	switch {
+	case reVarStart.MatchString(ahead), !strings.ContainsFunc(word, isWordChar),
+		(weak || strings.ContainsRune("{[(", x.c)) && !secretWord(word), digits && (!secretWord(word) || !holdsDigit(word)):
+		return none, none, true
+	}
+	return from, to, true
+}
+
+// otherScheme is schemed for a value with no known scheme: parameters show
+// the credential, alone or after one word, the scheme.
+func (r *authReader) otherScheme(p authPlace, from, next int) (at, to int, ok bool) {
+	if v := r.v; from < next { // not behind the next name
+		r.v = v[:next]
+		defer func() { r.v = v }()
+	}
+	if to, ok = r.params(from, p.quote); ok {
 		return from, to, true
 	}
-	to = r.word(from)
-	if from == next || folded && (r.v[to-1] == ':' || x.c == '[') {
-		return from, from, true // the next header
+	end := r.word(from)
+	if at, _ = r.blanks(end); at == end || r.v[end-1] == ',' {
+		return 0, 0, false
 	}
-	return from, trimText(r.v, from, to, nil), true
+	if to, ok = r.params(at, p.quote); ok && secretWord(r.v[from:end]) {
+		at = from // the scheme stays, but for one that can be a secret
+	}
+	return at, to, ok
 }
 
 // scheme returns the end of the word at v[i], and whether it is a known
@@ -385,7 +485,7 @@ func (r *authReader) scheme(i int) (end int, known bool) {
 
 // second reads the credential after a comma at v[i], as in Basic x, Bearer
 // y, and the ones after it. It returns where the last one ends.
-func (r *authReader) second(i, next int) int {
+func (r *authReader) second(p authPlace, i, next int) int {
 	for {
 		at, _ := r.blanks(i)
 		x := r.char(at)
@@ -396,18 +496,21 @@ func (r *authReader) second(i, next int) int {
 		if _, known := r.scheme(at); !known {
 			return i
 		}
-		from, to, _ := r.schemed(at, next)
+		from, to, _ := r.schemed(p, at, next)
 		r.cut(from, to)
 		i = to
 	}
 }
 
 // params returns the end of the parameters that start at v[i], such as
-// username="bob", response="9f86", and false when none with a value starts
-// there. A comma, a semicolon, blanks, or a folded line separates two of
-// them. The = at the end of a credential in base64 is no parameter.
-func (r *authReader) params(i int) (end int, ok bool) {
+// username="bob", response="9f86", and false when none starts there. A
+// comma, a semicolon, blanks, or a folded line separates two of them. Where
+// no parameter holds a value but a variable, the end is i. The = at the end
+// of a credential in base64 is no parameter. outer is the quote around the
+// header.
+func (r *authReader) params(i int, outer authChar) (end int, ok bool) {
 	end = i
+	code := false // a parameter is empty or gets its value from code
 	for at := i; ; at = r.separators(end) {
 		from := at
 		for x := r.char(at); isAlnum(x.c) || x.c != 0 && strings.ContainsRune("_-.*", x.c); x = r.char(at) {
@@ -416,37 +519,44 @@ func (r *authReader) params(i int) (end int, ok bool) {
 		eq, _ := r.blanks(at)
 		x := r.char(eq)
 		if at == from || x.c != '=' {
-			return end, ok
+			break
 		}
 		value := eq + x.n
-		if after, _ := r.blanks(value); after > value && (eq > at || isQuote(r.char(after).c)) {
+		after, _ := r.blanks(value)
+		if c := r.char(after).c; eq > at || isQuote(c) || c == ',' || c == ';' {
 			value = after
 		}
-		switch x = r.char(value); {
-		case x.c == '=':
-			return end, ok
-		case isQuote(x.c):
-			if !r.opensValue(value, x) {
-				return max(end, value), ok
+		x = r.char(value)
+		start, to := value, value
+		if isQuote(x.c) {
+			opens, joined := r.opensValue(value, x, outer, from == i && secretWord(r.v[from:at]))
+			code = code || joined
+			if !opens {
+				break
 			}
-			var after int
-			if end, after = r.quoteEnd(value+x.n, x, true); after == end {
-				return end, true
-			}
-			end = after
-		default:
-			to := value
-			for x.n > 0 && x.c != ',' && !r.endsWord(x, to+x.n) {
+			start += x.n
+			to, after = r.quoteEnd(start, x, &outer)
+			code = code || to == start
+		} else {
+			for x.c != '=' && x.n > 0 && x.c != ',' && !r.endsWord(x, to+x.n) || to > start && x.c == '=' {
 				to += x.n
 				x = r.char(to)
 			}
-			if to == value {
-				return max(end, value), ok
+			if after = to; to == start && x.c != ',' && x.c != ';' {
+				break
 			}
-			end = to
 		}
-		ok = true
+		end = after
+		if ahead, _ := r.decoded(start, min(to, start+maxItem)); reVarStart.MatchString(ahead) {
+			code = true
+		} else if to > start {
+			ok = true
+		}
 	}
+	if !ok && code {
+		return i, true
+	}
+	return end, ok
 }
 
 // separators returns the first place from i on that holds nothing that
@@ -463,21 +573,25 @@ func (r *authReader) separators(i int) int {
 }
 
 // opensValue reports whether the quote x at v[i], after the = of a
-// parameter, opens its value. Else it closes a text around the header, as
-// after the = that ends a credential in base64. Where a mark comes after
-// it, it opens a value when the parameter ends after the closing quote.
-func (r *authReader) opensValue(i int, x authChar) bool {
-	if !x.opens() {
-		return false
-	}
+// parameter, opens its value, and whether code joins the text that ends
+// there with a variable. x opens none when it closes the text around the
+// header: the quote outer, or, where the = can end a credential in base64
+// (padded), one that no end of a parameter comes after.
+func (r *authReader) opensValue(i int, x, outer authChar, padded bool) (opens, joined bool) {
 	next := r.char(i + x.n)
-	if isQuote(next.c) {
-		return next.slashes > 0 || x.closedBy(next)
+	ahead, _ := r.decoded(i, i+maxItem)
+	m := reJoined.FindStringSubmatchIndex(ahead)
+	switch {
+	case !x.opens():
+		return false, false
+	case m != nil && (m[2] >= 0 || outer.closedBy(x)):
+		return false, true
+	case isAlnum(next.c) || next.c >= utf8.RuneSelf && unicode.IsLetter(next.c), next.slashes > 0 && isQuote(next.c), x.closedBy(next) && !outer.closedBy(x):
+		return true, false
 	}
-	if next.c > ' ' && !strings.ContainsRune(wordEnds+`+<>&|\`, next.c) {
-		return true
-	}
-	return r.endsAfterQuote(i, x)
+	end, after := r.quoteEnd(i+x.n, x, &outer)
+	c := r.char(after).c
+	return after > end && !isAlnum(c) && (!padded && !outer.closedBy(x) || c <= ' ' || c == ',' || c == ';'), false
 }
 
 // opensCredential reports whether the quote x at v[i], after a scheme, opens
@@ -487,14 +601,6 @@ func (r *authReader) opensCredential(i int, x authChar) bool {
 	return x.opens() && next.c > ' ' && !isQuote(next.c) && !strings.ContainsRune(wordEnds+"+<>", next.c)
 }
 
-// endsAfterQuote reports whether a parameter whose value the quote x at
-// v[i] opens ends with the quote that closes it.
-func (r *authReader) endsAfterQuote(i int, x authChar) bool {
-	end, after := r.quoteEnd(i+x.n, x, true)
-	next := r.char(after)
-	return after > end && (next.c <= ' ' || next.c == ',' || next.c == ';')
-}
-
 // whole returns the end of a value that is set off from the text and has no
 // quotes: the rest of its line, up to a quote, a tag, or the next name in
 // brackets.
@@ -502,12 +608,18 @@ func (r *authReader) whole(i int) int {
 	from, blank := i, false
 	for {
 		x := r.char(i)
-		if x.n == 0 || isLineEnd(x.c) || isQuote(x.c) || x.c == '<' || blank && x.c == '[' {
+		if x.n == 0 || isLineEnd(x.c) || isQuote(x.c) || x.c == '<' || blank && x.c == '[' && r.startsKey(i) {
 			return trimText(r.v, from, from+len(strings.TrimRight(r.v[from:i], " \t")), nil)
 		}
 		blank = x.c == ' '
 		i += x.n
 	}
+}
+
+// startsKey reports whether a name with no quotes and its => start at v[i].
+func (r *authReader) startsKey(i int) bool {
+	ahead, _ := r.decoded(i, i+maxItem)
+	return reKey.MatchString(ahead)
 }
 
 // maxPlainWords is the number of plain words that can stand before a
@@ -557,9 +669,9 @@ func (r *authReader) plain(p authPlace) {
 // secretWord reports whether w, a word of a plain text, can be a secret: it
 // has letters and digits, a capital after its first letter, or 16 letters
 // or more (Q-020 D-08). A word of up to 3 characters, such as EUR or ID, a
-// date, and a link are none.
+// date, a link, and a variable are none.
 func secretWord(w string) bool {
-	core := strings.Trim(w, wordEnds+"([{*")
+	core := strings.Trim(reVar.ReplaceAllString(w, ""), wordEnds+"([{*<>")
 	if utf8.RuneCountInString(core) <= 3 || strings.Contains(core, "://") || reTimeWord.MatchString(core) {
 		return false
 	}
@@ -576,11 +688,31 @@ func secretWord(w string) bool {
 	return letters > 0 && (digits > 0 || capital || letters >= 16 || strings.HasSuffix(core, "="))
 }
 
+// holdsSecret reports whether a word of text can be a secret.
+func holdsSecret(text string) bool {
+	return slices.ContainsFunc(strings.Fields(reVar.ReplaceAllString(text, "")), secretWord)
+}
+
+// holdsDigit reports whether w holds a digit.
+func holdsDigit(w string) bool { return strings.ContainsFunc(w, unicode.IsDigit) }
+
+// isWordChar reports whether c is a letter or a digit.
+func isWordChar(c rune) bool { return unicode.IsLetter(c) || unicode.IsDigit(c) }
+
 // staysWhole reports whether v, a value that is set off from the text, is
-// no credential: a flag (Q-020 D-01), a number, null, an object, or a link.
+// no credential: a flag (Q-020 D-01), a number, null, a link, or a variable,
+// also after a scheme, a word with no digit.
 func staysWhole(v string) bool {
 	v = strings.TrimSpace(v)
-	return flags[v] || reKeptText.MatchString(v)
+	if flags[v] || reKeptText.MatchString(v) {
+		return true
+	}
+	at := reVar.FindStringIndex(v)
+	if at == nil || at[0] > 0 && v[at[0]-1] != ' ' {
+		return false
+	}
+	rest := strings.TrimSpace(reVar.ReplaceAllString(v, ""))
+	return !holdsSecret(rest) || !strings.ContainsAny(rest, " 0123456789")
 }
 
 // cut adds v[from:to] as a credential when it is not empty.
@@ -611,6 +743,9 @@ func (r *authReader) char(i int) authChar {
 	case c == '&':
 		if e, at := entity(r.v, i+n, level); e != '&' {
 			x.c, x.n, x.form = e, at-i, '&'
+			if isQuote(e) { // &amp;quot; is in a text that &quot; opened
+				x.slashes = 1<<min(strings.Count(r.v[i:at], "amp"), 5) - 1
+			}
 		}
 	case c == '+' && level < r.level: // a space in an encoded text
 		x.c = ' '
@@ -636,8 +771,8 @@ func (r *authReader) char(i int) authChar {
 		case m == 1 && next == 't':
 			x.c, x.n = '\t', n+m
 		}
-	case r.v[i] == '\\' && c != '/':
-		x.slashes, x.form = n-len("u0022"), 'u'
+	case r.v[i] == '\\' && c != '/' || isQuote(c) && strings.Contains(r.v[i:i+n], "u00"):
+		x.slashes, x.form = (n-len("u0022"))/(2*level+1), 'u'
 	case level > 0:
 		x.form = '%'
 	}
@@ -681,12 +816,13 @@ func (x authChar) closedBy(y authChar) bool {
 
 // quoteEnd returns the end of the text at v[i] that the quote q opened, and
 // the place after the quote that closes it, or the end again for none. A
-// line end closes the text too, as no header goes past it, but in a
-// parameter (param) a folded line goes on. An escaped line end counts by its
+// line end closes the text too, as no header goes past it. outer is not nil
+// in a parameter: there a folded line goes on, and the quote outer, which
+// is around the header, ends the text. An escaped line end counts by its
 // backslashes: in "CORP\\rossi" there is none.
-func (r *authReader) quoteEnd(i int, q authChar, param bool) (end, after int) {
+func (r *authReader) quoteEnd(i int, q authChar, outer *authChar) (end, after int) {
 	escaped := q.slashes + 1
-	if param {
+	if outer != nil {
 		escaped /= 2 // the quotes of a parameter are escaped once more than its line
 	}
 	first := -1 // the first line end
@@ -700,12 +836,14 @@ func (r *authReader) quoteEnd(i int, q authChar, param bool) (end, after int) {
 			return i, i
 		case q.closedBy(x):
 			return i, i + x.n
+		case outer != nil && outer.closedBy(x):
+			return i, i
 		case isLineEnd(x.c) && (x.slashes == 0 || escaped > 0 && x.slashes%(2*(q.slashes+1)) == escaped):
 			if first < 0 {
 				first = i
 			}
 			next, folded := r.fold(i)
-			if !param || !folded {
+			if outer == nil || !folded {
 				return first, first
 			}
 			i = next
@@ -747,18 +885,6 @@ func (r *authReader) blanks(i int) (at int, folded bool) {
 	}
 }
 
-// lines returns the first place from i on that holds no blank and no line
-// end.
-func (r *authReader) lines(i int) int {
-	for {
-		x := r.char(i)
-		if !unicode.IsSpace(x.c) {
-			return i
-		}
-		i += x.n
-	}
-}
-
 // word returns the end of the word that starts at v[i].
 func (r *authReader) word(i int) int {
 	for {
@@ -772,12 +898,12 @@ func (r *authReader) word(i int) int {
 
 // endsWord reports whether x, the character before v[i], ends a word: a
 // blank, a quote, < or >, or a mark outside ASCII, but no apostrophe or
-// mark that a letter follows (endsLink).
+// mark that a letter follows (endsText).
 func (r *authReader) endsWord(x authChar, i int) bool {
 	if x.c == '\\' {
 		return false
 	}
-	return isQuote(x.c) && x.slashes > 0 || endsLink(r.v, x.c, i)
+	return isQuote(x.c) && x.slashes > 0 || endsText(r.v, x.c, i)
 }
 
 // decoded returns the text of v from from up to to, one byte for each

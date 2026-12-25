@@ -46,6 +46,55 @@ func TestSweepTellsTheMarksOfASecretFromThoseOfTheTextAroundItsLink(t *testing.T
 	})
 }
 
+// Q-020 F-19: the quote that stands right before a link ends it. Any other
+// apostrophe and each mark outside ASCII is a part of it, but where the text
+// around the link goes on.
+func TestSweepEndsALinkAtTheQuoteBeforeItAndAtNoOtherOne(t *testing.T) {
+	checkSecretTexts(t, []secretText{
+		{"https://k.it/s?q=dogs'%20bowl&token=scnry7", "https://k.it/s?q=dogs'%20bowl&token="},
+		{`<a href="https://k.it/s?q=dogs'%20bowl&token=scnry7">x</a>`, `<a href="https://k.it/s?q=dogs'%20bowl&token=">x</a>`},
+		{"https://k.it/?pass=scnry7'-scnry8&v=2", "https://k.it/?pass=&v=2"},
+		{"https://k.it/s?q=Rock%20&#8217;n&#8217;%20Roll&#038;token=scnry7", "https://k.it/s?q=Rock%20&#8217;n&#8217;%20Roll&#038;token="},
+		{"https://k.it/s?q=a%20&hellip;%20b&amp;token=scnry7", "https://k.it/s?q=a%20&hellip;%20b&amp;token="},
+		{"https://k.it/s?q=a…%20b&token=scnry7", "https://k.it/s?q=a…%20b&token="},
+		{"https://k.it/s?q=don\\'t'+x&token=scnry7", "https://k.it/s?q=don\\'t'+x&token="},
+		// The quote before the link, also escaped, encoded, or with no scheme
+		// after it.
+		{"load('https://k.it/?token=scnry7'+id)", "load('https://k.it/?token='+id)"},
+		{"load(\\'https://k.it/?token=scnry7\\'+id)", "load(\\'https://k.it/?token=\\'+id)"},
+		{"load(&#039;https://k.it/?token=scnry7&#039;+id)", "load(&#039;https://k.it/?token=&#039;+id)"},
+		{"load(url+'/x?token=scnry7'+id)", "load(url+'/x?token='+id)"},
+		{"load('x.php?token=scnry7'+id)", "load('x.php?token='+id)"},
+		{"load(url+'?token='+id+'&b='+c)", ""},
+		{"'https://k.it/?q=O'Brien&token=scnry7'+id", "'https://k.it/?q=O'Brien&token='+id"},
+		{"'https://k.it/?q='a'&token=scnry7'+id", "'https://k.it/?q='a'&token='+id"},
+		{"load('https://k.it/?to=%2Fv%3Fpass%3Dscnry7%27-scnry8'+id)", "load('https://k.it/?to=%2Fv%3Fpass%3D'+id)"},
+		// The text around the link goes on.
+		{"‘https://k.it/?token=scnry7’, then", "‘https://k.it/?token=’, then"},
+		{"('see https://k.it/?token=scnry7')", "('see https://k.it/?token=')"},
+		{"at https://k.it/?token=scnry7’» then", "at https://k.it/?token=’» then"},
+	})
+}
+
+// Q-020 F-41: in a percent-encoded link, a + is the space after a scheme.
+func TestSweepReadsAPlusAfterTheSchemeInAnEncodedLink(t *testing.T) {
+	checkSecretTexts(t, []secretText{
+		{"https://k.it/go?to=%2Fv1%3Fauthorization%3DBasic+scnry7f3a9c2e%26v%3D2", "https://k.it/go?to=%2Fv1%3Fauthorization%3D%26v%3D2"},
+		{"https%3A%2F%2Fk.it%2Fv1%3Fauthorization%3DBasic+scnry7f3a9c2e", "https%3A%2F%2Fk.it%2Fv1%3Fauthorization%3D"},
+	})
+}
+
+// Q-020 F-50: a ; separates two parameters only after a name and its value;
+// in code it ends a statement.
+func TestSweepReadsASemicolonAsASeparatorAfterAParameterOnly(t *testing.T) {
+	checkSecretTexts(t, []secretText{
+		{"x=a/b?c:d;token=e;f(1);g(2)", ""},
+		{"var u=l/2?a:b;pass=r;return pass}", ""},
+		{"i<n/2?b=1:c=2;token=z1x;d()", ""},
+		{"https://k.it/?u=http://k.it;v=2;token=scnry7", "https://k.it/?u=http://k.it;v=2;token="},
+	})
+}
+
 // Q-020 F-23, F-37: a parameter name is read as the name of a field is.
 func TestSweepReadsEachNameOfAParameterAsAFieldName(t *testing.T) {
 	texts := []secretText{

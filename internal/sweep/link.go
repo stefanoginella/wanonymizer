@@ -117,7 +117,7 @@ func startsParams(v string, from, i int) bool {
 			}
 		case (c == 'F' || c == 'f') && j > 1 && v[j-1] == '2' && (v[j-2] == '%' || v[j-2] == '5'):
 			return true
-		case c >= utf8.RuneSelf || c == '\\' || !endsLink(v, rune(c), j+1):
+		case c >= utf8.RuneSelf || c == '\\' || !endsText(v, rune(c), j+1):
 		case j == i-1:
 			return true
 		case !spaced && endsInDomain(v, j+1, i):
@@ -129,7 +129,7 @@ func startsParams(v string, from, i int) bool {
 		}
 	}
 	if from == i {
-		return i == 0 || endsLink(v, rune(v[i-1]), i)
+		return i == 0 || endsText(v, rune(v[i-1]), i)
 	}
 	return !spaced && endsInDomain(v, from, i)
 }
@@ -166,7 +166,7 @@ func endsInDomain(v string, from, i int) bool {
 		return true
 	}
 	_, level, n := linkChar(v, i)
-	name, _, ok := paramName(v, i+n, level)
+	name, _, ok := paramName(v, i+n, level, textEnds(v))
 	return ok && !strings.Contains(name, ".")
 }
 
@@ -185,7 +185,7 @@ func (r *linkReader) linkStart() int {
 		return l.start
 	}
 	l.start = l.mark
-	for l.start > l.from && (r.v[l.start-1] >= utf8.RuneSelf || !endsLink(r.v, rune(r.v[l.start-1]), l.start) || r.v[l.start-1] == '\\') {
+	for l.start > l.from && (r.v[l.start-1] >= utf8.RuneSelf || !endsText(r.v, rune(r.v[l.start-1]), l.start) || r.v[l.start-1] == '\\') {
 		l.start--
 	}
 	before := r.v[l.start:l.mark]
@@ -195,7 +195,8 @@ func (r *linkReader) linkStart() int {
 		}
 		l.start += i
 	} else {
-		l.start += strings.LastIndexAny(before, "([=") + 1
+		l.start += max(strings.LastIndexAny(before, "([="), strings.LastIndex(before, "'/")) + 1
+		l.start = l.mark - len(strings.TrimLeft(r.v[l.start:l.mark], `\'`))
 	}
 	return l.start
 }
@@ -252,21 +253,23 @@ func (r *linkReader) downloads() {
 // query reads the parameters of the link whose ? or # is at i, and of the
 // links inside it, up to the end of the link, which it returns.
 func (r *linkReader) query(i int) int {
-	embed, embedLevel := -1, 0 // the place after the # of an embedded post
-	params := -1               // the level of the parameters before that #, -1 for none
+	embed, embedLevel := -1, 0       // the place after the # of an embedded post
+	params := -1                     // the level of the parameters before that #, -1 for none
+	var named [maxLinkLevel + 1]bool // the last part of the link at a level is name=value
+	colon := false                   // that part holds a :, as in x?b=1:c=2;d=3
 	for i < len(r.v) {
 		c, level, n := linkChar(r.v, i)
 		at := i
 		i += n
 		if c == '&' {
 			c, i = entity(r.v, i, level)
-			if c != '&' && !endsLink(r.v, c, i) {
+			if c != '&' && !r.ends(c, i, level) {
 				continue // the entity of a character of a value
 			}
 		}
 		switch {
 		case c == '&', c == '?':
-		case endsLink(r.v, c, i):
+		case r.ends(c, i, level):
 			r.close(level)
 			if level == 0 {
 				return i
@@ -282,7 +285,13 @@ func (r *linkReader) query(i int) int {
 		case startsNextLink(r.v, c, i):
 			r.close(level)
 			continue
-		case c != ';':
+		case c == ':':
+			colon = colon || !strings.HasPrefix(r.v[i:], "/")
+			continue
+		case c == '=' && colon:
+			named[level] = false
+			continue
+		case c != ';' || !named[level]: // in code, a ; ends a statement
 			continue
 		}
 		r.close(level + 1)
@@ -292,7 +301,8 @@ func (r *linkReader) query(i int) int {
 				params = level
 			}
 		}
-		name, from, ok := paramName(r.v, i, level)
+		name, from, ok := paramName(r.v, i, level, r.ends)
+		named[level], colon = ok, false
 		if !ok || strings.Contains(name, ".") && (c == ';' || strings.Contains(name, "(")) {
 			i = from // no parameter, or code, as in x/2?a:(b.token=c);d.token=e
 			continue
@@ -383,7 +393,7 @@ func (r *linkReader) value(from, level int, path bool) (end, next int) {
 		switch {
 		case c == '#' || path && c == '?':
 			return i, i
-		case endsLink(r.v, c, at), c == '+' && l < level, startsNextLink(r.v, c, at), c == '[' && reShortcodeEnd.MatchString(r.v[at:min(len(r.v), at+maxShortcode)]):
+		case r.ends(c, at, l), c == '+' && l < level, startsNextLink(r.v, c, at), c == '[' && reShortcodeEnd.MatchString(r.v[at:min(len(r.v), at+maxShortcode)]):
 			return r.trim(from, i), i
 		}
 		i = at
@@ -399,11 +409,11 @@ var reShortcodeEnd = regexp.MustCompile(`^/[A-Za-z][\w-]*\]`)
 const maxShortcode = 40
 
 // skipBlanks returns the place after the spaces that start at v[i] in a text
-// at level.
+// at level. A + is one in what is encoded.
 func skipBlanks(v string, i, level int) int {
 	for {
 		c, l, n := linkChar(v, i)
-		if c != ' ' && c != '\t' || l > level {
+		if c != ' ' && c != '\t' && (c != '+' || l == level) || l > level {
 			return i
 		}
 		i += n
@@ -482,7 +492,8 @@ func linkPartOf(name string) linkPart {
 // that the name of a field can hold, so all but those that end a parameter
 // or its link. ok is false when no name with a = is there, and at is then
 // where to read on.
-func paramName(v string, i, level int) (name string, at int, ok bool) {
+// ends reports where the link ends (linkReader.ends).
+func paramName(v string, i, level int, ends func(c rune, i, level int) bool) (name string, at int, ok bool) {
 	start := i
 	var decoded []byte // nil while the name is as v holds it
 	for i < len(v) {
@@ -493,7 +504,7 @@ func paramName(v string, i, level int) (name string, at int, ok bool) {
 			}
 			return string(decoded), i + n, true
 		}
-		if l > level+1 || strings.ContainsRune("&=?#;", c) || c == '+' && l < level || l <= level && endsLink(v, c, i+n) {
+		if l > level+1 || strings.ContainsRune("&=?#;", c) || c == '+' && l < level || l <= level && ends(c, i+n, l) {
 			break
 		}
 		if n > 1 && decoded == nil {
@@ -602,13 +613,64 @@ func hexByte(v string, i int) (byte, bool) {
 	return b, true
 }
 
-// endsLink reports whether c, the character of a link before v[i], ends the
-// link: a space, a control character, a quote, < or >, a backslash, or
+// ends reports whether c, a character of the link before v[i], encoded level
+// times, ends the link: a space, a control character, ", `, <, >, or a
+// backslash. An apostrophe and punctuation outside ASCII end it only where
+// the text around it goes on (endsMark), as in ?q=dogs'%20bowl&token=x. But
+// the apostrophe that stands right before the link ends it, as in
+// load('https://k.it/?token=x'+id), if no letter, digit, or parameter
+// follows. Letters outside ASCII are a part of the link, as WordPress reads
+// one in a text.
+func (r *linkReader) ends(c rune, i, level int) bool {
+	switch {
+	case c == '\\' && strings.HasPrefix(r.v[i:], "'"):
+		c, i = '\'', i+1
+	case c < utf8.RuneSelf && c != '\'':
+		return endsText(r.v, c, i)
+	case c != '\'' && !unicode.IsPunct(c):
+		return unicode.IsSpace(c) || unicode.IsControl(c)
+	}
+	if c == '\'' {
+		text := authReader{v: r.v, level: maxLinkLevel}
+		if q := text.charBefore(r.linkStart()); q.c == '\'' && (q.form == '%') == (level > 0) {
+			next, _, n := linkChar(r.v, i)
+			if next == '&' {
+				_, i = entity(r.v, i+n, level)
+				_, _, param := paramName(r.v, i, level, textEnds(r.v))
+				return !param
+			}
+			return !isAlnum(next)
+		}
+	}
+	return endsMark(r.v, i, level)
+}
+
+// endsMark reports whether a link that is encoded level times ends before
+// v[i], where it holds a mark: at the end, a blank, a quote, < or >, or
+// closing punctuation.
+func endsMark(v string, i, level int) bool {
+	c, l, n := linkChar(v, i)
+	switch {
+	case n == 0:
+		return true
+	case l > level:
+		return false
+	case c == '&':
+		c, _ = entity(v, i+n, level)
+	case c == '+':
+		return l < level
+	}
+	if c < utf8.RuneSelf {
+		return c <= ' ' || strings.ContainsRune("\"`<>\\\x7f"+wordEnds, c)
+	}
+	return unicode.IsSpace(c) || unicode.IsControl(c) || unicode.In(c, unicode.Pe, unicode.Pf)
+}
+
+// endsText reports whether c, the character of a text before v[i], ends a
+// word: a space, a control character, a quote, < or >, a backslash, or
 // punctuation outside ASCII. An apostrophe and a mark outside ASCII are a
-// part of the link when it goes on at once, as in O'Brien&token=x. Other
-// letters outside ASCII are a part of it, as WordPress reads a link in a
-// text.
-func endsLink(v string, c rune, i int) bool {
+// part of the word when it goes on at once, as in O'Brien.
+func endsText(v string, c rune, i int) bool {
 	switch {
 	case c == '\'' || c >= utf8.RuneSelf && unicode.IsPunct(c):
 		return !goesOn(v, i)
@@ -620,8 +682,13 @@ func endsLink(v string, c rune, i int) bool {
 	return unicode.IsSpace(c) || unicode.IsControl(c)
 }
 
-// goesOn reports whether a link goes on at v[i], after a mark that can end
-// it: with a letter, a digit, or the next part of its parameters.
+// textEnds returns endsText for v as the ends of a reader of links.
+func textEnds(v string) func(c rune, i, level int) bool {
+	return func(c rune, i, _ int) bool { return endsText(v, c, i) }
+}
+
+// goesOn reports whether a word goes on at v[i], after a mark that can end
+// it: with a letter, a digit, or the next part of the parameters of a link.
 func goesOn(v string, i int) bool {
 	c, level, n := linkChar(v, i)
 	if c == '&' {
