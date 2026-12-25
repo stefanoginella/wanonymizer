@@ -7,7 +7,9 @@ import (
 
 // hintKind is what a name hint says that a field holds (D-04). A name
 // that holds the hints of several kinds gets the kind that comes first
-// here: a secret before an email, an email before an address part.
+// here: a secret before an email, an email before an address part. A
+// user name comes after the kinds that say more about the value, so that
+// username_password is emptied and user_name_email gets an email.
 type hintKind uint8
 
 const (
@@ -18,6 +20,7 @@ const (
 	hintFullName                  // a first and last name of the style and locale, in the value's charset by Field.Name
 	hintFirstName                 // a first name of the style and locale, in the value's charset by Field.Name
 	hintLastName                  // a last name of the style and locale, in the value's charset by Field.Name
+	hintUserName                  // an email, a full name, or a login, by the value's form (userName; Q-021 D-02)
 	hintAddress                   // a part of a postal address or a birth date: emptied
 )
 
@@ -73,6 +76,8 @@ var nameHints = [...]struct {
 	{"surname", hintLastName},
 	{"family_name", hintLastName},
 	{"l_name", hintLastName},
+	{"user_name", hintUserName},
+	{"username", hintUserName},
 	{"street", hintAddress},
 	{"address", hintAddress},
 	{"city", hintAddress},

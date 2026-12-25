@@ -525,16 +525,93 @@ func (s *Sweeper) replace(value string, spans []span, limit int, unique, anyScri
 // with no limit first, so that the generator cuts that one to fit,
 // keeping its tag, as for a shorter users column (M-002 D-31).
 func (s *Sweeper) email(orig string, limit int) string {
-	u, err := s.gen.User(pseudo.Original{Email: orig}, pseudo.Lengths{Email: limit})
-	if err != nil && limit > 0 {
-		if _, err = s.gen.User(pseudo.Original{Email: orig}, pseudo.Lengths{}); err == nil {
-			u, err = s.gen.User(pseudo.Original{Email: orig}, pseudo.Lengths{Email: limit})
+	return s.user(pseudo.Original{Email: orig}, pseudo.Lengths{Email: limit}).Email
+}
+
+// login returns the login rule's replacement of orig, the one that the
+// same login gets everywhere in the run and no other login gets, cut to
+// limit characters (0 for none) as email cuts an address; empty when no
+// form of it fits.
+func (s *Sweeper) login(orig string, limit int) string {
+	return s.user(pseudo.Original{Login: orig}, pseudo.Lengths{Login: limit}).Login
+}
+
+// user returns the generator's replacement of orig in lengths, drawn
+// with no length first when the first draw does not fit (email), and an
+// empty one when no form of it fits.
+func (s *Sweeper) user(orig pseudo.Original, lengths pseudo.Lengths) pseudo.User {
+	u, err := s.gen.User(orig, lengths)
+	if err != nil && lengths != (pseudo.Lengths{}) {
+		if _, err = s.gen.User(orig, pseudo.Lengths{}); err == nil {
+			u, err = s.gen.User(orig, lengths)
 		}
 	}
 	if err != nil {
+		return pseudo.User{}
+	}
+	return u
+}
+
+// userName returns the replacement of a value at f under a hint of a
+// user name, by the value's form (Q-021 D-02): a new full name for two
+// words or more with a space between them, else a new email address for
+// a word that the email detector reads whole as one address, one at a
+// reserved domain included, else a new login. Spaces at the ends of one
+// word are no part of it and stay, so that the word gets the replacement
+// that it gets without them. A space is any that Unicode names, such as
+// a tab. A value of spaces alone stays.
+func (s *Sweeper) userName(value string, f Field) string {
+	parts := strings.Fields(value)
+	switch len(parts) {
+	case 0:
+		return value
+	case 1:
+	default:
+		return s.fullName(value, f)
+	}
+	word := parts[0]
+	before, after, _ := strings.Cut(value, word)
+	limit := f.Limit
+	if limit > 0 {
+		if limit -= utf8.RuneCountInString(before + after); limit < 1 {
+			return ""
+		}
+	}
+	var v string
+	if a := Addresses(word); len(a) == 1 && a[0] == [2]int{0, len(word)} {
+		v = s.email(word, limit)
+	} else {
+		v = s.login(word, limit)
+	}
+	if v == "" {
 		return ""
 	}
-	return u.Email
+	return before + v + after
+}
+
+// fullName returns the full name that replaces a value at f, written by
+// f.Name; empty when none fits. In a UNIQUE column (D-29), a name that
+// another original holds is drawn again. The generator numbers no draws
+// of a name, so another draw is the name of value, 0x00, and the number.
+func (s *Sweeper) fullName(value string, f Field) string {
+	draw := func(n int) (string, bool) {
+		seed := value
+		if n > 0 {
+			seed += "\x00" + strconv.Itoa(n)
+		}
+		v, err := s.gen.Name(seed, nil, f.Limit)
+		return v, err == nil && !strings.EqualFold(v, value)
+	}
+	var v string
+	if f.Unique {
+		v = s.unique(kindName, value, draw)
+	} else {
+		v, _ = draw(0)
+	}
+	if v != "" && f.Name != nil {
+		v = f.Name(v, f.Limit)
+	}
+	return v
 }
 
 // ip returns the IP rule's replacement of orig (M-003 D-07) in limit
@@ -615,6 +692,9 @@ const (
 	// holder of each KeyFiller one of its own.
 	kindFiller    = "filler"
 	kindKeyFiller = "key filler"
+	// kindName is the kind of the full names of a UNIQUE column in
+	// issued, those of fullName.
+	kindName = "name"
 	// maxUniqueDraws bounds the draws of one value of a UNIQUE column;
 	// the last one is kept.
 	maxUniqueDraws = 64
@@ -656,11 +736,11 @@ func (s *Sweeper) claim(kind string, owner [sha256.Size]byte, draw func(n int) (
 // hinted returns the replacement of a value whose name holds a hint of
 // kind (D-04), whatever the value: a secret or an address part
 // emptied, an email by the email rule, an IP address by the IP rule
-// (one of keptPrefixes kept), a name of the style, written by f.Name. A
-// replacement that cannot fit f's limit is empty. A value under a phone
-// hint goes to phoneHinted. A value that it would replace and that
-// equals an entry of the never list stays, counted under Never (M-006
-// D-08).
+// (one of keptPrefixes kept), a name of the style, written by f.Name, a
+// user name by its form (userName). A replacement that cannot fit f's
+// limit is empty. A value under a phone hint goes to phoneHinted. A
+// value that it would replace and that equals an entry of the never list
+// stays, counted under Never (M-006 D-08).
 func (s *Sweeper) hinted(value string, kind hintKind, f Field) (string, Counts) {
 	var v string
 	var err error
@@ -687,6 +767,8 @@ func (s *Sweeper) hinted(value string, kind hintKind, f Field) (string, Counts) 
 		v, err = s.gen.FirstName(value, nil, limit)
 	case hintLastName:
 		v, err = s.gen.LastName(value, nil, limit)
+	case hintUserName:
+		v = s.userName(value, f)
 	}
 	if err != nil {
 		v = ""

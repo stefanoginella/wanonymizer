@@ -62,8 +62,9 @@ distinct filler (16 lowercase letters and digits from the run key,
 cut to the column's length) instead of an empty value, and a phone
 number or an IP address whose replacement another value of such a
 column already got is drawn again, an IPv4 address inside
-`240.0.0.0/4`. An address that the sweep keeps in such a column, one
-of `240.0.0.0/4` or of the documentation ranges, counts as taken: no
+`240.0.0.0/4`. A full name that the sweep gives under `user_name` or
+`username` is drawn again in the same way. An address that the sweep
+keeps in such a column, one of `240.0.0.0/4` or of the documentation ranges, counts as taken: no
 later replacement takes it, so a run on an output keeps its addresses
 distinct. One exception: a kept address that an earlier replacement
 in the column already holds is drawn again inside `240.0.0.0/4` and
@@ -238,8 +239,9 @@ and notify in limit_login_admin_notify_email, are not on this list, so
 those names keep the email hint. A number at the end of a
 name is an index, so address_1 ends with address and email_template_2
 with template. Where a name holds hints of several kinds, the first
-kind below wins, so woocommerce_email_from_address gets an email and
-ip_address an IP address.
+kind below wins, so woocommerce_email_from_address gets an email,
+ip_address an IP address, and user_name_email an email, and
+username_password is emptied.
 
 - Passwords, secrets, tokens, and API, license, and encryption keys,
   emptied: `password`, `passwords`, `passwd`, `pwd`, `pass`, `secret`,
@@ -261,6 +263,15 @@ ip_address an IP address.
 - First names: `first_name`, `firstname`, `given_name`, `f_name`.
 - Last names: `last_name`, `lastname`, `surname`, `family_name`,
   `l_name`.
+- User names, replaced by the form of the value: `user_name`,
+  `username`. An email address gets the new address that the same
+  address gets everywhere in the run. A text with a space between two
+  words gets a new full name, also when it is a phone number with
+  spaces. Every other value gets a new login, the one that the same
+  login gets everywhere in the run. A value is an email address only
+  when the email detector reads all of it as one address. Spaces at the
+  start and the end of one word do not count as a part of it, and they
+  stay.
 - Address parts and birth dates, emptied: `street`, `address`, `city`,
   `postcode`, `postal_code`, `zipcode`, `zip_code`, `birth_date`,
   `birthdate`, `birthday`, `date_of_birth`.
@@ -279,9 +290,10 @@ property names of its JSON and serialized objects keep their names, as
 field names such as live, smtp, and user_tokens do; only the value
 detectors run on them, as on every key. A hint empties a secret or an address
 part first. Then a value of a known user gets that user's
-replacement, and then the other hints apply. An email or IP hint replaces its value also when it is an
-address at example.com or 127.0.0.1, which the sweep keeps everywhere
-else. A replacement that does not fit its column is emptied.
+replacement, and then the other hints apply. An email, IP, or user name
+hint replaces its value also when it is an address at example.com or
+127.0.0.1, which the sweep keeps everywhere else. A replacement that
+does not fit its column is emptied.
 
 The word key alone is no hint: the names of meta keys and cache keys
 hold names, not secrets. A column or key whose rule keeps its value
