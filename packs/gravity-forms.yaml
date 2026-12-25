@@ -29,7 +29,8 @@
 # D-01), and so does a price that the visitor enters, unless it is a plain
 # amount (Q-022 D-03), and the suffix of a name and a prefix that is no
 # choice of its field (Q-022 D-04); card fragments and stored passwords are
-# emptied (D-08). The form definitions keep every byte, but for the copies
+# emptied (D-08), and the rows that copy an entry's values are removed
+# (Q-022 D-01, D-02). The form definitions keep every byte, but for the copies
 # of the notifications and confirmations in them (Q-022 D-05); the
 # notifications' literal addresses get the run's email replacement and
 # the sender's name a name, their merge tags kept, in both places. The feed messages are emptied (D-09), the secrets are
@@ -353,21 +354,30 @@ tables:
               city: purchase_units.*.shipping.address.admin_area_2
               postcode: purchase_units.*.shipping.address.postal_code
         # The entry's previous status, its processed feeds, the payment
-        # gateway, the order and product summaries, and the list of
-        # encrypted fields: no person, kept.
+        # gateway, the order summary, which holds IDs and the texts of the
+        # add-on's feed, and the list of encrypted fields: no person, kept.
         previous_status: keep
         processed_feeds: keep
         payment_gateway: keep
         gform_order: keep
-        gform_product_info_*: keep
         _openssl_encrypted_fields: keep
+        # Two copies of the entry's values: removed, and the report names
+        # each rule with its rows. The product summary copies the names of
+        # products and options and the prices, which can hold a text that a
+        # person typed; Gravity Forms builds it again from the entry and
+        # the current form when the row is missing (Q-022 D-01). The
+        # payment element's order holds the whole entry, with its IP and
+        # browser string. The Stripe add-on writes it only for a
+        # subscription whose payment was pending, never builds it again,
+        # and reads it only at a later payment event, which finds no such
+        # row in the copy (Q-022 D-02, R-021).
+        gform_product_info_*: remove
+        payment_element_order: remove
         # Stripe's customer, checkout session, intent, and subscription
-        # IDs, its feed and draft links, and the payment element's order
-        # summary: kept (D-08).
+        # IDs, and its feed and draft links: kept (D-08).
         stripe_customer_id: keep
         stripe_session_id: keep
         payment_element_intent_id: keep
-        payment_element_order: keep
         _feed_id: keep
         _draft_id: keep
         _subscription_id: keep

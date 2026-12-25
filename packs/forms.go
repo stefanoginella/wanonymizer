@@ -66,8 +66,10 @@ const (
 // that the map does not name, and a value with no input.
 const anyInput = "*"
 
-// anyKey is the one key pattern of a definitions block (M-008 D-31): it
-// reads every key of its table, each row kept byte for byte, not swept.
+// anyKey is the key pattern that reads every key of a table: the one
+// pattern of a definitions block (M-008 D-31), each row kept byte for
+// byte, not swept; in an entries block, it makes an entry table
+// (EntryKeys).
 const anyKey = "*"
 
 // Forms is a forms block of a table (M-008 D-05): its role, its reader,
@@ -535,6 +537,18 @@ func (t *Table) Forms() []Forms {
 		out[i] = *f
 	}
 	return out
+}
+
+// EntryKeys reports whether the table is an entry table: a table of
+// keys whose every row is part of a form entry, as an entries block
+// reads every key of it (keys: ["*"]), of any post (no post_types). A
+// table that holds the entries among other rows, such as postmeta, is
+// none. The report names the key rules that removed rows of an entry
+// table (Q-022 D-10).
+func (t *Table) EntryKeys() bool {
+	return slices.ContainsFunc(t.forms, func(f *Forms) bool {
+		return f.Role == FormEntries && len(f.PostTypes) == 0 && slices.Contains(f.Keys, anyKey)
+	})
 }
 
 // decodeForms decodes the forms blocks of a table, each on its own

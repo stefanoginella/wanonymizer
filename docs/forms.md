@@ -117,6 +117,8 @@ real recipient from the copy.
 | `gf_entry_notes` | a note of the type `user` (by staff) filler, and its `user_name` a name; a note by Gravity Forms or an add-on kept, and swept |
 | `gf_draft_submissions` (Save and Continue) | the resume token `uuid`, the table's primary key, which opens the draft, a new token of the same 32 hex digits, one per draft (the hash rule); the page URL (`source_url`), which holds the token of a resumed draft (`?gf_token=`), without its query and fragment (the `file-url` rule: a URL that ends in `/` kept, a last path part a new name); `email` and `ip` by their kinds; the `submission` JSON by its fields' types (`submitted_values` by input ID, a multi-input field's inputs inside its field ID), its `partial_entry` IP by the IP rule, its browser string emptied, and its page URL as `source_url` is; the original file names of its uploads (`uploaded_filename`) new names |
 | `submission_data` and `order_data` in entry meta (the Stripe and PayPal Checkout add-ons) | the payer's names, email, phone, and address by their kinds; the card's number, expiry, security code, and name emptied; the PayPal order, payer, and capture IDs kept, and swept. In the `line_items` and `discounts` of `submission_data`, each name, description, and option text, and the `id` of a discount, which holds the coupon's code, filler of its byte length; the amounts, the quantities, and the `id` of a line item kept, and swept. A coupon that takes nothing off is stored as a line item, so its code stays in that `id`. A product with a negative price is stored as a discount whose `id` is an integer, which the run cannot fill: it empties the whole row, and counts it as unreadable |
+| `gform_product_info_*` in entry meta, the product summary, a copy of the names of products and options and of the prices | the row removed, and named in the report. When the row is missing, Gravity Forms builds the summary again from the entry and the current form, so a label or a price that changed after the entry shows as it is now |
+| `payment_element_order` in entry meta (the Stripe add-on), a copy of the whole entry | the row removed, and named in the report. The row exists only for a subscription whose payment was pending, and the add-on does not build it again, so a later payment event of the copy finds no such row |
 | `userregistration_password` in entry meta, a plain-text password | emptied |
 | `feed_<id>_status` in entry meta | each run's message and data emptied; its time, status, and code kept |
 | the Stripe customer, checkout session, intent, and subscription IDs in entry meta, and the payment tables `gf_addon_payment_transaction` and `gf_addon_payment_callback` | kept |
@@ -259,10 +261,6 @@ and can still point to a person together with other records:
   entry and payment dates: with the site's gateway account, an ID
   opens the payer's record. The report has no line on these for the
   form packs.
-- Gravity Forms copies the value of a product, option, or shipping field
-  into the entry's `gform_product_info_*` rows. The copy stays, beyond
-  what the sweep finds, also where the field's own value is no choice, or
-  no plain amount, and becomes filler.
 - A plain amount in a Gravity Forms product field whose price the visitor
   enters stays, and the sweep does not read it. So a phone number that a
   visitor typed there stays when it has the form of an amount: at most 9

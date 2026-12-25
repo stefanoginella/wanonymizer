@@ -1693,9 +1693,10 @@ In short:
   drafts' resume token again (`hash`); empties the plain-text
   registration password, the feeds' status messages, the REST API
   secrets, the license key, the site secret, and the add-ons' secrets
-  (an encrypted settings value whole); replaces the notifications'
-  literal addresses (`email-list`, merge tags kept), the sender's name,
-  and the addresses inside a confirmation message (`emails-in-text`),
+  (an encrypted settings value whole); removes the rows that copy an
+  entry's values (`gform_product_info_*` and `payment_element_order`);
+  replaces the notifications' literal addresses (`email-list`, merge
+  tags kept), the sender's name, and the addresses inside a confirmation message (`emails-in-text`),
   and the same in the copies of both inside `display_meta`; turns a
   staff note into filler; and keeps every other byte of the definitions,
   and the payment tables and gateway IDs.

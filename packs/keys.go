@@ -81,6 +81,10 @@ func (k *Keys) named(key string) Rule {
 // KeyRule is the rule of a key's value, or of a column's: a rule, or
 // the rules of the fields of its PHP-serialized or JSON value.
 type KeyRule struct {
+	// Name is the name of a key's rule as the pack or config writes it,
+	// such as gform_product_info_*, for the report (Q-022 D-10); "" for a
+	// column's rule. It is no part of the rule: equal ignores it.
+	Name string
 	// Rule is the rule of the value: a column rule, or Remove for a
 	// key; "" when Fields holds the rules.
 	Rule Rule
@@ -242,6 +246,7 @@ func (t *Table) newKeys(kf keysFile) (*Keys, error) {
 		if err != nil {
 			return nil, fmt.Errorf("key %s: %w", name, err)
 		}
+		rule.Name = name
 		rule.Extension = kf.ext[lower] && !kf.config[lower]
 		glob, hasPrefix := strings.CutPrefix(lower, prefixMark)
 		if strings.ContainsAny(glob, "{}") {

@@ -3,11 +3,11 @@
 // the keys that M-003 adds under the same format (M-003 D-14) and those
 // of the sweep (M-004 AC-07, D-12).
 //
-// Its API takes table names, column names, key names, and counts only,
-// never a value of the dump, so neither form of the report can hold
-// one. A key name is data of the dump too: the report shows it only
-// through the filter of M-003 D-12, which lives here so that no caller
-// can pass a name around it.
+// Its API takes table names, column names, key names, names of key rules,
+// and counts only, never a value of the dump, so neither form of the
+// report can hold one. A key name is data of the dump too: the report
+// shows it only through the filter of M-003 D-12, which lives here so
+// that no caller can pass a name around it.
 package report
 
 import (
@@ -266,6 +266,7 @@ type tableWithoutRule struct {
 type keyTable struct {
 	name                                        string
 	rows, kept, rewritten, removed, withoutRule int
+	removedBy                                   map[string]int        // a key rule of an entry table: the rows that it removed (Q-022 D-10)
 	named                                       map[string]int        // a key without a rule, as D-12 shows it: its rows
 	other                                       map[[16]byte]struct{} // a digest of each key that D-12 does not show
 	otherRows                                   int
@@ -586,7 +587,7 @@ func (r *Report) keyTable(name string) *keyTable {
 		return k
 	}
 	k := &keyTable{name: name, named: map[string]int{}, other: map[[16]byte]struct{}{}, seen: map[string]bool{},
-		namedChanged: map[string]Counts{}}
+		namedChanged: map[string]Counts{}, removedBy: map[string]int{}}
 	r.keysOf[name] = k
 	r.keys = append(r.keys, k)
 	return k
@@ -618,6 +619,14 @@ func (r *Report) KeyRow(table string, o KeyOutcome) {
 	default:
 		k.removed++
 	}
+}
+
+// KeyRemovedByRule names the key rule that removed a row of a table of
+// keys, by the name of the rule, never the key of the row, so that both
+// reports give the rule with its rows (Q-022 D-10); KeyRow counts the
+// row. The run calls it for the entry tables of the form packs only.
+func (r *Report) KeyRemovedByRule(table, rule string) {
+	r.keyTable(table).removedBy[rule]++
 }
 
 // KeyWithoutRule counts a row of a table of keys whose key has no rule,
@@ -874,6 +883,20 @@ func (r *Report) keysJSON(k *keyTable) []jsonKeyCount {
 	return out
 }
 
+// removedRules returns the key rules that removed rows of a table
+// (KeyRemovedByRule), the most rows first, then by name, each name as
+// name prints it: nm for the JSON report, textName for the text report.
+func removedRules(k *keyTable, name func(string) string) []jsonRuleRows {
+	out := make([]jsonRuleRows, 0, len(k.removedBy))
+	for rule, rows := range k.removedBy {
+		out = append(out, jsonRuleRows{Name: name(rule), Rows: rows})
+	}
+	slices.SortFunc(out, func(a, b jsonRuleRows) int {
+		return cmp.Or(cmp.Compare(b.Rows, a.Rows), strings.Compare(a.Name, b.Name))
+	})
+	return out
+}
+
 // TableWithoutRule lists a table without a rule, once per name.
 func (r *Report) TableWithoutRule(name string) {
 	r.tableWithoutRule(name)
@@ -1096,9 +1119,16 @@ type jsonKeyTable struct {
 	RowsRewritten          int              `json:"rows_rewritten"`
 	RowsRemovedByRule      int              `json:"rows_removed_by_rule"`
 	RowsRemovedWithoutRule int              `json:"rows_removed_without_rule"`
+	KeysRemovedByRule      []jsonRuleRows   `json:"keys_removed_by_rule,omitempty"` // an entry table's only (Q-022 D-10)
 	KeysWithoutRule        []jsonKeyCount   `json:"keys_without_rule"`
 	OtherKeysWithoutRule   jsonOtherKeyRows `json:"other_keys_without_rule"`
 	ValuesChanged          jsonCounts       `json:"values_changed"`
+}
+
+// jsonRuleRows is a key rule, by its name, and the rows that it removed.
+type jsonRuleRows struct {
+	Name string `json:"name"`
+	Rows int    `json:"rows"`
 }
 
 type jsonKeyCount struct {
@@ -1186,6 +1216,7 @@ func (r *Report) WriteJSON(w io.Writer) error {
 			RowsRewritten:          k.rewritten,
 			RowsRemovedByRule:      k.removed,
 			RowsRemovedWithoutRule: k.withoutRule,
+			KeysRemovedByRule:      removedRules(k, r.nm),
 			KeysWithoutRule:        r.keysJSON(k),
 			OtherKeysWithoutRule: jsonOtherKeyRows{Keys: len(k.other), Rows: k.otherRows,
 				ValuesChanged: k.otherChanged.json()},
@@ -1363,7 +1394,8 @@ func (r *Report) writeColumns(b *strings.Builder, table string) {
 }
 
 // writeKeyTable writes a table of keys: its counts, its columns that no
-// rule names, what the sweep changed in it, the keys without a rule with
+// rule names, what the sweep changed in it, the key rules that removed
+// rows of an entry table (Q-022 D-10), the keys without a rule with
 // the most rows (D-12) and what the sweep changed in each, how many more
 // there are, and the other keys without a rule.
 func (r *Report) writeKeyTable(b *strings.Builder, k *keyTable) {
@@ -1391,6 +1423,12 @@ func (r *Report) writeKeyTable(b *strings.Builder, k *keyTable) {
 	}
 	r.writeColumns(b, k.name)
 	b.WriteString("  whole table: " + k.changed.text() + "\n")
+	if len(k.removedBy) > 0 {
+		b.WriteString("  keys removed by a rule:\n")
+	}
+	for _, n := range removedRules(k, r.textName) {
+		b.WriteString("    " + n.Name + ": " + count(n.Rows, "row removed", "rows removed") + "\n")
+	}
 	named := r.namedKeys(k)
 	if len(named) > 0 {
 		if strict {

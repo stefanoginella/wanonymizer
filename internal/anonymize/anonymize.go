@@ -2200,6 +2200,9 @@ func (r *run) decide() error {
 			row.noRule = true
 		case kr.Rule == packs.Remove:
 			r.rep.KeyRow(r.stmt.Table, report.KeyRemoved)
+			if r.table.EntryKeys() {
+				r.rep.KeyRemovedByRule(r.stmt.Table, kr.Name)
+			}
 			row.drop = true
 		case kr.Rule == packs.Keep:
 			r.rep.KeyRow(r.stmt.Table, report.KeyKept)
