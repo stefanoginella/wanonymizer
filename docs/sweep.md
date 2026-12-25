@@ -251,15 +251,16 @@ ip_address an IP address.
 - Phone numbers, a number of the same shape with other digits, also
   for a phone written as digits only; an email, a token, or an IP
   address in such a field gets the replacement that its detector
-  gives: `phone`, `telephone`, `tel`.
+  gives: `phone`, `telephone`, `tel`, `contact_no`.
 - IP addresses, an address of 240.0.0.0/4 or 2001:db8::/32, as in the
   comments; an address already in 240.0.0.0/4 or a documentation
   range stays as it is, as the detector keeps it: `ip`, `ipaddress`,
   `remote_addr`.
 - Full names, a name of the style and the locale: `full_name`,
-  `fullname`, `your_name`.
-- First names: `first_name`, `firstname`, `given_name`.
-- Last names: `last_name`, `lastname`, `surname`, `family_name`.
+  `fullname`, `your_name`, `author_name`.
+- First names: `first_name`, `firstname`, `given_name`, `f_name`.
+- Last names: `last_name`, `lastname`, `surname`, `family_name`,
+  `l_name`.
 - Address parts and birth dates, emptied: `street`, `address`, `city`,
   `postcode`, `postal_code`, `zipcode`, `zip_code`, `birth_date`,
   `birthdate`, `birthday`, `date_of_birth`.
