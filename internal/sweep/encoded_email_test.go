@@ -71,23 +71,32 @@ func TestSweepReadsAWholePercentEncodedEmailAsTheSameOneWithAnAtSign(t *testing.
 	}
 }
 
-// Q-020.AC-06: the replacement written with %40 fits the length of its
-// column, whether the detector, an email name, or a known user gives it.
+// Q-020.AC-06, F-32: the replacement written with %40 fits the length of
+// its column, whether the detector, an email name, or a known user gives
+// it. It is the one that the address written with @ gets in a column that
+// is as much shorter as @ is than %40, and it is empty only where that one
+// is.
 func TestSweepFitsAPercentEncodedEmailInItsColumn(t *testing.T) {
-	const in = "scnry%40mail.it"
+	const in, addr, longer = "scnry%40mail.it", "scnry@mail.it", len("%40") - len("@")
 	for limit := 1; limit <= 40; limit++ {
-		s, _ := newSweeper(t, pseudo.Realistic, "encoded lengths")
-		known, gen := newSweeper(t, pseudo.Realistic, "encoded lengths")
-		known.Know("scnry@mail.it", emailRule(t, gen, "scnry@mail.it"))
-		note, _ := s.Value(in, "note", limit)
-		hint, _ := s.Value(in, "contact_email", limit)
-		user, _ := known.Value(in, "note", limit)
-		for from, got := range map[string]string{"detector": note, "email name": hint, "known user": user} {
-			if len(got) > limit || got != "" && !strings.HasSuffix(got, "%40example.com") {
-				t.Errorf("%s in %d characters: %q, want an address that fits, or nothing", from, limit, got)
+		for _, c := range []struct {
+			from, name string
+			known      bool
+		}{{"detector", "note", false}, {"email name", "contact_email", false}, {"known user", "note", true}} {
+			sweepOne := func(value string, limit int) string {
+				s, gen := newSweeper(t, pseudo.Realistic, "encoded lengths")
+				if c.known {
+					s.Know(addr, emailRule(t, gen, addr))
+				}
+				v, _ := s.Value(value, c.name, limit)
+				return v
 			}
-			if limit == 40 && got == "" {
-				t.Errorf("%s in %d characters: nothing, want an address", from, limit)
+			want := ""
+			if limit > longer {
+				want = strings.Replace(sweepOne(addr, limit-longer), "@", "%40", 1)
+			}
+			if got := sweepOne(in, limit); got != want || limit == 40 && got == "" {
+				t.Errorf("%s in %d characters: %q, want %q", c.from, limit, got, want)
 			}
 		}
 	}

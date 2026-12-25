@@ -5,12 +5,17 @@ import (
 	"strings"
 )
 
+// emailPattern is an email address: a local part, an @, and a domain of
+// labels ending in a top-level domain of letters.
+const (
+	emailPattern  = `[A-Za-z0-9._%+\-]+@` + domainPattern
+	domainPattern = `(?:[A-Za-z0-9](?:[A-Za-z0-9\-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}`
+)
+
 var (
-	// reEmail is an email address: a local part, an @, and a domain of
-	// labels ending in a top-level domain of letters.
-	reEmail = regexp.MustCompile(`[A-Za-z0-9._%+\-]+@(?:[A-Za-z0-9](?:[A-Za-z0-9\-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}`)
-	// reDomain is the domain of reEmail at the start of a text.
-	reDomain = regexp.MustCompile(`^(?:[A-Za-z0-9](?:[A-Za-z0-9\-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}`)
+	reEmail = regexp.MustCompile(emailPattern)
+	// reDomain is a domain at the start of a text.
+	reDomain = regexp.MustCompile(`^` + domainPattern)
 	// reRetina is the domain that the name of a high-density image
 	// gives after its @, such as photo@2x.png: no address. Only an image
 	// type counts, so that an address at 10x.vc stays an address.
@@ -85,18 +90,18 @@ func eachAddress(text string, f func(s, e int, domain string)) {
 
 // eachEncodedAddress is eachAddress for the addresses whose @ is
 // percent-encoded, as %40, or as %2540 in a link inside a link. A character
-// of the local part can be encoded too (%2B for +). The escape of any other
-// character, such as %3D, is no part of the address.
+// of the local part can be encoded too (%2B for +), and a dot or a hyphen
+// of the domain. The escape of any other character, such as %3D, is no part
+// of the address. In jane@corp.it%40host.it the address is the one with the
+// plain @, which eachAddress finds.
 func eachEncodedAddress(text string, f func(s, e int, domain string)) {
 	if !holdsEncodedAt(text) {
 		return
 	}
-	local := -1 // the start of the local part that is read, -1 for none
+	local := -1    // the start of the local part that is read, -1 for none
+	plain := false // the local part comes after the plain @ of an address
 	for i := 0; i < len(text); {
-		b, _, n := percentByte(text, i)
-		if n == 0 {
-			b, n = text[i], 1
-		}
+		b, n := unescapedByte(text, i)
 		start := i
 		i += n
 		switch {
@@ -105,19 +110,66 @@ func eachEncodedAddress(text string, f func(s, e int, domain string)) {
 				local = start
 			}
 			continue
-		case b == '@' && n > 1 && local >= 0:
-			end := i
-			for end < len(text) && (isAlnum(rune(text[end])) || text[end] == '.' || text[end] == '-') {
-				end++
-			}
-			domain := strings.ToLower(reDomain.FindString(text[i:end]))
+		case b != '@' || local < 0:
+		case n == 1:
+			local, plain = -1, true
+			continue
+		case plain && domainAt(text, local) > local:
+			// The domain of jane@corp.it, and no name of its own.
+		default:
+			end := domainAt(text, i)
+			domain := strings.ToLower(unescape(text[i:end]))
 			if domain != "" && !reRetina.MatchString(domain) {
-				i += len(domain)
+				i = end
 				f(local, i, domain)
 			}
 		}
-		local = -1
+		local, plain = -1, false
 	}
+}
+
+// domainAt returns the end of the domain that starts at text[i], its dots
+// and hyphens maybe percent-encoded, and i for none.
+func domainAt(text string, i int) int {
+	var domain []byte
+	at := i
+	for at < len(text) {
+		b, n := unescapedByte(text, at)
+		if !isAlnum(rune(b)) && b != '.' && b != '-' {
+			break
+		}
+		domain = append(domain, b)
+		at += n
+	}
+	at = i
+	for range len(reDomain.Find(domain)) {
+		_, n := unescapedByte(text, at)
+		at += n
+	}
+	return at
+}
+
+// unescapedByte returns the byte at v[i], decoded where a percent escape
+// writes it, and the bytes that write it.
+func unescapedByte(v string, i int) (b byte, n int) {
+	if b, _, n = percentByte(v, i); n > 0 {
+		return b, n
+	}
+	return v[i], 1
+}
+
+// unescape returns v with its percent escapes decoded.
+func unescape(v string) string {
+	if !strings.Contains(v, "%") {
+		return v
+	}
+	out := make([]byte, 0, len(v))
+	for i := 0; i < len(v); {
+		b, n := unescapedByte(v, i)
+		out = append(out, b)
+		i += n
+	}
+	return string(out)
 }
 
 // isLocal reports whether b is a character of the local part of reEmail.
@@ -138,19 +190,14 @@ func decodeAddress(v string) (addr, at string, ok bool) {
 	if !holdsEncodedAt(v) || strings.Contains(v, "@") {
 		return "", "", false
 	}
-	var out strings.Builder
 	for i := 0; i < len(v); {
-		b, _, n := percentByte(v, i)
-		if n == 0 {
-			b, n = v[i], 1
+		b, n := unescapedByte(v, i)
+		if b == '@' {
+			return unescape(v), v[i : i+n], true
 		}
-		if b == '@' && at == "" {
-			at = v[i : i+n]
-		}
-		out.WriteByte(b)
 		i += n
 	}
-	return out.String(), at, at != ""
+	return "", "", false
 }
 
 // writeAt returns the replacement that draw gives in a number of characters

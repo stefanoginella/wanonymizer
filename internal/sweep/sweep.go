@@ -116,7 +116,8 @@ type Field struct {
 	// CREATE TABLE (D-29), so that two originals never get one
 	// replacement there: a value that would come out empty (under a
 	// secret or an address hint, all token, or with a replacement that
-	// does not fit) gets a distinct filler instead, and a replacement
+	// does not fit) and each token inside a longer value get a distinct
+	// filler instead, and a replacement
 	// phone number or IP address that another original holds, or that
 	// would equal an IP address that the column keeps as it is (M-010
 	// D-08), is drawn again, as is a kept IP address that an earlier
@@ -131,6 +132,11 @@ type Field struct {
 	// cp1252, so the never list compares its entries' cp1252 bytes too
 	// (M-006 D-16).
 	Latin1 bool
+
+	// redraw is the number of times that an address written with %40 is
+	// drawn again, so that the value equals no other one of a UNIQUE
+	// column (Sweep).
+	redraw int
 }
 
 // Value sweeps one string value whose column, key, or field is name
@@ -173,16 +179,31 @@ func (s *Sweeper) Value(value, name string, limit int) (string, Counts) {
 // emptied. A value that a name hint changed counts under the value
 // detectors that find something in it, and as a name hint only when
 // none does. In a UNIQUE column, a value that would come out empty gets
-// a distinct filler (D-29).
+// a distinct filler (D-29), and so does each token that is cut out of a
+// longer value. There, an address written with %40 is drawn again when the
+// new value is the one of another original, as jane%2Bshop%40mail.com and
+// jane+shop%40mail.com are one address.
 func (s *Sweeper) Sweep(value string, f Field) (string, Counts) {
-	var again []span
-	if f.Unique {
-		again = s.takeKept(value, f.Path)
+	if !f.Unique {
+		return s.sweep(value, f, nil)
 	}
+	again := s.takeKept(value, f.Path)
 	v, c := s.sweep(value, f, again)
-	if v == "" && value != "" && f.Unique {
+	switch {
+	case v == "" && value != "":
 		// Empty values would clash in a UNIQUE column (D-29).
 		v = s.filler(value, f.Limit)
+	case v != value && holdsEncodedAt(value):
+		// In another letter case the original is the same one, as its
+		// address gets one replacement everywhere.
+		v = s.unique(kindEncoded, strings.ToLower(value), func(n int) (string, bool) {
+			if n == 0 {
+				return v, true
+			}
+			f.redraw = n
+			w, _ := s.sweep(value, f, again)
+			return w, w != ""
+		})
 	}
 	return v, c
 }
@@ -223,7 +244,7 @@ func (s *Sweeper) sweep(value string, f Field, again []span) (string, Counts) {
 	if value == "" {
 		return value, Counts{}
 	}
-	limit, u := f.Limit, f.Unique
+	limit := f.Limit
 	kind, hinted := hintOfPath(f.Path)
 	switch {
 	case hinted && kind == hintEndSecret:
@@ -243,7 +264,9 @@ func (s *Sweeper) sweep(value string, f Field, again []span) (string, Counts) {
 		if !ok {
 			if addr, enc, encoded := decodeAddress(value); encoded {
 				orig, at, count = addr, enc, Counts{Email: 1}
-				repl, ok = s.knownValue(addr)
+				if repl, ok = s.knownValue(addr); ok && f.redraw > 0 {
+					return s.email(value, limit, f.redraw), count
+				}
 			}
 		}
 		if ok {
@@ -264,7 +287,7 @@ func (s *Sweeper) sweep(value string, f Field, again []span) (string, Counts) {
 		}
 	}
 	if hinted && kind == hintPhone {
-		return s.phoneHinted(value, f.Path, limit, u, false, true, f.Latin1)
+		return s.phoneHinted(value, f, false, true)
 	}
 	if hinted {
 		return s.hintedCounts(value, f, kind)
@@ -278,7 +301,7 @@ func (s *Sweeper) sweep(value string, f Field, again []span) (string, Counts) {
 	if len(spans) == 0 {
 		return value, Counts{Never: kept}
 	}
-	v, rc := s.replace(value, spans, limit, u, false)
+	v, rc := s.replace(value, spans, f, false)
 	rc.Never = kept
 	return v, rc
 }
@@ -386,11 +409,11 @@ func (s *Sweeper) hintedCounts(value string, f Field, kind hintKind) (string, Co
 // M-005 D-40); the sweep keeps its ASCII digits (the M-009 base values).
 // With never, the sweep's, a value equal to an entry of the never list
 // as a whole stays, and so does each span whose text equals one, which
-// no gap takes either (M-006 D-08); each counts under Never. latin1 is
-// Field.Latin1.
-func (s *Sweeper) phoneHinted(value string, path []string, limit int, unique, anyScript, never, latin1 bool) (string, Counts) {
-	all := s.detect(value, path)
-	if never && s.isNever(value, latin1) {
+// no gap takes either (M-006 D-08); each counts under Never.
+func (s *Sweeper) phoneHinted(value string, f Field, anyScript, never bool) (string, Counts) {
+	unique := f.Unique
+	all := s.detect(value, f.Path)
+	if never && s.isNever(value, f.Latin1) {
 		if len(all) > 0 || digitCount(value) > 0 {
 			return value, Counts{Never: 1} // the hint would replace it
 		}
@@ -398,7 +421,7 @@ func (s *Sweeper) phoneHinted(value string, path []string, limit int, unique, an
 	}
 	spans, kept := all, 0
 	if never {
-		spans, kept = s.dropNever(value, all, latin1)
+		spans, kept = s.dropNever(value, all, f.Latin1)
 	}
 	if len(all) == 0 {
 		v := s.phone(value, phoneCountry(value), unique, anyScript)
@@ -427,7 +450,7 @@ func (s *Sweeper) phoneHinted(value string, path []string, limit int, unique, an
 		at = sp.end
 	}
 	gap(len(value))
-	v, c := s.replace(b.String(), spans, limit, unique, anyScript)
+	v, c := s.replace(b.String(), spans, f, anyScript)
 	if kept > 0 {
 		if c == (Counts{}) && v != value {
 			c.NameHint = 1 // only a gap changed
@@ -449,7 +472,7 @@ func (s *Sweeper) Phone(value string, f Field) string {
 	if value == "" {
 		return value
 	}
-	v, _ := s.phoneHinted(value, f.Path, f.Limit, f.Unique, true, false, false)
+	v, _ := s.phoneHinted(value, f, true, false)
 	return v
 }
 
@@ -492,18 +515,26 @@ func merge(spans []span) []span {
 	return out
 }
 
-// replace writes value with each span replaced: a token cut out, an
-// email by the email rule, an address by the IP rule, a phone number by
-// one of D-06 with its calling code kept. Each replacement gets, in
-// characters, what limit leaves after the rest of the value, the tokens
-// cut out first.
-func (s *Sweeper) replace(value string, spans []span, limit int, unique, anyScript bool) (string, Counts) {
+// replace writes value, a value at f, with each span replaced: a token cut
+// out, an email by the email rule, an address by the IP rule, a phone
+// number by one of D-06 with its calling code kept. Each replacement gets,
+// in characters, what the limit leaves after the rest of the value, the
+// tokens cut out first. In a UNIQUE column, each token gets the filler of
+// its original in its place, so that two values that differ only in it stay
+// two (D-29).
+func (s *Sweeper) replace(value string, spans []span, f Field, anyScript bool) (string, Counts) {
 	var c Counts
+	limit, unique := f.Limit, f.Unique
 	repl := make([]string, len(spans))
 	total := utf8.RuneCountInString(value)
-	for _, sp := range spans {
+	for i, sp := range spans {
 		if sp.kind == kindToken {
-			total -= utf8.RuneCountInString(value[sp.start:sp.end])
+			orig := value[sp.start:sp.end]
+			total -= utf8.RuneCountInString(orig)
+			if unique && (limit == 0 || limit > total) {
+				repl[i] = s.filler(orig, max(0, limit-total))
+				total += len(repl[i])
+			}
 			c.Token = 1
 		}
 	}
@@ -522,7 +553,7 @@ func (s *Sweeper) replace(value string, spans []span, limit int, unique, anyScri
 		case kindEmail:
 			c.Email = 1
 			if fits {
-				repl[i] = s.email(orig, room)
+				repl[i] = s.email(orig, room, f.redraw)
 			}
 		case kindIP:
 			c.IP = 1
@@ -557,10 +588,13 @@ func (s *Sweeper) replace(value string, spans []span, limit int, unique, anyScri
 // with no limit first, so that the generator cuts that one to fit,
 // keeping its tag, as for a shorter users column (M-002 D-31). An orig
 // written with %40 gets the replacement of the same one with @, written
-// with %40 too (Q-020.AC-06).
-func (s *Sweeper) email(orig string, limit int) string {
+// with %40 too (Q-020.AC-06), or, with redraw, its redraw-th other one.
+func (s *Sweeper) email(orig string, limit, redraw int) string {
 	if addr, at, ok := decodeAddress(orig); ok {
-		return writeAt(at, limit, func(limit int) string { return s.email(addr, limit) })
+		if redraw > 0 {
+			addr += "\x00" + strconv.Itoa(redraw)
+		}
+		return writeAt(at, limit, func(limit int) string { return s.email(addr, limit, 0) })
 	}
 	u, err := s.gen.User(pseudo.Original{Email: orig}, pseudo.Lengths{Email: limit})
 	if err != nil && limit > 0 {
@@ -652,6 +686,9 @@ const (
 	// holder of each KeyFiller one of its own.
 	kindFiller    = "filler"
 	kindKeyFiller = "key filler"
+	// kindEncoded is the kind of the new values of a UNIQUE column in
+	// issued whose originals hold an address written with %40.
+	kindEncoded = "encoded"
 	// maxUniqueDraws bounds the draws of one value of a UNIQUE column;
 	// the last one is kept.
 	maxUniqueDraws = 64
@@ -715,7 +752,7 @@ func (s *Sweeper) hinted(value string, kind hintKind, f Field) (string, Counts) 
 	}
 	switch kind {
 	case hintEmail:
-		v = s.email(value, limit)
+		v = s.email(value, limit, f.redraw)
 	case hintIP:
 		v = s.ip(value, limit, f.Unique)
 	case hintFullName:
@@ -755,7 +792,7 @@ func (s *Sweeper) fitKnown(value, repl string, limit int) string {
 	const site = "https://example.com"
 	switch {
 	case strings.HasSuffix(repl, "@example.com"):
-		return s.email(value, limit)
+		return s.email(value, limit, 0)
 	case strings.HasPrefix(repl, site+"/"):
 		if v, ok := cutTagged(repl[len(site)+1:], limit-len(site)-1); ok {
 			return site + "/" + v

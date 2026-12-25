@@ -149,7 +149,7 @@ func product(v string, s int) bool {
 
 // alnumAt reports whether v holds an ASCII letter or digit at i.
 func alnumAt(v string, i int) bool {
-	return i >= 0 && i < len(v) && (isLetter(v[i]) || isDigit(v[i]))
+	return i >= 0 && i < len(v) && isAlnum(rune(v[i]))
 }
 
 // digitAt reports whether v holds an ASCII digit at i.
@@ -162,15 +162,8 @@ func digitAt(v string, i int) bool {
 // version (db_version, dbVersion), or "". A name around it does not
 // count, so that a client address under acme_version_info stays one.
 func versionName(path []string) string {
-	for i := len(path) - 1; i >= 0; i-- {
-		name := path[i]
-		if name != "" && digitCount(name) == len(name) {
-			continue // a list's integer key
-		}
-		if isVersionName(name) {
-			return name
-		}
-		break
+	if name, _ := lastNamed(path); isVersionName(name) {
+		return name
 	}
 	return ""
 }

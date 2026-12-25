@@ -88,30 +88,39 @@ var reNoKey = regexp.MustCompile(`^(?i:` + strings.Join([]string{
 	`\pL+(?:[_-]+\pL+)+$`,
 	// A number, also with separators, or with an exponent as PHP writes it.
 	`[+-]?(?:\d+|\d{1,3}(?:[.,']\d{3})+)(?:[.,]\d+)?(?:E[+-]\d+)?$`,
-	// A date, a time, or both, maybe with a time zone.
-	`(?:` + reDay + `(?:[T_]` + reClock + `)?|` + reClock + `)$`,
-	`\d{8}T\d{6}(?:Z|[+-]\d{4})?$`,
+	reDateTime,
 	// A link, also a percent-encoded one, or one with no scheme.
-	`[a-z][a-z0-9+.-]*://`,
+	`[a-z][a-z0-9+.-]*(?::|%(?:25)*3A)(?:/|%(?:25)*2F){2}`,
 	`//[^/]+\.[a-z]`,
-	`[a-z][a-z0-9+.-]*%3A%2F%2F`,
 	`www\.`,
+	`(?-i:(?:[a-z0-9-]+\.)+[a-z]{2,63}(?::\d+)?)(?:/|%(?:25)*2F)`,
+	// A path. A key in base64 can start with a slash too, but it holds
+	// capitals.
+	`(?-i:(?:/[a-z0-9_-]+)+/?)$`,
+	// An email address: it goes on to its replacement.
+	emailPattern + `$`,
 }, "|") + `)`)
 
-// reDay and reClock are the patterns of a date and of a time in reNoKey.
+// reDateTime is the pattern of a date, a time, or both, maybe with a time
+// zone, and reDay and reClock are its parts.
 const (
-	reDay = `(?:\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4}` +
-		`|\d{1,2}[-/.](?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[-/.]\d{4})`
-	reClock = `\d{1,2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?`
+	reDateTime = `(?:` + reDay + `(?:[T_,-]` + reClock + `)?|` + reClock + `|\d{8}T\d{6}(?:Z|[+-]\d{4})?)$`
+	reDay      = `(?:\d{4}[-/.](?:\d{1,2}|` + reMonth + `)[-/.]\d{1,2}|(?:\d{1,2}[-/.](?:\d{1,2}|` + reMonth + `)|` + reMonth + `[-/.]\d{1,2})[-/.,]\d{4})`
+	reMonth    = `(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*`
+	reClock    = `\d{1,2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?`
 )
 
 // keyForm reports whether v has the form of a key (Q-020 D-05): one piece
 // of text of 16 characters or more, or of 8 or more with letters and
 // digits, that is no words joined by _ or -, no number, no date or time,
-// and no link. A flag is too short to have it. The spaces around v do not
-// count, so that a key that was pasted with a line end is still one.
+// no link or path, and no email address. A flag is too short to have it.
+// The spaces around v do not count, so that a key that was pasted with a
+// line end is still one.
 func keyForm(v string) bool {
-	v = strings.TrimSpace(v)
+	v = strings.ReplaceAll(strings.TrimSpace(v), `\/`, "/")
+	if addr, _, ok := decodeAddress(v); ok {
+		v = addr
+	}
 	if len(v) < 8 || strings.ContainsFunc(v, unicode.IsSpace) {
 		return false
 	}

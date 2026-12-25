@@ -38,10 +38,10 @@ its output, as the [changelog](CHANGELOG.md) marks.
     Contact Form 7 with Flamingo, Fluent Forms, and Ninja Forms.
 - [The sweep](docs/sweep.md) reads the data that has no rule, such as
   the tables of other plugins, and most values that a rule keeps, such
-  as post content. It replaces emails, phone numbers, public IP
-  addresses, and values of known users, and cuts out the keys and tokens
-  of known providers and the secrets in links. It also uses the names of
-  columns and keys, such as `acme_api_key`. It keeps everything else.
+  as post content. It replaces emails, phone numbers, public IP addresses,
+  and values of known users. It cuts out the tokens of known providers, the
+  credentials of authorization headers, and the secrets in links. It also
+  uses the names of columns and keys (`acme_api_key`). The rest stays.
 - [`--strict`](docs/usage.md#anonymize) removes the data that no rule
   names, instead of sweeping it. The copy then lacks, for example, the
   settings of other plugins.

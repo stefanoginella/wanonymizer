@@ -2,7 +2,11 @@ package sweep
 
 import (
 	"fmt"
+	"html"
+	"regexp"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"unicode"
 	"unicode/utf8"
 )
@@ -27,8 +31,10 @@ type linkPart uint8
 const (
 	partOther linkPart = iota
 	partSecret
+	partAuth // a secret that a scheme can come before, as in a header
 	partEmail
-	partKey // a secret beside an email parameter
+	partKey      // a secret beside an email parameter
+	partGroupKey // partKey, and by itself a secret with the form of a key
 )
 
 // linkGroup is what was read of the link at one level.
@@ -42,9 +48,18 @@ type linkGroup struct {
 type linkReader struct {
 	v      string
 	out    []span
-	parts  map[string]linkPart // the names of v that were read
 	groups [maxLinkLevel + 1]linkGroup
 	top    int // the highest level with a group, -1 for none
+	link   linkPlace
+	text   brackets // of the text before the link
+	inside brackets // of the link before its value
+}
+
+// linkPlace is where the link that is read starts. Its start is looked for
+// at the first secret at the end of the link only.
+type linkPlace struct {
+	from, mark int // the start is between from and mark, its first ? or #
+	start      int // -1 until it is known
 }
 
 // linkSpans returns the secrets in the links of v, in no order. Every
@@ -75,38 +90,145 @@ func linkSpans(v string) []span {
 		if c != '?' && (c != '#' || first > 0 && v[first-1] == '&') {
 			continue // no separator, or the # of an entity, as in &#8217;
 		}
-		if endsPath(v, read, first) {
+		if startsParams(v, read, first) {
+			r.startLink(read, first)
 			at = r.query(first)
 		}
 		read = at
 	}
 }
 
-// endsPath reports whether the ? or # at v[i] comes after the path of a
-// link, so that code such as a?b.token=c:d is none: the text before it, up
-// to the last space or quote, holds a slash or ends in .php, or there is
-// none. Nothing before v[from] is read.
-func endsPath(v string, from, i int) bool {
+// startsParams reports whether the parameters of a link start at the ? or #
+// at v[i], so that code such as a?b.token=c:d holds none. The text before
+// it, up to the last space or quote, then holds a slash, ends in .php, or is
+// a domain; or there is none. A path can hold a space too, as in
+// https://k.it/my file.pdf. Nothing before v[from] is read.
+func startsParams(v string, from, i int) bool {
 	if hasSuffixFold(v[:i], ".php") {
 		return true
 	}
+	spaced := false
 	for j := i - 1; j >= from; j-- {
-		switch c := v[j]; {
-		case c == '/', (c == 'F' || c == 'f') && j > 1 && v[j-1] == '2' && (v[j-2] == '%' || v[j-2] == '5'):
+		c := v[j]
+		switch {
+		case c == '/':
+			if !spaced || startsPath(v, j) {
+				return true
+			}
+		case (c == 'F' || c == 'f') && j > 1 && v[j-1] == '2' && (v[j-2] == '%' || v[j-2] == '5'):
 			return true
-		case c < utf8.RuneSelf && c != '\\' && endsLink(rune(c)):
-			return j == i-1
+		case c >= utf8.RuneSelf || c == '\\' || !endsLink(v, rune(c), j+1):
+		case j == i-1:
+			return true
+		case !spaced && endsInDomain(v, j+1, i):
+			return true
+		case c != ' ':
+			return false
+		default:
+			spaced = true
 		}
 	}
-	return i == 0
+	if from == i {
+		return i == 0 || endsLink(v, rune(v[i-1]), i)
+	}
+	return !spaced && endsInDomain(v, from, i)
+}
+
+// startsPath reports whether the slash at v[i] starts the path of a link: it
+// is the second one of ://, or the first character of a word.
+func startsPath(v string, i int) bool {
+	before, second := strings.CutSuffix(strings.TrimRight(v[:i], `\`), "/")
+	if second {
+		return strings.HasSuffix(strings.TrimRight(before, `\`), ":")
+	}
+	return (i == 0 || v[i-1] == ' ') && v[i+1] != ' '
+}
+
+// endsInDomain reports whether v[from:i], the text before the ? or # at
+// v[i], ends in the domain of a link with no scheme and no slash, as in
+// see k.it?token=x. In code, a property comes after the ?, as in
+// e.id?t.token=x: only a domain that starts with www. counts there.
+func endsInDomain(v string, from, i int) bool {
+	start := i
+	for start > from && (isAlnum(rune(v[start-1])) || strings.IndexByte("-.:", v[start-1]) >= 0) {
+		start--
+	}
+	host := v[start:i]
+	if name, port, ok := strings.Cut(host, ":"); ok && digitCount(port) == len(port) {
+		host = name
+	} else if ok {
+		host = host[strings.LastIndexByte(host, ':')+1:]
+	}
+	if host == "" || len(reDomain.FindString(host)) < len(host) {
+		return false
+	}
+	if len(host) > 4 && strings.EqualFold(host[:4], "www.") {
+		return true
+	}
+	_, level, n := linkChar(v, i)
+	name, _, ok := paramName(v, i+n, level)
+	return ok && !strings.Contains(name, ".")
+}
+
+// startLink notes the link whose first ? or # is at mark and that starts at
+// from or later.
+func (r *linkReader) startLink(from, mark int) {
+	r.link = linkPlace{from: from, mark: mark, start: -1}
+	r.inside = brackets{at: -1}
+}
+
+// linkStart returns the start of the link: its scheme, or else the place
+// after the last space, quote, or opening bracket before it.
+func (r *linkReader) linkStart() int {
+	l := &r.link
+	if l.start >= 0 {
+		return l.start
+	}
+	l.start = l.mark
+	for l.start > l.from && (r.v[l.start-1] >= utf8.RuneSelf || !endsLink(r.v, rune(r.v[l.start-1]), l.start) || r.v[l.start-1] == '\\') {
+		l.start--
+	}
+	before := r.v[l.start:l.mark]
+	if i := strings.Index(before, ":"); i >= 0 && strings.HasPrefix(strings.TrimLeft(before[i+1:], `\`), "/") {
+		for i > 0 && isLetter(before[i-1]) {
+			i--
+		}
+		l.start += i
+	} else {
+		l.start += strings.LastIndexAny(before, "([=") + 1
+	}
+	return l.start
+}
+
+// brackets counts the round and the square brackets of a text that are open
+// at a place in it, which only moves on.
+type brackets struct {
+	at   int // -1 for the start of the link
+	open [2]int
+}
+
+// openAt reports whether the bracket that c closes is open at v[i].
+func (b *brackets) openAt(v string, i int, c byte) bool {
+	for ; b.at < i; b.at++ {
+		k := strings.IndexByte("([)]", v[b.at])
+		if k >= 2 && b.open[k-2] > 0 {
+			b.open[k-2]--
+		} else if k == 0 || k == 1 {
+			b.open[k]++
+		}
+	}
+	k := strings.IndexByte(")]", c)
+	return k >= 0 && b.open[k] > 0
 }
 
 // downloads cuts out the part of each path after package_download/.
 func (r *linkReader) downloads() {
 	const dir = "package_download"
+	read := 0 // where the text begins that no search for a start has read
 	for at := 0; ; {
 		i := strings.Index(r.v[at:], dir)
 		if i < 0 {
+			r.text = brackets{}
 			return
 		}
 		start := at + i
@@ -116,6 +238,9 @@ func (r *linkReader) downloads() {
 			continue
 		}
 		from := at + n
+		r.startLink(from, from)
+		r.link.from = read
+		read = from
 		var end int
 		end, at = r.value(from, level, true)
 		if s, ok := r.secret(from, end); ok {
@@ -128,18 +253,20 @@ func (r *linkReader) downloads() {
 // links inside it, up to the end of the link, which it returns.
 func (r *linkReader) query(i int) int {
 	embed, embedLevel := -1, 0 // the place after the # of an embedded post
+	params := -1               // the level of the parameters before that #, -1 for none
 	for i < len(r.v) {
 		c, level, n := linkChar(r.v, i)
 		at := i
 		i += n
-		switch {
-		case c == '&':
-			var end bool
-			if i, end = afterAmp(r.v, i, level); !end {
-				break
+		if c == '&' {
+			c, i = entity(r.v, i, level)
+			if c != '&' && !endsLink(r.v, c, i) {
+				continue // the entity of a character of a value
 			}
-			fallthrough
-		case endsLink(c):
+		}
+		switch {
+		case c == '&', c == '?':
+		case endsLink(r.v, c, i):
 			r.close(level)
 			if level == 0 {
 				return i
@@ -149,20 +276,25 @@ func (r *linkReader) query(i int) int {
 			r.close(level + 1) // a space in what is encoded more often
 			continue
 		case c == '#':
-			if endsWithEmbed(r.v[:at], level) {
+			if endsWithEmbed(r.v[:at], level) || params == level {
 				embed, embedLevel = i, level
 			}
-		case c == '?':
-		default:
-			if startsNextLink(r.v, c, i) {
-				r.close(level)
-			}
+		case startsNextLink(r.v, c, i):
+			r.close(level)
+			continue
+		case c != ';':
 			continue
 		}
 		r.close(level + 1)
+		if c == '?' && at != embed {
+			params = -1
+			if endsWithEmbed(r.v[:at], level) {
+				params = level
+			}
+		}
 		name, from, ok := paramName(r.v, i, level)
-		if !ok {
-			i = from
+		if !ok || strings.Contains(name, ".") && (c == ';' || strings.Contains(name, "(")) {
+			i = from // no parameter, or code, as in x/2?a:(b.token=c);d.token=e
 			continue
 		}
 		i = r.param(name, from, level, c == '?' && at == embed && level == embedLevel)
@@ -175,14 +307,7 @@ func (r *linkReader) query(i int) int {
 // level, and returns where to read on. embedded: the name is where
 // WordPress writes the secret of an embedded post.
 func (r *linkReader) param(name string, from, level int, embedded bool) int {
-	part, ok := r.parts[name]
-	if !ok {
-		if r.parts == nil {
-			r.parts = map[string]linkPart{}
-		}
-		part = linkPartOf(name)
-		r.parts[name] = part
-	}
+	part := cachedLinkPart(name)
 	if part == partOther {
 		return from
 	}
@@ -192,14 +317,22 @@ func (r *linkReader) param(name string, from, level int, embedded bool) int {
 		g.email = true
 		return from
 	}
-	if part == partKey && from < g.read {
+	if part >= partKey && from < g.read {
 		return from // a ?key= inside the value of key: read once
 	}
 	end, next := r.value(from, level, false)
+	if part == partAuth && authSchemes[strings.ToLower(r.v[from:end])] {
+		// ?authorization=Basic dTpw: the scheme takes the credential.
+		if at := skipBlanks(r.v, next, level); at > next {
+			end, next = r.value(at, level, false)
+		}
+	}
 	s, ok := r.secret(from, end)
 	kept := embedded && name == "secret" && isEmbedSecret(r.v[from:end])
 	switch {
-	case part == partKey:
+	case part == partGroupKey && ok && keyForm(unescape(r.v[from:end])):
+		r.out = append(r.out, s)
+	case part >= partKey:
 		g.read = next
 		if ok {
 			g.keys = append(g.keys, s)
@@ -237,21 +370,89 @@ func (r *linkReader) value(from, level int, path bool) (end, next int) {
 	i := from
 	for i < len(r.v) {
 		c, l, n := linkChar(r.v, i)
-		switch {
-		case l > level:
-		case c == '&':
-			if _, end := afterAmp(r.v, i+n, l); !end {
+		if l > level {
+			i += n
+			continue
+		}
+		at := i + n
+		if c == '&' {
+			if c, at = entity(r.v, at, l); c == '&' {
 				return i, i
 			}
-			return trimText(r.v, from, i), i
+		}
+		switch {
 		case c == '#' || path && c == '?':
 			return i, i
-		case endsLink(c), c == '+' && l < level, startsNextLink(r.v, c, i+n):
-			return trimText(r.v, from, i), i
+		case endsLink(r.v, c, at), c == '+' && l < level, startsNextLink(r.v, c, at), c == '[' && reShortcodeEnd.MatchString(r.v[at:min(len(r.v), at+maxShortcode)]):
+			return r.trim(from, i), i
+		}
+		i = at
+	}
+	return r.trim(from, i), i
+}
+
+// reShortcodeEnd is what comes after the [ that ends the text of a
+// shortcode, as in [embed]https://k.it/?token=x[/embed], and maxShortcode
+// bounds its length.
+var reShortcodeEnd = regexp.MustCompile(`^/[A-Za-z][\w-]*\]`)
+
+const maxShortcode = 40
+
+// skipBlanks returns the place after the spaces that start at v[i] in a text
+// at level.
+func skipBlanks(v string, i, level int) int {
+	for {
+		c, l, n := linkChar(v, i)
+		if c != ' ' && c != '\t' || l > level {
+			return i
 		}
 		i += n
 	}
-	return trimText(r.v, from, i), i
+}
+
+// trim returns the end of v[from:to], a value at the end of its link,
+// without the punctuation of the text (trimText). Where the link is the
+// whole of v, no text is around it.
+func (r *linkReader) trim(from, to int) int {
+	if to == len(r.v) && strings.IndexByte("([", r.v[0]) < 0 && r.linkStart() == 0 {
+		return to
+	}
+	return trimText(r.v, from, to, func(c byte) bool {
+		start := r.linkStart()
+		if start > 0 && strings.IndexByte("\"'`", r.v[start-1]) >= 0 {
+			return false // the quotes end the link
+		}
+		if r.inside.at < 0 {
+			r.inside = brackets{at: start}
+		}
+		return !r.inside.openAt(r.v, from, c) && r.text.openAt(r.v, start, c)
+	})
+}
+
+// linkParts holds what linkPartOf returned for the short names that came
+// first, so that a name that each row of a table holds is read once. It is
+// safe for concurrent use, and maxLinkParts bounds it.
+var (
+	linkParts      sync.Map // of string to linkPart
+	linkPartsCount atomic.Int32
+)
+
+const (
+	maxLinkParts    = 4096
+	maxLinkPartName = 64
+)
+
+// cachedLinkPart is linkPartOf by way of linkParts.
+func cachedLinkPart(name string) linkPart {
+	if p, ok := linkParts.Load(name); ok {
+		return p.(linkPart)
+	}
+	p := linkPartOf(name)
+	if len(name) <= maxLinkPartName && linkPartsCount.Load() < maxLinkParts {
+		linkPartsCount.Add(1)
+		linkParts.Store(strings.Clone(name), p)
+	}
+	return p
 }
 
 // linkPartOf returns what the parameter name holds, by the rules for the
@@ -262,8 +463,12 @@ func linkPartOf(name string) linkPart {
 	kind, hinted := hintOfPath(path)
 	last, _ := lastNamed(path)
 	switch {
+	case isAuthName(last):
+		return partAuth
 	case hinted && (kind == hintSecret || kind == hintEndSecret), endsWithLicense(last):
 		return partSecret
+	case isKeyWord(last) && holdsKeyName(path):
+		return partGroupKey
 	case isKeyWord(last):
 		return partKey
 	case hinted && kind == hintEmail:
@@ -273,8 +478,10 @@ func linkPartOf(name string) linkPart {
 }
 
 // paramName returns the name of the parameter that starts at v[i] in a link
-// at level, decoded, and the place of its value. ok is false when no name
-// with a = is there, and at is then where to read on.
+// at level, decoded, and the place of its value. A name holds each character
+// that the name of a field can hold, so all but those that end a parameter
+// or its link. ok is false when no name with a = is there, and at is then
+// where to read on.
 func paramName(v string, i, level int) (name string, at int, ok bool) {
 	start := i
 	var decoded []byte // nil while the name is as v holds it
@@ -282,11 +489,11 @@ func paramName(v string, i, level int) (name string, at int, ok bool) {
 		c, l, n := linkChar(v, i)
 		if c == '=' && l <= level {
 			if decoded == nil {
-				return v[start:i], i + n, true
+				return v[start:i], i + n, i > start
 			}
 			return string(decoded), i + n, true
 		}
-		if l > level+1 || !isAlnum(c) && !strings.ContainsRune("_-.[]", c) {
+		if l > level+1 || strings.ContainsRune("&=?#;", c) || c == '+' && l < level || l <= level && endsLink(v, c, i+n) {
 			break
 		}
 		if n > 1 && decoded == nil {
@@ -298,11 +505,6 @@ func paramName(v string, i, level int) (name string, at int, ok bool) {
 		i += n
 	}
 	return "", i, false
-}
-
-// isAlnum reports whether c is an ASCII letter or digit.
-func isAlnum(c rune) bool {
-	return 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' || '0' <= c && c <= '9'
 }
 
 // linkChar returns the character at v[i], its level, and the bytes that
@@ -400,14 +602,32 @@ func hexByte(v string, i int) (byte, bool) {
 	return b, true
 }
 
-// endsLink reports whether c ends a link: a space, a control character, a
-// quote, < or >, a backslash, or punctuation outside ASCII. Other letters
-// outside ASCII are a part of it, as WordPress reads a link in a text.
-func endsLink(c rune) bool {
-	if c < utf8.RuneSelf {
-		return c <= ' ' || c == 0x7f || c == '"' || c == '\'' || c == '`' || c == '<' || c == '>' || c == '\\'
+// endsLink reports whether c, the character of a link before v[i], ends the
+// link: a space, a control character, a quote, < or >, a backslash, or
+// punctuation outside ASCII. An apostrophe and a mark outside ASCII are a
+// part of the link when it goes on at once, as in O'Brien&token=x. Other
+// letters outside ASCII are a part of it, as WordPress reads a link in a
+// text.
+func endsLink(v string, c rune, i int) bool {
+	switch {
+	case c == '\'' || c >= utf8.RuneSelf && unicode.IsPunct(c):
+		return !goesOn(v, i)
+	case c == '\\':
+		return !strings.HasPrefix(v[i:], "'") || !goesOn(v, i+1)
+	case c < utf8.RuneSelf:
+		return c <= ' ' || c == 0x7f || c == '"' || c == '`' || c == '<' || c == '>'
 	}
-	return unicode.IsSpace(c) || unicode.IsControl(c) || unicode.IsPunct(c)
+	return unicode.IsSpace(c) || unicode.IsControl(c)
+}
+
+// goesOn reports whether a link goes on at v[i], after a mark that can end
+// it: with a letter, a digit, or the next part of its parameters.
+func goesOn(v string, i int) bool {
+	c, level, n := linkChar(v, i)
+	if c == '&' {
+		c, _ = entity(v, i+n, level)
+	}
+	return c == '&' || c == '=' || isAlnum(c) || c >= utf8.RuneSelf && unicode.IsLetter(c)
 }
 
 // startsNextLink reports whether c, a character of a link, separates it
@@ -424,54 +644,66 @@ func startsNextLink(v string, c rune, i int) bool {
 	return colon == ':'
 }
 
-// ampEntities are the HTML entities of &, and endEntities those of the
-// characters that end a link, in lower case, without & and ;.
-var (
-	ampEntities = map[string]bool{"amp": true, "#38": true, "#038": true, "#x26": true}
-	endEntities = map[string]bool{
-		"quot": true, "#34": true, "#034": true, "#x22": true,
-		"apos": true, "#39": true, "#039": true, "#x27": true,
-		"lt": true, "#60": true, "#060": true, "#x3c": true,
-		"gt": true, "#62": true, "#062": true, "#x3e": true, "nbsp": true,
-	}
-)
-
-// afterAmp returns the place after the & that ends before v[i], also after
-// the rest of its HTML entity, as in &amp; and &#038;. end is true when the
-// & starts the entity of a character that ends a link.
-func afterAmp(v string, i, level int) (at int, end bool) {
+// entity returns the character that the HTML entity after an & writes, and
+// the place after it, where v[i] is the character after the & in a text at
+// level: < for &lt; and also for &amp;lt;. With no entity of one character
+// there, it returns the & itself and i.
+func entity(v string, i, level int) (c rune, at int) {
 	for {
-		var buf [4]byte // the longest name of an entity on the lists
-		name, j := buf[:0], i
-		c, l, w := linkChar(v, j)
+		var buf [10]byte // more than the & and the name of an entity in use
+		name, j := append(buf[:0], '&'), i
+		c, l, n := linkChar(v, j)
 		for len(name) < len(buf) && l <= level && (c == '#' || isAlnum(c)) {
-			name = utf8.AppendRune(name, unicode.ToLower(c))
-			j += w
-			c, l, w = linkChar(v, j)
+			name = utf8.AppendRune(name, c)
+			j += n
+			c, l, n = linkChar(v, j)
 		}
-		if c != ';' || l > level || !ampEntities[string(name)] {
-			return i, c == ';' && l <= level && endEntities[string(name)]
+		if c != ';' || l > level || len(name) == 1 {
+			return '&', i
 		}
-		i = j + w
+		text := html.UnescapeString(string(append(name, ';')))
+		c, size := utf8.DecodeRuneInString(text)
+		if size != len(text) {
+			return '&', i
+		}
+		if c != '&' {
+			return c, j + n
+		}
+		i = j + n
 	}
 }
 
-// trimText returns the end of v[from:to], the end of a link in a text,
-// without the punctuation of the text: a closing bracket that nothing in
-// it opened, with what comes after it, and the marks at its end.
-func trimText(v string, from, to int) int {
-	open := 0
+// wordEnds is the punctuation that can follow a value in a text and is no
+// part of it, the closing brackets last.
+const wordEnds = ".,;:!?)]}"
+
+// trimText returns the end of v[from:to], a value at the end of a word of a
+// text, without the punctuation of the text after it: the marks at its end,
+// and a closing bracket that nothing in the value opened, when only
+// punctuation comes after it or when closes says that it closes one of the
+// text (nil for none), with what comes after it.
+func trimText(v string, from, to int, closes func(c byte) bool) int {
+	open, tail := 0, -1 // tail: the bracket at the start of the punctuation at the end
 	for i := from; i < to; i++ {
-		switch v[i] {
+		switch c := v[i]; c {
 		case '(', '[', '{':
-			open++
+			open, tail = open+1, -1
 		case ')', ']', '}':
-			if open > 0 {
+			switch {
+			case open > 0:
 				open--
-			} else if i+1 == to || strings.IndexByte(wordEnds, v[i+1]) >= 0 {
-				to = i
+			case closes != nil && closes(c):
+				tail, to = i, i
+			case tail < 0:
+				tail = i
 			}
+		case '.', ',', ';', ':', '!', '?':
+		default:
+			tail = -1
 		}
+	}
+	if tail >= 0 {
+		to = tail
 	}
 	return from + len(strings.TrimRight(v[from:to], ".,;:!?"))
 }
@@ -495,7 +727,7 @@ func endsWithEmbed(v string, level int) bool {
 // post: WordPress draws 10 letters and digits.
 func isEmbedSecret(v string) bool {
 	for i := range len(v) {
-		if !isLetter(v[i]) && !isDigit(v[i]) {
+		if !isAlnum(rune(v[i])) {
 			return false
 		}
 	}

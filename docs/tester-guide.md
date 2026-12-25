@@ -249,7 +249,13 @@ These are bugs, so report them:
 - a value in a column, a key, or a field without a rule whose name tells
   what it holds, such as `first_name`, `phone`, or `street`. There, a
   name, a street, and a phone number in digits only must change too.
-  [Name hints](sweep.md#name-hints) lists these names and the exceptions.
+  [Name hints](sweep.md#name-hints) lists these names and the exceptions;
+- a password, a key, or a token that stays under a
+  [secret name](sweep.md#secret-names-at-the-end-of-a-name) or a
+  [license name](sweep.md#license-names-and-the-name-key), after the name of
+  an [authorization header](sweep.md#authorization-headers), or
+  [in a link](sweep.md#secrets-in-links), in a form that these parts
+  describe.
 
 For a public plugin without rules, you can suggest a pack: see
 [A built-in pack for everyone](plugin-guide.md#a-built-in-pack-for-everyone).
@@ -288,6 +294,9 @@ These differences are expected, so do not report them:
   one (see [Before you start the copy](../README.md#before-you-start-the-copy)).
 - A plugin asks for its key or its connection again, as the run empties
   or removes secrets.
+- A link that needs its token no longer works, such as a login link in a
+  log or the update link of a plugin, as the run empties the
+  [secrets in links](sweep.md#secrets-in-links).
 - Email, scheduled tasks, payments, and requests to other sites do not
   work, as you turned them off.
 - Images and other files are missing when you did not copy them: they are

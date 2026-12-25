@@ -67,10 +67,16 @@ under a [secret name](#secret-names-at-the-end-of-a-name), a
 [authorization header](#authorization-headers), a value
 that is all token, or one whose replacement does not fit, gets a
 distinct filler (16 lowercase letters and digits from the run key,
-cut to the column's length) instead of an empty value, and a phone
+cut to the column's length) instead of an empty value. A token, the
+credential of a header, or a secret in a link that is a part of a longer
+value gets such a filler in its place there, so `https://k.it/?token=A`
+and `https://k.it/?token=B` stay two values. A phone
 number or an IP address whose replacement another value of such a
 column already got is drawn again, an IPv4 address inside
-`240.0.0.0/4`. An address that the sweep keeps in such a column, one
+`240.0.0.0/4`, and so is an email address written with `%40` when the
+whole new value is the one of another original, as for
+`jane%2Bshop%40mail.com` and `jane+shop%40mail.com`, two spellings of one
+address. An address that the sweep keeps in such a column, one
 of `240.0.0.0/4` or of the documentation ranges, counts as taken: no
 later replacement takes it, so a run on an output keeps its addresses
 distinct. One exception: a kept address that an earlier replacement
@@ -332,21 +338,29 @@ empties the value when the name ends with one of these names:
 
 A name is split into words as for a name hint, and a number at its end is
 an index here too. So `acme_backup_codes`, `acmeBackupCodes`, and
-`backup_code_1` end with a name of the list. These names count only at
+`backup_code_1` end with a name of the list, and so do `localKeys`,
+`encryptionPhrase`, and `google2fa_qr`. These names count only at
 the end: `acme_backup_codes_state` and `simba_tfa_priv_key_format` hold a
 setting and keep their values. A public key is no secret, so `site_key`,
 `public_key`, and `publishable_key` are not on the list and keep their
-values.
+values, also inside a group with a name of this section, such as
+`public_key` inside `credentials`. Inside a group with a password, secret,
+token, or key hint of the section above, they are emptied.
 
 Some plugins write a secret word together with the word before it, as in
 `twiliotoken`, `clientsecret`, and `smtppassword`. A name whose last word
 ends with one of these words is emptied too: `password`, `passwords`,
-`passwd`, `pwd`, `secret`, `secrets`, `token`, `apikey`, `apikeys`,
-`secretkey`, `accesskey`, `privatekey`, `licensekey`, `licencekey`,
-`encryptionkey`, `authkey`, `purchasecode`. These words do not count
-there, because other words and settings end with them: `pass` (`bypass`),
-`key` (`hotkey`), and `tokens` (`maxtokens`, a limit). So a password under
-`smtppass` stays, unless a rule of your project config names it. Here too
+`passwd`, `pwd`, `pass`, `secret`, `secrets`, `token`, `tokens`, `apikey`,
+`apikeys`, `secretkey`, `accesskey`, `privatekey`, `licensekey`,
+`licencekey`, `encryptionkey`, `authkey`, `purchasecode`. These words and
+names keep their values, because they end in such a word but hold no
+secret: `bypass`, `compass`, `encompass`, `surpass`, `trespass`,
+`overpass`, `underpass`, `lowpass`, `highpass`, `bandpass`, and the limits
+and counters of language models, `maxtokens`, `mintokens`, `totaltokens`,
+`inputtokens`, `outputtokens`, `prompttokens`, `completiontokens`,
+`cachedtokens`, `reasoningtokens`, `maxinputtokens`, `maxoutputtokens`,
+`maxtotaltokens`, `maxcompletiontokens`. The word `key` does not count when
+it is joined to another word, as in `hotkey`. Here too
 only the end counts: `clientsecret_id` keeps its value.
 
 A flag under such a name stays: `yes`, `no`, `on`, `off`, `true`,
@@ -358,6 +372,10 @@ is emptied, also when a name of this section is in the same path.
 As a secret hint does, such a name covers every string under it, lists
 and nested arrays included, whatever hint a nearer name holds. The report
 counts a value that it empties as it counts one under a name hint.
+
+The sweep reads only strings. A code or a key that is stored as a number,
+such as `48213907` in a column of the type `int` or as an integer in a
+serialized or JSON value, stays under each of these names.
 
 ## License names and the name key
 
@@ -381,10 +399,15 @@ values are no key, whatever their length:
 
 - words joined by `_` or `-` with no digit, such as
   `no_activations_left`;
-- a date or a time, such as `2026-12-31T23:59:59+00:00`;
+- a date or a time, such as `2026-12-31T23:59:59+00:00`,
+  `2026/12/31-23:59`, or `Dec-31-2026`;
 - a number, such as `1798675199`;
-- a link, such as `https://example.com/license/7f3a9c2e`, also a
-  percent-encoded one.
+- a link, such as `https://example.com/license/7f3a9c2e`, also with no
+  scheme (`example.com/license/7f3a9c2e`), with `\/` for each `/`, or
+  percent-encoded once or more often;
+- a path whose parts hold only small letters, digits, `-`, and `_`, such as
+  `/my-account/licenses/page2`;
+- an email address, which gets its replacement.
 
 A value without the form of a key is swept as if its name were not on
 this list. So `valid`, `lifetime`, a flag, and a text with spaces stay,
@@ -414,8 +437,9 @@ counts one under a name hint.
 ## Authorization headers
 
 The header of an HTTP request that holds its password or token has one
-of three names: `Authorization`, `Proxy-Authorization`, or, as PHP writes
-it, `HTTP_AUTHORIZATION`. The sweep reads these names in any case, and
+of these names: `Authorization`, `Proxy-Authorization`, or, as PHP and the
+web server write them, `HTTP_AUTHORIZATION`, `HTTP_PROXY_AUTHORIZATION`, or
+`REDIRECT_HTTP_AUTHORIZATION`. The sweep reads these names in any case, and
 only as a whole name: the fields of a payment, such as
 `authorization_code` and `payment_authorization`, keep their values.
 
@@ -429,24 +453,47 @@ forms:
 
 - a line of a request, or a part of one:
   `Authorization: Bearer 7f3a9c2e` becomes `Authorization: Bearer `, also
-  with quotes around the header, as in a `curl` command;
+  with quotes around the header, as in a `curl` command, with `=` for the
+  `:`, and in a percent-encoded text;
 - JSON inside a text: `{"Authorization":"Basic dTpw"}` becomes
-  `{"Authorization":"Basic "}`, also with a list of one value, and also
-  when the quotes are escaped (`\"`);
-- an array as PHP prints it: `[HTTP_AUTHORIZATION] => Basic dTpw`.
+  `{"Authorization":"Basic "}`, also with a list of values, over several
+  lines, as a pair (`{"name":"Authorization","value":"Basic dTpw"}`), and
+  when the quotes are escaped (`\"` or `\u0022`);
+- an array as PHP prints it: `[HTTP_AUTHORIZATION] => Basic dTpw`, also as
+  `var_dump()` and `var_export()` write it, and serialized data inside a
+  text;
+- a call in code, such as `setRequestHeader("Authorization", "Basic dTpw")`;
+- HTML: with tags around the name or the value, and with `&quot;` or
+  `&#039;` for a quote.
 
-These schemes before a credential stay: Basic, Bearer, Digest, Negotiate,
-NTLM, OAuth, Token, ApiKey, Hawk, AWS, and AWS4-HMAC-SHA256. Any other
-word before a credential is cut out with it. Where a credential is a list
-of parameters, as in `Digest username="...", response="..."`, the whole
-list is cut out. With no such scheme before it, a flag stays, and so do
-plain words, each of under 16 letters with no digit and no capital after
-its first letter, as in `Authorization: pending`.
+How much of the text is the credential depends on what comes before it:
+
+- After one of these schemes, which stay, it is the next word, or the text
+  in quotes: Basic, Bearer, Digest, Negotiate, NTLM, OAuth, Token, ApiKey,
+  Hawk, AWS, and AWS4-HMAC-SHA256. Where it is a list of parameters, as in
+  `Digest username="...", response="..."`, the whole list is cut out, also
+  over folded lines. A list of parameters is cut out after any other scheme
+  too. A second credential after a comma counts as the first one does.
+- With no such scheme, the whole value is cut out where it stands in
+  quotes, in a list, or after a name in quotes or brackets, as in
+  `{"Authorization":"open sesame"}`. A flag, a number, `null`, an object, a
+  link, and a variable or a call in code stay.
+- With no such scheme in a plain text, such as `Authorization: 7f3a9c2e`,
+  only a word that can be a secret is cut out: one of more than 3
+  characters with letters and digits, with a capital after its first
+  letter, or of 16 letters or more. The sweep looks for it up to the first
+  mark, such as a full stop, and behind no more than 3 other words. So
+  `Authorization: pending` and `Authorization: approved (ID 4821)` stay, and
+  so does a password of small letters only, such as
+  `Authorization: opensesame`.
+
+The parameter `authorization` of a link is read as
+[Secrets in links](#secrets-in-links) says.
 
 ## Secrets in links
 
 A link can hold a secret, such as the license key in the update link of a
-plugin, or the token of a login link in a log. The sweep empties three
+plugin, or the token of a login link in a log. The sweep empties four
 parts of a link, in every value that it reads as text, posts and logs
 included:
 
@@ -458,7 +505,12 @@ included:
   [secret name](#secret-names-at-the-end-of-a-name), it is the name of an
   [authorization header](#authorization-headers), or it ends in `license`
   or `licence`. Here a license name empties every value, whatever its
-  form. In `data[token]`, the name is `token` inside `data`;
+  form. In `data[token]`, the name is `token` inside `data`. After a scheme
+  and a space, as in `?authorization=Basic dTpw`, the next word is emptied
+  too;
+- the value of `key` inside a license or settings group, such as
+  `license[key]`, when it has the
+  [form of a key](#license-names-and-the-name-key);
 - the value of the parameter `key`, when the same link has a parameter with
   an email name, such as `email` or `user_email`;
 - the part of the path after `package_download/`.
@@ -469,7 +521,8 @@ its fragment. A flag (`yes`, `no`, `on`, `off`, `true`, `false`, `0`, or
 `token_type` or `license_id`. The `secret` that WordPress adds to an
 embedded post stays too, as the post's frame and its script need the same
 value: 10 letters and digits after `#?secret=`, right after an address that
-ends in `/embed/`, `/embed`, or `embed=true`. A link that needs its secret
+ends in `/embed/`, `/embed`, or `embed=true`, or after the parameters of such
+an address (`/embed/?lang=de#?secret=`). A link that needs its secret
 no longer works in the copy.
 
 The sweep reads a link in these forms:
@@ -483,12 +536,29 @@ The sweep reads a link in these forms:
 - with parameters after its `#`, as in `#access_token=7f3a9c2e`;
 - without a domain, as in a log of requests: `GET /wp-json/x?token=7f3a9c2e`.
   The text before the `?` or the `#` then holds a `/`, ends in `.php`, or is
-  empty.
+  empty;
+- with a domain but no scheme and no `/`: `updates.example.com?token=7f3a9c2e`.
+  Code can look the same, such as `this.state?token=a:b` in a script: it
+  then loses the text after the `=`. Code with a property after the `?`,
+  such as `e.id?t.token=a:b`, stays.
 
-A value ends at the next `&` or `#`, or where the link ends: at a space, a
-quote, `<`, or `>`, each also percent-encoded in a percent-encoded link.
-Punctuation at the end of a link in a text, such as a full stop or a
-closing bracket, stays.
+A `;` between two parameters is read as an `&` is, but it ends no value:
+`?token=7f3a;v=2` becomes `?token=`. A value ends at the next `&` or `#`, or
+where the link ends: at a space, a quote, `<`, or `>`, each also
+percent-encoded in a percent-encoded link or written as an HTML entity. An
+apostrophe and a mark outside ASCII, such as `–`, end the link only when no
+letter, digit, `&`, or `=` comes right after them, so `name=O'Brien&token=x`
+is one link.
+
+Punctuation at the end of a link in a text stays:
+
+- the marks `.`, `,`, `;`, `:`, `!`, and `?` before a space or the end, but
+  not where the link is the whole value: a mark at its end can be a part of
+  a password;
+- a closing bracket that only such marks follow, or that closes a bracket
+  of the text before the link, with the text after it, as in
+  `[button link=https://example.com/?token=7f3a]Read more[/button]`. Any
+  other closing bracket is a part of the value.
 
 ## Email addresses written with %40
 
@@ -503,7 +573,8 @@ as `%40` again: when `jane@mail.com` becomes `ann.lee.x7k2@example.com`,
 - An address in a link inside another link can be encoded more than once.
   `%2540` is read as `%40` is, and written again as `%2540`.
 - The name of the address can hold encoded characters of its own:
-  `jane%2Bshop%40mail.com` is `jane+shop@mail.com`. The escape of a
+  `jane%2Bshop%40mail.com` is `jane+shop@mail.com`. The dots and hyphens of
+  its domain can be encoded too: `jane%40mail%2Ecom`. The escape of a
   character that the sweep does not read as a part of a name, such as
   `%3D` (`=`), `%26` (`&`), or `%20` (a space), is not a part of the
   address, and it stays.
@@ -511,6 +582,8 @@ as `%40` again: when `jane@mail.com` becomes `ann.lee.x7k2@example.com`,
   stands for a space: in `?text=to+jane%40mail.com`, the whole of
   `to+jane%40mail.com` is replaced, by another address than the one that
   `jane@mail.com` gets.
+- Where an address with a plain `@` comes right before a `%40`, as in
+  `jane@mail.com%40example.com`, the address with the `@` is replaced.
 - The addresses and image names that stay when they are written with `@`
   stay here too, such as `jane%40example.com` and `logo%402x.png`. An entry
   of the never list that is written with `@` also keeps the address written
@@ -591,8 +664,10 @@ hex and bit literals, and the last one:
   [license name](#license-names-and-the-name-key), such as one of digits
   only or of fewer than 8 characters;
 - the credential of an authorization header that a text holds in another
-  form than [those above](#authorization-headers), such as the output of
-  PHP's `var_dump()`, or serialized data inside a longer text;
+  form than [those above](#authorization-headers), and, in a plain text and
+  with no scheme before it, one of small letters only, of fewer than 16;
+- a secret that is stored as a number, not as a string, such as a backup
+  code in a column of the type `int`, under each name that empties a string;
 - a flag, such as `yes` or `1`, under a
   [secret name at the end of a name](#secret-names-at-the-end-of-a-name)
   or the name of an [authorization header](#authorization-headers), or in

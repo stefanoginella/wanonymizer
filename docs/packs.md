@@ -1278,7 +1278,8 @@ place of the line that the domain was kept: read the new address with
 
 The sweep replaces the emails, phone numbers, public IP addresses,
 tokens, and values of known users that it finds in the values that no
-rule changes, and the values under a hinted field name (see
+rule changes, the secrets in links and in authorization headers, and the
+values under a hinted field name or a secret name (see
 [The sweep](sweep.md)). An entry of `never` stops that,
 and only that: where what the sweep would replace equals an entry, in
 ASCII without case, it stays as it is. In a statement that the server
@@ -1288,11 +1289,18 @@ its public phone number.
 
 - An email, a phone number, an IP address, or a token found inside a
   value stays when the text that the sweep found equals an entry; the
-  others beside it are still replaced. Write a phone number as the dump
+  others beside it are still replaced. The credential of an authorization
+  header and a secret in a link count as tokens. Their entry is the secret
+  alone, such as `7f3a9c2e` for `https://k.it/?token=7f3a9c2e`, not the
+  whole link or header. Write a phone number as the dump
   writes it, such as `+1 202-555-0199`. An entry such as
   `help@acme-shop.it` also keeps the address written with `%40`, as in a
   link: `help%40acme-shop.it`.
-- A value under a hinted field name, or a value equal to a known user's
+- A value under a hinted field name, a
+  [secret name](sweep.md#secret-names-at-the-end-of-a-name), a
+  [license name](sweep.md#license-names-and-the-name-key), or the name of an
+  [authorization header](sweep.md#authorization-headers), or a value equal
+  to a known user's
   login, email, display name, or URL, stays when the whole value equals
   an entry.
 - A rule still replaces the same value: `help@acme-shop.it` in
