@@ -38,6 +38,7 @@ type node struct {
 	kind       kind
 	tok        byte // the token's letter: N, b, i, d, E, s, S, a, O, r, or R
 	start, end int
+	whole      bool // an i: or d: number written in digits only
 
 	// kindString: the decoded bytes (for s:, a slice of the doc's bytes
 	// with no room to append), the nesting at the string, and what a
@@ -161,6 +162,7 @@ func (p *parser) value() (*node, error) {
 		return nil, err
 	}
 	n.end = p.pos
+	n.whole = (c == 'i' || c == 'd') && digitsOnly(p.src[start+2:n.end-1])
 	return n, nil
 }
 

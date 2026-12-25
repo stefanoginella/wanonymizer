@@ -42,6 +42,10 @@ type place struct {
 	// asIs: the value is a form definition, so no string of it is swept,
 	// one that a field's rule names included (fieldsValue; Q-022 D-05).
 	asIs bool
+	// numbers: a number in a field that a rule names stays, whatever the
+	// rule, and does not make the value unreadable (fieldNumbers; Q-022
+	// AC-01).
+	numbers bool
 }
 
 // sweepToken writes a row value that leaves the run without a rule, or

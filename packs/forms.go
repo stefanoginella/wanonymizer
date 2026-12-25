@@ -172,16 +172,20 @@ func (f *Forms) PostColumn() string {
 	return f.Entry
 }
 
-// serializedForms are the columns, by the suffix of their pack table,
-// whose json: rules read a PHP-serialized value too: Gravity Forms wrote
-// display_meta that way before version 1.8, and still reads it (R-021).
-// Everywhere else, a serialized value under json: is unreadable.
-var serializedForms = map[string]string{"gf_form_meta": "display_meta", "gf_form_revisions": "display_meta"}
+// displayMetas are the columns, by the suffix of their pack table, that
+// hold a Gravity Forms form definition, whose json: rules read more than
+// those of every other column: a PHP-serialized value too, as Gravity
+// Forms wrote display_meta that way before version 1.8, and still reads it
+// (R-021); and a value with a number at a field that a rule names, which
+// stays, as a number holds no address and no name (Q-022 AC-01).
+// Everywhere else, both are unreadable, but for a whole number under
+// filler-or-id.
+var displayMetas = map[string]string{"gf_form_meta": "display_meta", "gf_form_revisions": "display_meta"}
 
-// ReadsSerialized reports whether the json: rules of a column, compared
-// without case, apply to a PHP-serialized value too (serializedForms).
-func (t *Table) ReadsSerialized(column string) bool {
-	c, ok := serializedForms[t.suffix]
+// IsDisplayMeta reports whether a column, compared without case, is one of
+// displayMetas.
+func (t *Table) IsDisplayMeta(column string) bool {
+	c, ok := displayMetas[t.suffix]
 	return ok && c == strings.ToLower(column)
 }
 

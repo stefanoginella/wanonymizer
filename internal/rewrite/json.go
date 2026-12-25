@@ -68,9 +68,10 @@ func WalkJSONWith(value []byte, v Visitor) ([]byte, error) {
 // the value unreadable, so that no ruled field is copied in a shape that
 // no rule reads: it ends at an object, an array, or a number, goes on
 // through a number or through a string that is not empty, or a * last
-// part meets an object. A path that ends at or meets true, false, or null,
-// or that the value does not hold, changes nothing. Under the path of an
-// All rule, every string is replaced and every other value stays.
+// part meets an object. A number at the end of the path stays where the
+// rule asks for it (Rule.Numbers). A path that ends at or meets true,
+// false, or null, or that the value does not hold, changes nothing. Under
+// the path of an All rule, every string is replaced and every other value stays.
 //
 // A recursive path, **.name (M-005 D-32), names the value of each
 // property name of each object, at any depth, in objects inside arrays
@@ -180,6 +181,12 @@ func isRecursive(parts []string) bool {
 // value stays, or a recursive rule.
 func (s *jsonScan) loose(st state) bool {
 	return st.part == len(s.parts[st.rule]) && (s.rules[st.rule].All || isRecursive(s.parts[st.rule]))
+}
+
+// keepsNumber reports whether a number is at the end of st's path and its
+// rule keeps it (Rule.Numbers); whole: it is written in digits only.
+func (s *jsonScan) keepsNumber(st state, whole bool) bool {
+	return st.part == len(s.parts[st.rule]) && s.rules[st.rule].Numbers.keep(whole)
 }
 
 // endsHere reports whether a state of states that is not loose ends at
@@ -312,10 +319,12 @@ func (s *jsonScan) value(path []string, states []state) error {
 		}
 		// A path that ends at a number, or goes on through one, finds its
 		// data in another shape than a string (fails closed, as a
-		// serialized integer does). Under an All rule, a number stays, and
-		// a recursive rule's number does not match.
+		// serialized integer does), but for a number that the rule keeps at
+		// the end of its path. Under an All rule, a number stays, and a
+		// recursive rule's number does not match.
+		whole := digitsOnly(s.src[at:s.pos])
 		for _, st := range states {
-			if !s.loose(st) {
+			if !s.loose(st) && !s.keepsNumber(st, whole) {
 				return unreadable("a ruled field that is not a string", at)
 			}
 		}

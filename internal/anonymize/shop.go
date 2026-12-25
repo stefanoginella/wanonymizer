@@ -199,8 +199,9 @@ type customer struct {
 // first and last name joined by a space takes the user's new display
 // name, as in a Stripe event's billing name (M-007). It returns nil when
 // kr rules no first, last, or full name, or no login or email, or when
-// no user of the table's users table has that login or email.
-func (r *run) readValueUser(v []byte, kr packs.KeyRule) *customer {
+// no user of the table's users table has that login or email. numbers is
+// place.numbers.
+func (r *run) readValueUser(v []byte, kr packs.KeyRule, numbers bool) *customer {
 	if !slices.ContainsFunc(kr.Fields, func(f packs.Field) bool {
 		return f.Rule == packs.FirstName || f.Rule == packs.LastName || f.Rule == packs.Name || f.Rule == packs.NameOrEmail || f.Rule == packs.SenderName ||
 			f.Rule == packs.NameAndEmail
@@ -219,7 +220,7 @@ func (r *run) readValueUser(v []byte, kr packs.KeyRule) *customer {
 		default:
 			continue
 		}
-		rules = append(rules, rewrite.Rule{Path: f.Path, Replace: func(old []byte) []byte {
+		rules = append(rules, rewrite.Rule{Path: f.Path, Numbers: fieldNumbers(f.Rule, numbers), Replace: func(old []byte) []byte {
 			if *to == "" {
 				*to = string(old)
 			}

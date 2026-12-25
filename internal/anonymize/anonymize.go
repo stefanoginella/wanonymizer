@@ -478,9 +478,9 @@ type column struct {
 	// serialized: or json: (Fields not nil), or the literal rule with its
 	// text (M-007 D-07).
 	fields packs.KeyRule
-	// serialized: json: rules in fields read a PHP-serialized value too
-	// (packs.Table.ReadsSerialized).
-	serialized bool
+	// displayMeta: the json: rules in fields read a PHP-serialized value
+	// too, and keep a number (packs.Table.IsDisplayMeta).
+	displayMeta bool
 }
 
 // mode is what the run does with the tokens of the current statement.
@@ -1270,7 +1270,7 @@ func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column, k ki
 		lower := strings.ToLower(name)
 		d := byName[lower]
 		c := column{name: name, length: d.length, unique: d.unique, typ: d.typ, prefix: d.prefix, rule: rule,
-			serialized: table.ReadsSerialized(name)}
+			displayMeta: table.IsDisplayMeta(name)}
 		if kr.Fields != nil || rule == packs.Literal || rule == packs.EmailSlug {
 			c.fields = kr
 		}
@@ -2762,12 +2762,12 @@ func (r *run) fieldsColumn(tok dump.Token, c int, kr packs.KeyRule) error {
 	if elseHash(kr, tok) {
 		return r.hashValue(tok, col.name, col.length)
 	}
-	if kr.JSON && col.serialized && rewrite.LooksSerialized(tok.Decode()) {
+	if kr.JSON && col.displayMeta && rewrite.LooksSerialized(tok.Decode()) {
 		kr.JSON = false
 	}
 	definition := r.fcols.active && r.fcols.asIs[c]
 	counts, _, err := r.fieldsValue(tok, col.name, kr,
-		place{name: col.name, limit: col.length, kept: true, unique: col.unique, asIs: definition},
+		place{name: col.name, limit: col.length, kept: true, unique: col.unique, asIs: definition, numbers: col.displayMeta},
 		func() { r.rep.UnreadableColumn(r.stmt.Table, col.name) })
 	s := &r.sweptCols[c]
 	if tok.Type == dump.TokString && !tok.Empty() && !definition {
@@ -2804,9 +2804,9 @@ func (r *run) fieldsValue(tok dump.Token, column string, kr packs.KeyRule, p pla
 	var ferr error
 	var addrs *valueAddresses
 	if len(kr.Addresses) > 0 {
-		addrs = r.readValueAddresses(orig, kr)
+		addrs = r.readValueAddresses(orig, kr, p.numbers)
 	}
-	r.valueUser = r.readValueUser(orig, kr)
+	r.valueUser = r.readValueUser(orig, kr, p.numbers)
 	if r.valueUser == nil && r.valueCol >= 0 {
 		// Else, in a form entry's key, the entry's submitter (M-008 D-02).
 		r.valueUser = r.row.fperson
@@ -2815,7 +2815,7 @@ func (r *run) fieldsValue(tok dump.Token, column string, kr packs.KeyRule, p pla
 	defer func() { r.valueUser, r.formNames = nil, false }()
 	kept := keptFields{asIs: p.asIs}
 	p.unswept = kr.Unswept || p.asIs
-	v, did, err := ruledValue(r.sw, orig, r.fieldRules(kr, p.cs, addrs, &kept, &ferr), kr.JSON, p)
+	v, did, err := ruledValue(r.sw, orig, r.fieldRules(kr, p.cs, p.numbers, addrs, &kept, &ferr), kr.JSON, p)
 	did.counts = either(did.counts, kept.total())
 	did.unreadable += len(kept.unreadable)
 	if err != nil && !errors.Is(err, errNoRoom) {
@@ -2861,12 +2861,12 @@ func (r *run) fieldsValue(tok dump.Token, column string, kr packs.KeyRule, p pla
 // stays ASCII, which latin1 holds (M-010 AC-03). Each rule's draw gives
 // its replacement in fewer characters too, for a value that the full
 // replacements take past its column (M-005 D-33). A kept field is still
-// swept, as a kept column is, into kept (F-22).
-func (r *run) fieldRules(kr packs.KeyRule, cs dump.Charset, addrs *valueAddresses, kept *keptFields, ferr *error) []fieldRule {
+// swept, as a kept column is, into kept (F-22). numbers is place.numbers.
+func (r *run) fieldRules(kr packs.KeyRule, cs dump.Charset, numbers bool, addrs *valueAddresses, kept *keptFields, ferr *error) []fieldRule {
 	rules := make([]fieldRule, len(kr.Fields))
 	for i, f := range kr.Fields {
 		rule, rcs := f.Rule, cs
-		rr := rewrite.Rule{Path: f.Path, All: rule == packs.EmptyAll}
+		rr := rewrite.Rule{Path: f.Path, All: rule == packs.EmptyAll, Numbers: fieldNumbers(rule, numbers)}
 		switch {
 		case kr.JSON && cs == dump.CharsetLatin1:
 			rcs, rr.ASCII = dump.CharsetUTF8, true
@@ -2908,6 +2908,20 @@ func (r *run) fieldRules(kr packs.KeyRule, cs dump.Charset, addrs *valueAddresse
 		rules[i] = fieldRule{rule: rr, draw: draw, exact: rule == packs.Literal}
 	}
 	return rules
+}
+
+// fieldNumbers returns the numbers that stay in a field of a serialized or
+// JSON value under rule: every number with all (place.numbers), a whole one
+// under filler-or-id, whose digits are an ID (Q-022 D-11), and else none,
+// so that a number there makes the value unreadable.
+func fieldNumbers(rule packs.Rule, all bool) rewrite.Numbers {
+	switch {
+	case all:
+		return rewrite.AnyNumber
+	case rule == packs.FillerOrID:
+		return rewrite.WholeNumber
+	}
+	return rewrite.NoNumber
 }
 
 // fieldRule is the rule of the strings at a path inside a serialized or
@@ -2995,6 +3009,13 @@ func (r *run) replace(rule packs.Rule, orig []byte, limit int, cs dump.Charset) 
 	case packs.IP:
 		v, err = r.gen.IP(s, limit)
 	case packs.Filler:
+		v = r.gen.Filler(s, limit)
+	case packs.FillerOrID:
+		// A field ID stays; any other text gets the filler rule's words
+		// (Q-022 D-11).
+		if wcloc.Digits(s) {
+			return orig, nil
+		}
 		v = r.gen.Filler(s, limit)
 	case packs.PostPassword:
 		v, err = fixed(pseudo.PostPassword, limit, true)

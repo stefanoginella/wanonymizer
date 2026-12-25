@@ -270,6 +270,14 @@ const (
 	// bracketed name as any name.
 	SenderName Rule = "sender-name"
 
+	// FillerOrID keeps a value of digits only, as EmailOrID does, not
+	// swept, and gives any other value the filler rule's words (Q-022
+	// D-11): the ID of an item, which holds a field ID or a code that a
+	// person can have typed. In a field of a serialized or JSON value, a
+	// number written in digits only is an ID too and stays; any other
+	// number there makes the value unreadable.
+	FillerOrID Rule = "filler-or-id"
+
 	// EmailSlug gives a column the slug that WordPress's sanitize_title
 	// makes of the email rule's replacement of another column of its row,
 	// with its @ written as - (M-008 D-03): a Flamingo contact's
@@ -302,7 +310,7 @@ var rules = map[Rule]bool{
 	Phone: true, Street: true, Company: true, City: true, Postcode: true,
 	EmailOrID: true, IDEmail: true, EmailList: true, Hash: true,
 	FileURL: true, EmailsInText: true, NameOrEmail: true, EmailSlug: true,
-	NameAndEmail: true, SenderName: true,
+	NameAndEmail: true, SenderName: true, FillerOrID: true,
 }
 
 // Action is the whole-table choice of a pack table (M-006 D-01), or ""

@@ -27,9 +27,9 @@
 # a choice field that is no choice of it, such as a typed Other answer or
 # a choice that was renamed later, becomes filler (Q-005 D-01, Q-008
 # D-01), and so does a price that the visitor enters, unless it is a plain
-# amount (Q-022 D-03), and the suffix of a name and a prefix that is no
-# choice of its field (Q-022 D-04); card fragments and stored passwords are
-# emptied (D-08), and the rows that copy an entry's values are removed
+# amount (Q-022 D-03, D-12), and the suffix of a name and a prefix that
+# is no choice of its field (Q-022 D-04); card fragments and stored
+# passwords are emptied (D-08), and the rows that copy an entry's values are removed
 # (Q-022 D-01, D-02). The form definitions keep every byte, but for the copies
 # of the notifications and confirmations in them (Q-022 D-05); the
 # notifications' literal addresses get the run's email replacement and
@@ -60,8 +60,9 @@ tables:
   # paths, as a field can have a property of the same name, which stays.
   # Every other byte is kept and not swept, also the rest of a text with
   # an address. The rules read JSON, and the PHP-serialized data of an old
-  # version; a display_meta that is neither is emptied and counted as
-  # unreadable (Q-022 D-06). The notifications (JSON keyed by
+  # version. A number in a ruled place stays, as it holds no address and no
+  # name. A display_meta that the rules cannot read is emptied and counted
+  # as unreadable (Q-022 D-06). The notifications (JSON keyed by
   # notification ID): the recipients (to, toEmail, cc, bcc, from, replyTo,
   # and the email of each routing rule) are lists of addresses whose merge
   # tags ({admin_email}, {Email:3}) and field IDs (a to of toType field)
@@ -269,13 +270,14 @@ tables:
         # expiry, security code, and name are emptied (D-08). The items
         # and the discounts copy the names of products, options, and
         # coupons, which can hold a text that a person typed: each name,
-        # description, and option text, and a coupon's code (in the id,
-        # name, and options of its discount), is filler of its byte
-        # length (Q-022 D-02). The id of a line item is a field ID. It,
-        # the form title, the amounts, and the quantities are kept and
-        # swept. A discount that is a product with a negative price has an
-        # integer as its id, which no rule fills: its row is unreadable,
-        # so it is emptied and counted.
+        # description, and option text is filler of its byte length
+        # (Q-022 D-02). The id of an item is a field ID, a number or a
+        # text of digits, which stays, or it holds a coupon's code, which
+        # is filler unless it is digits only (Q-022 D-11): the code alone
+        # in a discount, and a field ID, a pipe, and the code in a line
+        # item, for a coupon that takes nothing off. A product with a
+        # negative price is a discount with a field ID. The form title, the
+        # amounts, and the quantities are kept and swept.
         submission_data:
           serialized:
             email: email
@@ -289,12 +291,13 @@ tables:
             card_expiration_date: empty-all
             card_security_code: empty
             card_name: empty
+            line_items.*.id: filler-or-id
             line_items.*.name: filler
             line_items.*.description: filler
             line_items.*.options.*.field_label: filler
             line_items.*.options.*.option_name: filler
             line_items.*.options.*.option_label: filler
-            discounts.*.id: filler
+            discounts.*.id: filler-or-id
             discounts.*.name: filler
             discounts.*.description: filler
             discounts.*.options.*.field_label: filler
@@ -431,12 +434,12 @@ tables:
           # whose inputType is price, the visitor enters the price, and a
           # value that is no plain amount has the input other. A plain
           # amount is one number of at most 9 digits before the decimal
-          # mark, alone or with one currency symbol or code; it is kept and
-          # not swept (Q-022 D-03). A choice field with no
-          # choices in the form has no value that is a choice: each one is
-          # filler. A choice of a product, option, or shipping field, not
-          # of a quantity field, can have a price after it, a plain number
-          # (value|10.5, Q-008 D-03). A multiselect value joined by commas
+          # mark and at most 2 after it, alone or with one currency symbol
+          # or code; it is kept and not swept (Q-022 D-03, D-12). A choice
+          # field with no choices in the form has no value that is a
+          # choice: each one is filler. A choice of a product, option, or
+          # shipping field, not of a quantity field, can have a price after
+          # it, a plain number (value|10.5, Q-008 D-03). A multiselect value joined by commas
           # is kept when all of it is made of choices, else all of it is
           # filler (Q-008 D-02); in a JSON list that holds strings only,
           # each string is decided alone. Any other value that is no choice

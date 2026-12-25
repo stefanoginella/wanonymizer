@@ -610,8 +610,8 @@ type formDecision struct {
 // string by string where it is serialized or JSON: a value that its
 // field's type empties (a signature's data); a choice, which can itself
 // be such a text (Q-008 D-05); and a value that is no choice and takes
-// filler, as the rewrite of its strings would keep its numbers and
-// property names, which a visitor can type (Q-008 D-01).
+// filler or filler-or-id, as the rewrite of its strings would keep its
+// numbers and property names, which a visitor can type (Q-008 D-01).
 func (d formDecision) whole() bool {
 	switch {
 	case d.list:
@@ -621,7 +621,7 @@ func (d formDecision) whole() bool {
 	case d.kind != fdRule:
 		return false
 	}
-	return d.choice || d.rule == packs.Empty || d.rule == packs.EmptyList || d.other && d.rule == packs.Filler
+	return d.choice || d.rule == packs.Empty || d.rule == packs.EmptyList || d.other && (d.rule == packs.Filler || d.rule == packs.FillerOrID)
 }
 
 // formLookup returns what the value that block b reads at w takes, in
@@ -1211,7 +1211,7 @@ func (r *run) formStructured(tok dump.Token, text formText, b *formBlock, fv *fo
 		var rules []rewrite.Rule
 		if withFields {
 			for _, f := range kr.Fields {
-				rules = append(rules, rewrite.Rule{Path: f.Path, All: f.Rule == packs.EmptyAll,
+				rules = append(rules, rewrite.Rule{Path: f.Path, All: f.Rule == packs.EmptyAll, Numbers: fieldNumbers(f.Rule, false),
 					Replace: func(old []byte) []byte { return old }})
 			}
 		}
@@ -1234,7 +1234,7 @@ func (r *run) formStructured(tok dump.Token, text formText, b *formBlock, fv *fo
 	fieldsRead := func() bool {
 		var rules []rewrite.Rule
 		for _, f := range kr.Fields {
-			rules = append(rules, rewrite.Rule{Path: f.Path, All: f.Rule == packs.EmptyAll,
+			rules = append(rules, rewrite.Rule{Path: f.Path, All: f.Rule == packs.EmptyAll, Numbers: fieldNumbers(f.Rule, false),
 				Replace: func(old []byte) []byte { return old }})
 		}
 		var err error
@@ -1325,9 +1325,9 @@ func (r *run) formStructured(tok dump.Token, text formText, b *formBlock, fv *fo
 	var vaddrs *valueAddresses
 	if len(kr.Addresses) > 0 {
 		// The addresses of the column's or key's fields (M-005 D-25).
-		vaddrs = r.readValueAddresses(orig, kr)
+		vaddrs = r.readValueAddresses(orig, kr, false)
 	}
-	rules := r.fieldRules(kr, cs, vaddrs, &kept, &ferr)
+	rules := r.fieldRules(kr, cs, false, vaddrs, &kept, &ferr)
 	rules = append(rules, r.formRule(json, cs, &kept, &ferr, func(path []string, old []byte) formDecision {
 		w := where(path, old)
 		if d, ok := decisions[at{pathKey(path), w.Value}]; ok {
