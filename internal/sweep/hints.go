@@ -19,7 +19,7 @@ const (
 	hintFirstName                 // a first name of the style and locale, in the value's charset by Field.Name
 	hintLastName                  // a last name of the style and locale, in the value's charset by Field.Name
 	hintAddress                   // a part of a postal address or a birth date: emptied
-	hintEndSecret                 // a secret by a name of endNames or authNames: emptied, but for a flag
+	hintEndSecret                 // a secret by endNames, joinedSecrets, or authNames: emptied, but for a flag
 )
 
 // nameHints is the name-hint list of D-04, the one that docs/sweep.md
@@ -102,23 +102,46 @@ var endNames = [...]string{
 	"backup_code", "backup_codes", "recovery_code", "recovery_codes",
 	"emergency_codes", "totp_key", "totp_pending_key", "two_factor_key",
 	"gauth_key", "priv_key", "2fa_qr", "ga_qr_code",
+	// The keys and the licenses of services and plugins (Q-020 D-06).
+	"service_key", "potential_key", "communication_key",
+	"communication_keys", "nossl_key", "activate_key", "production_key",
+	"sandbox_key", "transaction_key", "signature_key", "api_signature",
+	"merchant_key", "consumer_key", "oauth_key", "encrypt_key",
+	"licence_key", "lic_key", "purchase_code", "purchase_key",
+	"cron_job_key", "accesskey", "localkeys", "encryptionphrase",
+	"cloudflare_key", "protect_key", "unblock_key", "credentials",
 }
 
-// endWords holds the words of each of endNames, also as words splits the
-// name in capitals where that differs: 2FA_QR is 2, fa, qr.
-var endWords = func() [][]string {
-	var out [][]string
+// endWords holds the words of each of endNames by the last of them, also
+// as words splits the name in capitals where that differs: 2FA_QR is 2,
+// fa, qr.
+var endWords = func() map[string][][]string {
+	out := map[string][][]string{}
+	add := func(w []string) { out[w[len(w)-1]] = append(out[w[len(w)-1]], w) }
 	for _, n := range endNames {
 		w := words(n)
-		out = append(out, w)
+		add(w)
 		if c := words(strings.ToUpper(n)); !slices.Equal(c, w) {
-			out = append(out, c)
+			add(c)
 		}
 	}
 	return out
 }()
 
-// flags are the values that stay under a name of endNames or authNames.
+// joinedSecrets are the secret words that count also when they are written
+// together with a word before them, at the end of the last word of a name:
+// twiliotoken, clientsecret (Q-020.AC-03). A flag under such a name stays.
+// Left out are the words that end the name of something else: pass
+// (bypass, compass), key (monkey, hotkey), and tokens (maxtokens, a
+// limit). docs/sweep.md prints the same list.
+var joinedSecrets = [...]string{
+	"password", "passwords", "passwd", "pwd", "secret", "secrets", "token",
+	"apikey", "apikeys", "secretkey", "accesskey", "privatekey",
+	"licensekey", "licencekey", "encryptionkey", "authkey", "purchasecode",
+}
+
+// flags are the values that stay under a name of endNames, joinedSecrets,
+// or authNames.
 var flags = map[string]bool{
 	"yes": true, "no": true, "on": true, "off": true,
 	"true": true, "false": true, "0": true, "1": true,
@@ -181,9 +204,10 @@ func NameHints() []string {
 }
 
 // nameKind returns the kind of the name hints that name holds, and false
-// when it holds none or names a setting (D-32). A name of endNames at its
-// end comes before every other kind but hintSecret. The name of an
-// authorization header holds a secret as they do.
+// when it holds none or names a setting (D-32). A name of endNames or a
+// word of joinedSecrets at its end comes before every other kind but
+// hintSecret. The name of an authorization header holds a secret as they
+// do.
 func nameKind(name string) (kind hintKind, hinted bool) {
 	if name == "" {
 		return 0, false
@@ -208,7 +232,7 @@ func nameKind(name string) (kind hintKind, hinted bool) {
 	if setting(w, !hinted || kind != hintSecret && kind != hintAddress) {
 		kind, hinted = 0, false
 	}
-	if (!hinted || kind != hintSecret) && endsWith(w, endWords) {
+	if (!hinted || kind != hintSecret) && endsWithSecret(w) {
 		return hintEndSecret, true
 	}
 	return kind, hinted
@@ -217,10 +241,10 @@ func nameKind(name string) (kind hintKind, hinted bool) {
 // hintOfPath returns the kind of the name hints that the names of path,
 // the outermost first, hold, and false when they hold none. A secret
 // hint covers every string under it, wherever it sits (D-31), and so does
-// a name of endNames or authNames when no name holds a secret hint; else the innermost
-// name that holds a hint gives the kind, so that first_name under
-// acme_phone_book gets a first name (F-76). A name with no hint of its
-// own, one that names a setting included, keeps the outer kind (D-36):
+// a name of the kind hintEndSecret when no name holds a secret hint; else
+// the innermost name that holds a hint gives the kind, so that first_name
+// under acme_phone_book gets a first name (F-76). A name with no hint of
+// its own, one that names a setting included, keeps the outer kind (D-36):
 // name under billing_address is an address part.
 func hintOfPath(path []string) (hintKind, bool) {
 	kind, found := hintKind(0), false
@@ -270,6 +294,18 @@ var hintEnds = func() map[string]bool {
 // endsWithHint reports whether the last words of w are the words of a
 // name hint, as in billing_first_name.
 func endsWithHint(w []string) bool { return endsWith(w, hintWords[:]) }
+
+// endsWithSecret reports whether the last words of w are a name of
+// endNames, or its last word ends with one of joinedSecrets.
+func endsWithSecret(w []string) bool {
+	last := w[len(w)-1]
+	for _, s := range joinedSecrets {
+		if strings.HasSuffix(last, s) {
+			return true
+		}
+	}
+	return endsWith(w, endWords[last])
+}
 
 // endsWith reports whether the last words of w are one of runs.
 func endsWith(w []string, runs [][]string) bool {

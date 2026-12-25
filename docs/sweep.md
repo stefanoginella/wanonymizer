@@ -311,18 +311,39 @@ empties the value when the name ends with one of these names:
   `backup_code`, `backup_codes`, `recovery_code`, `recovery_codes`,
   `emergency_codes`, `totp_key`, `totp_pending_key`, `two_factor_key`,
   `gauth_key`, `priv_key`, `2fa_qr`, `ga_qr_code`.
+- The keys, licenses, and credentials of services and plugins:
+  `service_key`, `potential_key`, `communication_key`,
+  `communication_keys`, `nossl_key`, `activate_key`, `production_key`,
+  `sandbox_key`, `transaction_key`, `signature_key`, `api_signature`,
+  `merchant_key`, `consumer_key`, `oauth_key`, `encrypt_key`,
+  `licence_key`, `lic_key`, `purchase_code`, `purchase_key`,
+  `cron_job_key`, `accesskey`, `localkeys`, `encryptionphrase`,
+  `cloudflare_key`, `protect_key`, `unblock_key`, `credentials`.
 
 A name is split into words as for a name hint, and a number at its end is
 an index here too. So `acme_backup_codes`, `acmeBackupCodes`, and
 `backup_code_1` end with a name of the list. These names count only at
 the end: `acme_backup_codes_state` and `simba_tfa_priv_key_format` hold a
-setting and keep their values.
+setting and keep their values. A public key is no secret, so `site_key`,
+`public_key`, and `publishable_key` are not on the list and keep their
+values.
+
+Some plugins write a secret word together with the word before it, as in
+`twiliotoken`, `clientsecret`, and `smtppassword`. A name whose last word
+ends with one of these words is emptied too: `password`, `passwords`,
+`passwd`, `pwd`, `secret`, `secrets`, `token`, `apikey`, `apikeys`,
+`secretkey`, `accesskey`, `privatekey`, `licensekey`, `licencekey`,
+`encryptionkey`, `authkey`, `purchasecode`. These words do not count
+there, because other words and settings end with them: `pass` (`bypass`),
+`key` (`hotkey`), and `tokens` (`maxtokens`, a limit). So a password under
+`smtppass` stays, unless a rule of your project config names it. Here too
+only the end counts: `clientsecret_id` keeps its value.
 
 A flag under such a name stays: `yes`, `no`, `on`, `off`, `true`,
 `false`, `0`, or `1`, in lower case and with nothing around it. It says
 whether something is set or turned on, and nobody can log in with it.
 Under a password, secret, token, or key hint of the section above, a flag
-is emptied, also when a name of this list is in the same path.
+is emptied, also when a name of this section is in the same path.
 
 As a secret hint does, such a name covers every string under it, lists
 and nested arrays included, whatever hint a nearer name holds. The report

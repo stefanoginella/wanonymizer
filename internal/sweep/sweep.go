@@ -145,8 +145,8 @@ func (s *Sweeper) Value(value, name string, limit int) (string, Counts) {
 // A hint of a secret or an address part, as the path's kind (below),
 // empties the value (D-04, D-31, D-32): a hint covers every string
 // under its column, key, or field. A secret name that counts only at the
-// end of a name (endNames) and the name of an authorization header do the
-// same, but a flag under them stays (Q-020 D-01). Else a value equal as a whole,
+// end of a name (endNames, joinedSecrets) and the name of an authorization
+// header do the same, but a flag under them stays (Q-020 D-01). Else a value equal as a whole,
 // without case, to a value of a known user gets that user's
 // replacement, cut to the limit (D-03), unless f is kept (D-27). Else a
 // name of the path that holds a name hint gives the whole value its
