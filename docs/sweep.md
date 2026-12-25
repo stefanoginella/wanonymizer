@@ -152,6 +152,36 @@ what an earlier one found:
   `conversion_log`; in a list, the list's name) is a version number,
   not an address. A name around the value does not count: an address
   under `client` inside `acme_version_info` is replaced.
+- Public IP addresses in a host name, written with a hyphen between all
+  their parts, as an internet provider names the computer of a customer:
+  `host-81-2-69-142.example.net` or `2a00-1450-4001-82a--200e.example.net`.
+  Only the address changes, and the rest of the host name stays. The new
+  address is the one that the plain address (`81.2.69.142`) gets in the
+  run, also written with hyphens. For an IPv6 address, that is the plain
+  address in its shortest form, in lower case. In a column of a `UNIQUE`
+  key, another form of the same IPv6 address gets a new address of its
+  own, so that the values stay distinct.
+  - An IPv4 address is four numbers of 0 to 255 with no extra zero at
+    their start. A letter can come right before it, as in
+    `ip81-2-69-142.example.net`. When more than four numbers with hyphens
+    come before the dot, the last four are the address: in
+    `host-5-81-2-69-142.example.net`, the 5 stays.
+  - An IPv6 address is eight groups of hex digits, or fewer groups with
+    one double hyphen in the place of the double colon. Its first group
+    has four digits. In the short form, that group also starts with 2 or
+    3, as every public IPv6 address in use does, so words such as
+    `a--b.example.com` stay.
+  - A domain of two names or more must come right after the address.
+    `host-81-2-69-142` and `host-81-2-69-142.lan` stay.
+  - A domain does not end in a file type, so `photo-81-2-69-142.jpg` and
+    `photo-81-2-69-142.min.webp` stay. An ending that is both a file type
+    and the domain of a country, such as `.pl`, `.sh`, or `.md`, counts as
+    a domain, and so does `.mobi`.
+  - The addresses that the sweep keeps in their plain form, such as
+    private ones, stay here too, and the phone detector does not change
+    their digits.
+  - A value whose own name holds the word `version` is no exception here:
+    a host name is no version number.
 - Phone numbers, by the text matcher of libphonenumber (its Go port
   `github.com/nyaruka/phonenumbers/v2` v2.1.0, at the leniency VALID,
   as a copy in `internal/phonenumbers` with three changes for speed
@@ -545,6 +575,14 @@ hex and bit literals, and the last one:
   stays;
 - email addresses with a domain in letters outside ASCII
   (`jo@müller.de`);
+- an IP address in a host name in another form than the one with hyphens
+  between all its parts (see [What the sweep finds](#what-the-sweep-finds)):
+  as 8 hex digits (`5102458e.example.net`), as 12 digits
+  (`081002069142.example.net`), with extra zeros
+  (`081-002-069-142.example.net`), or with a word between the address and
+  the first dot (`81-2-69-142-dsl.example.net`). An address also stays in
+  a file name that starts with a host name, such as
+  `81-2-69-142.example.net.log`;
 - hex and bit literals (`0x...`, `b'...'`), such as a blob that
   `mysqldump --hex-blob` or phpMyAdmin writes as hex: kept as they are,
   and emptied with `--strict` in a column that no rule names (in a

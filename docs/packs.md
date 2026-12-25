@@ -1289,7 +1289,9 @@ its public phone number.
 - An email, a phone number, an IP address, or a token found inside a
   value stays when the text that the sweep found equals an entry; the
   others beside it are still replaced. Write a phone number as the dump
-  writes it, such as `+1 202-555-0199`.
+  writes it, such as `+1 202-555-0199`. An entry `81.2.69.142` does not
+  keep the address in the host name `host-81-2-69-142.example.net`: for
+  that, add the entry `81-2-69-142`.
 - A value under a hinted field name, or a value equal to a known user's
   login, email, display name, slug, or URL, stays when the whole value
   equals an entry. So does the key of an array or an object that equals a

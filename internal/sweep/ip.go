@@ -34,7 +34,15 @@ func ipSpans(part string, base int, value, name string) []span {
 }
 
 // addrSpans returns the IP addresses of part for which want reports
-// true, a part of value at offset base. An IPv4 address inside an IPv6
+// true, a part of value at offset base: those in their plain form
+// (plainSpans), and those that a host name holds with hyphens
+// (hostSpans).
+func addrSpans(part string, base int, value, name string, want func(v string, four bool) bool) []span {
+	return withFree(plainSpans(part, base, value, name, want), hostSpans(part, base, value, want))
+}
+
+// plainSpans returns the IP addresses of part, written with dots or
+// colons, for which want reports true. An IPv4 address inside an IPv6
 // one is part of it. A dotted quad after a letter or a digit (v1.2.3.4),
 // after a product name and a slash (Chrome/131.0.0.0, as a user agent
 // writes a version; see product), or with more dotted numbers around
@@ -44,7 +52,7 @@ func ipSpans(part string, base int, value, name string) []span {
 // An IPv6 candidate that starts right after a letter or a digit, as in
 // IP:2606:4700::1111 where the candidate takes the label's colon or
 // last letters, is tried again from the next byte.
-func addrSpans(part string, base int, value, name string, want func(v string, four bool) bool) []span {
+func plainSpans(part string, base int, value, name string, want func(v string, four bool) bool) []span {
 	var out []span
 	if strings.Count(part, ":") >= 2 {
 		for at := 0; at < len(part); {
@@ -101,6 +109,13 @@ func public(v string, four bool) bool {
 		return false
 	}
 	return !inKept(a)
+}
+
+// valid reports whether v is an IP address, IPv4 when four is true, else
+// IPv6.
+func valid(v string, four bool) bool {
+	_, ok := parseIP(v, four)
+	return ok
 }
 
 // kept reports whether v is an IP address (IPv4 when four is true, else

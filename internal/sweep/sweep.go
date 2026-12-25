@@ -267,7 +267,7 @@ func (s *Sweeper) sweep(value string, f Field, again []span) (string, Counts) {
 		// (AC-02), and the phone matcher is slow on its 7 digits or more.
 		return value, Counts{}
 	}
-	spans, kept := s.dropNever(value, withAgain(s.detect(value, f.Path), again), f.Latin1)
+	spans, kept := s.dropNever(value, withFree(s.detect(value, f.Path), again), f.Latin1)
 	if len(spans) == 0 {
 		return value, Counts{Never: kept}
 	}
@@ -276,14 +276,18 @@ func (s *Sweeper) sweep(value string, f Field, again []span) (string, Counts) {
 	return v, rc
 }
 
-// withAgain returns spans, sorted by start, with each span of again
-// that overlaps none of them. It never writes into spans, which an
-// Ahead may hold.
-func withAgain(spans, again []span) []span {
+// withFree returns spans with each span of more that overlaps none of
+// them, sorted by start; the two are sorted, each with no overlap of its
+// own. It never writes into spans, which an Ahead may hold.
+func withFree(spans, more []span) []span {
 	out := slices.Clip(spans)
-	for _, a := range again {
-		if !slices.ContainsFunc(spans, func(sp span) bool { return sp.start < a.end && a.start < sp.end }) {
-			out = append(out, a)
+	j := 0 // the first of spans that can overlap the next of more
+	for _, m := range more {
+		for j < len(spans) && spans[j].end <= m.start {
+			j++
+		}
+		if j == len(spans) || m.end <= spans[j].start {
+			out = append(out, m)
 		}
 	}
 	if len(out) > len(spans) {
@@ -321,9 +325,11 @@ func dateTime(v string) bool {
 // detect returns the spans of value at path that the detectors find, in
 // their order, each on the parts that no earlier one found. The phone
 // detector keeps its windows' matches in phones, when not nil, which
-// changes the time only. It reads path only through versionName, so the
-// spans of a value at a path that names no version are those at any
-// other such path (Ahead).
+// changes the time only. It reads no digit of an address that a host
+// name holds (hostSpans), also when the IP detector keeps the address.
+//
+// detect reads path only through versionName, so the spans of a value at
+// a path that names no version are those at any other such path (Ahead).
 func detect(value string, path []string, phones *phoneCache) []span {
 	version := versionName(path)
 	spans := tokens().spans(value)
@@ -332,8 +338,21 @@ func detect(value string, path []string, phones *phoneCache) []span {
 		return ipSpans(v, base, value, version)
 	})
 	return claim(spans, value, func(v string, base int) []span {
-		return phoneSpans(v, base, value, phones)
+		return phonesAround(hostSpans(v, base, value, valid), v, base, value, phones)
 	})
+}
+
+// phonesAround returns the phone numbers of part, a part of value at
+// offset base, in the text around hosts, the addresses in it that a host
+// name holds.
+func phonesAround(hosts []span, part string, base int, value string, phones *phoneCache) []span {
+	var out []span
+	at := 0
+	for _, h := range hosts {
+		out = append(out, phoneSpans(part[at:h.start-base], base+at, value, phones)...)
+		at = h.end - base
+	}
+	return append(out, phoneSpans(part[at:], base+at, value, phones)...)
 }
 
 // hintedCounts returns the replacement of a value at f whose names hold
@@ -516,7 +535,7 @@ func (s *Sweeper) replace(value string, spans []span, limit int, unique, anyScri
 		case kindIP:
 			c.IP = 1
 			if fits {
-				repl[i] = s.ip(orig, room, unique)
+				repl[i] = s.ipSpan(orig, room, unique)
 			}
 		case kindPhone:
 			// A number of D-06 has the length of orig.
@@ -641,6 +660,12 @@ func (s *Sweeper) fullName(value string, f Field) string {
 // equal an address that the column keeps (takeKept), is drawn again,
 // IPv4 inside 240.0.0.0/4 (M-010 D-01).
 func (s *Sweeper) ip(orig string, limit int, unique bool) string {
+	return s.ipOwned(orig, orig, limit, unique)
+}
+
+// ipOwned returns ip's replacement of orig, which owner holds in a
+// UNIQUE column.
+func (s *Sweeper) ipOwned(owner, orig string, limit int, unique bool) string {
 	if !unique {
 		v, err := s.gen.IP(orig, limit)
 		if err != nil {
@@ -648,7 +673,7 @@ func (s *Sweeper) ip(orig string, limit int, unique bool) string {
 		}
 		return v
 	}
-	return s.unique(uniqueIP, orig, func(n int) (string, bool) {
+	return s.unique(uniqueIP, owner, func(n int) (string, bool) {
 		v, err := s.gen.IPAgain(orig, limit, n)
 		return v, err == nil
 	})
@@ -664,7 +689,7 @@ func (s *Sweeper) ip(orig string, limit int, unique bool) string {
 func (s *Sweeper) takeKept(value string, path []string) []span {
 	var again []span
 	for _, sp := range addrSpans(value, 0, value, versionName(path), kept) {
-		if !s.keep(netip.MustParseAddr(value[sp.start:sp.end])) { // kept parsed it
+		if !s.keep(netip.MustParseAddr(plainAddr(value[sp.start:sp.end]))) { // kept parsed it
 			again = append(again, sp)
 		}
 	}

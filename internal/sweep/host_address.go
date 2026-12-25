@@ -1,0 +1,228 @@
+package sweep
+
+import (
+	"net/netip"
+	"strings"
+
+	"github.com/stefanoginella/wanonymizer/internal/pseudo"
+)
+
+// The IP addresses that a host name holds with a hyphen between all
+// their parts (Q-021 D-05, D-06), as an internet provider names the
+// computer of a customer: host-81-2-69-142.example.net. Only the address
+// is a span. The words before it and the domain stay.
+
+// maxHostName is the most bytes of a host name (RFC 1035).
+const maxHostName = 253
+
+// hostSpans returns the addresses of part that a host name holds with
+// hyphens and for which want reports true, in order; part is a part of
+// value at offset base. want gets the address in its plain form.
+//
+// An address ends right before the dot of a domain (hostDomain). An IPv6
+// address (hostAddr6) comes before an IPv4 one (hostAddr4), as its last
+// groups can look like four numbers.
+//
+// A name with the word version does not matter here: a version number
+// has no domain after it.
+func hostSpans(part string, base int, value string, want func(v string, four bool) bool) []span {
+	if strings.IndexByte(part, '-') < 0 {
+		return nil // most values
+	}
+	var out []span
+	for at := 0; ; at++ {
+		i := strings.IndexByte(part[at:], '.')
+		if i < 0 {
+			return out
+		}
+		at += i
+		if at == 0 || !isHex(part[at-1]) {
+			continue
+		}
+		e := base + at
+		s, four := hostAddr6(value, base, e), false
+		if s < 0 {
+			s, four = hostAddr4(value, base, e), true
+		}
+		if s >= 0 && hostDomain(value, e) && want(plainAddr(value[s:e]), four) {
+			out = append(out, span{start: s, end: e, kind: kindIP})
+		}
+	}
+}
+
+// hostAddr4 returns the start of the four numbers of 1 to 3 digits, with
+// a hyphen between them, that end at e in v, or -1; it starts at from or
+// after it. A letter or more numbers with hyphens can come before them
+// (ip81-2-69-142, 5-81-2-69-142): the last four numbers are the address.
+func hostAddr4(v string, from, e int) int {
+	i := e
+	for n := range 4 {
+		if n > 0 {
+			if i == from || v[i-1] != '-' {
+				return -1
+			}
+			i--
+		}
+		end := i
+		for i > from && isDigit(v[i-1]) {
+			i--
+		}
+		if i == end || end-i > 3 {
+			return -1
+		}
+	}
+	if digitAt(v, i-1) {
+		return -1
+	}
+	return i
+}
+
+// hostAddr6 returns the start of the IPv6 address with hyphens that ends
+// at e in v, or -1; it starts at from or after it. The address is eight
+// groups of 1 to 4 hex digits, or fewer with one double hyphen in the
+// place of a double colon. Its first group has 4 digits, and a letter
+// can come right before it, but no digit.
+//
+// The short form can look like words (a--b.example.com), so its first
+// group must also start with 2 or 3, as every public address in use does
+// (2000::/3). Of the groups that can be the first, the farthest from e
+// is.
+func hostAddr6(v string, from, e int) int {
+	start, short := -1, false
+	i := e
+	for n := 1; n <= 8; n++ {
+		end := i
+		for i > from && isHex(v[i-1]) {
+			i--
+		}
+		if i == end {
+			break
+		}
+		if s := end - 4; s >= i && !digitAt(v, s-1) {
+			if !short && n == 8 || short && n < 8 && (v[s] == '2' || v[s] == '3') {
+				start = s
+			}
+		}
+		if end-i > 4 || i == from || v[i-1] != '-' {
+			break
+		}
+		i--
+		if i > from && v[i-1] == '-' {
+			if short {
+				break
+			}
+			short = true
+			i--
+		}
+	}
+	return start
+}
+
+// hostDomain reports whether the dot at i in v starts a domain: two
+// labels or more, of which the last one is a top-level domain and no
+// file type. Another dot can end the domain, as at the end of a
+// sentence. A hyphen in the last label ends the domain too, as in the
+// key host-81-2-69-142.example.net-login.
+func hostDomain(v string, i int) bool {
+	last, labels := "", 0
+	for at := i; at < len(v) && v[at] == '.'; labels++ {
+		end := at + 1
+		for alnumAt(v, end) || end < len(v) && v[end] == '-' {
+			end++
+			if end-i > maxHostName {
+				return false
+			}
+		}
+		if end == at+1 {
+			break
+		}
+		last, at = v[at+1:end], end
+	}
+	if labels < 2 {
+		return false
+	}
+	last = strings.ToLower(last)
+	if strings.HasPrefix(last, "xn--") {
+		return true
+	}
+	last, _, _ = strings.Cut(last, "-")
+	for j := range len(last) {
+		if !isLetter(last[j]) {
+			return false // mp4, woff2, or a number
+		}
+	}
+	return len(last) >= 2 && !fileEnding(last)
+}
+
+// domainEndings are the file types of pseudo.FileType that are also a
+// top-level domain with host names of providers: those of Moldova,
+// Anguilla, and Palestine, and mobi. They count as a domain, so that no
+// address stays.
+var domainEndings = map[string]bool{"md": true, "ai": true, "ps": true, "mobi": true}
+
+// moreFileTypes are the file types, in lower case, that end the names of
+// a site's own files and that pseudo.FileType, the types of uploads,
+// does not know. A type that is also the domain of a country (pl, sh,
+// rs, py, so, br) is not one of them, and a type with a digit needs no
+// place here, as no top-level domain holds one.
+var moreFileTypes = func() map[string]bool {
+	m := map[string]bool{}
+	for t := range strings.FieldsSeq("js mjs cjs jsx ts tsx vue css scss sass less map wasm php phtml phar " +
+		"asp aspx jsp cgi xhtml shtml webmanifest jsonl rss atom xsl xslt xsd dtd " +
+		"woff ttf otf eot ttc avifs apng cur jxl lottie swf vtt srt indd sketch glb gltf " +
+		"ini conf cfg env lock bak old orig tmp temp swp part dat bin db sqlite wpress pot po pem crt cer csr " +
+		"iso img dmg exe msi apk ipa deb rpm jar war lz lzma") {
+		m[t] = true
+	}
+	return m
+}()
+
+// fileEnding reports whether t, in lower case, ends a file name and no
+// domain.
+func fileEnding(t string) bool {
+	return moreFileTypes[t] || pseudo.FileType(t) && !domainEndings[t]
+}
+
+// plainAddr returns the address v, a span of the IP detector, in its
+// plain form: one that a host name holds gets its dots or colons back,
+// any other stays.
+func plainAddr(v string) string {
+	switch {
+	case strings.ContainsAny(v, ".:"):
+		return v
+	case strings.Count(v, "-") == 3 && !strings.Contains(v, "--"):
+		return strings.ReplaceAll(v, "-", ".")
+	}
+	return strings.ReplaceAll(v, "-", ":")
+}
+
+// ipSpan returns the replacement of orig, a span of the IP detector, as
+// ip does. An address that a host name holds gets the replacement of its
+// plain address, of an IPv6 one in its normal form, and is written with
+// hyphens too.
+//
+// In a UNIQUE column, an IPv6 address in another form than the normal
+// one is an original of its own: two host names that differ only in that
+// form must stay distinct.
+func (s *Sweeper) ipSpan(orig string, limit int, unique bool) string {
+	plain := plainAddr(orig)
+	if plain == orig {
+		return s.ip(orig, limit, unique)
+	}
+	addr := netip.MustParseAddr(plain).String() // the detector parsed it
+	owner := addr
+	if hyphens(addr) != orig {
+		owner = orig
+	}
+	return hyphens(s.ipOwned(owner, addr, limit, unique))
+}
+
+// hyphens returns the address v as a host name holds it.
+func hyphens(v string) string {
+	return strings.NewReplacer(".", "-", ":", "-").Replace(v)
+}
+
+// isHex reports whether c is an ASCII hex digit.
+func isHex(c byte) bool {
+	return isDigit(c) || 'a' <= c && c <= 'f' || 'A' <= c && c <= 'F'
+}
