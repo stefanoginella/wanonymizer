@@ -28,8 +28,8 @@ var gfChoiceTypes = map[string]bool{"radio": true, "select": true, gfMultiType: 
 // when their inputType, which names the class of the field, is one of
 // gfProductInputs (class-gf-fields.php), or when they have choices and no
 // inputType, as an imported form can hold them (R-015). Any other one,
-// such as a single product, a price that the visitor types, or a number,
-// has no choices, also where a list of them stayed in the form.
+// such as a single product, a price that the visitor types (gfIsPrice), or
+// a number, has no choices, also where a list of them stayed in the form.
 var gfProductTypes = map[string]bool{"product": true, "option": true, "shipping": true, "quantity": true}
 
 // gfPriceTypes are the types of the fields that store the price of a
@@ -45,13 +45,38 @@ var gfProductInputs = map[string]bool{"radio": true, "select": true, "checkbox":
 // entry from the API can hold them (10.00).
 var gfPrice = regexp.MustCompile(`^-?(0|[1-9][0-9]*)(\.[0-9]+)?$`)
 
+// The parts of gfAmount. gfNumber is one number of at most 9 digits before
+// its decimal mark: with no thousands marks, or with one mark (a comma, a
+// point, a space, or ') before each 3 digits, and a decimal mark that is
+// not the thousands mark. gfCurrency is a Unicode currency sign, or another
+// symbol or a code of the currencies of Gravity Forms 3.2.3.1 (R-021,
+// currency.php), Fr. of its older versions included. The rouble's symbol
+// is a Latin p and y and a Cyrillic letter, as Gravity Forms writes it.
+const (
+	gfNumber = `(?:[0-9]{1,9}(?:[.,][0-9]+)?` +
+		`|[0-9]{1,3}(?:,[0-9]{3}){1,2}(?:\.[0-9]+)?` +
+		`|[0-9]{1,3}(?:\.[0-9]{3}){1,2}(?:,[0-9]+)?` +
+		`|[0-9]{1,3}(?:[ ][0-9]{3}){1,2}(?:[.,][0-9]+)?` +
+		`|[0-9]{1,3}(?:'[0-9]{3}){1,2}(?:[.,][0-9]+)?)`
+	gfCurrency = `(?:\p{Sc}|HK\$|R\$|R|RM|Php|Kr|kr\.|Ft|K\x{10D}|z\x{142}|py\x{431}|Fr\.` +
+		`|AUD|BRL|CAD|CHF|CZK|DKK|EUR|GBP|HKD|HUF|ILS|JPY|MXN|MYR|NOK|NZD|PHP|PLN|RUB|SEK|SGD|THB|TWD|USD|ZAR)`
+)
+
+// gfAmount is a plain amount (Q-022 D-03): a number, alone or with one
+// currency before or after it. The Canadian dollar has both a symbol and a
+// code, as Gravity Forms writes it.
+var gfAmount = regexp.MustCompile(`^(?:(?:` + gfCurrency + ` ?)?` + gfNumber +
+	`|` + gfNumber + ` ?` + gfCurrency +
+	`|\$ ?` + gfNumber + ` ?CAD)$`)
+
 // The keys of a Gravity Forms draft's submission JSON whose properties
 // are input IDs (R-011, forms_model.php:4290-4310).
 var gfDraftKeys = map[string]bool{"submitted_values": true, "partial_entry": true}
 
 // readGravity reads a form's display_meta JSON: each field of its
 // fields list, and of a nested fields list (a repeater's), by its id; a
-// choice field (gfHasChoices) with its choices (gravityChoices).
+// choice field (gfHasChoices) with its choices (gravityChoices), and a
+// price that the visitor enters (gfIsPrice) as a Price with no choice.
 func readGravity(value []byte) ([]Field, error) {
 	form := object(value)
 	if form == nil {
@@ -66,8 +91,11 @@ func readGravity(value []byte) ([]Field, error) {
 			typ, ok2 := text(f["type"])
 			if ok && ok2 && isDigits(id) {
 				field := Field{Key: id, Type: typ}
-				if in, _ := text(f["inputType"]); gfHasChoices(typ, in, f["choices"]) {
+				switch in, _ := text(f["inputType"]); {
+				case gfHasChoices(typ, in, f["choices"]):
 					field.Choices = gravityChoices(f["choices"])
+				case gfIsPrice(typ, in):
+					field.Choices, field.Price = []string{}, true
 				}
 				out = append(out, field)
 			}
@@ -93,6 +121,18 @@ func gfHasChoices(typ, inputType string, choices json.RawMessage) bool {
 		return len(gfList(choices)) > 0
 	}
 	return gfProductInputs[packs.LowerASCII(inputType)]
+}
+
+// gfIsPrice reports whether a field of the type and the inputType given is
+// a product whose price the visitor enters: its value is stored as typed.
+func gfIsPrice(typ, inputType string) bool {
+	return packs.LowerASCII(typ) == "product" && packs.LowerASCII(inputType) == "price"
+}
+
+// gfIsAmount reports whether v, one reading of an entry value, is a plain
+// amount (gfAmount), trimmed, as it is or with its HTML entities decoded.
+func gfIsAmount(v string) bool {
+	return gfAmount.MatchString(gfTrim(v)) || strings.Contains(v, "&") && gfAmount.MatchString(gfTrim(gfEntities(v)))
 }
 
 // gfList returns the elements of a field's choices list: of a JSON array,

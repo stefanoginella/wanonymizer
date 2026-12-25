@@ -595,12 +595,15 @@ const (
 // the one of the input other (forms.OtherInput), or, with no known type,
 // that it is no choice of any definition of a field of several types that
 // each have choices (forms.Mixed); and list, of such a value, that it is
-// a list whose strings are each decided alone (forms.ChoiceList).
+// a list whose strings are each decided alone (forms.ChoiceList). amount
+// tells that the value is a plain amount in a field for a visitor's price,
+// which its rule keeps: it is not swept, as a large one can have the form
+// of a phone number (Q-022 D-03).
 type formDecision struct {
-	kind                int
-	rule                packs.Rule
-	group               string
-	choice, other, list bool
+	kind                        int
+	rule                        packs.Rule
+	group                       string
+	choice, other, list, amount bool
 }
 
 // whole reports whether an entry value takes its rule as a whole, not
@@ -652,7 +655,8 @@ func (r *run) formLookup(b *formBlock, fv *formVals, w forms.Where, table *forms
 		return formDecision{kind: fdUntyped, other: w.Value != "", list: list()}
 	}
 	none := f.Input == forms.OtherInput
-	other := none && b.f.NamesInput(f.Type, forms.OtherInput)
+	named := b.f.NamesInput(f.Type, forms.OtherInput)
+	other := none && named
 	if none && !other {
 		f.Input = f.Own
 	}
@@ -671,7 +675,7 @@ func (r *run) formLookup(b *formBlock, fv *formVals, w forms.Where, table *forms
 		return formDecision{kind: fdState, group: group}
 	}
 	return formDecision{kind: fdRule, rule: rule, group: group, choice: w.Value != "" && !none, other: other,
-		list: other && list()}
+		list: other && list(), amount: f.Amount && named && rule == packs.Keep}
 }
 
 // formHasChoices reports whether the value that block b reads at w, in
@@ -856,7 +860,8 @@ func (r *run) formValue(tok dump.Token, b *formBlock, fv *formVals, key string, 
 
 // formPlain writes an entry value as a whole by its decision d
 // (formLookup): a value that a rule keeps, a country, and a state are
-// swept as a kept value is, with no name (M-004 D-15).
+// swept as a kept value is, with no name (M-004 D-15), but not a plain
+// amount (formDecision.amount).
 func (r *run) formPlain(tok dump.Token, orig []byte, d formDecision, fv *formVals, column string, p place,
 	unreadable func()) (report.Counts, bool, error) {
 	kept := p
@@ -876,6 +881,9 @@ func (r *run) formPlain(tok dump.Token, orig []byte, d formDecision, fv *formVal
 	}
 	switch d.rule {
 	case packs.Keep:
+		if d.amount {
+			return report.Counts{}, true, r.writeToken(tok)
+		}
 		counts, err := r.sweepToken(tok, kept, unreadable)
 		return counts, true, err
 	case packs.Postcode:
@@ -1422,6 +1430,8 @@ func (r *run) formRule(json bool, cs dump.Charset, kept *keptFields, ferr *error
 		switch {
 		case d.kind == fdUntyped:
 			return []byte(r.gen.Filler(string(old), limit)), nil
+		case d.amount:
+			return old, nil
 		case d.kind != fdRule || d.rule == packs.Keep:
 			return kept.sweep(r.sw, old, limit, rcs), nil
 		case d.rule == packs.Postcode:

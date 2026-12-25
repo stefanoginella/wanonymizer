@@ -26,8 +26,9 @@
 # numbers, consents, and dates are kept and swept (D-10), but a value of
 # a choice field that is no choice of it, such as a typed Other answer or
 # a choice that was renamed later, becomes filler (Q-005 D-01, Q-008
-# D-01); card fragments and stored passwords are emptied (D-08). The
-# form definitions keep every byte, but for the copies of the
+# D-01), and so does a price that the visitor enters, unless it is a plain
+# amount (Q-022 D-03); card fragments and stored passwords are emptied
+# (D-08). The form definitions keep every byte, but for the copies of the
 # notifications and confirmations in them (Q-022 D-05); the
 # notifications' literal addresses get the run's email replacement and
 # the sender's name a name, their merge tags kept, in both places. The feed messages are emptied (D-09), the secrets are
@@ -411,7 +412,12 @@ tables:
           # holds (Q-008 D-01). A product, quantity, option, or shipping
           # field is a choice field when its inputType is select, radio,
           # or checkbox, or when it has choices and no inputType; with
-          # another inputType it keeps its values. A choice field with no
+          # another inputType it keeps its values, but in a product field
+          # whose inputType is price, the visitor enters the price, and a
+          # value that is no plain amount has the input other. A plain
+          # amount is one number of at most 9 digits before the decimal
+          # mark, alone or with one currency symbol or code; it is kept and
+          # not swept (Q-022 D-03). A choice field with no
           # choices in the form has no value that is a choice: each one is
           # filler. A choice of a product, option, or shipping field, not
           # of a quantity field, can have a price after it, a plain number
@@ -512,8 +518,9 @@ tables:
           post_custom_field: filler
           fileupload: file-url
           signature: file-url
-          # A value that is no choice of its field has the input other, as
-          # in gf_entry_meta.
+          # A value that is no choice of its field, or no plain amount in a
+          # field for a visitor's price, has the input other, as in
+          # gf_entry_meta.
           select: {"other": filler, "*": keep}
           multiselect: {"other": filler, "*": keep}
           checkbox: {"other": filler, "*": keep}

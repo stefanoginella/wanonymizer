@@ -65,6 +65,7 @@ entries (see [The first pass and the names](core.md#the-first-pass-and-the-names
 | a website | an address under `https://example.com` |
 | a file or image upload (Gravity Forms' URL and its `{path, url, file_name}` row, WPForms' `file`, `file_original`, and `file_user_name`, Fluent Forms' `ff-<md5>-ff-<name>`), and Gravity Forms' signature file | its scheme, host, and folders kept, its file name a new one of 16 lower-case letters and digits, the same for the same original name everywhere in the run, and its extension kept when it is a known file type, such as `.pdf` or `.jpg`, else dropped; a query or fragment after it dropped. The file is not in the dump, so the link opens nothing on the copy either way |
 | a choice, number, rating, consent, product, quantity, date, or time | kept, and swept |
+| a Gravity Forms product field whose price the visitor enters (its `inputType` is `price`) | a plain amount kept, and not swept, as a large amount can have the form of a phone number; any other value, such as `Smith 5` or `-5.00`, the whole value ASCII filler words of the original's length in bytes. A plain amount is one number of at most 9 digits before the decimal mark, with or without thousands marks (a comma, a point, a space, or `'` before each 3 digits) and decimals, alone or with one currency before or after it: a symbol or code of Gravity Forms' own list, written as there (`$25.00`, `1.234,50 €`, `25.00 USD`), or one Unicode currency sign (`₹ 1,234.50`). The Canadian dollar can have both, as Gravity Forms writes it (`$ 1,234.50 CAD`). In a dump whose charset is neither UTF-8 nor latin1, an amount with a non-ASCII symbol that is not written as JSON becomes filler |
 | a Gravity Forms value that is no choice of its choice field: a `radio`, `select`, `multiselect`, or `checkbox` field, or a `product`, `option`, `shipping`, or `quantity` field whose `inputType` is `select`, `radio`, or `checkbox`, or that has choices and no `inputType`. One example is the answer that a visitor typed in the Other choice of a radio field, whether the field's Other choice is on or not. The choices come only from the form's current definition (`display_meta` of `gf_form_meta`, not `gf_form_revisions`), so in an older entry the stored value of a choice that was later renamed or removed is no choice either, and neither is any value of a list that a plugin fills at page load, such as a list of people: a field of these types that has no choices in the form has no value that is one. In a `product`, `option`, or `shipping` field, a choice with a price after it (`value\|10.5`) is a choice: the price is a plain number, with no currency symbol and no thousands separator, and is not compared with the choice's price. A multiselect value whose choices are joined by commas is kept only when all of it is made of choices. In a dump whose charset is neither UTF-8 nor latin1, a value with a non-ASCII character that is not written as JSON matches no choice | the whole value ASCII filler words of the original's length in bytes, also a value that reads as JSON or serialized data; but in a multiselect's JSON list that holds strings only, only the strings that are no choice |
 | a Contact Form 7 `checkbox`, `radio`, or `select` value that is no choice of its tag, such as the choice with the text that a visitor typed in a `free_text` tag. The choices are the quoted values of the tags of that name in the site's current forms (`_form`), also beside a `data:` option, each the part after its first `\|`, if it has one, so the stored value of a choice that was later renamed or removed is no choice either, and neither is any value of a `data:` list that a plugin fills at page load, such as a list of countries or of people. Where the tags of one name have two types or two `autocomplete:` options, a choice of one of them is kept when each of them is a `checkbox`, `radio`, or `select` tag; any other value of that name has no known type (below) | the whole value ASCII filler words of the original's length in bytes, also a value that reads as JSON; but in a serialized list of strings, as Flamingo stores these values, only the strings that are no choice. A serialized value that cannot be read is emptied, and counted as unreadable |
 | a password, a card field (the masked number, the cardholder's name, the expiry, and WPForms' whole card block; Gravity Forms' card type is kept), a captcha response, a Ninja Forms signature (a typed name or a drawn image), and WPForms' protection hash of a file | emptied |
@@ -73,10 +74,10 @@ entries (see [The first pass and the names](core.md#the-first-pass-and-the-names
 Inside a serialized or JSON entry value, such as a Gravity Forms list,
 a WPForms entry's `fields`, or a Fluent Forms `response`, each string
 takes the rule of its field, and the value keeps its structure, but a
-value of a choice field that is no choice of it becomes filler whole, as
-the table says. The plugin's own keys beside the fields have rules of
-their own, such as the Stripe payer fields of Fluent Forms; the rest is
-swept.
+value of a choice field that is no choice of it, or a visitor's price
+that is no plain amount, becomes filler whole, as the table says. The
+plugin's own keys beside the fields have rules of their own, such as the
+Stripe payer fields of Fluent Forms; the rest is swept.
 
 Each IP of an entry, a draft, or a view gets an address as in the
 comments, each browser string is emptied, and the page URLs and
@@ -256,15 +257,19 @@ and can still point to a person together with other records:
   entry and payment dates: with the site's gateway account, an ID
   opens the payer's record. The report has no line on these for the
   form packs.
-- Three places in a Gravity Forms entry keep text that can be typed, or
+- Two places in a Gravity Forms entry keep text that can be typed, or
   a value that is no choice of its field, beyond what the sweep finds:
   - Gravity Forms copies the value of a product, option, or shipping
     field into the entry's `gform_product_info_*` rows. The copy stays,
-    also where the field's own value is no choice and becomes filler.
-  - The text that a visitor typed in a product field whose price the
-    visitor enters stays.
+    also where the field's own value is no choice, or no plain amount,
+    and becomes filler.
   - The prefix and the suffix of a name field stay. The suffix is a text
     that the visitor types, and so is a prefix without choices.
+- A plain amount in a Gravity Forms product field whose price the visitor
+  enters stays, and the sweep does not read it. So a phone number that a
+  visitor typed there stays when it has the form of an amount: at most 9
+  digits, such as `912 345 678`, or more with a decimal mark, such as
+  `201.5550142`, as the number of decimals has no limit.
 - The text that the packs keep and sweep: a notification's subject and
   message, a confirmation message, a note by the plugin, the page URLs
   and their query strings, WPForms' entry meta and a protected file's
