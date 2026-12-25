@@ -40,8 +40,8 @@ its output, as the [changelog](CHANGELOG.md) marks.
   the tables of other plugins, and most values that a rule keeps, such
   as post content. It replaces emails, phone numbers, public IP
   addresses, and values of known users, and cuts out the keys and tokens
-  of known providers. It also uses the names of columns and keys, such
-  as `acme_api_key`. It keeps everything else.
+  of known providers and the secrets in links. It also uses the names of
+  columns and keys, such as `acme_api_key`. It keeps everything else.
 - [`--strict`](docs/usage.md#anonymize) removes the data that no rule
   names, instead of sweeping it. The copy then lacks, for example, the
   settings of other plugins.

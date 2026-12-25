@@ -85,7 +85,7 @@ func (s *Sweeper) Know(orig, repl string) {
 type spanKind uint8
 
 const (
-	kindToken spanKind = iota // also a credential of authSpans
+	kindToken spanKind = iota // also a secret of authSpans or linkSpans
 	kindEmail
 	kindIP
 	kindPhone
@@ -154,9 +154,9 @@ func (s *Sweeper) Value(value, name string, limit int) (string, Counts) {
 // user's replacement, cut to the limit (D-03), unless f is kept (D-27). Else a
 // name of the path that holds a name hint gives the whole value its
 // kind's replacement (D-04). Else the detectors run in their order, each
-// on the parts that no earlier one found: tokens and
-// the credentials of authorization headers (cut out, D-08, Q-020.AC-02),
-// emails (D-10), public IP addresses (D-07), and phone numbers (D-05,
+// on the parts that no earlier one found: tokens,
+// the credentials of authorization headers, and the secrets in links (cut
+// out, D-08, Q-020.AC-02, Q-020.AC-05), emails (D-10), public IP addresses (D-07), and phone numbers (D-05,
 // D-06). Where the path holds hints of several kinds, a secret hint
 // wins wherever it sits, and else the innermost name with a hint gives
 // the kind (D-36); a name with no hint of its own, one that names a
@@ -321,7 +321,7 @@ func dateTime(v string) bool {
 func detect(value string, path []string, phones *phoneCache) []span {
 	version := versionName(path)
 	// The secrets of a text, each read in the whole value, and cut out.
-	spans := append(tokens().spans(value), authSpans(value)...)
+	spans := slices.Concat(tokens().spans(value), authSpans(value), linkSpans(value))
 	spans = claim(spans, value, emailSpans)
 	spans = claim(spans, value, func(v string, base int) []span {
 		return ipSpans(v, base, value, version)

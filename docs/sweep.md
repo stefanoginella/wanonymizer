@@ -113,9 +113,9 @@ A whole value of a known user, and a field that a
 [authorization header](#authorization-headers) covers, get their
 replacement first, and so does a value with the form of a key under a
 [license name](#license-names-and-the-name-key). In every other string, the detectors of keys and
-tokens (with the credentials of authorization headers), emails, IP
-addresses, and phone numbers run in this order, and a later one never
-reads inside what an earlier one found:
+tokens (with the credentials of authorization headers and the secrets in
+links), emails, IP addresses, and phone numbers run in this order, and a
+later one never reads inside what an earlier one found:
 
 - Keys and tokens, by the 220 fixed-prefix rules of
   [Betterleaks](https://github.com/betterleaks/betterleaks) v1.10.1
@@ -135,6 +135,9 @@ reads inside what an earlier one found:
 - The credential of an authorization header inside a text, such as a
   request log: it is cut out as a token is, and counted as one (see
   [Authorization headers](#authorization-headers)).
+- The secrets in a link, such as the value of its parameter `token`: they
+  are cut out as a token is, and counted as one (see
+  [Secrets in links](#secrets-in-links)).
 - Emails: an address at any domain becomes the new address that the
   same address gets everywhere in the run, by the email rule and in the
   style of `--style` and the language of `--locale`, compared without
@@ -387,7 +390,8 @@ and an email or a token inside such a text is still replaced. A long
 value that is no secret can have the form of a key, such as the name of
 a software license with a version, `Apache-2.0`: it is emptied too.
 
-The name `key` counts nowhere else: it keeps its value inside
+As the name of a field, `key` counts nowhere else (for `key` in a link,
+see [Secrets in links](#secrets-in-links)): it keeps its value inside
 `acme_cart`, inside `acme_settings_page`, and inside `acme_cart` in
 `acme_settings`, where another group is between the two. A license name
 covers its own value only, not the fields inside it: `plan` inside
@@ -437,6 +441,53 @@ list is cut out. With no such scheme before it, a flag stays, and so do
 plain words, each of under 16 letters with no digit and no capital after
 its first letter, as in `Authorization: pending`.
 
+## Secrets in links
+
+A link can hold a secret, such as the license key in the update link of a
+plugin, or the token of a login link in a log. The sweep empties three
+parts of a link, in every value that it reads as text, posts and logs
+included:
+
+- the value of a parameter with a secret name:
+  `https://example.com/?token=7f3a9c2e&v=2` becomes
+  `https://example.com/?token=&v=2`. A name is secret by the rules for the
+  name of a field: it holds a password, secret, token, or key hint of
+  [Name hints](#name-hints), it ends with a
+  [secret name](#secret-names-at-the-end-of-a-name), it is the name of an
+  [authorization header](#authorization-headers), or it ends in `license`
+  or `licence`. Here a license name empties every value, whatever its
+  form. In `data[token]`, the name is `token` inside `data`;
+- the value of the parameter `key`, when the same link has a parameter with
+  an email name, such as `email` or `user_email`;
+- the part of the path after `package_download/`.
+
+The rest of the link stays, such as its domain, its other parameters, and
+its fragment. A flag (`yes`, `no`, `on`, `off`, `true`, `false`, `0`, or
+`1`) stays, and so does a parameter whose name names a setting, such as
+`token_type` or `license_id`. The `secret` that WordPress adds to an
+embedded post stays too, as the post's frame and its script need the same
+value: 10 letters and digits after `#?secret=`, right after an address that
+ends in `/embed/`, `/embed`, or `embed=true`. A link that needs its secret
+no longer works in the copy.
+
+The sweep reads a link in these forms:
+
+- alone, or inside a text, HTML, or JSON inside a text, also with `&amp;`,
+  `&#038;`, or `\u0026` for each `&`, and with `\/` for each `/`;
+- percent-encoded, alone or in a parameter of another link, also encoded
+  more than once, up to 16 times:
+  `https%3A%2F%2Fexample.com%2F%3Ftoken%3D7f3a9c2e` becomes
+  `https%3A%2F%2Fexample.com%2F%3Ftoken%3D`;
+- with parameters after its `#`, as in `#access_token=7f3a9c2e`;
+- without a domain, as in a log of requests: `GET /wp-json/x?token=7f3a9c2e`.
+  The text before the `?` or the `#` then holds a `/`, ends in `.php`, or is
+  empty.
+
+A value ends at the next `&` or `#`, or where the link ends: at a space, a
+quote, `<`, or `>`, each also percent-encoded in a percent-encoded link.
+Punctuation at the end of a link in a text, such as a full stop or a
+closing bracket, stays.
+
 ## Serialized and JSON values
 
 A swept value that WordPress reads as PHP-serialized is read whole:
@@ -482,6 +533,7 @@ hex and bit literals, and the last one:
   name hint covers its field;
 - the login, display name, or URL of a known user inside longer text;
 - values in base64, compressed, or URL-encoded form (`jane%40mail.com`),
+  but for the [secrets in a percent-encoded link](#secrets-in-links),
   and characters written as `\u` escapes in JSON that the sweep does
   not read as JSON, such as JSON inside a longer text or deeper than 16
   levels (`note: {"to":"jane\u0040mail.com"}`); in a value that reads
@@ -490,9 +542,16 @@ hex and bit literals, and the last one:
   rules know, such as the secrets of PayPal or reCAPTCHA, unless a name
   hint or a [secret name](#secret-names-at-the-end-of-a-name) covers
   their field, they have the form of a key under a
-  [license name](#license-names-and-the-name-key), or they come after the
-  name of an [authorization header](#authorization-headers): no rule looks
-  for random-looking strings, and hashes and nonces stay too;
+  [license name](#license-names-and-the-name-key), they come after the
+  name of an [authorization header](#authorization-headers), or they are
+  one of the [secrets in links](#secrets-in-links): no rule looks for
+  random-looking strings, and hashes and nonces stay too;
+- a secret in another part of a link than
+  [those above](#secrets-in-links), such as its path
+  (`/reset/7f3a9c2e`), a parameter whose name says nothing (`k`), or `key`
+  with no email parameter beside it, and one in parameters without a link
+  before them, such as the body of a request
+  (`action=login&token=7f3a9c2e`);
 - a license key without the form of a key under a
   [license name](#license-names-and-the-name-key), such as one of digits
   only or of fewer than 8 characters;
@@ -501,7 +560,8 @@ hex and bit literals, and the last one:
   PHP's `var_dump()`, or serialized data inside a longer text;
 - a flag, such as `yes` or `1`, under a
   [secret name at the end of a name](#secret-names-at-the-end-of-a-name)
-  or the name of an [authorization header](#authorization-headers);
+  or the name of an [authorization header](#authorization-headers), or in
+  a [link](#secrets-in-links);
 - the keys of a serialized array and the property names of a JSON or
   serialized object under a secret hint or name, such as `live` or
   `user_tokens`: they keep their names, and only the detectors of

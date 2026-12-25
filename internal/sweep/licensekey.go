@@ -19,10 +19,10 @@ import (
 // value, so it splits no name into words.
 func holdsKeyName(path []string) bool {
 	name, rest := lastNamed(path)
-	if hasSuffixFold(name, "license") || hasSuffixFold(name, "licence") {
+	if endsWithLicense(name) {
 		return true
 	}
-	if !strings.EqualFold(strings.TrimLeftFunc(name, separates), "key") {
+	if !isKeyWord(name) {
 		return false
 	}
 	group, _ := lastNamed(rest)
@@ -31,6 +31,18 @@ func holdsKeyName(path []string) bool {
 	}
 	group = strings.ToLower(group)
 	return strings.Contains(group, "license") || strings.Contains(group, "licence")
+}
+
+// endsWithLicense reports whether name, one that lastNamed gives, ends in
+// license or licence.
+func endsWithLicense(name string) bool {
+	return hasSuffixFold(name, "license") || hasSuffixFold(name, "licence")
+}
+
+// isKeyWord reports whether name, one that lastNamed gives, is the word key
+// alone.
+func isKeyWord(name string) bool {
+	return strings.EqualFold(strings.TrimLeftFunc(name, separates), "key")
 }
 
 // lastNamed returns the last name of path that is no integer key, without
