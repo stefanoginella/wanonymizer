@@ -144,7 +144,9 @@ func (s *Sweeper) Value(value, name string, limit int) (string, Counts) {
 //
 // A hint of a secret or an address part, as the path's kind (below),
 // empties the value (D-04, D-31, D-32): a hint covers every string
-// under its column, key, or field. Else a value equal as a whole,
+// under its column, key, or field. A secret name that counts only at the
+// end of a name (endNames) does the same, but a flag under it stays
+// (Q-020 D-01). Else a value equal as a whole,
 // without case, to a value of a known user gets that user's
 // replacement, cut to the limit (D-03), unless f is kept (D-27). Else a
 // name of the path that holds a name hint gives the whole value its
@@ -217,6 +219,12 @@ func (s *Sweeper) sweep(value string, f Field, again []span) (string, Counts) {
 	}
 	limit, u := f.Limit, f.Unique
 	kind, hinted := hintOfPath(f.Path)
+	if hinted && kind == hintEndSecret {
+		if flags[value] {
+			return value, Counts{}
+		}
+		kind = hintSecret
+	}
 	if hinted && (kind == hintSecret || kind == hintAddress) {
 		return s.hintedCounts(value, f, kind)
 	}

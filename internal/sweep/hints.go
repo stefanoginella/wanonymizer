@@ -19,6 +19,7 @@ const (
 	hintFirstName                 // a first name of the style and locale, in the value's charset by Field.Name
 	hintLastName                  // a last name of the style and locale, in the value's charset by Field.Name
 	hintAddress                   // a part of a postal address or a birth date: emptied
+	hintEndSecret                 // a secret by a name of endNames: emptied, but for a flag
 )
 
 // nameHints is the name-hint list of D-04, the one that docs/sweep.md
@@ -92,6 +93,37 @@ var hintWords = func() [len(nameHints)][]string {
 	return w
 }()
 
+// endNames are the secret names that count only at the end of a name
+// (Q-020 D-04), so that simba_tfa_priv_key_format keeps its setting, and
+// under which a flag stays (Q-020 D-01). docs/sweep.md prints the same
+// list.
+var endNames = [...]string{
+	// The codes and the keys of a two-factor login.
+	"backup_code", "backup_codes", "recovery_code", "recovery_codes",
+	"emergency_codes", "totp_key", "totp_pending_key", "two_factor_key",
+	"gauth_key", "priv_key", "2fa_qr", "ga_qr_code",
+}
+
+// endWords holds the words of each of endNames, also as words splits the
+// name in capitals where that differs: 2FA_QR is 2, fa, qr.
+var endWords = func() [][]string {
+	var out [][]string
+	for _, n := range endNames {
+		w := words(n)
+		out = append(out, w)
+		if c := words(strings.ToUpper(n)); !slices.Equal(c, w) {
+			out = append(out, c)
+		}
+	}
+	return out
+}()
+
+// flags are the values that stay under a name of endNames.
+var flags = map[string]bool{
+	"yes": true, "no": true, "on": true, "off": true,
+	"true": true, "false": true, "0": true, "1": true,
+}
+
 // settingWords are the last words of a name that make it name a
 // setting, not data (D-32): email_type, geo_ip_enabled,
 // first_name_label, and woocommerce_email_from_name hold hint words and
@@ -149,7 +181,8 @@ func NameHints() []string {
 }
 
 // nameKind returns the kind of the name hints that name holds, and false
-// when it holds none or names a setting (D-32).
+// when it holds none or names a setting (D-32). A name of endNames at its
+// end comes before every other kind but hintSecret.
 func nameKind(name string) (kind hintKind, hinted bool) {
 	if name == "" {
 		return 0, false
@@ -169,18 +202,22 @@ func nameKind(name string) (kind hintKind, hinted bool) {
 		}
 	}
 	if setting(w, !hinted || kind != hintSecret && kind != hintAddress) {
-		return 0, false
+		kind, hinted = 0, false
+	}
+	if (!hinted || kind != hintSecret) && endsWith(w, endWords) {
+		return hintEndSecret, true
 	}
 	return kind, hinted
 }
 
 // hintOfPath returns the kind of the name hints that the names of path,
 // the outermost first, hold, and false when they hold none. A secret
-// hint covers every string under it, wherever it sits (D-31); else the
-// innermost name that holds a hint gives the kind, so that first_name
-// under acme_phone_book gets a first name (F-76). A name with no hint
-// of its own, one that names a setting included, keeps the outer kind
-// (D-36): name under billing_address is an address part.
+// hint covers every string under it, wherever it sits (D-31), and so does
+// a name of endNames when no name holds a secret hint; else the innermost
+// name that holds a hint gives the kind, so that first_name under
+// acme_phone_book gets a first name (F-76). A name with no hint of its
+// own, one that names a setting included, keeps the outer kind (D-36):
+// name under billing_address is an address part.
 func hintOfPath(path []string) (hintKind, bool) {
 	kind, found := hintKind(0), false
 	for _, name := range path {
@@ -188,7 +225,7 @@ func hintOfPath(path []string) (hintKind, bool) {
 		switch {
 		case ok && k == hintSecret:
 			return hintSecret, true
-		case ok:
+		case ok && kind != hintEndSecret:
 			kind, found = k, true
 		}
 	}
@@ -228,8 +265,11 @@ var hintEnds = func() map[string]bool {
 
 // endsWithHint reports whether the last words of w are the words of a
 // name hint, as in billing_first_name.
-func endsWithHint(w []string) bool {
-	for _, run := range hintWords {
+func endsWithHint(w []string) bool { return endsWith(w, hintWords[:]) }
+
+// endsWith reports whether the last words of w are one of runs.
+func endsWith(w []string, runs [][]string) bool {
+	for _, run := range runs {
 		if len(run) <= len(w) && slices.Equal(w[len(w)-len(run):], run) {
 			return true
 		}

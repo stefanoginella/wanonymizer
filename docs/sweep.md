@@ -34,16 +34,18 @@ table with `action: keep` in the project config. The sweep reads:
   and with no known user, so only the detectors of emails, IP
   addresses, phone numbers, and tokens apply to it, while the fields
   inside a kept serialized or JSON value take their own names and the
-  [name hints](#name-hints) that those names hold.
+  [name hints](#name-hints) that those names hold, or the
+  [secret name](#secret-names-at-the-end-of-a-name) that ends them.
 
 Sweeping replaces what a detector recognises and keeps every other
 byte: nothing is removed because the sweep does not recognise it. Only
 string values are swept: numbers, hex and bit literals, NULL, and a
 whole date, datetime, or time value pass as they are, but for a name
 hint, which comes first: a date under a secret or an address hint,
-such as a birth date under `birth_date`, is emptied. Each replacement
-fits the length that its column declares in the dump's `CREATE TABLE`:
-it is cut to fit, as in the users tables, or emptied where no form of
+such as a birth date under `birth_date`, is emptied, and so is one under
+a [secret name at the end of a name](#secret-names-at-the-end-of-a-name).
+Each replacement fits the length that its column declares in the dump's
+`CREATE TABLE`: it is cut to fit, as in the users tables, or emptied where no form of
 it fits. A value of a column that the dump does not name, such as a row
 of an `INSERT` without a column list and without a `CREATE TABLE`
 before it, is swept with no name and no length. With `--strict`, the
@@ -56,7 +58,8 @@ replace them (see [The project config](usage.md#the-project-config)).
 A column that a `PRIMARY KEY` or a `UNIQUE` key of its `CREATE TABLE`
 holds, also as a part of a key of several columns, must keep its
 values distinct, or the import fails. There a value that the sweep
-would empty, a secret or an address part under a name hint, a value
+would empty, a secret or an address part under a name hint, a secret
+under a [secret name](#secret-names-at-the-end-of-a-name), a value
 that is all token, or one whose replacement does not fit, gets a
 distinct filler (16 lowercase letters and digits from the run key,
 cut to the column's length) instead of an empty value, and a phone
@@ -100,10 +103,11 @@ ADD UNIQUE` after the rows, as phpMyAdmin writes them.
 ## What the sweep finds
 
 A whole value of a known user, and a field that a
-[name hint](#name-hints) covers, get their replacement first. In every
-other string, the detectors of keys and tokens, emails, IP addresses,
-and phone numbers run in this order, and a later one never reads inside
-what an earlier one found:
+[name hint](#name-hints) or a
+[secret name](#secret-names-at-the-end-of-a-name) covers, get their
+replacement first. In every other string, the detectors of keys and
+tokens, emails, IP addresses, and phone numbers run in this order, and a
+later one never reads inside what an earlier one found:
 
 - Keys and tokens, by the 220 fixed-prefix rules of
   [Betterleaks](https://github.com/betterleaks/betterleaks) v1.10.1
@@ -288,6 +292,34 @@ gives no hint either, so that a core setting whose name holds a hint
 word, such as require_name_email or admin_email_lifespan, keeps its
 value; the fields inside such a value still give theirs.
 
+## Secret names at the end of a name
+
+Some secrets have a name that holds none of the hints above. The sweep
+also reads the end of each name that it reads for a name hint, and
+empties the value when the name ends with one of these names:
+
+- The backup, recovery, and emergency codes of a two-factor login, the
+  key of an authenticator app, and the link of its QR image:
+  `backup_code`, `backup_codes`, `recovery_code`, `recovery_codes`,
+  `emergency_codes`, `totp_key`, `totp_pending_key`, `two_factor_key`,
+  `gauth_key`, `priv_key`, `2fa_qr`, `ga_qr_code`.
+
+A name is split into words as for a name hint, and a number at its end is
+an index here too. So `acme_backup_codes`, `acmeBackupCodes`, and
+`backup_code_1` end with a name of the list. These names count only at
+the end: `acme_backup_codes_state` and `simba_tfa_priv_key_format` hold a
+setting and keep their values.
+
+A flag under such a name stays: `yes`, `no`, `on`, `off`, `true`,
+`false`, `0`, or `1`, in lower case and with nothing around it. It says
+whether something is set or turned on, and nobody can log in with it.
+Under a password, secret, token, or key hint of the section above, a flag
+is emptied, also when a name of this list is in the same path.
+
+As a secret hint does, such a name covers every string under it, lists
+and nested arrays included, whatever hint a nearer name holds. The report
+counts a value that it empties as it counts one under a name hint.
+
 ## Serialized and JSON values
 
 A swept value that WordPress reads as PHP-serialized is read whole:
@@ -339,13 +371,17 @@ hex and bit literals, and the last one:
   whole as JSON, the escapes are decoded and swept;
 - keys and passwords without a provider prefix that the Betterleaks
   rules know, such as the secrets of PayPal or reCAPTCHA, unless a name
-  hint covers their field: no rule looks for random-looking strings,
+  hint or a [secret name](#secret-names-at-the-end-of-a-name) covers
+  their field: no rule looks for random-looking strings,
   and hashes and nonces stay too;
+- a flag, such as `yes` or `1`, under a
+  [secret name at the end of a name](#secret-names-at-the-end-of-a-name);
 - the keys of a serialized array and the property names of a JSON or
-  serialized object under a secret hint, such as `live` or
+  serialized object under a secret hint or name, such as `live` or
   `user_tokens`: they keep their names, and only the detectors of
   emails, IP addresses, phone numbers, and tokens run on them, while
-  every string value under the hint is emptied;
+  every string value under the hint is emptied, and every one under the
+  name, but for a flag;
 - phone numbers written as digits only, grouped in another way than
   their region writes them, or national numbers of a region outside
   the list above, unless a name hint covers their field;
