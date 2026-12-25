@@ -4,9 +4,10 @@ title: gravity forms values that stay
 type: feature
 rigor: strict
 status: building
-spec_hash: 43ac111773cb81e9b48bb3309aef3e1d8d83a6117e87e987afeabfa06f5c25a2
+spec_hash: e74b267c356e4801c533051be74776c9779d51b87406acefc4bb6293104bd217
 ac_test_commits:
   - a0b5cb94610b29396224ba95f2591649e4b86984 43ac111773cb
+  - aae0c827b049f3442790f842523555eafe5e1185 e74b267c356e
 ---
 
 ## Spec
@@ -20,6 +21,10 @@ Four kinds of Gravity Forms data still leave the run as they are, in a default a
 - AC-03: The names, descriptions, options, and coupon codes in the `line_items` and `discounts` of a `submission_data` row become filler of their byte length, and its amounts and quantities stay, when a default or `--strict` run reads an entry that has the row.
 - AC-04: The value of a product field with a price that the visitor enters becomes filler of its byte length, unless it is a plain amount (D-03), which stays, when a default or `--strict` run reads the entries and drafts of a form.
 - AC-05: The suffix of a name field, and a prefix that is no choice of the field's own prefix list, become filler of their byte length, and a prefix that is a choice stays, when a default or `--strict` run reads the entries and drafts of a form.
+
+### Amendments
+
+- D-09: Both reports list `display_meta` of `gf_form_meta` and `gf_form_revisions` as replaced, no longer as kept (AC-01). The two tests of M-011.AC-03, which compare whole reports with a recorded base, make this one move in the recorded copy and compare every other byte as before; the user's answer 2A at gate 3.
 
 ## Route
 
@@ -37,13 +42,17 @@ quick
 | D-06 | A `display_meta` that the run cannot read is emptied, and the report counts it | The general rule of `docs/packs.md` for each value that the run cannot read, and the constitution's "never silent": the addresses in it would stay unseen. Before, the run kept it | Keep it as it is: an address could stay with no line in the report |
 | D-07 | The loader has a short list of the two columns whose `json:` rules also read PHP-serialized data: `display_meta` of `gf_form_meta` and of `gf_form_revisions` | Both can hold the form that a Gravity Forms version before 1.8 wrote, and D-05 allows no new key | Every `json:` rule reads both forms: the format would mean something else in each pack and config, and a value that is emptied today could stay |
 | D-08 | An amount of `submission_data` that is stored as a text is still swept, as every kept field is | Gravity Forms writes the prices and quantities of the items as numbers, which the sweep never reads; only an option's price can be a text, and Q-018 keeps plain decimals in the sweep | A new rule that keeps an amount without the sweep: a change of the pack format for amounts of 9 digits with thousands marks. `sweep: false` on the row: it also turns the sweep off for the address keys of the Stripe add-on, which only the sweep empties |
+| D-10 | The report names the keys whose rows a rule removes only for the entry tables of a form pack, today `gf_entry_meta`: by the name of the rule (`gform_product_info_*`) and with its rows, in the text report and in a new list of the `--report` JSON | The user's answer 1A at gate 3: it does what AC-02 asks, and the reports of every other table keep their bytes | Name them in every table: most reports change, and older approved tests with them. The count only: AC-02 is not met |
+| D-11 | The pack format gets the rule `filler-or-id`: a value of digits only, stored as a whole number or as a text, stays, and any other text becomes filler of its byte length; the `id` of each item in `line_items` and `discounts` takes it | The user's answer 3A at gate 3: a field ID stays, so a row with a negative price keeps its amounts, and each coupon code becomes filler | Accept both limits: the amounts of such a row are lost, and the code of a coupon that takes nothing off stays |
+| D-12 | A plain amount has at most 2 decimals (replaces Q-022.D-03, whose other limits stay) | The user's answer 4A at gate 3: it covers each currency of Gravity Forms' own list, and a phone or card number typed with one decimal mark (`201.5550142`, `4111.1111111111111`) does not fit | At most 3: also covers currencies that a site adds. No limit: such numbers stay |
+| D-13 | In the value column of a definitions block, the email addresses in the rest of each top-level property that a `json:` rule of the column names also get the sweep's replacement, and nothing else there is swept; every other property stays byte for byte | F-01, F-05: a closed list of paths misses each key that Gravity Forms or an add-on adds, and the copy then keeps and replaces the same addresses as the column, whose rest is swept too. No new key, and no released config changes, as D-05 is not released yet | Name the two missing keys: the next unknown key stays unseen. Sweep the copies in full: phone numbers in them change, against AC-01. A new path form such as `notifications.**`: a change of the pack format |
 
 ## Checklist
 
 - [x] AC-01: the copies of the notifications and confirmations in display_meta get the replacements of the notifications column
-- [ ] AC-02: the rows gform_product_info_* and payment_element_order are removed and reported
-- [ ] AC-03: the item, option, and coupon texts of submission_data become filler, its amounts stay
-- [ ] AC-04: a typed price that is no plain amount becomes filler
+- [x] AC-02: the rows gform_product_info_* and payment_element_order are removed and reported
+- [x] AC-03: the item, option, and coupon texts of submission_data become filler, its amounts stay
+- [x] AC-04: a typed price that is no plain amount becomes filler
 - [x] AC-05: the suffix and a prefix outside the field's own list become filler
 - [ ] review
 - [ ] verify
@@ -51,10 +60,37 @@ quick
 ## AC tests
 
 - a0b5cb9: go test -short -count=1 ./cmd/wanonymizer/ ./internal/forms/ ./packs/ → 7 failing in cmd/wanonymizer: the display_meta copies keep their addresses and names, an unreadable display_meta is not emptied, the copied rows stay and no report names them, and the submission_data texts, typed prices, prefixes, and suffixes stay
+- aae0c82: go test -short -count=1 ./... → 6 failing in cmd/wanonymizer: a number in a display_meta copy empties the form (AC-01), no report names a removed key with its rows (AC-02, two tests), a discount with an integer id empties its row and a coupon code stays in a line item's id, and the loader does not know `filler-or-id` (AC-03, two tests), and typed prices with more than 2 decimals stay (AC-04). The two tests of M-011.AC-03 with the move of D-09 are green: the code of AC-01 is already there
+
+## Findings
+
+| ID | Severity | Confidence | Pre-existing | Lens | Location | Text | Result |
+|---|---|---|---|---|---|---|---|
+| F-01 | High | high | no | security, spec/intent | packs/gravity-forms.yaml:98 | sensitive-data-exposure: the copies in `display_meta` are ruled by a closed list of paths, so an address under another key stays, such as the second store of a notification's or confirmation's condition (`notification_conditional_logic_object`, `confirmation_conditional_logic_object`) | fixed in 559f5ca (red: 2 failing: both second conditions keep the address in gf_form_meta) |
+| F-02 | Medium | high | no | data/API contract | internal/anonymize/anonymize.go:2919 | breaking-change: in the two `display_meta` columns, a number stays under every rule of a project config, also `phone`, with no line in the report | fixed in 559f5ca (red: 12 failing: the number stays under phone, empty, and filler, and no report counts it) |
+| F-03 | Medium | high | no | data/API contract | packs/forms.go:188 | contract-undocumented: a config table with a longer suffix (`wp_gf_form_meta`) loses the PHP reading and the kept numbers, so its `display_meta` is emptied | fixed in 559f5ca (red: 2 failing: display_meta is emptied under both longer suffixes) |
+| F-04 | Medium | high | no | spec/intent, correctness | internal/anonymize/anonymize.go:2765 | regression: under `SET NAMES latin1`, a serialized `display_meta` with an accented letter, whose `s:` counts UTF-8 bytes, is emptied | fixed in 559f5ca (red: 2 failing: a definition with UTF-8 lengths is emptied) |
+| F-05 | Medium | high | no | spec/intent, correctness, documentation quality | packs/gravity-forms.yaml:95 | ac-not-met: in a subject, message, name, or rule value, an address at a reserved domain or on the never list stays in the `notifications` column and is replaced in the copy; docs/forms.md says that both are equal | fixed in 559f5ca (red: 2 failing: the copy replaces addresses that the column keeps) |
+| F-06 | Medium | high | yes | spec/intent, correctness, data/API contract | internal/forms/gravity.go:93 | edge-path: the entries of a form with a PHP-serialized definition get no field types, so a plain amount and a listed prefix become filler too; the docs and the report's reasons do not say so | fixed in 559f5ca (red: 2 failing: the amount, the prefix, and the choice become filler) |
+| F-07 | Medium | medium | no | correctness | packs/gravity-forms.yaml:295 | edge-path: an item name or option text that is stored as an integer empties the whole `submission_data` row | rejected: Gravity Forms and its Stripe and Coupons add-ons store these fields as texts, only site code gives an integer (read in the sources of R-021); the general rule of docs/packs.md empties and counts the row |
+| F-08 | Low | high | yes | correctness, spec/intent | internal/rewrite/json.go:369 | wrong-result: a JSON string with mixed escapes is written again in one style when an address in it changes, so other bytes of `display_meta` change | listed: the decoded value is the same; the encoder is that of B-016 |
+| F-09 | Medium | high | no | security | internal/forms/gravity.go:70 | sensitive-data-exposure: a phone number of 9 digits (`612 345 678`) is a plain amount and stays unswept; the reason of D-03 does not hold for it | open |
+| F-10 | Medium | medium | yes | security | packs/gravity-forms.yaml:339 | sensitive-data-exposure: the PayPal Checkout row `order_data` copies the item names and option texts (`purchase_units.*.items.*`), and no rule names them | fixed in 559f5ca (red: 2 failing: the item names and the description stay) |
+| F-11 | Medium | high | no | documentation quality | docs/packs.md:737 | doc-wrong: a plain amount under `keep` is not swept only where the type's map names `other` | fixed in 559f5ca |
+| F-12 | Medium | medium | no | documentation quality | docs/packs.md:775 | doc-unclear: the upgrade advice misses a `types` map copied from v0.7.0, which keeps each typed prefix and suffix | fixed in 559f5ca |
+| F-13 | Medium | high | no | documentation quality | docs/sweep.md:12 | doc-missing: the kept values that are not swept, a plain amount and the digits of `filler-or-id`, are not in the list; docs/forms.md:17 and docs/packs.md:305 name no exception | fixed in 559f5ca |
+| F-14 | Medium | high | no | test quality | cmd/wanonymizer/gf_display_meta_rules_test.go:57 | shape-only-assertion: the test checks that the old address is gone, not what replaced it, so five paths ruled `empty` pass | fixed in 559f5ca (the new test fails for each of the 11 texts ruled `empty`) |
+| F-15 | Medium | high | no | test quality | cmd/wanonymizer/gf_visitor_price_test.go:49 | missing-ac-test: the limits of 9 digits and 2 decimals have no test for some thousands marks | fixed in 559f5ca (green on the right code; red on the verifier's mutant) |
+| F-16 | Medium | high | no | test quality | cmd/wanonymizer/gf_visitor_price_test.go:36 | missing-ac-test: 21 of the 25 currency codes have no test | fixed in 559f5ca |
+| F-17 | Low | high | no | documentation quality, performance | docs/forms.md:125 | doc-wrong: 9 more places in the docs were wrong or incomplete (docs/sweep.md, docs/forms.md, docs/packs.md, docs/report.md, docs/usage.md) | fixed in 559f5ca |
+| F-18 | Low | high | no | simplicity | packs/gravity-forms.yaml:153 | duplicate-logic: the rules of `display_meta` were written twice, and two pieces of `internal/anonymize` did more than needed | fixed in 559f5ca |
+| F-19 | Low | high | no | documentation quality | .specstral/architecture/structure.md:6 | doc-wrong: three stale sentences in structure.md and pack-format.md | fixed in the close commit |
+| F-20 | Low | medium | no | correctness, spec/intent | internal/forms/gravity.go:67 | edge-path: an amount with no digit before the decimal mark (`.50`) becomes filler | listed |
+| F-21 | Low | high | no | performance | internal/anonymize/anonymize.go:2766 | unbounded-read: a PHP-serialized `display_meta` of about 15 MB or more takes the heap over the 256 MiB of docs/usage.md | listed |
+| F-22 | Low | medium | no | security | internal/anonymize/forms.go:477 | sensitive-data-exposure: no report line says that the rest of a definition stays unswept | listed |
+| F-23 | Low | medium | yes | security | packs/gravity-forms.yaml:553 | sensitive-data-exposure: in a draft, a text typed into a quantity or number field stays | listed (+12 more Low, three of them from the re-review: a copy that is a PHP reference, a `\u0040` in a JSON text inside a message, and a `fromName` one level deeper) |
+| F-24 | Medium | high | no | correctness | docs/packs.md:784 | doc-wrong: the upgrade advice names version 0.3.1 as the last one with plain `keep` choice types, but it is 0.3.2 (only `radio` of Gravity Forms has `other` there) | open |
 
 ## Blockers
 
-- Gate 3: AC-02 asks that the report names the removed keys, but the text report and the `--report` JSON only count the rows that a rule removes. Which keys does the new part of the report name: only those of the entry tables of a form pack, those of every table of keys, or none (AC-02 then asks for the count only)?
-- Gate 3: AC-01 moves `display_meta` from `kept` to `replaced` in both reports, so the two tests of M-011.AC-03 in `cmd/wanonymizer/base_file_runs_test.go`, which compare whole reports with a recorded base, fail for the fixture `forms`. May the comparison make this one move in the recorded copy before it compares?
-- Gate 3: AC-03 is not met in two cases, as no rule keeps a field ID and fills a text: a product with a negative price is a discount whose `id` is an integer, which makes the row unreadable, so its amounts are lost; and a coupon that takes nothing off is a line item, so its code stays in that `id`. Does the pack format get a new rule that keeps an ID of digits only, stored as a number or as a text, and makes every other text filler?
-- Gate 3: D-03 limits the digits of a plain amount before the decimal mark, but not after it, so a phone or card number typed with one decimal mark (`201.5550142`, `4111.1111111111111`) is a plain amount and stays unswept, against the reason of D-03 ("a phone or card number does not fit"). How many decimals may a plain amount have: at most 2, at most 3, or any number?
+- Gate 3: F-09: a plain amount can have 9 digits before the decimal mark (D-03), as "a phone or card number does not fit", but the national numbers of Spain, Portugal, and Poland have 9 digits, so `612 345 678` stays, which the sweep replaced before. How many digits may a plain amount have before the decimal mark: at most 8 (changes five kept values of the AC test), or 9 as now?
