@@ -306,14 +306,19 @@ with template. Where a name holds hints of several kinds, the first
 kind below wins, so woocommerce_email_from_address gets an email and
 ip_address an IP address.
 
-Six hints count only when the name holds no other hint: f_name, l_name,
-author_name, contact_no, user_name, and username. When it holds another
-one, the sweep reads these six as ordinary words. So
-contact_no_address and default_username_address are emptied,
-full_name_contact_no gets a full name, and contact_email_author_name names
-a setting, as its last word is name. There is one exception: user_name and
-username come before the hint of a phone number or an IP address, so
-phone_or_username gets the replacement of a user name.
+The sweep reads six hints apart from the others: f_name, l_name,
+author_name, contact_no, user_name, and username. When a name holds one of
+these six and another hint, the sweep first reads the name with the other
+hints only, and the six are ordinary words there. If that gives a kind, it
+is the kind of the name. So contact_no_address and
+default_username_address are emptied, and full_name_contact_no gets a full
+name. If the name is a setting in this first reading, the sweep reads it
+again with the six hints only. So billing_address_f_name, whose last word
+is name, gets a first name, and contact_email_author_name gets a full name.
+A name that is a setting in both readings, such as username_email_label,
+keeps its value. There is one exception: user_name and username come before
+the hint of a phone number or an IP address, so phone_or_username gets the
+replacement of a user name.
 
 - Passwords, secrets, tokens, and API, license, and encryption keys,
   emptied: `password`, `passwords`, `passwd`, `pwd`, `pass`, `secret`,

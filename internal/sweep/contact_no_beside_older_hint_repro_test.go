@@ -1,10 +1,12 @@
 package sweep_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/stefanoginella/wanonymizer/internal/pseudo"
+	"github.com/stefanoginella/wanonymizer/internal/sweep"
 )
 
 // Q-021 F-60: contact_no beside an older hint of an address part or of a
@@ -33,41 +35,77 @@ func TestContactNoLeavesTheKindOfAnOlderHint(t *testing.T) {
 	}
 }
 
-// Q-021 F-60 (D-19): a name with one of the six new hints and an older one
-// gives what it gives with other words in the place of the new hint, as
-// before Q-021. Only user_name and username win over a phone or an IP hint.
+// Q-021.AC-01, Q-021.AC-02 (Q-021 F-60, D-19): where the older hints of a
+// name make it a setting, a new hint in it still gives its kind. A name that
+// is a setting with the new hint too keeps its value.
+func TestANewHintGivesItsKindWhereTheOlderHintsMakeASetting(t *testing.T) {
+	s, _ := newSweeper(t, pseudo.Realistic, "new hints beside settings")
+	const value = "Scnry"
+	for name, like := range map[string]string{
+		"billing_address_f_name":    "first_name",
+		"address_f_name":            "first_name",
+		"email_f_name":              "first_name",
+		"phone_f_name":              "first_name",
+		"shipping_address_l_name":   "last_name",
+		"contact_email_author_name": "full_name",
+		"billing_address_user_name": "username",
+		"phone_username":            "username",
+		"address_first_name":        "first_name",
+		"email_username":            "email",
+	} {
+		want, _ := s.Value(value, like, 0)
+		if got, n := s.Value(value, name, 0); got != want || got == value || n != (sweep.Counts{NameHint: 1}) {
+			t.Errorf("%s gave %q, %+v; want %q, as %s gives", name, got, n, want, like)
+		}
+	}
+	for _, name := range []string{"username_email_label", "show_email_username", "hide_address_f_name"} {
+		if got, n := s.Value(value, name, 0); got != value || n != (sweep.Counts{}) {
+			t.Errorf("%s gave %q, %+v; want the setting as it is", name, got, n)
+		}
+	}
+}
+
+// Q-021 F-60, F-05, F-07 (D-19): a name with one of the six new hints and an
+// older one gives what it gives with other words in the place of the new
+// hint, as before Q-021. When that is a setting, it gives what it gives with
+// other words in the place of the older hint. Only user_name and username
+// win over a phone or an IP hint.
 func TestAnOlderHintDecidesBesideANewOne(t *testing.T) {
 	s, _ := newSweeper(t, pseudo.Realistic, "older hints decide")
 	const value = "12 Scnry Street"
 	give := func(words ...string) string {
-		got, _ := s.Value(value, strings.Trim(strings.ReplaceAll(strings.Join(words, "_"), "__", "_"), "_"), 0)
+		name := strings.Join(slices.DeleteFunc(words, func(w string) bool { return w == "" }), "_")
+		got, _ := s.Value(value, name, 0)
 		return got
 	}
-	// The words that take the place of a new hint hold no hint and end alike.
+	// The words that take the place of a hint hold no hint and end alike.
 	newer := map[string]string{
 		"f_name": "q_name", "l_name": "q_name", "contact_no": "acme_no", "author_name": "writer_name", "user_name": "owner_name", "username": "owner",
 	}
+	older := map[string]string{
+		"password": "acme", "email": "acme", "phone": "acme", "ip": "acme", "address": "acme", "birth_date": "acme",
+		"full_name": "acme_name", "first_name": "acme_name", "last_name": "acme_name",
+	}
 	extra := []string{"", "show", "acme", "name", "type", "only"}
-	for _, older := range []string{"password", "email", "phone", "ip", "full_name", "first_name", "last_name", "address", "birth_date"} {
-		for hint, other := range newer {
-			wins := (hint == "user_name" || hint == "username") && (older == "phone" || older == "ip")
-			for _, a := range extra {
-				for _, b := range extra {
-					for _, c := range extra {
-						for _, w := range [][2][]string{
-							{{a, older, b, hint, c}, {a, older, b, other, c}},
-							{{a, hint, b, older, c}, {a, other, b, older, c}},
-						} {
-							got, want := give(w[0]...), give(w[1]...)
-							if wins {
-								if got != value && got != give("username") {
-									t.Errorf("%q gave %q, want a user name or a setting", w[0], got)
-								}
-							} else if got != want {
-								t.Errorf("%q gave %q, want %q", w[0], got, want)
-							}
-						}
+	for o, noOlder := range older {
+		for n, noNewer := range newer {
+			userWins := (n == "user_name" || n == "username") && (o == "phone" || o == "ip")
+			for i := range len(extra) * len(extra) * len(extra) * 2 {
+				a, b, c := extra[i/2%6], extra[i/12%6], extra[i/72]
+				in := func(o, n string) string {
+					if i%2 == 0 {
+						return give(a, o, b, n, c)
 					}
+					return give(a, n, b, o, c)
+				}
+				want := in(o, noNewer)
+				if want == value {
+					want = in(noOlder, n)
+				} else if userWins {
+					want = give("username")
+				}
+				if got := in(o, n); got != want {
+					t.Errorf("%q, %q in %q, %q, %q (order %d) gave %q, want %q", o, n, a, b, c, i%2, got, want)
 				}
 			}
 		}
