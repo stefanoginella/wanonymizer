@@ -90,6 +90,7 @@
 - B-117: Secrets stay under names without a secret hint: 2FA QR URLs and backup codes, `Authorization` headers in request logs, `twiliotoken`, plugin licenses and service keys, and the license key and `%40` email in a plugin's update URL. Source: .specstral/.local/db-tests-2026-12-23/report.md. (added 2026-12-23)
 - B-118: Personal data stays in fields without a hint (`f_name`, `l_name`, `contact_no`, `author_name`, `user_name`), as a known user's `user_nicename`, as a login in an array key, as an IP address inside a host name, and in a serialized value cut at 65,535 bytes, which `docs/sweep.md` says is emptied. Source: .specstral/.local/db-tests-2026-12-23/report.md. (added 2026-12-23)
 - B-119: The `display_meta` of a Gravity Forms form can hold a copy of its notifications, whose addresses stay, while the `notifications` column gets new ones. Source: .specstral/.local/db-tests-2026-12-23/report.md. (added 2026-12-23)
+- B-128: The two-factor recovery codes of Wordfence stay in the copy: the table `wfls_2fa_secrets` keeps them in the column `recovery`, and no rule and no name hint covers that name (`internal/sweep/hints.go`, `nameHints`), while the column `secret` beside it is emptied. The word `recovery` alone is too general for a hint, so this needs a rule for the table (Q-020 research, read in the code of the plugin 1.1.18, not run). (added 2026-12-25)
 
 ## Deferred
 
