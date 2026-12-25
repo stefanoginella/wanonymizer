@@ -2,6 +2,7 @@ package rewrite
 
 import (
 	"bytes"
+	"slices"
 	"strconv"
 )
 
@@ -51,6 +52,13 @@ type Visitor struct {
 	// it does none of these (settleKeys). The leaves under a key keep its
 	// old name in their path.
 	Key func(old []byte) []byte
+	// Ruled, in RewriteWith and RewriteJSONWith, hands over only the leaves
+	// and keys inside the elements of the value's top level that the first
+	// part of a rule's path names, as the rules read it: a name, a key-name
+	// pattern, or * for each one. The other elements and the keys of the
+	// top level itself keep their bytes. A recursive path names none
+	// (Q-022 D-13).
+	Ruled bool
 }
 
 // lastName adapts a visitFunc to a Leaf: the name of a leaf is the last
@@ -135,6 +143,25 @@ func expand(n *node) error {
 		}
 	}
 	return nil
+}
+
+// ruledItems returns the elements of the top level of the value n that a
+// path of paths, each split into its parts, enters (Visitor.Ruled): of the
+// array or object that n is, or that the string n holds when a rule went
+// through it.
+func ruledItems(n *node, paths [][]string) []item {
+	for n.kind == kindString && !n.replaced && n.inner != nil {
+		n = n.inner.root
+	}
+	var out []item
+	for _, it := range n.items {
+		if slices.ContainsFunc(paths, func(parts []string) bool {
+			return len(parts) > 0 && !isRecursive(parts) && partNames(parts[0], string(it.name), it.intKey)
+		}) {
+			out = append(out, it)
+		}
+	}
+	return out
 }
 
 // expandLoose reads each string under n that looks serialized, that

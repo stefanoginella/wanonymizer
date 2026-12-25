@@ -478,8 +478,8 @@ type column struct {
 	// serialized: or json: (Fields not nil), or the literal rule with its
 	// text (M-007 D-07).
 	fields packs.KeyRule
-	// displayMeta: the json: rules in fields read a PHP-serialized value
-	// too, and keep a number (packs.Table.IsDisplayMeta).
+	// displayMeta: the column is a display_meta of Gravity Forms, whose
+	// json: rules read more (packs.Table.IsDisplayMeta).
 	displayMeta bool
 }
 
@@ -1264,13 +1264,23 @@ func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column, k ki
 		r.rep.KeyTable(st.Table)
 	}
 	keys := table.Keys()
+	// A config table of a longer suffix reads display_meta as the built-in
+	// table that it takes (M-006 D-19).
+	builtin := table
+	matched := names
+	if len(defs) > 0 {
+		matched = namesOf(defs)
+	}
+	if tk := table.Taken(st.Table, r.prefix, matched); tk != nil {
+		builtin = tk
+	}
 	for i, name := range names {
 		kr, _ := table.Column(name)
 		rule := kr.Rule
 		lower := strings.ToLower(name)
 		d := byName[lower]
 		c := column{name: name, length: d.length, unique: d.unique, typ: d.typ, prefix: d.prefix, rule: rule,
-			displayMeta: table.IsDisplayMeta(name)}
+			displayMeta: builtin.IsDisplayMeta(name)}
 		if kr.Fields != nil || rule == packs.Literal || rule == packs.EmailSlug {
 			c.fields = kr
 		}
@@ -2412,9 +2422,9 @@ func (row *rowState) userPerson() *pseudo.Person {
 // column's name, or with --strict emptied when it is a string, and of a
 // kept column, swept with none (M-004 D-01, D-02, D-15); an empty or
 // NULL value as it is; every other value as its replacement. A form
-// definition is written as it is, but for the fields that its column's
-// rules name (Q-022 D-05), and a form entry value by its field's type
-// (M-008).
+// definition is written as it is, unless its column has rules of its
+// fields (fieldsColumn; Q-022 D-05), and a form entry value by its field's
+// type (M-008).
 func (r *run) value(tok dump.Token, c int) error {
 	if c == r.valueCol {
 		if r.row.setEmail {
@@ -2432,10 +2442,7 @@ func (r *run) value(tok dump.Token, c int) error {
 		return r.writeValue(r.row.fileKey)
 	}
 	if r.fcols.active {
-		if r.fcols.asIs[c] {
-			if fields := r.cols[c].fields; fields.Fields != nil {
-				return r.fieldsColumn(tok, c, fields)
-			}
+		if r.fcols.asIs[c] && r.cols[c].fields.Fields == nil {
 			return r.writeToken(tok)
 		}
 		if b := r.fcols.byValue[c]; b >= 0 {
@@ -2754,23 +2761,26 @@ func (r *run) sweepKeyValue(tok dump.Token) error {
 // (fieldsValue): the fields that no rule touches are swept with the
 // column's name and no known user, as inside a kept value, and counted
 // as the column's sweep (M-004 D-01, D-27; M-005 D-15). In a form
-// definition nothing is swept: every byte that no field's rule replaces
-// stays (Q-022 D-05). A hash that kr's else rule takes gets the hash
-// rule's replacement (M-005 D-30).
+// definition only the email addresses in the rest of the top-level
+// properties that kr names are swept, and every other byte stays (Q-022
+// D-05, D-13): the column's sweep counts its values in which one changed.
+// A hash that kr's else rule takes gets the hash rule's replacement (M-005
+// D-30).
 func (r *run) fieldsColumn(tok dump.Token, c int, kr packs.KeyRule) error {
 	col := r.cols[c]
 	if elseHash(kr, tok) {
 		return r.hashValue(tok, col.name, col.length)
 	}
-	if kr.JSON && col.displayMeta && rewrite.LooksSerialized(tok.Decode()) {
+	kr.DisplayMeta = col.displayMeta
+	if kr.JSON && kr.DisplayMeta && rewrite.LooksSerialized(tok.Decode()) {
 		kr.JSON = false
 	}
 	definition := r.fcols.active && r.fcols.asIs[c]
 	counts, _, err := r.fieldsValue(tok, col.name, kr,
-		place{name: col.name, limit: col.length, kept: true, unique: col.unique, asIs: definition, numbers: col.displayMeta},
+		place{name: col.name, limit: col.length, kept: true, unique: col.unique, definition: definition},
 		func() { r.rep.UnreadableColumn(r.stmt.Table, col.name) })
 	s := &r.sweptCols[c]
-	if tok.Type == dump.TokString && !tok.Empty() && !definition {
+	if definition && counts != (report.Counts{}) || !definition && tok.Type == dump.TokString && !tok.Empty() {
 		s.rows++ // the sweep reads strings only
 	}
 	s.changed.Add(counts)
@@ -2780,7 +2790,9 @@ func (r *run) fieldsColumn(tok dump.Token, c int, kr packs.KeyRule) error {
 // fieldsValue writes a row value of the column named column whose rule
 // kr rewrites the fields of its PHP-serialized value, or of its JSON
 // value with kr.JSON (M-005 D-15): each string that a field's rule names
-// replaced, then each other string of it swept at p (ruledValue). An
+// replaced, then each other string of it swept at p (ruledValue). A
+// serialized display_meta under latin1 is read in either count of its s:
+// lengths (serializedText). An
 // empty or NULL value stays as it is (D-10). A value that cannot be read
 // with its rules, as not serialized or not JSON, or as a rule's path
 // meets its data in another shape, is emptied, and unreadable is called
@@ -2797,25 +2809,35 @@ func (r *run) fieldsValue(tok dump.Token, column string, kr packs.KeyRule, p pla
 	if tok.Type == dump.TokNull || tok.Empty() {
 		return report.Counts{}, false, r.writeToken(tok)
 	}
-	orig := tok.Decode()
 	// The rewritten value keeps the token's introducer (WriteValueLike),
 	// so that its names are written in the introducer's charset.
-	p.cs = tok.Charset(r.stmt.Charset())
+	text := formText{b: tok.Decode(), cs: tok.Charset(r.stmt.Charset())}
+	if kr.DisplayMeta && !kr.JSON {
+		text = serializedText(text.b, text.cs)
+	}
+	orig := text.b
+	p.cs, p.byteLengths = text.cs, text.byteLengths
 	var ferr error
 	var addrs *valueAddresses
 	if len(kr.Addresses) > 0 {
-		addrs = r.readValueAddresses(orig, kr, p.numbers)
+		addrs = r.readValueAddresses(orig, kr)
 	}
-	r.valueUser = r.readValueUser(orig, kr, p.numbers)
+	r.valueUser = r.readValueUser(orig, kr)
 	if r.valueUser == nil && r.valueCol >= 0 {
 		// Else, in a form entry's key, the entry's submitter (M-008 D-02).
 		r.valueUser = r.row.fperson
 	}
 	r.formNames = r.row.fentry
 	defer func() { r.valueUser, r.formNames = nil, false }()
-	kept := keptFields{asIs: p.asIs}
-	p.unswept = kr.Unswept || p.asIs
-	v, did, err := ruledValue(r.sw, orig, r.fieldRules(kr, p.cs, p.numbers, addrs, &kept, &ferr), kr.JSON, p)
+	kept := keptFields{definition: p.definition}
+	p.unswept = kr.Unswept
+	rules := r.fieldRules(kr, p.cs, addrs, &kept, &ferr)
+	if p.byteLengths {
+		for i := range rules {
+			rules[i].rule.Count = nil
+		}
+	}
+	v, did, err := ruledValue(r.sw, orig, rules, kr.JSON, p)
 	did.counts = either(did.counts, kept.total())
 	did.unreadable += len(kept.unreadable)
 	if err != nil && !errors.Is(err, errNoRoom) {
@@ -2844,6 +2866,11 @@ func (r *run) fieldsValue(tok dump.Token, column string, kr packs.KeyRule, p pla
 		// Nothing changed: the value keeps its bytes as written.
 		return countsOf(did.counts), true, r.writeToken(tok)
 	}
+	v, ok := text.stored(v)
+	if !ok {
+		unreadable()
+		return report.Counts{}, false, r.writeValue(nil)
+	}
 	// The value keeps the original's other bytes: in the original
 	// token's form, so that they keep its character set.
 	return countsOf(did.counts), true, r.writeValueLike(tok, v)
@@ -2861,12 +2888,12 @@ func (r *run) fieldsValue(tok dump.Token, column string, kr packs.KeyRule, p pla
 // stays ASCII, which latin1 holds (M-010 AC-03). Each rule's draw gives
 // its replacement in fewer characters too, for a value that the full
 // replacements take past its column (M-005 D-33). A kept field is still
-// swept, as a kept column is, into kept (F-22). numbers is place.numbers.
-func (r *run) fieldRules(kr packs.KeyRule, cs dump.Charset, numbers bool, addrs *valueAddresses, kept *keptFields, ferr *error) []fieldRule {
+// swept, as a kept column is, into kept (F-22).
+func (r *run) fieldRules(kr packs.KeyRule, cs dump.Charset, addrs *valueAddresses, kept *keptFields, ferr *error) []fieldRule {
 	rules := make([]fieldRule, len(kr.Fields))
 	for i, f := range kr.Fields {
 		rule, rcs := f.Rule, cs
-		rr := rewrite.Rule{Path: f.Path, All: rule == packs.EmptyAll, Numbers: fieldNumbers(rule, numbers)}
+		rr := rewrite.Rule{Path: f.Path, All: rule == packs.EmptyAll, Numbers: fieldNumbers(kr, rule)}
 		switch {
 		case kr.JSON && cs == dump.CharsetLatin1:
 			rcs, rr.ASCII = dump.CharsetUTF8, true
@@ -2910,16 +2937,20 @@ func (r *run) fieldRules(kr packs.KeyRule, cs dump.Charset, numbers bool, addrs 
 	return rules
 }
 
-// fieldNumbers returns the numbers that stay in a field of a serialized or
-// JSON value under rule: every number with all (place.numbers), a whole one
-// under filler-or-id, whose digits are an ID (Q-022 D-11), and else none,
-// so that a number there makes the value unreadable.
-func fieldNumbers(rule packs.Rule, all bool) rewrite.Numbers {
-	switch {
-	case all:
-		return rewrite.AnyNumber
-	case rule == packs.FillerOrID:
+// fieldNumbers returns the numbers that stay in a field, under rule, of a
+// serialized or JSON value whose rules are kr: a whole one under
+// filler-or-id, whose digits are an ID (Q-022 D-11); in a display_meta of
+// Gravity Forms, every number under a rule that finds nothing to replace in
+// one (Q-022 AC-01); and else none, so that a number there makes the value
+// unreadable.
+func fieldNumbers(kr packs.KeyRule, rule packs.Rule) rewrite.Numbers {
+	switch rule {
+	case packs.FillerOrID:
 		return rewrite.WholeNumber
+	case packs.EmailList, packs.EmailsInText, packs.SenderName, packs.Keep:
+		if kr.DisplayMeta {
+			return rewrite.AnyNumber
+		}
 	}
 	return rewrite.NoNumber
 }

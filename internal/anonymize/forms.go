@@ -51,7 +51,8 @@ import (
 //   - A value of no known type (a deleted field, an unmapped type, a
 //     form with no definition) is filler (D-12), counted. Definitions
 //     keep every byte, not swept, but for the fields that the json: rules
-//     of their column name (Q-022 D-05).
+//     of their column name, and the email addresses in the rest of their
+//     top-level properties (Q-022 D-05, D-13).
 //   - Names follow the entry's submitter (D-02): a first, last, or full
 //     name equal to the user's account name takes the user's new name;
 //     inside a serialized or JSON value with no submitter, the user whom
@@ -329,7 +330,8 @@ type formCols struct {
 	blocks []formBlock
 	// byValue: by position, the entries block that reads the column's
 	// values, -1 for none; asIs: the value column of a definitions
-	// block, written as it is but for the fields that its rules name.
+	// block, written as it is unless its rules name fields of it
+	// (fieldsColumn).
 	byValue []int
 	asIs    []bool
 	// need: the positions whose values a row's decision needs.
@@ -368,8 +370,8 @@ type formVals struct {
 // formsInsert sets the forms blocks of an INSERT of the pack table into
 // the dump table name with the value columns names, after r.cols: each
 // column that a block names and no rule rules is kept (and swept), and
-// the value column of a definitions block is written as it is, but for
-// the fields that its rules name.
+// the value column of a definitions block is written as it is, unless its
+// rules name fields of it (fieldsColumn).
 func (r *run) formsInsert(name string, table *packs.Table, names []string) {
 	fc := &r.fcols
 	fc.blocks, fc.need, fc.keyEntries, fc.keyDefs = fc.blocks[:0], fc.need[:0], fc.keyEntries[:0], fc.keyDefs[:0]
@@ -1171,16 +1173,69 @@ type formString struct {
 	old  []byte
 }
 
-// formText is a serialized or JSON entry value as formStructured reads
+// formText is a serialized or JSON value of a form plugin as the run reads
 // it: its bytes, in the charset cs. latin1 tells that they are the
 // value's latin1 bytes turned into UTF-8, whose bytes its s: lengths
 // count, as a WordPress that reads latin1 tables over a UTF-8 connection
 // writes them (M-010 D-22): the new value is turned back, so that each
-// kept string has its old bytes and each s: counts as before.
+// kept string has its old bytes and each s: counts as before. byteLengths
+// is place.byteLengths.
 type formText struct {
-	b      []byte
-	cs     dump.Charset
-	latin1 bool
+	b                   []byte
+	cs                  dump.Charset
+	latin1, byteLengths bool
+}
+
+// stored returns v, the new value of t, as the dump stores it, and false
+// for one that latin1 does not hold.
+func (t formText) stored(v []byte) ([]byte, bool) {
+	if !t.latin1 {
+		return v, true
+	}
+	s, ok := cp1252.Encode(string(v))
+	return []byte(s), ok
+}
+
+// serializedText returns b, a PHP-serialized form definition that the
+// server reads in cs, in the reading in which its s: lengths fit: its bytes
+// as they are, or else, under latin1, turned into UTF-8 (formText). A value
+// that fits neither is returned as it is.
+func serializedText(b []byte, cs dump.Charset) formText {
+	t := formText{b: b, cs: cs}
+	if cs != dump.CharsetLatin1 {
+		return t
+	}
+	s, alt := choiceText(b, cs)
+	if _, err := rewrite.Rewrite(b, nil); err == nil {
+		t.byteLengths = alt != ""
+		return t
+	}
+	if _, err := rewrite.Rewrite([]byte(s), nil); err != nil {
+		return t
+	}
+	return formText{b: []byte(s), cs: dump.CharsetUTF8, latin1: true}
+}
+
+// definitionText returns b, a form definition that the server reads in cs,
+// as its reader takes it: a PHP-serialized one under latin1 with its
+// strings in UTF-8, as those of a JSON definition are, so that an entry
+// value is compared with its choices (choiceText); any other as it is.
+func definitionText(b []byte, cs dump.Charset) []byte {
+	if cs != dump.CharsetLatin1 || !rewrite.LooksSerialized(b) {
+		return b
+	}
+	t := serializedText(b, cs)
+	if t.latin1 {
+		return t.b
+	}
+	v, err := rewrite.RewriteWith(b, nil, rewrite.Visitor{Leaf: func(_ []string, old []byte) []byte {
+		s, _ := choiceText(old, cs)
+		return []byte(s)
+	}})
+	if err != nil {
+		return b // the reader cannot read it either
+	}
+	return v
 }
 
 // pathKey returns the keys of a string's levels as one map key.
@@ -1211,7 +1266,7 @@ func (r *run) formStructured(tok dump.Token, text formText, b *formBlock, fv *fo
 		var rules []rewrite.Rule
 		if withFields {
 			for _, f := range kr.Fields {
-				rules = append(rules, rewrite.Rule{Path: f.Path, All: f.Rule == packs.EmptyAll, Numbers: fieldNumbers(f.Rule, false),
+				rules = append(rules, rewrite.Rule{Path: f.Path, All: f.Rule == packs.EmptyAll, Numbers: fieldNumbers(kr, f.Rule),
 					Replace: func(old []byte) []byte { return old }})
 			}
 		}
@@ -1234,7 +1289,7 @@ func (r *run) formStructured(tok dump.Token, text formText, b *formBlock, fv *fo
 	fieldsRead := func() bool {
 		var rules []rewrite.Rule
 		for _, f := range kr.Fields {
-			rules = append(rules, rewrite.Rule{Path: f.Path, All: f.Rule == packs.EmptyAll, Numbers: fieldNumbers(f.Rule, false),
+			rules = append(rules, rewrite.Rule{Path: f.Path, All: f.Rule == packs.EmptyAll, Numbers: fieldNumbers(kr, f.Rule),
 				Replace: func(old []byte) []byte { return old }})
 		}
 		var err error
@@ -1325,9 +1380,9 @@ func (r *run) formStructured(tok dump.Token, text formText, b *formBlock, fv *fo
 	var vaddrs *valueAddresses
 	if len(kr.Addresses) > 0 {
 		// The addresses of the column's or key's fields (M-005 D-25).
-		vaddrs = r.readValueAddresses(orig, kr, false)
+		vaddrs = r.readValueAddresses(orig, kr)
 	}
-	rules := r.fieldRules(kr, cs, false, vaddrs, &kept, &ferr)
+	rules := r.fieldRules(kr, cs, vaddrs, &kept, &ferr)
 	rules = append(rules, r.formRule(json, cs, &kept, &ferr, func(path []string, old []byte) formDecision {
 		w := where(path, old)
 		if d, ok := decisions[at{pathKey(path), w.Value}]; ok {
@@ -1360,14 +1415,11 @@ func (r *run) formStructured(tok dump.Token, text formText, b *formBlock, fv *fo
 	if bytes.Equal(v, orig) {
 		return countsOf(did.counts), true, r.writeToken(tok)
 	}
-	if text.latin1 {
-		s, ok := cp1252.Encode(string(v))
-		if !ok {
-			// A new name with a character that latin1 does not hold.
-			unreadable()
-			return report.Counts{}, true, r.writeValue(nil)
-		}
-		v = []byte(s)
+	v, ok := text.stored(v)
+	if !ok {
+		// A new name with a character that latin1 does not hold.
+		unreadable()
+		return report.Counts{}, true, r.writeValue(nil)
 	}
 	return countsOf(did.counts), true, r.writeValueLike(tok, v)
 }
@@ -1475,6 +1527,7 @@ type formReading struct {
 	idCol, typeCol int
 	want           []bool
 	vals           [][]byte
+	charsets       []dump.Charset // of each value of vals
 	got            []bool
 	posts          postSite
 }
@@ -1519,7 +1572,7 @@ func (r *run) newFormReading(name string, table *packs.Table, names []string) *f
 	if len(fr.blocks) == 0 && fr.idCol < 0 {
 		return nil
 	}
-	fr.vals, fr.got = make([][]byte, len(names)), make([]bool, len(names))
+	fr.vals, fr.got, fr.charsets = make([][]byte, len(names)), make([]bool, len(names)), make([]dump.Charset, len(names))
 	return fr
 }
 
@@ -1545,7 +1598,7 @@ func (fr *formReading) token(tok dump.Token, r *run) {
 			!slices.ContainsFunc(fr.blocks, func(b formBlock) bool { return b.value == c && len(b.f.Keys) == 0 }) {
 			return
 		}
-		fr.vals[c], fr.got[c] = bytes.Clone(tok.Decode()), true
+		fr.vals[c], fr.got[c], fr.charsets[c] = bytes.Clone(tok.Decode()), true, tok.Charset(r.stmt.Charset())
 	case tok.Type == dump.TokRowClose:
 		fr.row(r)
 	}
@@ -1607,7 +1660,11 @@ func (fr *formReading) row(r *run) {
 		if !fr.got[b.value] {
 			continue
 		}
-		fields, err := forms.Read(b.f.Reader, forms.Definition{Key: key, Field: string(val(b.field)), Value: val(b.value)})
+		value := val(b.value)
+		if b.f.Reader == packs.GravityForms {
+			value = definitionText(value, fr.charsets[b.value])
+		}
+		fields, err := forms.Read(b.f.Reader, forms.Definition{Key: key, Field: string(val(b.field)), Value: value})
 		if err != nil {
 			// A definition that its reader cannot read gives its form no
 			// field types: its entry values have no known type.

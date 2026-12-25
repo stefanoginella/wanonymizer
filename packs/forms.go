@@ -19,7 +19,8 @@ const (
 	// FormDefinitions: a plugin's form definitions, which give each
 	// field its type. The run reads them first, and keeps them byte for
 	// byte, not swept, but for the fields that a json: rule of the
-	// block's value column names (Q-022 D-05).
+	// block's value column names, and the email addresses in the rest of
+	// their top-level properties (Q-022 D-05, D-13).
 	FormDefinitions FormRole = "definitions"
 	// FormEntries: the values of a plugin's form entries, each ruled by
 	// its field's type; or, in a block that reads no value, the
@@ -176,14 +177,15 @@ func (f *Forms) PostColumn() string {
 // hold a Gravity Forms form definition, whose json: rules read more than
 // those of every other column: a PHP-serialized value too, as Gravity
 // Forms wrote display_meta that way before version 1.8, and still reads it
-// (R-021); and a value with a number at a field that a rule names, which
-// stays, as a number holds no address and no name (Q-022 AC-01).
-// Everywhere else, both are unreadable, but for a whole number under
-// filler-or-id.
+// (R-021); and a value with a number at a field whose rule finds nothing
+// to replace in one (email-list, emails-in-text, sender-name, or keep),
+// which stays (Q-022 AC-01). Everywhere else, both are unreadable, but for
+// a whole number under filler-or-id.
 var displayMetas = map[string]string{"gf_form_meta": "display_meta", "gf_form_revisions": "display_meta"}
 
 // IsDisplayMeta reports whether a column, compared without case, is one of
-// displayMetas.
+// displayMetas. For a table of a project's config with a longer suffix, ask
+// the pack table that it takes (Taken).
 func (t *Table) IsDisplayMeta(column string) bool {
 	c, ok := displayMetas[t.suffix]
 	return ok && c == strings.ToLower(column)

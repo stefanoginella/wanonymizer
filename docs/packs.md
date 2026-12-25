@@ -263,7 +263,8 @@ kept and swept with its name, or emptied with `--strict`, except in a
 `PRIMARY KEY` or `UNIQUE` key: there each value gets a filler of its
 own, and the run stops when the column is not of a string type, a key
 holds a prefix of it, or it is too short for a free filler (see
-[The sweep](sweep.md)). A value that a rule keeps is still swept.
+[The sweep](sweep.md)). A value that a rule keeps is still swept, but for
+the few that the start of that page lists.
 
 ## The pack format
 
@@ -302,7 +303,7 @@ Every rule but `remove` leaves an empty or NULL value as it is.
 
 | Rule | The value becomes |
 |---|---|
-| `keep` | itself; it is still swept |
+| `keep` | itself; it is still swept, but in a form definition, and for a plain amount in a field where the visitor enters a price (see [Form plugins](#form-plugins-forms)) |
 | `empty` | `''` |
 | `login` | a new unique login, the same for the same original in the run |
 | `slug` | the slug of the new login |
@@ -324,7 +325,7 @@ Every rule but `remove` leaves an empty or NULL value as it is.
 | `company` | `Example Company` |
 | `city` | kept when a tax rate of the shop names it, else a fixed city such as `Example City`; needs its address |
 | `postcode` | kept when a tax or shipping rule names it, else drawn again in its shape, so that it still matches the same rules; needs its address |
-| `email-or-id` | a value of only digits (a user ID) kept, else as `email` |
+| `email-or-id` | a value of only digits (a user ID) kept, not swept, else as `email` |
 | `filler-or-id` | a value of only digits (an ID) kept, not swept, else as `filler`. In a field of a serialized or JSON value, a number written in digits only, such as `6`, is an ID too and stays; any other number there, such as `-6`, `6.5`, or `6e2`, makes the value unreadable (see [Values inside serialized and JSON data](#values-inside-serialized-and-json-data)) |
 | `id-email` | a `<digits>:` start kept, the rest as `email` |
 | `email-list` | each address of a list separated by commas as `email`, the commas and spaces kept; a part that is a form plugin's merge tag (`{admin_email}`, `[your-email]`) or a field ID of only digits is no address and stays as it is |
@@ -429,22 +430,28 @@ another shape than the rule expects, is emptied, and the report counts
 it. A number is such a shape: a rule expects a string, so a number in a
 ruled field makes the whole value unreadable, with every rule but
 `empty-all`. There are two exceptions: a number written in digits only
-stays under `filler-or-id`, and every number stays in the two
-`display_meta` columns below. On a recursive path, a number is read on, as
-said above. The fields that no rule names are swept with their names, unless
+stays under `filler-or-id`, and every number stays under four rules in
+the two `display_meta` columns below. On a recursive path, a number is
+read on, as said above. The fields that no rule names are swept with their names, unless
 `sweep: false` keeps them, and a field ruled `keep` is swept too. In
-the value column of a definitions block, no field is swept (see
-[Form plugins](#form-plugins-forms)).
+the value column of a definitions block, only email addresses are swept,
+and only in some of its fields (see [Form plugins](#form-plugins-forms)).
 
 A PHP-serialized value under `json` cannot be read, nor a JSON value
 under `serialized`. One column is an exception, in two tables:
 `display_meta` of `gf_form_meta` and of `gf_form_revisions`. Old
 versions of Gravity Forms wrote it as PHP-serialized data, so its
 `json` rules, those of the built-in pack and of a config, read both
-forms, with the same paths. In these two columns, a number in a ruled
-field stays, whatever the rule, as it holds no address and no name: it
-does not make the form definition unreadable. A number where a path goes
-on to a deeper level still does.
+forms, with the same paths. This holds also for a config table of a
+longer suffix that takes one of these tables, such as `wp_gf_form_meta`.
+Under latin1, the lengths of the strings in the serialized form can count
+the bytes of the dump or the UTF-8 bytes, and the run keeps their count.
+In these two columns, a number stays in a field ruled `email-list`,
+`emails-in-text`, `sender-name`, or `keep`, as it holds nothing that
+these rules replace: it does not make the form definition unreadable.
+Under every other rule, also one of a config, a number makes the value
+unreadable, as in every other column. So does a number where a path goes
+on to a deeper level.
 
 ```yaml wanonymizer.yaml
 format: 1
@@ -734,7 +741,7 @@ What each reader reads, and what it calls a field's type and input:
 
 | Reader | Definitions | Entries | Type and input |
 |---|---|---|---|
-| `gravity-forms` | `display_meta` of `gf_form_meta`, by `form` | the keys of `gf_entry_meta`, by `form` and `entry`: a key `N` or `N.k` is field N, input k, and a key of 128 hex digits is a file's `{path, url, file_name}` row, of the type `fileupload`, whose key, the SHA-512 of its URL, becomes the SHA-512 of its new URL; the `submission` JSON of `gf_draft_submissions` (an input ID under `submitted_values` or `partial_entry`, or under `submitted_values` a field ID whose object holds its inputs); and the submitter of each `gf_entry` | the field's `type`; the input is the part of the input ID after the dot (`3` of `1.3`); a non-empty value of a choice field that is no choice of its field (neither the `value` nor the `text` of a choice in the field's `choices`, both sides with the spaces at their ends trimmed, and each also with its HTML entities such as `&amp;` decoded, as Gravity Forms compares them), such as a typed Other answer of a `radio` field, has the input `other` in place of the one of its input ID, where the type's map names `other` (see below). The choice fields are `radio`, `select`, `multiselect`, and `checkbox`, and a `product`, `option`, `shipping`, or `quantity` field whose `inputType` is `select`, `radio`, or `checkbox`, or that has a list of choices and no `inputType`; such a field with another `inputType` is none, and one of these with no choices in the form has no choice, so each of its values is none. A `product` field whose `inputType` is `price`, where the visitor enters the price, has no choices, but a non-empty value of it that is no plain amount has the input `other` too, where the type's map names `other`; a plain amount has the input of its input ID, and where that rule is `keep`, it is not swept. A plain amount is one number of at most 9 digits before the decimal mark and at most 2 decimals, with or without thousands marks, alone or with one currency symbol or code of Gravity Forms' own list or one Unicode currency sign, its spaces and HTML entities read as those of a choice (see [What a run changes with the form plugins](forms.md)). In a `name` field, the prefix (the input `2`) is compared in the same way with the choices of the field's own list of prefixes, which its `inputs` hold: a prefix that is none of them, and each prefix of a field without such a list, has the input `other`, where the type's map names `other`; and so has each suffix (the input `8`), which is always typed text. The other inputs of a `name` field, and a name with no input, never have the input `other`. In a `product`, `option`, or `shipping` field, not in the others, a choice with a price after it, `value\|10.5`, is a choice too: the price is a plain number, with no currency symbol and no thousands separator, and is not compared with the choice's. A `multiselect` value whose choices are joined by commas is a choice when all of it is made of choices, else all of it has the input `other`; in a JSON list that holds strings only, each string is decided alone. In a dump whose charset is neither UTF-8 nor latin1, a value with a non-ASCII character that is not written as JSON is no choice. The choices come only from the form's current `display_meta`, not from `gf_form_revisions`, so in an older entry the stored value of a choice that was later renamed or removed has the input `other` too, and so has each value of a list that a plugin fills at page load, as no dump holds that list |
+| `gravity-forms` | `display_meta` of `gf_form_meta`, by `form` | the keys of `gf_entry_meta`, by `form` and `entry`: a key `N` or `N.k` is field N, input k, and a key of 128 hex digits is a file's `{path, url, file_name}` row, of the type `fileupload`, whose key, the SHA-512 of its URL, becomes the SHA-512 of its new URL; the `submission` JSON of `gf_draft_submissions` (an input ID under `submitted_values` or `partial_entry`, or under `submitted_values` a field ID whose object holds its inputs); and the submitter of each `gf_entry` | the field's `type`; the input is the part of the input ID after the dot (`3` of `1.3`); a non-empty value of a choice field that is no choice of its field (neither the `value` nor the `text` of a choice in the field's `choices`, both sides with the spaces at their ends trimmed, and each also with its HTML entities such as `&amp;` decoded, as Gravity Forms compares them), such as a typed Other answer of a `radio` field, has the input `other` in place of the one of its input ID, where the type's map names `other` (see below). The choice fields are `radio`, `select`, `multiselect`, and `checkbox`, and a `product`, `option`, `shipping`, or `quantity` field whose `inputType` is `select`, `radio`, or `checkbox`, or that has a list of choices and no `inputType`; such a field with another `inputType` is none, and one of these with no choices in the form has no choice, so each of its values is none. A `product` field whose `inputType` is `price`, where the visitor enters the price, has no choices, but a non-empty value of it that is no plain amount has the input `other` too, where the type's map names `other`; a plain amount has the input of its input ID. Where the rule of that input is `keep`, the amount is not swept when the type's map also names `other`, and it is swept when the map does not. A plain amount is one number of at most 9 digits before the decimal mark and at most 2 decimals, with or without thousands marks, alone or with one currency symbol or code of Gravity Forms' own list or one Unicode currency sign, its spaces and HTML entities read as those of a choice (see [What a run changes with the form plugins](forms.md)). In a `name` field, the prefix (the input `2`) is compared in the same way with the choices of the field's own list of prefixes, which its `inputs` hold: a prefix that is none of them, and each prefix of a field without such a list, has the input `other`, where the type's map names `other`; and so has each suffix (the input `8`), which is always typed text. The other inputs of a `name` field, and a name with no input, never have the input `other`. In a `product`, `option`, or `shipping` field, not in the others, a choice with a price after it, `value\|10.5`, is a choice too: the price is a plain number, with no currency symbol and no thousands separator, and is not compared with the choice's. A `multiselect` value whose choices are joined by commas is a choice when all of it is made of choices, else all of it has the input `other`; in a JSON list that holds strings only, each string is decided alone. In a dump whose charset is neither UTF-8 nor latin1, a value with a non-ASCII character that is not written as JSON is no choice. The choices come only from the form's current `display_meta`, not from `gf_form_revisions`, so in an older entry the stored value of a choice that was later renamed or removed has the input `other` too, and so has each value of a list that a plugin fills at page load, as no dump holds that list |
 | `ninja-forms` | a row of `nf3_fields` (`field` its ID, `value` its type), and a repeater's `fields` setting in `nf3_field_meta` (`field` the repeater's ID; the pack reads every key of `nf3_field_meta`, so each setting is kept byte for byte) | the postmeta keys `_field_<digits>` of a submission (`nf_sub` post) | the type of `nf3_fields`, of a repeater's child in its repeater's setting; no input |
 | `fluent-forms` | `form_fields` of `fluentform_forms`, by `form` | the `response` JSON of `fluentform_submissions` and of the drafts, and the rows of `fluentform_entry_details` (`field`, `input`), by `form` | the field's `element`; the input is the sub-field name (`first_name`, `address_line_1`) |
 | `contact-form-7` | the form tags of the `_form` key of each contact form (`wpcf7_contact_form` post) in postmeta, one table of tag names per site | Flamingo's postmeta keys `_field_<name>` of a message (`flamingo_inbound` post), and the values by name of its `_fields` key, which an older Flamingo kept | the tag's type without its `*` (`text`, `email`, `tel`); the input is the value of its `autocomplete:` option (`name` in `[text* your-name autocomplete:name]`); a non-empty value of a `checkbox`, `radio`, or `select` tag that is no choice of its tag has the input `other`, where the type's map names `other` (see below). The choices are the quoted values of every tag of that name on the site, also beside a `data:` option, each the part after its first `\|` or the whole value, with the spaces at its ends trimmed, its HTML entities as the tag writes them, and its backslashes with or without the removal that WordPress makes when it saves a message. In a serialized list of strings, as Flamingo stores the value, each string is decided alone. So the choice with the typed text of a `free_text` tag has the input `other`, and so do the stored value of a choice that was later renamed or removed, and each value of a `data:` list that a plugin fills at page load, as no dump holds that list. Two tags of one name with two types or two `autocomplete:` options give the name no known type, but a value that is a choice of one of them has that tag's type and input when each of them is a `checkbox`, `radio`, or `select` tag |
@@ -772,10 +779,14 @@ map that does not name `other`, such as `checkbox: {"2": empty, "*":
 keep}`, does not tell a choice from another value: a value that is no
 choice then takes the rule of its own input, and `*` alone does not rule
 it as `other`. So a `types` map that you copied from an older version of
-a pack, where the choice types are `keep`, keeps every value of these
-fields, also the text that a visitor typed. Add `other` to each choice
-type of such a map, and to `name`, whose map there keeps the inputs `2`
-and `8`.
+a pack can keep text that a visitor typed. Check two things in such a map:
+
+- The choice types. In a map copied from version 0.3.1 or older, they are
+  `keep`, which keeps every value of these fields. Add `other` to each
+  choice type that is a plain `keep`.
+- The type `name` of Gravity Forms. In a map copied from version 0.7.0 or
+  older, it keeps the inputs `2` and `8`, so every typed prefix and suffix
+  stays, whatever the choice types are. Add `other` to `name`.
 
 A value of a type that the block does not map, of an input that its
 type's map does not name and has no `*` for, of a field that its form's
@@ -799,13 +810,33 @@ type: filler, counted. The same holds for a `_field_` key of a post whose type t
 does not know (see `post_types`).
 
 The rows or keys of a definitions block are kept byte for byte, not
-swept, also with `--strict`. One part can change: the fields that
-`json:` rules of its `value` column name, as the Gravity Forms pack
-names the copies of the notifications in `display_meta`. Every other
-byte of the definition stays, also with `sweep: true`: a field ruled
-`keep`, and the rest of a text ruled `emails-in-text`, are not swept
-there. A definition that these rules cannot read is emptied, and the
-report counts it. The run types the entries by the original definition.
+swept, also with `--strict`. Two parts can change:
+
+- the fields that `json:` rules of its `value` column name, as the Gravity
+  Forms pack names the copies of the notifications in `display_meta`;
+- the email addresses in the rest of each top-level property that such a
+  rule names. A rule names the property that the first part of its path
+  fits: `fields.*.defaultValue` names `fields`; a first part that is a
+  pattern, such as `field*`, names each property that fits it, and a first
+  part `*` names every property.
+  Each address there gets the replacement of the sweep, under any key and
+  in a property name too, and an address at a reserved domain or on the
+  never list stays. Nothing else there is swept: no phone number, IP
+  address, or token, and no name hint applies.
+
+So a config rule for one field also changes its surroundings: with
+`fields.*.defaultValue: filler`, the default values become filler, and
+the email addresses in the rest of `fields`, such as in a label or a
+description, are replaced too. A recursive path (`**.defaultValue`) names
+no top-level property, so it changes only the fields that it names, and
+with `sweep: false` beside `json:` only the ruled fields change.
+
+Every other byte of the definition stays, also with `sweep: true`: a
+field ruled `keep`, and the rest of a text ruled `emails-in-text`, are
+not swept there. A definition that these rules cannot read is emptied,
+and the report counts it. The report lists the column under its swept
+columns with the definitions in which such an address was replaced, if
+any. The run types the entries by the original definition.
 An entries block that reads no value (no
 `value` or `keys`) names `entry` and `user`, or `entry` and `payment`.
 With `user`, it gives the submitter of each entry to the blocks of its
@@ -1123,7 +1154,8 @@ built-in rule replaced by the config: comments column comment_agent
 built-in rule replaced by the config: options key blogdescription
 ```
 
-A value that a config rule keeps is still swept.
+A value that a config rule keeps is still swept, but for the few that
+[The sweep](sweep.md#the-sweep) lists.
 
 ## Taking a built-in table whole
 
@@ -1687,7 +1719,9 @@ filler; an address with its
 country and state kept, `1 Example Street`, `Example City`, and a
 postcode drawn again valid for its country; free text, and a value of
 no known type, filler; a file's URL or name `file-url`; choices,
-numbers, and dates kept and swept, except a value of a Gravity Forms
+numbers, and dates kept and swept, except a price that the visitor enters
+in a Gravity Forms field, which is kept and not swept when it is a plain
+amount and becomes filler when it is not, and a value of a Gravity Forms
 choice field or of a Contact Form 7 `checkbox`, `radio`, or `select` tag
 that is no choice of its field, which becomes filler (whole, but in a
 list of strings, where only the strings that are no choice do), and each
@@ -1705,9 +1739,13 @@ In short:
   secrets, the license key, the site secret, and the add-ons' secrets
   (an encrypted settings value whole); removes the rows that copy an
   entry's values (`gform_product_info_*` and `payment_element_order`);
+  turns the names, descriptions, and option texts of the items and
+  discounts in `submission_data`, its coupon codes (`filler-or-id`), and
+  the names and descriptions of the items in `order_data` into filler;
   replaces the notifications' literal addresses (`email-list`, merge
   tags kept), the sender's name, and the addresses inside a confirmation message (`emails-in-text`),
-  and the same in the copies of both inside `display_meta`; turns a
+  and the same in the copies of both inside `display_meta`, with each
+  other email address in these copies; turns a
   staff note into filler; and keeps every other byte of the definitions,
   and the payment tables and gateway IDs.
 - WPForms: it rules a Pro entry's `fields` JSON by each field's own

@@ -14,9 +14,10 @@ file with a comment that says why for each rule. They load after the
 packs of the WooCommerce extensions, add their rules to the core
 tables (postmeta, posts, options, and sitemeta), and rule the tables of
 their own. As the other packs, a pack reads no plugin list, an empty or
-NULL value stays as it is, a value that a rule keeps is still swept,
-and a table, key, or field that no rule names is swept, or removed or
-emptied with `--strict`.
+NULL value stays as it is, a value that a rule keeps is still swept, but
+for the few that [The sweep](sweep.md#the-sweep) lists, such as a plain
+amount in a visitor's price field, and a table, key, or field that no
+rule names is swept, or removed or emptied with `--strict`.
 
 Each pack was written from one version of its plugin and the sources
 below. A later version may store data under keys that the pack does
@@ -98,7 +99,9 @@ a merge tag there such as `{site_name}` too. A text that a site admin
 types, such as a confirmation message or a Contact Form 7 mail's
 `Name <address>` sender and headers, keeps every byte but its email
 addresses, which get the run's email, and is swept. The subject and the
-message of a notification are kept, and swept.
+message of a notification are kept, and swept. In the copies of the
+notifications in Gravity Forms' `display_meta`, only their email
+addresses are swept (see [Gravity Forms](#gravity-forms)).
 
 Logs and queued tasks that copy a whole submission as text keep their
 rows and IDs with their text emptied: no rule can read a `print_r`
@@ -116,15 +119,15 @@ real recipient from the copy.
 | `gf_entry`: the form, post, and user IDs, statuses, dates, and the payment amount, status, method, and transaction ID | kept |
 | `gf_entry_notes` | a note of the type `user` (by staff) filler, and its `user_name` a name; a note by Gravity Forms or an add-on kept, and swept |
 | `gf_draft_submissions` (Save and Continue) | the resume token `uuid`, the table's primary key, which opens the draft, a new token of the same 32 hex digits, one per draft (the hash rule); the page URL (`source_url`), which holds the token of a resumed draft (`?gf_token=`), without its query and fragment (the `file-url` rule: a URL that ends in `/` kept, a last path part a new name); `email` and `ip` by their kinds; the `submission` JSON by its fields' types (`submitted_values` by input ID, a multi-input field's inputs inside its field ID), its `partial_entry` IP by the IP rule, its browser string emptied, and its page URL as `source_url` is; the original file names of its uploads (`uploaded_filename`) new names |
-| `submission_data` and `order_data` in entry meta (the Stripe and PayPal Checkout add-ons) | the payer's names, email, phone, and address by their kinds; the card's number, expiry, security code, and name emptied; the PayPal order, payer, and capture IDs kept, and swept. In the `line_items` and `discounts` of `submission_data`, each name, description, and option text filler of its byte length; an `id` of only digits, a field ID or a coupon's code of only digits, kept, not swept, and any other `id`, which holds a coupon's code, filler of its byte length (the `filler-or-id` rule); the amounts and the quantities kept, and swept |
+| `submission_data` and `order_data` in entry meta (the Stripe and PayPal Checkout add-ons) | the payer's names, email, phone, and address by their kinds; the card's number, expiry, security code, and name emptied; the PayPal order, payer, and capture IDs kept, and swept. In the `line_items` and `discounts` of `submission_data`, each name, description, and option text filler of its byte length; an `id` of only digits, a field ID or a coupon's code of only digits, kept, not swept, and any other `id`, which holds a coupon's code, filler of its byte length (the `filler-or-id` rule); the amounts and the quantities kept, and swept. In the `items` of each purchase unit of `order_data`, which copy the names of products and options, each `name` and `description` filler of its byte length. The run cannot read a value with a number in the place of a text that becomes filler, or with an `id` that is a negative or a decimal number: the whole value of the row is emptied, and counted as unreadable |
 | `gform_product_info_*` in entry meta, the product summary, a copy of the names of products and options and of the prices | the row removed, and named in the report. When the row is missing, Gravity Forms builds the summary again from the entry and the current form, so a label or a price that changed after the entry shows as it is now |
 | `payment_element_order` in entry meta (the Stripe add-on), a copy of the whole entry | the row removed, and named in the report. The row exists only for a subscription whose payment was pending, and the add-on does not build it again, so a later payment event of the copy finds no such row |
 | `userregistration_password` in entry meta, a plain-text password | emptied |
 | `feed_<id>_status` in entry meta | each run's message and data emptied; its time, status, and code kept |
 | the Stripe customer, checkout session, intent, and subscription IDs in entry meta, and the payment tables `gf_addon_payment_transaction` and `gf_addon_payment_callback` | kept |
-| `display_meta` of `gf_form_meta`, the form's fields | kept byte for byte, not swept, but for the copies of the notifications and confirmations that it can hold (`notifications`, `confirmations`, and the older `notification`, `autoResponder`, and `confirmation`). In a copy, each address of the recipients and the sender, and each email address in a name, a subject, a message, a confirmation's URL and query string, and the value of a routing or conditional logic rule, gets the replacement that it gets in the `notifications` column, and `fromName` a name; the rest of the copy stays, not swept. The run reads these copies in JSON and in the PHP-serialized data of an old version. A number in the place of an address, a name, or a text stays. A `display_meta` that the run cannot read, such as a cut one, is emptied, and counted as unreadable |
+| `display_meta` of `gf_form_meta`, the form's fields | kept byte for byte, not swept, but for the copies of the notifications and confirmations that it can hold (`notifications`, `confirmations`, and the older `notification`, `autoResponder`, and `confirmation`). In a copy, each address of the recipients and the sender gets the replacement that it gets in the `notifications` column, `fromName` a name, and each email address in a confirmation's message a new one. In the rest of these five properties, under any key, also one that an add-on writes, each email address gets the replacement of the sweep, as in the columns `notifications` and `confirmations`: an address at a reserved domain such as `example.com`, or on the never list, stays. Nothing else in a copy is swept, so a phone number in a message stays there, while the column gets a new one. The run reads these copies in JSON and in the PHP-serialized data of an old version, also under latin1, where its string lengths can count the bytes of the dump or the UTF-8 bytes. A number in the place of an address, a name, or a text stays. A `display_meta` that the run cannot read, such as a cut one, is emptied, and counted as unreadable |
 | `notifications` and `confirmations` of `gf_form_meta` | the addresses of `to`, `toEmail`, `cc`, `bcc`, `from`, `replyTo`, and each routing rule's `email` replaced, their merge tags kept; `fromName` a name; a confirmation message's email addresses replaced; the rest kept, and swept |
-| `display_meta` of `gf_form_revisions`, the older versions of a form | the copies as in `gf_form_meta`; the rest kept, and swept; one that the run cannot read emptied, and counted as unreadable |
+| `display_meta` of `gf_form_revisions`, the older versions of a form | the recipients, senders, and confirmation messages of the copies as in `gf_form_meta`; the rest, also of a copy, kept, and swept; one that the run cannot read emptied, and counted as unreadable |
 | `gf_addon_feed` (the add-ons' feeds and field mappings) | kept, and swept |
 | `gf_rest_api_keys` | the key's hash, the secret, and the nonces emptied, so no client can sign a request to the copy; the user, description, and last seven characters of the key kept |
 | options: the license key (`rg_gforms_key`, also in sitemeta, and the setup wizard's copy), `gf_site_secret`, the reCAPTCHA private key, and the secrets of the reCAPTCHA, Web API, Stripe, Mailchimp, and PayPal Checkout add-ons | emptied; the site keys, public and publishable keys, account IDs, and modes kept, and swept. An add-on's settings that Gravity Forms encrypts (with `GF_ENCRYPTION_KEY`) cannot be read: emptied whole, and counted as unreadable |
@@ -232,7 +235,9 @@ and can still point to a person together with other records:
 
 - The form definitions keep every byte, not swept, but for the email
   addresses and sender names in the copies of the notifications and
-  confirmations in Gravity Forms' `display_meta`: a default value or
+  confirmations in Gravity Forms' `display_meta`. Any other personal
+  data in these copies, such as a phone number in a message, stays. Also
+  in every definition, a default value or
   a text that a site admin typed into a form, such as Gravity Forms'
   `defaultValue`, a Contact Form 7 tag's default in `_form`, a Ninja
   Forms field's `default` or any other field setting, a WPForms

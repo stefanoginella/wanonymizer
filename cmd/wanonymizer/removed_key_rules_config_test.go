@@ -69,3 +69,36 @@ tables:
 		}
 	}
 }
+
+// Q-022.AC-02 (D-10; risk: an original value appears in the report): a
+// config entries block that reads every key of postmeta, but only of some
+// post types, makes it no entry table, as it holds the keys of other posts
+// too: the reports count the rows that a rule removed, and name no rule.
+func TestAnEntriesBlockWithPostTypesNamesNoRemovedKey(t *testing.T) {
+	cfg := writeFile(t, t.TempDir(), "wanonymizer.yaml", []byte(`format: 1
+tables:
+  - suffix: postmeta
+    keys:
+      rules:
+        kcnry_removed_*: remove
+    forms:
+      - role: entries
+        reader: contact-form-7
+        entry: post_id
+        keys: ["*"]
+        post_types: [flamingo_inbound]
+        types:
+          text: filler
+`))
+	dump := formsDumpOf(t, [][2]string{{"wp_postmeta", "(1,1,'kcnry_removed_1','a')"}})
+	r, raw := wooRun(t, dump, testutil.Realistic, testutil.FileInput, "config removed key post types", "--config", cfg)
+	mustExit(t, r, 0)
+	tables := decodeReport(t, raw).KeyTables
+	i := slices.IndexFunc(tables, func(k jsonKeyTable) bool { return k.Name == "wp_postmeta" })
+	if i < 0 || tables[i].RowsRemovedByRule != 1 || tables[i].KeysRemovedByRule != nil {
+		t.Errorf("key_tables = %+v, want wp_postmeta with 1 row removed by a rule and no name of a rule", tables)
+	}
+	if block := keyTableBlock(t, r.stderr, "wp_postmeta"); strings.Contains(block, "keys removed by a rule") {
+		t.Errorf("the text report names a removed rule of wp_postmeta:\n%s", block)
+	}
+}

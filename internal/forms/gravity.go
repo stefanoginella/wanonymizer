@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/stefanoginella/wanonymizer/internal/rewrite"
 	"github.com/stefanoginella/wanonymizer/packs"
 )
 
@@ -84,12 +85,21 @@ var gfAmount = regexp.MustCompile(`^(?:(?:` + gfCurrency + ` ?)?` + gfNumber +
 // are input IDs (R-011, forms_model.php:4290-4310).
 var gfDraftKeys = map[string]bool{"submitted_values": true, "partial_entry": true}
 
-// readGravity reads a form's display_meta JSON: each field of its
+// readGravity reads a form's display_meta, JSON or, as a Gravity Forms
+// version before 1.8 wrote it, PHP-serialized data (R-021), which it reads
+// as the JSON of the same form (rewrite.ToJSON): each field of its
 // fields list, and of a nested fields list (a repeater's), by its id; a
 // choice field (gfHasChoices) with its choices (gravityChoices), a price
 // that the visitor enters (gfIsPrice) as a Price with no choice, and a
 // name field with its prefixes (gravityPrefixes).
 func readGravity(value []byte) ([]Field, error) {
+	if rewrite.LooksSerialized(value) {
+		v, err := rewrite.ToJSON(value)
+		if err != nil {
+			return nil, errNotJSON
+		}
+		value = v
+	}
 	form := object(value)
 	if form == nil {
 		return nil, errNotJSON

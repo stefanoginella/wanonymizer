@@ -43,3 +43,21 @@ func TestLookupTellsAPlainAmountInAVisitorsPriceField(t *testing.T) {
 		runLookups(t, table, []lookupCase{{tc.name, "1", forms.Where{Key: "3", Value: tc.value, Alt: tc.alt}, want, forms.Found}})
 	}
 }
+
+// Q-022.AC-04 (D-03; Q-022 F-16): an amount with each currency code of
+// Gravity Forms 3.2.3.1 (R-021, currency.php) is a plain amount, and one
+// with another code is none.
+func TestLookupKnowsEachCurrencyCodeOfGravityForms(t *testing.T) {
+	table := forms.NewTable(packs.GravityForms)
+	table.Add("1", mustRead(t, packs.GravityForms, forms.Definition{Value: []byte(
+		`{"fields":[{"type":"product","inputType":"price","id":3}]}`)}))
+	for _, code := range []string{
+		"AUD", "BRL", "CAD", "CHF", "CZK", "DKK", "EUR", "GBP", "HKD", "HUF", "ILS", "JPY", "MXN", "MYR", "NOK", "NZD", "PHP", "PLN",
+		"RUB", "SEK", "SGD", "THB", "TWD", "USD", "ZAR",
+	} {
+		runLookups(t, table, []lookupCase{{code, "1", forms.Where{Key: "3", Value: "25.00 " + code},
+			forms.Field{Key: "3", Type: "product", Amount: true}, forms.Found}})
+	}
+	runLookups(t, table, []lookupCase{{"another code", "1", forms.Where{Key: "3", Value: "25.00 ANN"},
+		forms.Field{Key: "3", Type: "product", Input: forms.OtherInput}, forms.Found}})
+}

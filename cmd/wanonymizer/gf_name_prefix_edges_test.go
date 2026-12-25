@@ -24,8 +24,8 @@ func TestATypedGravityFormsPrefixOrSuffixThatReadsAsDataBecomesFillerWhole(t *te
 }
 
 // Q-022.AC-05 (Q-008 D-04): a project config whose types map does not name
-// the input other for name keeps the prefix and the suffix that it keeps
-// today, typed or not.
+// the input other for name keeps a typed prefix and a typed suffix, as its
+// rules of their own inputs say.
 func TestAConfigWithoutTheInputOtherKeepsATypedPrefixAndSuffix(t *testing.T) {
 	cfg := writeFile(t, t.TempDir(), "wanonymizer.yaml", []byte(`format: 1
 tables:

@@ -99,7 +99,7 @@ func RewriteJSONWith(value []byte, rules []Rule, v Visitor) ([]byte, error) {
 	if err := s.top(); err != nil {
 		return nil, err
 	}
-	s = &jsonScan{src: value, visit: v.Leaf, visitASCII: v.LeafASCII, key: v.Key}
+	s = &jsonScan{src: value, visit: v.Leaf, visitASCII: v.LeafASCII, key: v.Key, ruled: v.Ruled, unvisited: v.Ruled}
 	s.setRules(rules)
 	s.walk = v.Leaf != nil || v.LeafASCII != nil || len(s.rules) > 0
 	if err := s.top(); err != nil {
@@ -134,7 +134,10 @@ type jsonScan struct {
 	visit      func(path []string, old []byte) []byte
 	visitASCII func(path []string, old []byte, style JSONStyle) ([]byte, bool)
 	key        func(old []byte) []byte
-	edits      []jsonEdit
+	// ruled: only the elements of the top level that a rule's path enters
+	// are visited (Visitor.Ruled); unvisited: the scan is not inside one.
+	ruled, unvisited bool
+	edits            []jsonEdit
 	// rules are the rules with a Replace, parts their paths split at ".",
 	// and states the state of each at the top: at the first part. A
 	// recursive rule (**.name) has no state at the top: recs are their
@@ -235,8 +238,7 @@ func (s *jsonScan) enterItem(states []state, array bool, name string, index int)
 				return nil, unreadable("a ruled list element in an object", s.pos)
 			}
 			next = append(next, state{rule: st.rule, part: st.part + 1})
-		case array && parts[st.part] == strconv.Itoa(index), !array && parts[st.part] == name,
-			!array && namePattern(parts[st.part]) && nameMatch(parts[st.part], name):
+		case array && parts[st.part] == strconv.Itoa(index), !array && partNames(parts[st.part], name, false):
 			next = append(next, state{rule: st.rule, part: st.part + 1})
 		}
 	}
@@ -410,7 +412,7 @@ func (s *jsonScan) object(path []string, states []state) error {
 		if s.walk || len(states) > 0 || len(s.recs) > 0 {
 			old = s.decode(key)
 			name = string(old)
-			if s.walk && s.key != nil {
+			if s.walk && s.key != nil && !s.unvisited {
 				k, edit := levelKey{old: old}, -1
 				if nk := s.key(old); !bytes.Equal(nk, old) {
 					// Its text comes once the object's keys are settled.
@@ -429,9 +431,15 @@ func (s *jsonScan) object(path []string, states []state) error {
 		if err != nil {
 			return err
 		}
+		if s.ruled && s.depth == 1 {
+			s.unvisited = len(next) == 0
+		}
 		next = s.recursive(next, old)
 		if err := s.itemValue(append(path[:len(path):len(path)], name), next, name); err != nil {
 			return err
+		}
+		if s.ruled && s.depth == 1 {
+			s.unvisited = true
 		}
 		done, err := s.next('}')
 		if err != nil {
@@ -490,6 +498,9 @@ func (s *jsonScan) array(path []string, states []state) error {
 		next, err := s.enterItem(states, true, "", i)
 		if err != nil {
 			return err
+		}
+		if s.ruled && s.depth == 1 {
+			s.unvisited = len(next) == 0
 		}
 		key := ""
 		if s.wantKeys {
@@ -708,7 +719,7 @@ func (s *jsonScan) decode(t jsonString) []byte {
 // when it changes: with \u for each character from U+0080 when the old
 // string has one, or when visitASCII asks for it.
 func (s *jsonScan) leaf(path []string, t jsonString) {
-	if s.visit == nil && s.visitASCII == nil {
+	if s.visit == nil && s.visitASCII == nil || s.unvisited {
 		return // rules only
 	}
 	old := s.decode(t)

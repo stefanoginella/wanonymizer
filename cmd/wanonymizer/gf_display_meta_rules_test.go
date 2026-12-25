@@ -7,10 +7,10 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
 )
 
-// gfCopyTextsJSON and gfCopyTextsPHP are a display_meta whose copies
-// hold an address in each text that is no recipient, no sender, and no
-// message: the places that gfCopiesJSON leaves without one.
-const gfCopyTextsJSON = `{"title":"Kcnry kcnry.title@kcnry-mail.it","notifications":{"5a1":{"name":"For rcnry.name@rcnry-mail.it, +1 201-555-0142",` +
+// gfCopyTextsForm is a display_meta whose copies hold an address in each
+// text that is no recipient, no sender, and no message: the places that
+// gfCopiesJSON leaves without one.
+const gfCopyTextsForm = `{"title":"Kcnry kcnry.title@kcnry-mail.it","notifications":{"5a1":{"name":"For rcnry.name@rcnry-mail.it, +1 201-555-0142",` +
 	`"routing":[{"fieldId":"3","operator":"is","value":"rcnry.value@rcnry-mail.it","email":""}],` +
 	`"conditionalLogic":{"actionType":"show","rules":[{"fieldId":"3","operator":"is","value":"rcnry.rule@rcnry-mail.it"}]}}},` +
 	`"confirmations":{"5a2":{"name":"rcnry.cname@rcnry-mail.it","url":"https:\/\/kcnry-forms.test\/?to=rcnry.url@rcnry-mail.it","pageId":7,` +
@@ -19,49 +19,93 @@ const gfCopyTextsJSON = `{"title":"Kcnry kcnry.title@kcnry-mail.it","notificatio
 	`"autoResponder":{"subject":"rcnry.asubject@rcnry-mail.it"},` +
 	`"confirmation":{"url":"https:\/\/kcnry-forms.test\/?to=rcnry.ourl@rcnry-mail.it","queryString":"to=rcnry.oquery@rcnry-mail.it"}}`
 
-func gfCopyTextsPHP() string {
-	one := func(k, v string) string { return phpArr([]phpElem{{k, phpStr(v)}}) }
+// gfCopyTextsJSON is gfCopyTextsForm with each text as re writes it.
+func gfCopyTextsJSON(re *strings.Replacer) string { return re.Replace(gfCopyTextsForm) }
+
+// gfCopyTextsPHP is gfCopyTextsJSON as an old Gravity Forms version
+// serialized a form, each string with its byte length.
+func gfCopyTextsPHP(re *strings.Replacer) string {
+	s := func(k, v string) phpElem { return phpElem{k, phpStr(re.Replace(v))} }
+	one := func(k, v string) string { return phpArr([]phpElem{s(k, v)}) }
 	rules := func(v string) phpElem {
 		return phpElem{"conditionalLogic", phpArr([]phpElem{{"rules", gfPHPList(one("value", v))}})}
 	}
 	return phpArr([]phpElem{
-		{"title", phpStr("Kcnry kcnry.title@kcnry-mail.it")},
-		{"notifications", phpArr([]phpElem{{"5a1", phpArr([]phpElem{{"name", phpStr("For rcnry.name@rcnry-mail.it, +1 201-555-0142")},
+		s("title", "Kcnry kcnry.title@kcnry-mail.it"),
+		{"notifications", phpArr([]phpElem{{"5a1", phpArr([]phpElem{s("name", "For rcnry.name@rcnry-mail.it, +1 201-555-0142"),
 			{"routing", gfPHPList(one("value", "rcnry.value@rcnry-mail.it"))}, rules("rcnry.rule@rcnry-mail.it")})}})},
-		{"confirmations", phpArr([]phpElem{{"5a2", phpArr([]phpElem{{"name", phpStr("rcnry.cname@rcnry-mail.it")},
-			{"url", phpStr("https://kcnry-forms.test/?to=rcnry.url@rcnry-mail.it")}, {"pageId", "i:7;"}, rules("rcnry.crule@rcnry-mail.it")})}})},
-		{"notification", one("subject", "rcnry.osubject@rcnry-mail.it")},
-		{"confirmation", one("url", "https://kcnry-forms.test/?to=rcnry.ourl@rcnry-mail.it")},
+		{"confirmations", phpArr([]phpElem{{"5a2", phpArr([]phpElem{s("name", "rcnry.cname@rcnry-mail.it"),
+			s("url", "https://kcnry-forms.test/?to=rcnry.url@rcnry-mail.it"), {"pageId", "i:7;"}, rules("rcnry.crule@rcnry-mail.it")})}})},
+		{"notification", phpArr([]phpElem{s("subject", "rcnry.osubject@rcnry-mail.it"),
+			{"routing", gfPHPList(one("value", "rcnry.ovalue@rcnry-mail.it"))}})},
+		{"autoResponder", one("subject", "rcnry.asubject@rcnry-mail.it")},
+		{"confirmation", phpArr([]phpElem{s("url", "https://kcnry-forms.test/?to=rcnry.ourl@rcnry-mail.it"),
+			s("queryString", "to=rcnry.oquery@rcnry-mail.it")})},
 	})
 }
 
-// Q-022.AC-01 (risk: personal data stays in the output, P×I 9): an
-// address in any other text of a copy in display_meta is replaced too: a
-// name, the value of a routing or conditional logic rule, a
-// confirmation's URL, and the older keys' subject, URL, and query
-// string. In gf_form_meta the rest stays, a phone number in the same text
-// and an address outside the copies too. A PHP-serialized value in the
-// confirmations column, whose json: rules read JSON only, is emptied and
-// counted.
+// Q-022.AC-01 (Q-022 F-14; risk: personal data stays in the output, P×I 9):
+// an address in any other text of a copy in display_meta gets the
+// replacement that it gets in the notifications column: a name, the value
+// of a routing or conditional logic rule, a confirmation's URL, and the
+// older keys' subject, URL, and query string, in JSON and in
+// PHP-serialized data. In gf_form_meta every other byte stays, a phone
+// number in the same text and an address outside the copies too, and in
+// gf_form_revisions every other value, where the sweep finds nothing. A
+// PHP-serialized value in the confirmations column, whose json: rules read
+// JSON only, is emptied and counted.
 func TestEachTextOfADisplayMetaCopyHasItsAddressesReplaced(t *testing.T) {
-	php := gfCopyTextsPHP()
+	addresses := map[string]string{}
+	for _, at := range []string{"name", "value", "rule", "cname", "url", "crule", "osubject", "ovalue", "asubject", "ourl", "oquery"} {
+		addresses[at] = "rcnry." + at + "@rcnry-mail.it"
+	}
+	// texts writes each address as column, the notifications column of the
+	// output, holds it, or, with nil, as it is; swept leaves out what the
+	// sweep would change beside them.
+	texts := func(column map[string]string, swept bool) *strings.Replacer {
+		var pairs []string
+		if swept {
+			pairs = append(pairs, "kcnry.title@kcnry-mail.it", "title", "+1 201-555-0142", "phone")
+		}
+		for _, at := range sortedKeys(addresses) {
+			if column != nil {
+				pairs = append(pairs, addresses[at], column[at+"/to"])
+			}
+		}
+		return strings.NewReplacer(pairs...)
+	}
+	forms := []struct {
+		id, name string
+		form     func(*strings.Replacer) string
+	}{{"1", "JSON", gfCopyTextsJSON}, {"2", "PHP", gfCopyTextsPHP}}
+	var meta, revisions []string
+	for _, f := range forms {
+		confirmations := "{}"
+		if f.id == "2" {
+			confirmations = phpArr([]phpElem{{"message", phpStr("rcnry.other@rcnry-mail.it")}})
+		}
+		meta = append(meta, "("+f.id+","+sqlStr(f.form(texts(nil, false)))+",NULL,"+sqlStr(confirmations)+","+sqlStr(gfNotificationsOf(t, addresses))+")")
+		revisions = append(revisions, "("+f.id+","+f.id+","+sqlStr(f.form(texts(nil, true)))+",'2026-12-01 10:00:00')")
+	}
 	dump := formsDumpOf(t, [][2]string{
-		{"wp_gf_form_meta", "(1," + sqlStr(gfCopyTextsJSON) + ",NULL,'{}','{}'),(2," + sqlStr(php) + ",NULL," +
-			sqlStr(phpArr([]phpElem{{"message", phpStr("rcnry.other@rcnry-mail.it")}})) + ",'{}')"},
-		{"wp_gf_form_revisions", "(1,1," + sqlStr(gfCopyTextsJSON) + ",'2026-12-01 10:00:00'),(2,2," + sqlStr(php) + ",'2026-12-01 10:00:00')"},
+		{"wp_gf_form_meta", strings.Join(meta, ",")}, {"wp_gf_form_revisions", strings.Join(revisions, ",")},
 	})
 	for _, mode := range q008Modes {
 		t.Run(mode.name, func(t *testing.T) {
 			r, raw := wooRun(t, dump, testutil.Realistic, testutil.FileInput, "gf display_meta texts "+mode.name, mode.extra...)
 			mustExit(t, r, 0)
 			assertNoCopiedValue(t, r, raw)
-			for _, id := range []string{"1", "2"} {
-				got := wooRowByID(t, r.stdout, "wp_gf_form_meta", id)[1]
-				for _, kept := range []string{"Kcnry kcnry.title@kcnry-mail.it", ", +1 201-555-0142", "kcnry-forms.test"} {
-					if !strings.Contains(got, kept) {
-						t.Errorf("gf_form_meta %s display_meta lost %q: %q", id, kept, got)
-					}
+			column := jsonStrings(t, wooRowByID(t, r.stdout, "wp_gf_form_meta", "1")[4])
+			for _, at := range sortedKeys(addresses) {
+				if why := emailIn("", "")(column[at+"/to"]); why != "" {
+					t.Fatalf("the notifications column holds %q for %q: %s", column[at+"/to"], addresses[at], why)
 				}
+			}
+			for _, f := range forms {
+				checkDisplayMeta(t, "gf_form_meta display_meta ("+f.name+")", f.form(texts(column, false)),
+					wooRowByID(t, r.stdout, "wp_gf_form_meta", f.id)[1], true)
+				checkDisplayMeta(t, "gf_form_revisions display_meta ("+f.name+")", f.form(texts(column, true)),
+					wooRowByID(t, r.stdout, "wp_gf_form_revisions", f.id)[2], true)
 			}
 			if v := wooRowByID(t, r.stdout, "wp_gf_form_meta", "2")[3]; v != "" {
 				t.Errorf("a serialized confirmations column: %q, want it emptied", v)

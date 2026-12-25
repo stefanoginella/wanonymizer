@@ -73,7 +73,8 @@ type Definition struct {
 // Read returns the fields of one definition of the reader's plugin, in
 // the order of the definition:
 //
-//   - gravity-forms: a form's display_meta JSON; each field of its fields
+//   - gravity-forms: a form's display_meta, JSON or the PHP-serialized
+//     data of an old version, its strings in UTF-8; each field of its fields
 //     list, and of the fields list of a field that holds one, by its id,
 //     of its type; a radio, select, multiselect, or checkbox field, and a
 //     product, option, shipping, or quantity field whose inputType is

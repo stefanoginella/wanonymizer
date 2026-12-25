@@ -108,6 +108,11 @@ type KeyRule struct {
 	// names keep their bytes, not swept (sweep: false beside the fields,
 	// M-008 D-30); false: they are swept, as inside a kept value.
 	Unswept bool
+	// DisplayMeta tells, on the copy of the rule that the run applies to a
+	// value of a display_meta column of Gravity Forms (Table.IsDisplayMeta),
+	// that a number stays in a field whose rule finds nothing to replace in
+	// one (Q-022 AC-01). No pack sets it: equal ignores it.
+	DisplayMeta bool
 	// Value is the text of the literal rule, when Rule is Literal (M-007
 	// D-07); else "".
 	Value string

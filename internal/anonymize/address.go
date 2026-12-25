@@ -505,8 +505,8 @@ type valueAddresses struct {
 // fields of one element of a * path never join another element's
 // (F-26); a field that an element lacks, or holds as no string, such as
 // a null country, is not read. It returns nil when v cannot be read: the
-// run's rewrite then finds it unreadable too. numbers is place.numbers.
-func (r *run) readValueAddresses(v []byte, kr packs.KeyRule, numbers bool) *valueAddresses {
+// run's rewrite then finds it unreadable too.
+func (r *run) readValueAddresses(v []byte, kr packs.KeyRule) *valueAddresses {
 	type met struct {
 		addr, role int
 		value      string
@@ -520,7 +520,11 @@ func (r *run) readValueAddresses(v []byte, kr packs.KeyRule, numbers bool) *valu
 			if f == "" {
 				continue
 			}
-			rules = append(rules, rewrite.Rule{Path: f, Numbers: fieldNumbers("", numbers),
+			rule := packs.Keep // of a country and a state (M-005 D-22)
+			if role == roleCity || role == rolePostcode {
+				rule = packs.City
+			}
+			rules = append(rules, rewrite.Rule{Path: f, Numbers: fieldNumbers(kr, rule),
 				Keys: func(keys []string) { parent = strings.Join(keys[:max(0, len(keys)-1)], "\x00") },
 				Replace: func(old []byte) []byte {
 					seen = append(seen, met{i, role, string(old), parent})

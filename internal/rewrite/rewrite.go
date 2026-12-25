@@ -176,8 +176,19 @@ func RewriteWith(value []byte, rules []Rule, v Visitor) ([]byte, error) {
 		if v.Leaf == nil && v.LeafCount == nil {
 			v.Leaf = func(_ []string, old []byte) []byte { return old }
 		}
-		expandLoose(d.root)
-		walkLeaves(d.root, nil, v)
+		if v.Ruled {
+			var paths [][]string
+			for _, r := range rules {
+				paths = append(paths, splitPath(r.Path))
+			}
+			for _, it := range ruledItems(d.root, paths) {
+				expandLoose(it.val)
+				walkLeaves(it.val, []string{string(it.name)}, v)
+			}
+		} else {
+			expandLoose(d.root)
+			walkLeaves(d.root, nil, v)
+		}
 	}
 	if !mark(d.root) {
 		return bytes.Clone(value), nil
@@ -348,8 +359,7 @@ func (w *walker) visit(n *node, states []state) error {
 						return unreadable("a ruled list element with a string key", it.keyStart)
 					}
 					next = append(next, state{rule: st.rule, part: st.part + 1})
-				case parts[st.part] == string(it.name),
-					!it.intKey && namePattern(parts[st.part]) && nameMatch(parts[st.part], string(it.name)):
+				case partNames(parts[st.part], string(it.name), it.intKey):
 					next = append(next, state{rule: st.rule, part: st.part + 1})
 				}
 			}
@@ -368,6 +378,13 @@ func (w *walker) visit(n *node, states []state) error {
 		}
 	}
 	return nil
+}
+
+// partNames reports whether a part of a path that is not recursive names
+// the element name of its level: * names each one, a key-name pattern the
+// ones that fit, but no index, and any other part the one of its name.
+func partNames(part, name string, index bool) bool {
+	return part == "*" || part == name || !index && namePattern(part) && nameMatch(part, name)
 }
 
 // namePattern reports whether a part of a path is a key-name pattern

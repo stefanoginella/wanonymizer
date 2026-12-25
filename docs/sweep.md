@@ -9,11 +9,21 @@ Rules name the tables, columns, and keys of
 [five form plugins](forms.md), and of your own plugins in
 [a project config](usage.md#the-project-config). Every value that no
 rule names goes through the sweep, and so do most values that a rule
-keeps. Kept, but not swept, are the form definitions, but for the
-fields of them that a rule names (see
-[Form plugins](forms.md#the-risk-that-stays-with-the-form-plugins)), a
-shop's location rules (see [Addresses](woocommerce.md#addresses)), and a
-table with `action: keep` in the project config. The sweep reads:
+keeps. These values are kept, but not swept:
+
+- the form definitions. Where a rule names a field under a property of a
+  definition, the run replaces the email addresses in the rest of that
+  property, and nothing else there (see
+  [Form plugins: forms](packs.md#form-plugins-forms));
+- a plain amount, such as `$25.00`, in a Gravity Forms field where the
+  visitor enters a price (see
+  [Form plugins: forms](packs.md#form-plugins-forms));
+- the digits that the rules `filler-or-id` and `email-or-id` keep as an ID
+  (see [The rules](packs.md#the-rules));
+- a shop's location rules (see [Addresses](woocommerce.md#addresses));
+- a table with `action: keep` in the project config.
+
+The sweep reads:
 
 - the rows of each table without a rule, such as a plugin's or a
   theme's table, or, with `--prefix`, a core table of another prefix:
@@ -29,7 +39,8 @@ table with `action: keep` in the project config. The sweep reads:
   the rows are kept, and each value is swept with its key's name;
 - each column of a table with rules that no rule names, such as a
   plugin's column in a users table or in posts: swept with its name;
-- each other value that a rule keeps, such as post content, titles, and
+- each other value that a rule keeps, but for those of the list above,
+  such as post content, titles, and
   excerpts, widgets, theme settings, the arguments of scheduled events,
   kept options and meta, and the `meta` of signups: swept with no name
   and with no known user, so only the detectors of emails, IP

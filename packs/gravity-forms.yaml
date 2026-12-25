@@ -56,13 +56,18 @@ tables:
   # Forms writes when it saves the form's settings, and the older keys
   # notification, autoResponder, and confirmation, which an upgrade from
   # before version 1.7 left (R-021). Their addresses and sender names get
-  # the replacements that they get in the notifications column, by fixed
-  # paths, as a field can have a property of the same name, which stays.
-  # Every other byte is kept and not swept, also the rest of a text with
-  # an address. The rules read JSON, and the PHP-serialized data of an old
-  # version. A number in a ruled place stays, as it holds no address and no
-  # name. A display_meta that the rules cannot read is emptied and counted
-  # as unreadable (Q-022 D-06). The notifications (JSON keyed by
+  # the replacements that they get in the notifications and confirmations
+  # columns, by fixed paths, as a field can have a property of the same
+  # name, which stays. In the rest of these five properties, under any key,
+  # the run replaces the email addresses as the sweep does (Q-022 D-13), so
+  # the fields that those columns only sweep, such as a name, a subject, or
+  # a condition, have no rule here. Every other byte is kept and not swept,
+  # also the rest of a text with an address. The rules read JSON, and the
+  # PHP-serialized data of an old version. A number in a ruled place stays,
+  # as it holds no address and no name. A display_meta that the rules cannot
+  # read is emptied and counted as unreadable (Q-022 D-06). The rules are
+  # anchored here (&gf_display_meta) and merged into gf_form_revisions. The
+  # notifications (JSON keyed by
   # notification ID): the recipients (to, toEmail, cc, bcc, from, replyTo,
   # and the email of each routing rule) are lists of addresses whose merge
   # tags ({admin_email}, {Email:3}) and field IDs (a to of toType field)
@@ -80,47 +85,32 @@ tables:
     match: [form_id, display_meta, notifications]
     columns:
       form_id: keep
-      display_meta:
-        json:
-          # The copies of the notifications.
-          notifications.*.to: email-list
-          notifications.*.toEmail: email-list
-          notifications.*.cc: email-list
-          notifications.*.bcc: email-list
-          notifications.*.from: email-list
-          notifications.*.replyTo: email-list
-          notifications.*.fromName: sender-name
-          notifications.*.name: emails-in-text
-          notifications.*.subject: emails-in-text
-          notifications.*.message: emails-in-text
-          notifications.*.routing.*.email: email-list
-          notifications.*.routing.*.value: emails-in-text
-          notifications.*.conditionalLogic.rules.*.value: emails-in-text
-          # The copies of the confirmations.
-          confirmations.*.name: emails-in-text
-          confirmations.*.message: emails-in-text
-          confirmations.*.url: emails-in-text
-          confirmations.*.queryString: emails-in-text
-          confirmations.*.conditionalLogic.rules.*.value: emails-in-text
-          # The older keys, from before version 1.7.
-          notification.to: email-list
-          notification.bcc: email-list
-          notification.from: email-list
-          notification.replyTo: email-list
-          notification.fromName: sender-name
-          notification.subject: emails-in-text
-          notification.message: emails-in-text
-          notification.routing.*.email: email-list
-          notification.routing.*.value: emails-in-text
-          autoResponder.bcc: email-list
-          autoResponder.from: email-list
-          autoResponder.replyTo: email-list
-          autoResponder.fromName: sender-name
-          autoResponder.subject: emails-in-text
-          autoResponder.message: emails-in-text
-          confirmation.message: emails-in-text
-          confirmation.url: emails-in-text
-          confirmation.queryString: emails-in-text
+      <<: &gf_display_meta
+        display_meta:
+          json:
+            # The copies of the notifications.
+            notifications.*.to: email-list
+            notifications.*.toEmail: email-list
+            notifications.*.cc: email-list
+            notifications.*.bcc: email-list
+            notifications.*.from: email-list
+            notifications.*.replyTo: email-list
+            notifications.*.fromName: sender-name
+            notifications.*.routing.*.email: email-list
+            # The copies of the confirmations.
+            confirmations.*.message: emails-in-text
+            # The older keys, from before version 1.7.
+            notification.to: email-list
+            notification.bcc: email-list
+            notification.from: email-list
+            notification.replyTo: email-list
+            notification.fromName: sender-name
+            notification.routing.*.email: email-list
+            autoResponder.bcc: email-list
+            autoResponder.from: email-list
+            autoResponder.replyTo: email-list
+            autoResponder.fromName: sender-name
+            confirmation.message: emails-in-text
       entries_grid_meta: keep
       confirmations:
         json:
@@ -142,55 +132,16 @@ tables:
         value: display_meta
 
   # wp_gf_form_revisions: a copy of a form's display_meta, kept for forms
-  # with a consent field: the rules of display_meta in gf_form_meta, and
-  # the rest kept and swept, so an address typed into a description or a
-  # default value gets the run's replacement.
+  # with a consent field: the rules of display_meta in gf_form_meta (one
+  # list for both, so the two cannot drift apart), and the rest kept and
+  # swept, so an address typed into a description or a default value gets
+  # the run's replacement.
   - suffix: gf_form_revisions
     match: [id, form_id, display_meta]
     columns:
       id: keep
       form_id: keep
-      display_meta:
-        json:
-          # The copies of the notifications.
-          notifications.*.to: email-list
-          notifications.*.toEmail: email-list
-          notifications.*.cc: email-list
-          notifications.*.bcc: email-list
-          notifications.*.from: email-list
-          notifications.*.replyTo: email-list
-          notifications.*.fromName: sender-name
-          notifications.*.name: emails-in-text
-          notifications.*.subject: emails-in-text
-          notifications.*.message: emails-in-text
-          notifications.*.routing.*.email: email-list
-          notifications.*.routing.*.value: emails-in-text
-          notifications.*.conditionalLogic.rules.*.value: emails-in-text
-          # The copies of the confirmations.
-          confirmations.*.name: emails-in-text
-          confirmations.*.message: emails-in-text
-          confirmations.*.url: emails-in-text
-          confirmations.*.queryString: emails-in-text
-          confirmations.*.conditionalLogic.rules.*.value: emails-in-text
-          # The older keys, from before version 1.7.
-          notification.to: email-list
-          notification.bcc: email-list
-          notification.from: email-list
-          notification.replyTo: email-list
-          notification.fromName: sender-name
-          notification.subject: emails-in-text
-          notification.message: emails-in-text
-          notification.routing.*.email: email-list
-          notification.routing.*.value: emails-in-text
-          autoResponder.bcc: email-list
-          autoResponder.from: email-list
-          autoResponder.replyTo: email-list
-          autoResponder.fromName: sender-name
-          autoResponder.subject: emails-in-text
-          autoResponder.message: emails-in-text
-          confirmation.message: emails-in-text
-          confirmation.url: emails-in-text
-          confirmation.queryString: emails-in-text
+      <<: *gf_display_meta
       date_created: keep
 
   # wp_gf_form_view: the view counts per form and hour; its ip column is
@@ -309,8 +260,11 @@ tables:
         # the payer's and the shipping names, email, phone, and address
         # get their kinds, a name equal to the account's the user's new
         # name; the card's name, last digits, and expiry are emptied
-        # (D-08). The order, payer, capture, and other IDs and the
-        # statuses are kept (D-08) and swept.
+        # (D-08). The items copy the names of products and options, which
+        # can hold a text that a person typed: each name and description is
+        # filler of its byte length, as in submission_data (Q-022 F-10). The
+        # order, payer, capture, and other IDs and the statuses are kept
+        # (D-08) and swept.
         order_data:
           serialized:
             payer.name.given_name: first-name
@@ -336,6 +290,8 @@ tables:
             payment_source.card.name: empty
             payment_source.card.last_digits: empty
             payment_source.card.expiry: empty
+            purchase_units.*.items.*.name: filler
+            purchase_units.*.items.*.description: filler
             purchase_units.*.shipping.name.full_name: name
             purchase_units.*.shipping.address.address_line_1: street
             purchase_units.*.shipping.address.address_line_2: street

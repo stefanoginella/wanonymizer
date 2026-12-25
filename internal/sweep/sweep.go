@@ -179,6 +179,21 @@ func (s *Sweeper) Sweep(value string, f Field) (string, Counts) {
 	return v, c
 }
 
+// Emails sweeps the email addresses of one string value at f and nothing
+// else (Q-022 D-13): each address gets the replacement that Sweep gives
+// it, and one at a reserved domain or on the never list stays. It reads no
+// name hint, no known user, and no other detector. It returns what Sweep
+// returns.
+func (s *Sweeper) Emails(value string, f Field) (string, Counts) {
+	spans, kept := s.dropNever(value, emailSpans(value, 0), f.Latin1)
+	if len(spans) == 0 {
+		return value, Counts{Never: kept}
+	}
+	v, c := s.replace(value, spans, f.Limit, false, false)
+	c.Never = kept
+	return v, c
+}
+
 // filler returns the filler that a non-empty value of a UNIQUE column
 // gets where Sweep would empty it (D-29), in a column of limit
 // characters (0 for none). It is drawn per original, so equal values
