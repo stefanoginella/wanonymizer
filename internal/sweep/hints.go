@@ -26,7 +26,7 @@ const (
 // prints. A hint matches a name that holds its words (see words) as a
 // run of whole words, unless the name names a setting (setting, D-32),
 // so that a setting such as email_type or force_from_email keeps its
-// value; the bare word key is no hint (D-16).
+// value; the bare word key is no hint (D-16), but see holdsKeyName.
 var nameHints = [...]struct {
 	name string
 	kind hintKind

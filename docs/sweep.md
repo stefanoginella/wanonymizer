@@ -35,7 +35,8 @@ table with `action: keep` in the project config. The sweep reads:
   addresses, phone numbers, and tokens apply to it, while the fields
   inside a kept serialized or JSON value take their own names and the
   [name hints](#name-hints) that those names hold, the
-  [secret name](#secret-names-at-the-end-of-a-name) that ends them, or
+  [secret name](#secret-names-at-the-end-of-a-name) or
+  [license name](#license-names-and-the-name-key) that ends them, or
   the [authorization header](#authorization-headers) that they name.
 
 Sweeping replaces what a detector recognises and keeps every other
@@ -61,8 +62,9 @@ A column that a `PRIMARY KEY` or a `UNIQUE` key of its `CREATE TABLE`
 holds, also as a part of a key of several columns, must keep its
 values distinct, or the import fails. There a value that the sweep
 would empty, a secret or an address part under a name hint, a secret
-under a [secret name](#secret-names-at-the-end-of-a-name) or the name of
-an [authorization header](#authorization-headers), a value
+under a [secret name](#secret-names-at-the-end-of-a-name), a
+[license name](#license-names-and-the-name-key), or the name of an
+[authorization header](#authorization-headers), a value
 that is all token, or one whose replacement does not fit, gets a
 distinct filler (16 lowercase letters and digits from the run key,
 cut to the column's length) instead of an empty value, and a phone
@@ -109,7 +111,8 @@ A whole value of a known user, and a field that a
 [name hint](#name-hints), a
 [secret name](#secret-names-at-the-end-of-a-name), or the name of an
 [authorization header](#authorization-headers) covers, get their
-replacement first. In every other string, the detectors of keys and
+replacement first, and so does a value with the form of a key under a
+[license name](#license-names-and-the-name-key). In every other string, the detectors of keys and
 tokens (with the credentials of authorization headers), emails, IP
 addresses, and phone numbers run in this order, and a later one never
 reads inside what an earlier one found:
@@ -294,8 +297,10 @@ replacement, and then the other hints apply. An email or IP hint replaces its va
 address at example.com or 127.0.0.1, which the sweep keeps everywhere
 else. A replacement that does not fit its column is emptied.
 
-The word key alone is no hint: the names of meta keys and cache keys
-hold names, not secrets. A column or key whose rule keeps its value
+The word key alone is no hint: a cart, a form definition, and a list of
+meta keys hold names and IDs under it, not secrets. Only directly inside
+a license or settings group is a value with the form of a key emptied
+under it (see [License names and the name key](#license-names-and-the-name-key)). A column or key whose rule keeps its value
 gives no hint either, so that a core setting whose name holds a hint
 word, such as require_name_email or admin_email_lifespan, keeps its
 value; the fields inside such a value still give theirs.
@@ -348,6 +353,57 @@ is emptied, also when a name of this section is in the same path.
 As a secret hint does, such a name covers every string under it, lists
 and nested arrays included, whatever hint a nearer name holds. The report
 counts a value that it empties as it counts one under a name hint.
+
+## License names and the name key
+
+Under some names, plugins write a key in one place and a setting in
+another: `acf_pro_license` can hold the license key, or a word such as
+`valid`. Under these names the sweep empties only a value with the form
+of a key:
+
+- a name that ends in `license` or `licence`, such as `license`,
+  `acme_licence`, or `acmeLicense`;
+- the name `key` directly inside a group whose name ends in `settings` or
+  holds `license` or `licence`, such as `acme_settings` or
+  `acme_license_data`. The group is a column, a key of a table of keys
+  such as an option, or a field of a serialized or JSON value. A column
+  or key whose rule keeps its value is no such group.
+
+A value has the form of a key when it is one piece of text without
+spaces, and has 16 characters or more, or 8 or more with letters and
+digits among them. Spaces and line ends around it do not count. These
+values are no key, whatever their length:
+
+- words joined by `_` or `-` with no digit, such as
+  `no_activations_left`;
+- a date or a time, such as `2026-12-31T23:59:59+00:00`;
+- a number, such as `1798675199`;
+- a link, such as `https://example.com/license/7f3a9c2e`, also a
+  percent-encoded one.
+
+A value without the form of a key is swept as if its name were not on
+this list. So `valid`, `lifetime`, a flag, and a text with spaces stay,
+and an email or a token inside such a text is still replaced. A long
+value that is no secret can have the form of a key, such as the name of
+a software license with a version, `Apache-2.0`: it is emptied too.
+
+The name `key` counts nowhere else: it keeps its value inside
+`acme_cart`, inside `acme_settings_page`, and inside `acme_cart` in
+`acme_settings`, where another group is between the two. A license name
+covers its own value only, not the fields inside it: `plan` inside
+`acme_license` keeps its value. A position in a list, or a number as the
+key of an array, is no name and no group: each value of a list under
+`license` is read as the value of `license`, and `key` in each element of
+a list under `acme_settings` counts as directly inside `acme_settings`. A
+number at the end of a name is an index here too.
+
+A value with the form of a key is emptied also when its own name or an
+outer one holds a hint of another kind, such as an email. Any other value
+follows that hint. Under a password, secret, token, or key hint, or a
+[secret name at the end of a name](#secret-names-at-the-end-of-a-name),
+anywhere in the path, the value is emptied as those sections say,
+whatever its form. The report counts a value that is emptied here as it
+counts one under a name hint.
 
 ## Authorization headers
 
@@ -433,9 +489,13 @@ hex and bit literals, and the last one:
 - keys and passwords without a provider prefix that the Betterleaks
   rules know, such as the secrets of PayPal or reCAPTCHA, unless a name
   hint or a [secret name](#secret-names-at-the-end-of-a-name) covers
-  their field, or they come after the name of an
-  [authorization header](#authorization-headers): no rule looks for
-  random-looking strings, and hashes and nonces stay too;
+  their field, they have the form of a key under a
+  [license name](#license-names-and-the-name-key), or they come after the
+  name of an [authorization header](#authorization-headers): no rule looks
+  for random-looking strings, and hashes and nonces stay too;
+- a license key without the form of a key under a
+  [license name](#license-names-and-the-name-key), such as one of digits
+  only or of fewer than 8 characters;
 - the credential of an authorization header that a text holds in another
   form than [those above](#authorization-headers), such as the output of
   PHP's `var_dump()`, or serialized data inside a longer text;
