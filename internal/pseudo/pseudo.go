@@ -207,6 +207,18 @@ func (g *Generator) User(orig Original, lengths Lengths) (User, error) {
 	return u, nil
 }
 
+// RowUser returns what a later call of User will return for orig, a row
+// with neither a login nor an email, when rows other rows of that kind
+// come before it. User counts such rows instead of remembering them, so a
+// run that reads its rows twice gives a row another replacement the
+// second time, and only the count tells which one.
+func (g *Generator) RowUser(orig Original, lengths Lengths, rows uint64) (User, error) {
+	now := g.rows
+	defer func() { g.rows = now }()
+	g.rows += rows
+	return g.User(orig, lengths)
+}
+
 // identity returns the identity of a row: from its login, else from its
 // email, else from a row counter, so that a row with an empty login
 // still gets a slug, a URL, and a display name. The realistic name of a

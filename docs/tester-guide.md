@@ -246,6 +246,12 @@ These are bugs, so report them:
   [What the sweep finds](sweep.md#what-the-sweep-finds) describes;
 - a value without a rule that is, as a whole, the login, the email, the
   display name, the slug (`user_nicename`), or the URL of a user;
+- a key of an array or an object without a rule that is, as a whole, the
+  login, the email, the display name, or the slug of a user, when a name
+  around it names a user, as in `acme_login_log`.
+  [Keys that are a value of a user](sweep.md#keys-that-are-a-value-of-a-user)
+  tells which names these are, and which keys stay on purpose, such as a
+  common word or an integer of fewer than 7 digits;
 - a value in a column, a key, or a field without a rule whose name tells
   what it holds, such as `first_name`, `phone`, or `street`. There, a
   name, a street, and a phone number in digits only must change too.

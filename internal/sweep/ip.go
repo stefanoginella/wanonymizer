@@ -36,9 +36,10 @@ func ipSpans(part string, base int, value, name string) []span {
 // addrSpans returns the IP addresses of part for which want reports
 // true, a part of value at offset base: those in their plain form
 // (plainSpans), and those that a host name holds with hyphens
-// (hostSpans).
+// (hostSpans). Where two overlap, the one with hyphens wins: in
+// 81-2-69-142.2.69.81.example.net, the plain one starts inside it.
 func addrSpans(part string, base int, value, name string, want func(v string, four bool) bool) []span {
-	return withFree(plainSpans(part, base, value, name, want), hostSpans(part, base, value, want))
+	return withFree(hostSpans(part, base, value, want), plainSpans(part, base, value, name, want))
 }
 
 // plainSpans returns the IP addresses of part, written with dots or
@@ -172,20 +173,23 @@ func digitAt(v string, i int) bool {
 	return i >= 0 && i < len(v) && isDigit(v[i])
 }
 
-// versionName returns the value's own name, the last name of path past
-// the integer keys of the lists that hold it, when it holds the word
-// version (db_version, dbVersion), or "". A name around it does not
+// versionName returns the value's own name (ownName) when it holds the
+// word version (db_version, dbVersion), or "". A name around it does not
 // count, so that a client address under acme_version_info stays one.
 func versionName(path []string) string {
-	for i := len(path) - 1; i >= 0; i-- {
-		name := path[i]
-		if name != "" && digitCount(name) == len(name) {
-			continue // a list's integer key
-		}
-		if isVersionName(name) {
+	if name := ownName(path); isVersionName(name) {
+		return name
+	}
+	return ""
+}
+
+// ownName returns the value's own name: the last name of path past the
+// integer keys of the lists that hold it, or "".
+func ownName(path []string) string {
+	for _, name := range slices.Backward(path) {
+		if name == "" || digitCount(name) != len(name) {
 			return name
 		}
-		break
 	}
 	return ""
 }

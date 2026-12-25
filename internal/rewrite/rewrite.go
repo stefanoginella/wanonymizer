@@ -122,8 +122,9 @@ func Rewrite(value []byte, rules []Rule) ([]byte, error) {
 // (M-004 D-01): a string that a rule replaced is no leaf, and a string
 // that looks serialized is read again unless a rule replaced it; one
 // that cannot be read whole goes to v.Unreadable, or is a leaf without
-// it. With no v.Leaf, no v.LeafCount, no v.Key, and no v.KeyCount, it is
-// Rewrite. An error is ErrUnreadable, from the rules' paths only.
+// it. With no v.Leaf, no v.LeafCount, no v.Key, no v.KeyCount, and no
+// v.IntKey, it is Rewrite. An error is ErrUnreadable, from the rules' paths
+// only.
 func RewriteWith(value []byte, rules []Rule, v Visitor) ([]byte, error) {
 	d, err := parse(value, 0)
 	if err != nil {
@@ -132,7 +133,7 @@ func RewriteWith(value []byte, rules []Rule, v Visitor) ([]byte, error) {
 	if err := applyRules(d, rules); err != nil {
 		return nil, err
 	}
-	if v.Leaf != nil || v.LeafCount != nil || v.Key != nil || v.KeyCount != nil {
+	if v.Leaf != nil || v.LeafCount != nil || v.Key != nil || v.KeyCount != nil || v.IntKey != nil {
 		if v.Leaf == nil && v.LeafCount == nil {
 			v.Leaf = func(_ []string, old []byte) []byte { return old }
 		}

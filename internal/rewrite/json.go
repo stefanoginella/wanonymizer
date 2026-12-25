@@ -98,7 +98,7 @@ func RewriteJSONWith(value []byte, rules []Rule, v Visitor) ([]byte, error) {
 	if err := s.top(); err != nil {
 		return nil, err
 	}
-	s = &jsonScan{src: value, visit: v.Leaf, visitASCII: v.LeafASCII, key: v.Key, keyASCII: v.KeyASCII}
+	s = &jsonScan{src: value, visit: v.Leaf, visitASCII: v.LeafASCII, key: v.Key, keyASCII: v.KeyASCII, keyAgain: v.KeyAgain}
 	s.setRules(rules)
 	s.walk = v.Leaf != nil || v.LeafASCII != nil || len(s.rules) > 0
 	if err := s.top(); err != nil {
@@ -134,6 +134,7 @@ type jsonScan struct {
 	visitASCII func(path []string, old []byte, style JSONStyle) ([]byte, bool)
 	key        func(old []byte) []byte
 	keyASCII   func(path []string, old []byte, style JSONStyle) ([]byte, bool) // takes the place of key
+	keyAgain   func(path []string, old, repl []byte, less int) ([]byte, int)   // Visitor.KeyAgain, whose count JSON has no use for
 	edits      []jsonEdit
 	// rules are the rules with a Replace, parts their paths split at ".",
 	// and states the state of each at the top: at the first part. A
@@ -432,7 +433,7 @@ func (s *jsonScan) object(path []string, states []state) error {
 			return err
 		}
 		if done {
-			s.settle(keys, edits)
+			s.settle(path, keys, edits)
 			return nil
 		}
 	}
@@ -448,13 +449,13 @@ func (s *jsonScan) newKey(path []string, t jsonString, old []byte) ([]byte, bool
 	return s.key(old), false
 }
 
-// settle writes the changed keys of one object, settled by settleKeys,
-// into their edits.
-func (s *jsonScan) settle(keys []levelKey, edits []int) {
+// settle writes the changed keys of the object at path, settled by
+// settleKeys, into their edits.
+func (s *jsonScan) settle(path []string, keys []levelKey, edits []int) {
 	if !slices.ContainsFunc(keys, func(k levelKey) bool { return k.changed }) {
 		return
 	}
-	settleKeys(keys, false)
+	settleKeys(keys, false, path, s.keyAgain)
 	for i, k := range keys {
 		if k.changed {
 			e := &s.edits[edits[i]]

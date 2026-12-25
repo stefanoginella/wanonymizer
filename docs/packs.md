@@ -1128,13 +1128,13 @@ the run, as [How a dump table gets its rules](#how-a-dump-table-gets-its-rules)
 says).
 
 **Taking `users` takes its protection.** Core's `users` rules replace
-each login, email, and display name and set every `user_pass` to a
-value that matches no password. A config table that takes `users`
-drops them. `keep` writes the logins, emails, and password hashes as
+each login, email, display name, slug, and URL and set every `user_pass`
+to a value that matches no password. A config table that takes `users`
+drops them. `keep` writes these values and the password hashes as
 they are, so the old passwords work in the copy. `sweep`, or a suffix
 such as `wp_users` whose rules leave those columns unnamed, leaves them
 to the sweep: it replaces the emails that it finds and the logins,
-display names, and slugs as values of known users, and it empties each
+display names, slugs, and URLs as values of known users, and it empties each
 `user_pass` by its name hint `pass` (see
 [Name hints](sweep.md#name-hints)) instead of writing core's fixed
 value. The users of a taken table stay known users: the first pass

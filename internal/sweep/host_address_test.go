@@ -42,6 +42,8 @@ func TestSweepFindsTheAddressOfAHostNameInEachForm(t *testing.T) {
 		{"{4}.dsl.example.pl", ""},
 		{"{4}.dsl.example.md", ""},
 		{"{4}.dsl.example.AI", ""},
+		{"{4}.dsl.example.ps", ""},
+		{"{4}.dsl.example.mobi", ""},
 		{"{4}.example.xn--p1ai", ""},
 		{"{4}.example.net", "server_version"},
 		{"ip{6}.example.net", ""},
@@ -71,14 +73,21 @@ func TestSweepKeepsWhatOnlyLooksLikeAnAddressInAHostName(t *testing.T) {
 		"a--b.example.com",
 		"cafe--bed.example.com",
 		"12024--1.example.com",
-		"081-002-069-142.example.net",
 		"1381-2-69-142.example.net",
 		"81-2-69--142.example.net",
 		"550e8400-e29b-41d4-a716-446655440000.example.net",
+		"81-2-69-142.min.map",
+		"81-2-69-142.inc.php",
+		"81-2-69-142.icons.woff",
 		"81-2-69-142.min.js?ver=5",
 		"81-2-69-142.min.js-extra",
 		"81-2-69-142.min.woff2",
 		"81-2-69-142.example.1",
+		"81-2-69-142.2.2026-11-30",
+		"81-2-69-142.example.net.log",
+		"81-2-69-142.example.net.log.2",
+		"81-2-69-142.my_photo.jpg",
+		"81-2-69-142.b\u00fccher.pdf",
 		"https://example.net/a-81-2-69-142.jpg",
 		"https://example.net/a-81-2-69-142.min.css",
 		"host-" + hostForm(t, gen, "81.2.69.142") + ".example.net",
@@ -90,15 +99,20 @@ func TestSweepKeepsWhatOnlyLooksLikeAnAddressInAHostName(t *testing.T) {
 			t.Errorf("Value(%q) = %q, %+v; want it as it is", v, got, n)
 		}
 	}
-	const phone, host = "+1 202-555-0199", " 10-62-92-49.example.net"
-	got, n := s.Value(phone+host, "", 0)
-	if want, _ := s.Value(phone, "", 0); want == phone || got != want+host || n != (sweep.Counts{Phone: 1}) {
-		t.Errorf("Value(%q) = %q, %+v; want %q, 1 phone", phone+host, got, n, want+host)
+	const phone, host = "+1 202-555-0199", "10-62-92-49.example.net"
+	want, _ := s.Value(phone, "", 0)
+	if want == phone {
+		t.Fatalf("the phone number %q stays", phone)
+	}
+	for _, c := range [][2]string{{phone + " " + host, want + " " + host}, {host + " " + phone, host + " " + want}} {
+		if got, n := s.Value(c[0], "", 0); got != c[1] || n != (sweep.Counts{Phone: 1}) {
+			t.Errorf("Value(%q) = %q, %+v; want %q, 1 phone", c[0], got, n, c[1])
+		}
 	}
 }
 
 // Q-021.AC-05 (M-004 D-29, M-010 D-21): a UNIQUE column stays unique
-// when two host names differ only in the form of one IPv6 address, and
+// when two host names differ only in the form of one address, and
 // when a host name already holds the address that an earlier one got.
 func TestSweepKeepsTheHostNamesOfAUniqueColumnDistinct(t *testing.T) {
 	s, _ := newSweeper(t, pseudo.Realistic, "unique host names")
@@ -107,6 +121,7 @@ func TestSweepKeepsTheHostNamesOfAUniqueColumnDistinct(t *testing.T) {
 	seen := map[string]string{}
 	for _, v := range []string{
 		"81-2-69-142.example.net",
+		"081-002-069-142.example.net",
 		first,
 		"2a00-1450-4001-82a--200e.example.net",
 		"2a00-1450-4001-82a-0-0-0-200e.example.net",

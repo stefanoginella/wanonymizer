@@ -3,7 +3,10 @@ package sweep
 import (
 	"net/netip"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
+	"github.com/stefanoginella/wanonymizer/internal/cp1252"
 	"github.com/stefanoginella/wanonymizer/internal/pseudo"
 )
 
@@ -121,37 +124,92 @@ func hostAddr6(v string, from, e int) int {
 // hostDomain reports whether the dot at i in v starts a domain: two
 // labels or more, of which the last one is a top-level domain and no
 // file type. Another dot can end the domain, as at the end of a
-// sentence. A hyphen in the last label ends the domain too, as in the
-// key host-81-2-69-142.example.net-login.
+// sentence, and so can a dot and a number, as in example.net.51234. A
+// hyphen in the last label ends the domain too, as in the key
+// host-81-2-69-142.example.net-login.
+//
+// A label is letters, digits, and hyphens, and v is read a second time
+// with the labels that also hold _ or a letter outside ASCII. One
+// reading that gives a domain is enough, so that no address stays.
 func hostDomain(v string, i int) bool {
-	last, labels := "", 0
-	for at := i; at < len(v) && v[at] == '.'; labels++ {
+	return domainAt(v, i, false) || domainAt(v, i, true)
+}
+
+// domainAt is hostDomain for one reading of the labels: with wide, a
+// label can also hold _ and letters outside ASCII.
+func domainAt(v string, i int, wide bool) bool {
+	last, labels := "", 0 // the last label that is no number, and its place
+	for at, n := i, 1; at < len(v) && v[at] == '.'; n++ {
 		end := at + 1
-		for alnumAt(v, end) || end < len(v) && v[end] == '-' {
-			end++
-			if end-i > maxHostName {
+		for end < len(v) {
+			size := labelChar(v[end:], wide)
+			if size == 0 {
+				break
+			}
+			if end += size; end-i > maxHostName {
 				return false
 			}
 		}
 		if end == at+1 {
 			break
 		}
-		last, at = v[at+1:end], end
+		if l := v[at+1 : end]; !numberLabel(l) {
+			last, labels = l, n
+		}
+		at = end
 	}
 	if labels < 2 {
 		return false
+	}
+	if last[0] >= utf8.RuneSelf {
+		return true // no file type starts with such a letter
 	}
 	last = strings.ToLower(last)
 	if strings.HasPrefix(last, "xn--") {
 		return true
 	}
-	last, _, _ = strings.Cut(last, "-")
+	end := 0
+	for alnumAt(last, end) {
+		end++
+	}
+	last = last[:end]
 	for j := range len(last) {
 		if !isLetter(last[j]) {
-			return false // mp4, woff2, or a number
+			return false // mp4, woff2
 		}
 	}
 	return len(last) >= 2 && !fileEnding(last)
+}
+
+// labelChar returns the bytes of the first character of v, which is not
+// empty, when a label can hold it (domainAt), else 0. A byte that is no
+// UTF-8 is a character of a latin1 dump: a letter from 0xC0 on.
+func labelChar(v string, wide bool) int {
+	c := v[0]
+	switch {
+	case isLetter(c) || isDigit(c) || c == '-' || wide && c == '_':
+		return 1
+	case !wide || c < utf8.RuneSelf:
+		return 0
+	}
+	r, n := utf8.DecodeRuneInString(v)
+	if r == utf8.RuneError && n == 1 {
+		r = cp1252.Rune(c)
+	}
+	if !unicode.IsLetter(r) && !unicode.IsMark(r) {
+		return 0
+	}
+	return n
+}
+
+// numberLabel reports whether the label l is a number, also one with
+// more text after a hyphen or _, as a date has: no domain ends so.
+func numberLabel(l string) bool {
+	n := 0
+	for digitAt(l, n) {
+		n++
+	}
+	return n > 0 && (n == len(l) || l[n] == '-' || l[n] == '_')
 }
 
 // domainEndings are the file types of pseudo.FileType that are also a
@@ -185,31 +243,43 @@ func fileEnding(t string) bool {
 
 // plainAddr returns the address v, a span of the IP detector, in its
 // plain form: one that a host name holds gets its dots or colons back,
-// any other stays.
+// and the numbers of an IPv4 one lose the extra zeros at their start, as
+// some providers write each number with three digits (081-002-069-142).
+// Any other address stays.
 func plainAddr(v string) string {
-	switch {
-	case strings.ContainsAny(v, ".:"):
+	if !inHostName(v) {
 		return v
-	case strings.Count(v, "-") == 3 && !strings.Contains(v, "--"):
-		return strings.ReplaceAll(v, "-", ".")
 	}
-	return strings.ReplaceAll(v, "-", ":")
+	if strings.Count(v, "-") != 3 || strings.Contains(v, "--") {
+		return strings.ReplaceAll(v, "-", ":")
+	}
+	parts := strings.Split(v, "-")
+	for i, p := range parts {
+		for len(p) > 1 && p[0] == '0' {
+			p = p[1:]
+		}
+		parts[i] = p
+	}
+	return strings.Join(parts, ".")
 }
+
+// inHostName reports whether v, a span of the IP detector, is an address
+// that a host name holds with hyphens.
+func inHostName(v string) bool { return !strings.ContainsAny(v, ".:") }
 
 // ipSpan returns the replacement of orig, a span of the IP detector, as
 // ip does. An address that a host name holds gets the replacement of its
 // plain address, of an IPv6 one in its normal form, and is written with
 // hyphens too.
 //
-// In a UNIQUE column, an IPv6 address in another form than the normal
-// one is an original of its own: two host names that differ only in that
-// form must stay distinct.
+// In a UNIQUE column, an address in another form than the normal one, an
+// IPv6 one or one with extra zeros, is an original of its own: two host
+// names that differ only in that form must stay distinct.
 func (s *Sweeper) ipSpan(orig string, limit int, unique bool) string {
-	plain := plainAddr(orig)
-	if plain == orig {
+	if !inHostName(orig) {
 		return s.ip(orig, limit, unique)
 	}
-	addr := netip.MustParseAddr(plain).String() // the detector parsed it
+	addr := netip.MustParseAddr(plainAddr(orig)).String() // the detector parsed it
 	owner := addr
 	if hyphens(addr) != orig {
 		owner = orig

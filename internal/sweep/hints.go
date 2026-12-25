@@ -9,7 +9,8 @@ import (
 // that holds the hints of several kinds gets the kind that comes first
 // here: a secret before an email, an email before an address part. A
 // user name comes after the kinds that say more about the value, so that
-// username_password is emptied and user_name_email gets an email.
+// username_password is emptied and user_name_email gets an email, but it
+// comes before a phone or an IP address (nameKind).
 type hintKind uint8
 
 const (
@@ -101,6 +102,13 @@ var hintWords = func() [len(nameHints)][]string {
 	return w
 }()
 
+// laterHints are the name hints of Q-021 (D-01). With a word of leadWords
+// or flagEnds, none of them turns a name that holds an address hint into
+// a setting (nameKind).
+var laterHints = map[string]bool{
+	"f_name": true, "l_name": true, "contact_no": true, "author_name": true, "user_name": true, "username": true,
+}
+
 // settingWords are the last words of a name that make it name a
 // setting, not data (D-32): email_type, geo_ip_enabled,
 // first_name_label, and woocommerce_email_from_name hold hint words and
@@ -158,7 +166,13 @@ func NameHints() []string {
 }
 
 // nameKind returns the kind of the name hints that name holds, and false
-// when it holds none or names a setting (D-32).
+// when it holds none or names a setting (D-32): the first kind of the
+// list, but a user name comes before a phone and an IP address, which say
+// less of the value of phone_or_username.
+//
+// Without the hints of laterHints, default_username_address is an address
+// part, which no lead word or flag end stops: the later hint does not
+// change that.
 func nameKind(name string) (kind hintKind, hinted bool) {
 	if name == "" {
 		return 0, false
@@ -172,12 +186,27 @@ func nameKind(name string) (kind hintKind, hinted bool) {
 	if len(w) == 0 {
 		return 0, false
 	}
+	var user, hasOlder bool
+	var older hintKind // the kind without laterHints
 	for i, h := range nameHints {
-		if (!hinted || h.kind < kind) && holdsRun(w, hintWords[i]) {
+		if !holdsRun(w, hintWords[i]) {
+			continue
+		}
+		if !hinted || h.kind < kind {
 			kind, hinted = h.kind, true
 		}
+		user = user || h.kind == hintUserName
+		if !laterHints[h.name] && (!hasOlder || h.kind < older) {
+			older, hasOlder = h.kind, true
+		}
+	}
+	if user && (kind == hintPhone || kind == hintIP) {
+		kind = hintUserName
 	}
 	if setting(w, !hinted || kind != hintSecret && kind != hintAddress) {
+		if hasOlder && older == hintAddress && !setting(w, false) {
+			return hintAddress, true
+		}
 		return 0, false
 	}
 	return kind, hinted

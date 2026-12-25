@@ -18,9 +18,9 @@ import (
 // with (Q-021 D-04): roles,
 // departments, mailboxes, and settings. docs/sweep.md prints the same
 // list. No word is a given name or a surname of internal/pseudo, as such a
-// login would stay in the output: so no page. Nor are post, a surname in
-// Dutch, sales, one in Portuguese (Q-019 D-16), and dev, a given name, on
-// it. Some words that are, such as link, are names of persons in other
+// login would stay in the output: so no page and no sales. Nor are post, a
+// surname in Dutch (Q-019 D-16), and dev, a given name, on it, which no
+// list holds. Some words that are, such as link, are names of persons in other
 // languages too, and such a login stays as a key. A
 // word with an accent is a second entry, for a display name.
 //

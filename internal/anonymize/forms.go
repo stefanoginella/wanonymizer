@@ -720,7 +720,7 @@ func (r *run) formKey(key []byte) (int, bool) {
 // by the rules of the column's fields, else swept as a kept value.
 func (r *run) formColumnValue(tok dump.Token, c, bi int) error {
 	col := r.cols[c]
-	p := place{name: col.name, limit: col.length, kept: true, unique: col.unique}
+	p := place{name: col.name, limit: col.length, kept: true, uniqueIn: r.uniqueIn(col)}
 	counts, done, err := r.formValue(tok, &r.fcols.blocks[bi], &r.frow[bi], "", col.fields, col.name, p,
 		func() { r.rep.UnreadableColumn(r.stmt.Table, col.name) })
 	if err != nil {
@@ -748,7 +748,7 @@ func (r *run) formKeyValue(tok dump.Token) error {
 	row := &r.row
 	bi := row.fkey
 	col := r.cols[r.valueCol]
-	p := place{name: string(row.keyName), limit: col.length, kept: true, unique: col.unique}
+	p := place{name: string(row.keyName), limit: col.length, kept: true, uniqueIn: r.uniqueIn(col)}
 	kr := row.key
 	if kr.Fields == nil {
 		kr = packs.KeyRule{}
@@ -840,7 +840,7 @@ func (r *run) formValue(tok dump.Token, b *formBlock, fv *formVals, key string, 
 		unreadable()
 		return report.Counts{}, true, r.writeValue(nil)
 	}
-	if d.kind == fdRule && d.other && (serialized || rewrite.StartsSerialized(orig)) && b.f.Reader == packs.ContactForm7 {
+	if d.kind == fdRule && d.other && rewrite.MaybeSerialized(orig) && b.f.Reader == packs.ContactForm7 {
 		if _, err := rewrite.Rewrite(orig, nil); err != nil {
 			// A list of values that cannot be read: emptied, counted as
 			// unreadable, as every value that the run cannot read (Q-008 D-05).
@@ -1324,9 +1324,9 @@ func (r *run) formStructured(tok dump.Token, text formText, b *formBlock, fv *fo
 		}
 		return r.formLookup(b, fv, w, table)
 	}, addrOf, person))
-	v, did, err := ruledValue(r.sw, orig, rules, json, p)
+	v, did, err := ruledValue(r.sw, orig, rules, json, p, &kept)
 	did.counts = either(did.counts, kept.total())
-	did.unreadable += kept.emptied()
+	did.unreadable += kept.unreadable
 	if err != nil && !errors.Is(err, errNoRoom) {
 		unreadable()
 		return report.Counts{}, true, r.writeValue(nil)

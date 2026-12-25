@@ -23,6 +23,9 @@ func TestKeyKeepsWhatIsNoLoginEmailNameOrSlugOfAUser(t *testing.T) {
 	s.Know("CONTABILIT\xc0", "Bob Example")
 	s.Never([]string{"Helpdesk.Acme"})
 	users := []string{"acme_users"}
+	if got, n := s.Key("ada", sweep.Field{Path: []string{"acme_usernames"}}); got != "new.login-abcd" || n != (sweep.Counts{KnownUser: 1}) {
+		t.Errorf("the key ada under acme_usernames: %q, %+v; want the new login", got, n)
+	}
 	for _, c := range []struct {
 		key  string
 		f    sweep.Field
@@ -47,5 +50,37 @@ func TestKeyKeepsWhatIsNoLoginEmailNameOrSlugOfAUser(t *testing.T) {
 	}
 	if got, n := s.Key("81.2.69.142", sweep.Field{Path: users}); got == "81.2.69.142" || n != (sweep.Counts{IP: 1}) {
 		t.Errorf("the key 81.2.69.142: %q, %+v; want another address", got, n)
+	}
+}
+
+// Q-021.AC-04 (Q-021 F-04, D-13): a login of 7 digits or more changes also
+// as an integer key of a serialized array, under a name of a user. A
+// shorter one stays, as it can be the ID of a user, and so does a number
+// that is no login: no detector reads an integer key.
+func TestIntKeyReplacesALoginOfSevenDigitsOrMore(t *testing.T) {
+	s, _ := newSweeper(t, pseudo.Realistic, "integer keys of users")
+	for _, login := range []string{"123456", "1234567", "12025550143"} {
+		s.Know(login, "new.login-abcd")
+	}
+	users := []string{"acme_users"}
+	for _, c := range []struct {
+		key  string
+		f    sweep.Field
+		want string
+		n    sweep.Counts
+	}{
+		{"1234567", sweep.Field{Path: users}, "new.login-abcd", sweep.Counts{KnownUser: 1}},
+		{"12025550143", sweep.Field{Path: users}, "new.login-abcd", sweep.Counts{KnownUser: 1}},
+		{"123456", sweep.Field{Path: users}, "123456", sweep.Counts{}},
+		{"12025550144", sweep.Field{Path: users}, "12025550144", sweep.Counts{}},
+		{"1234567", sweep.Field{Path: []string{"acme_counts"}}, "1234567", sweep.Counts{}},
+		{"1234567", sweep.Field{Path: users, Kept: true}, "1234567", sweep.Counts{}},
+	} {
+		if got, n := s.IntKey(c.key, c.f); got != c.want || n != c.n {
+			t.Errorf("the integer key %s at %+v: %q, %+v; want %q, %+v", c.key, c.f, got, n, c.want, c.n)
+		}
+	}
+	if got, _ := s.IntKey("1234567", sweep.Field{Path: []string{"acme_state"}}, "users", "today"); got != "new.login-abcd" {
+		t.Errorf("the integer key 1234567 under acme_state, users, and today: %q, want the new login", got)
 	}
 }

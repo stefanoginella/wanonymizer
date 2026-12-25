@@ -69,7 +69,7 @@ type item struct {
 	keyStart   int    // the offset of the key token; the value follows it
 	intKey     bool   // the key is an i: integer, as in a list
 	val        *node
-	newKey     []byte // the new bytes of a string key of an array that a walk changed, when keyChanged
+	newKey     []byte // the new bytes of a key that a walk changed, written as a string key, when keyChanged
 	keyChanged bool
 	extra      int // what the s: of newKey counts beyond its bytes (Visitor.KeyCount)
 }

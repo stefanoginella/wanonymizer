@@ -184,6 +184,7 @@ func jsonForm(t *testing.T, v string) string {
 // is as long as the value, a display name that is a key is cut, so that
 // the value with its s: lengths and its escapes still fits the column.
 // The names have 9 characters: one more byte gives their s: a digit.
+// The key is the start of the user's new name (Q-021 F-26).
 func TestAKeyThatIsADisplayNameIsCutToFitTheColumnOfItsValue(t *testing.T) {
 	names := make([]string, userKeyRows)
 	for i := range names {
@@ -193,12 +194,19 @@ func TestAKeyThatIsADisplayNameIsCutToFitTheColumnOfItsValue(t *testing.T) {
 		for _, shape := range userKeyShapes {
 			t.Run(charset+" "+shape.name, func(t *testing.T) {
 				limit := len(shape.of(names[0]))
-				values, _, raw := runUserKeys(t, charset, fmt.Sprintf("varchar(%d)", limit), names, shape.of)
+				values, display, raw := runUserKeys(t, charset, fmt.Sprintf("varchar(%d)", limit), names, shape.of)
 				accented := 0
 				for i, v := range raw {
 					checkReadsWhole(t, values[i])
-					if !isASCII(values[i]) || strings.Contains(v, `\u00`) {
+					key := keyOfName(t, values[i], display[i], shape.of)
+					if !isASCII(key) {
 						accented++
+					}
+					// An ASCII name takes all the characters of the old one.
+					start := []rune(display[i])
+					start = start[:min(len(start), len(names[i]))]
+					if want := strings.TrimRight(string(start), " "); isASCII(want) && key != want {
+						t.Fatalf("value %d = %q has the key %q, want %q, the start of the new name %q", i, v, key, want, display[i])
 					}
 					if strings.Contains(v, names[i]) {
 						t.Fatalf("value %d = %q holds the old name", i, v)
@@ -213,6 +221,26 @@ func TestAKeyThatIsADisplayNameIsCutToFitTheColumnOfItsValue(t *testing.T) {
 			})
 		}
 	}
+}
+
+// keyOfName returns the key of v, a value that shape gives, and fails when
+// it is no start of name, with one character or more.
+func keyOfName(t *testing.T, v, name string, shape func(string) string) string {
+	t.Helper()
+	form := func(s string) string {
+		if strings.HasPrefix(s, "{") {
+			return jsonForm(t, s)
+		}
+		return s
+	}
+	got := form(v)
+	for start := []rune(name); len(start) > 0; start = start[:len(start)-1] {
+		if got == form(shape(string(start))) {
+			return string(start)
+		}
+	}
+	t.Fatalf("%q has a key that is no start of the new name %q", v, name)
+	return ""
 }
 
 // checkReadsWhole fails when v, or the value in the property data of a

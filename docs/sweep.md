@@ -57,13 +57,22 @@ A column that a `PRIMARY KEY` or a `UNIQUE` key of its `CREATE TABLE`
 holds, also as a part of a key of several columns, must keep its
 values distinct, or the import fails. There a value that the sweep
 would empty, a secret or an address part under a name hint, a value
-that is all token, or one whose replacement does not fit, gets a
+that is all token, one that
+[cannot be read](#values-that-cannot-be-read), or one whose replacement
+does not fit, gets a
 distinct filler (16 lowercase letters and digits from the run key,
-cut to the column's length) instead of an empty value, and a phone
+cut to the column's length) instead of an empty value. So does a value
+with an IP address in a host name when the new address does not fit. A phone
 number or an IP address whose replacement another value of such a
 column already got is drawn again, an IPv4 address inside
-`240.0.0.0/4`. A full name that the sweep gives under `user_name` or
-`username` is drawn again in the same way. An address that the sweep
+`240.0.0.0/4`. A full, first, or last name that a name hint gives is
+drawn again too when another value of the column already has it. Names
+that differ only in case or accents count as equal there. A list holds
+about 950 first names, so a value that finds no free name in 64 draws
+gets a filler, and after that each other value of the column has one draw
+only. The new value of a known user becomes a filler when another value of the
+column already has it: with `--style synthetic`, the new login and the
+new slug of one user are equal. An address that the sweep
 keeps in such a column, one of `240.0.0.0/4` or of the documentation ranges, counts as taken: no
 later replacement takes it, so a run on an output keeps its addresses
 distinct. One exception: a kept address that an earlier replacement
@@ -159,10 +168,12 @@ what an earlier one found:
   address is the one that the plain address (`81.2.69.142`) gets in the
   run, also written with hyphens. For an IPv6 address, that is the plain
   address in its shortest form, in lower case. In a column of a `UNIQUE`
-  key, another form of the same IPv6 address gets a new address of its
-  own, so that the values stay distinct.
-  - An IPv4 address is four numbers of 0 to 255 with no extra zero at
-    their start. A letter can come right before it, as in
+  key, another form of the same address, such as one with extra zeros,
+  gets a new address of its own, so that the values stay distinct.
+  - An IPv4 address is four numbers of 0 to 255. Extra zeros at the start
+    of a number do not count: `081-002-069-142.example.net` gets the new
+    address of `81.2.69.142`, written without extra zeros. A letter can
+    come right before the address, as in
     `ip81-2-69-142.example.net`. When more than four numbers with hyphens
     come before the dot, the last four are the address: in
     `host-5-81-2-69-142.example.net`, the 5 stays.
@@ -172,14 +183,19 @@ what an earlier one found:
     3, as every public IPv6 address in use does, so words such as
     `a--b.example.com` stay.
   - A domain of two names or more must come right after the address.
-    `host-81-2-69-142` and `host-81-2-69-142.lan` stay.
+    `host-81-2-69-142` and `host-81-2-69-142.lan` stay. A name can also
+    hold `_` or a letter outside ASCII. A dot and a number can follow the
+    domain (`81-2-69-142.example.net.51234`), and so can a hyphen and a
+    word, as in the key `81-2-69-142.example.net-login`.
   - A domain does not end in a file type, so `photo-81-2-69-142.jpg` and
     `photo-81-2-69-142.min.webp` stay. An ending that is both a file type
     and the domain of a country, such as `.pl`, `.sh`, or `.md`, counts as
     a domain, and so does `.mobi`.
   - The addresses that the sweep keeps in their plain form, such as
     private ones, stay here too, and the phone detector does not change
-    their digits.
+    their digits. But when one more number with a hyphen comes right before
+    the address, the phone detector reads all the numbers:
+    `06-10-20-30-40.example.fr` holds a phone number.
   - A value whose own name holds the word `version` is no exception here:
     a host name is no version number.
 - Phone numbers, by the text matcher of libphonenumber (its Go port
@@ -217,11 +233,18 @@ what an earlier one found:
   email, a login, a slug, or a URL keeps its tag, and an email stays an
   address at `example.com`. When a slug equals a login, an email, or a
   display name, of the same user or of another one, the value gets the
-  new login, email, or display name. A value that a rule keeps is not
+  new login, email, or display name. But when the name of its own column,
+  key, or field holds the word nicename, as in `user_nicename`, a value
+  that is a slug or a login gets the new slug. A value that a rule keeps is not
   matched, so `siteurl` and `home` stay as they are when the first
   administrator's URL is the site's, as the WordPress installer sets
   it. A rule also keeps the address of a page (`post_name`) and of a
-  category (`slug`), so it stays when it equals the slug of a user. Every
+  category (`slug`), so it stays when it equals the slug of a user. In the
+  data of a plugin, a value of a column, a key, or a field named
+  `post_name` is not matched with a slug either, as it is the address of a
+  page. A field named `slug` is matched there, as plugins also store the
+  slug of a user under this name. In a list, the name of the list counts as
+  the name of the value. Every
   user of the dump is known, as the first pass reads every users table (see
   [The first pass and the names](core.md#the-first-pass-and-the-names)). With
   `--prefix`, only the users tables of PREFIX count. A login, a slug, or
@@ -269,6 +292,9 @@ secret_key_only, default_address, and hide_address are emptied, and
 so are
 woocommerce_registration_generate_password and
 woocommerce_default_customer_address, which hold a flag and a choice.
+A name that holds an address hint and one of f_name, l_name,
+author_name, contact_no, user_name, and username, such as
+default_username_address, is emptied too when such a word is in it.
 Words that come before a field of data, such as send in send_to_email
 and notify in limit_login_admin_notify_email, are not on this list, so
 those names keep the email hint. A number at the end of a
@@ -276,7 +302,9 @@ name is an index, so address_1 ends with address and email_template_2
 with template. Where a name holds hints of several kinds, the first
 kind below wins, so woocommerce_email_from_address gets an email,
 ip_address an IP address, and user_name_email an email, and
-username_password is emptied.
+username_password is emptied. There is one exception: a user name comes
+before a phone number and an IP address, so phone_or_username gets the
+replacement of a user name.
 
 - Passwords, secrets, tokens, and API, license, and encryption keys,
   emptied: `password`, `passwords`, `passwd`, `pwd`, `pass`, `secret`,
@@ -350,9 +378,9 @@ The list is for keys only. A value that equals a common word still gets the
 replacement of the user whose login or display name it is.
 
 None of these words is a given name or a surname of the name lists of the
-three locales, so page, a surname there, is not on the list. Three more
-names are left out: post, a surname in Dutch, sales, one in Portuguese, and
-dev, a given name. But some words of the list, such as link, are also names
+three locales, so page and sales, two surnames there, are not on the list.
+Two more names are left out: post, a surname in Dutch, and dev, a given
+name. But some words of the list, such as link, are also names
 of persons in other languages. A login or a display name that is such a
 word stays where it is a key.
 
@@ -480,12 +508,14 @@ name of a user (see
 [Keys that are a value of a user](#keys-that-are-a-value-of-a-user)).
 Every other key goes through the detectors of emails, IP addresses, phone
 numbers, and tokens. No name hint applies to a key. A changed key's `s:`
-length is written again. Integer keys stay integers, and a private or protected
+length is written again. An integer key stays, but for a login of 7 digits
+or more under a name of a user, which becomes a string key. A private or protected
 property keeps the class part of its name (`\0Class\0`, `\0*\0`). A
 new key that would equal another key of its array or object, or that
 PHP would read as an integer key, or a property name of a serialized
 object that would be empty, takes a suffix `~2`, `~3`, and so on, so
-that the value keeps its elements.
+that the value keeps its elements. Where the value has no room for the
+suffix in its column, the new key is cut before it.
 
 ### Keys that are a value of a user
 
@@ -497,7 +527,9 @@ logins does. A key gets the new value of a user when all of these are true:
   stays;
 - the names around the key name a user;
 - the key is not on the list of [Common words](#common-words);
-- no rule keeps the value that holds the key.
+- no rule keeps the value that holds the key, and no rule names a field
+  inside that value. In such a value, a string that equals a value of a
+  user is not matched either.
 
 The names around a key are the name with which the whole value is swept,
 of its column or, in a table of keys, of its row's key, and the name of each
@@ -510,8 +542,8 @@ names from the nearest one to the farthest one:
   list, as in user_roles.
 - A name with the word user, users, username, usernames, login, logins,
   author, or authors names a user, so the key changes.
-- A name with none of these words is passed over, and the next name is
-  read. When no name is left, the key stays.
+- A name with none of these words decides nothing, and the sweep reads the
+  next name. When no name is left, the key stays.
 
 So `jane` in the array of the option `acme_login_log` gets the new login of
 the user jane, also when the array sits under the key `today`. Under
@@ -519,8 +551,14 @@ the user jane, also when the array sits under the key `today`. Under
 `roles` of the option `acme_users`, and it changes in the array `users` of
 the option `acme_roles`.
 
-PHP turns a login that holds only digits into an integer when it is the key
-of an array, and an integer key stays.
+When PHP writes an array, it stores a key that is a whole number, such as a
+login of only digits, as an integer. Such a key changes by the same
+conditions when it has 7 digits or more, as a phone number has, and it
+becomes a string key. A shorter integer key always stays: it can also be the
+ID of a user or a place in a list, and a change could break the array. PHP
+keeps three kinds of logins of digits as strings, so these change at any
+length: one that starts with a zero, one that is too long for an integer,
+and one that is a property name in JSON.
 
 ### Values that cannot be read
 
@@ -539,7 +577,9 @@ not count.
 - `s:12:"` starts a string.
 
 The value is emptied at any length, wherever it is cut, and also when more
-text comes after its end. A post that begins with exactly one of these
+text comes after its end. In a column of a `PRIMARY KEY` or a `UNIQUE` key,
+the value gets a filler instead, so that two such values stay distinct, and
+the report counts it as an emptied one. A post that begins with exactly one of these
 texts is emptied too. A text that only resembles one of them, such as `a:5`
 or `s: note`, is swept as text. A value that WordPress takes for a
 serialized one by its first and last characters, such as `d:1.2.3;`, is
@@ -584,9 +624,14 @@ hex and bit literals, and the last one:
   every string value under the hint is emptied;
 - a key that is the login, email, display name, or slug of a user, when no
   name around it names a user, when it is a common word, or when PHP stores
-  it as an integer (see
+  it as an integer of fewer than 7 digits (see
   [Keys that are a value of a user](#keys-that-are-a-value-of-a-user)). An
   email that a detector finds is replaced in every key;
+- a string or a key that is the login, display name, slug, or URL of a user,
+  in a value that a rule keeps or in which a rule names a field, unless a
+  name hint covers the string;
+- the slug of a user under the name `post_name`, which holds the address of
+  a page;
 - phone numbers written as digits only, grouped in another way than
   their region writes them, or national numbers of a region outside
   the list above, unless a name hint covers their field;
@@ -602,9 +647,12 @@ hex and bit literals, and the last one:
 - an IP address in a host name in another form than the one with hyphens
   between all its parts (see [What the sweep finds](#what-the-sweep-finds)):
   as 8 hex digits (`5102458e.example.net`), as 12 digits
-  (`081002069142.example.net`), with extra zeros
-  (`081-002-069-142.example.net`), or with a word between the address and
-  the first dot (`81-2-69-142-dsl.example.net`). An address also stays in
+  (`081002069142.example.net`), or with a word between the address and
+  the first dot (`81-2-69-142-dsl.example.net`). Some providers write the
+  four numbers in reverse order. The sweep reads them as they are written,
+  so such an address stays when it then looks like a private one or like one
+  of the ranges that the sweep keeps: `240-69-2-81.dsl.example.net` stands for
+  `81.2.69.240`. An address also stays in
   a file name that starts with a host name, such as
   `81-2-69-142.example.net.log`;
 - hex and bit literals (`0x...`, `b'...'`), such as a blob that

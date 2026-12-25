@@ -11,7 +11,8 @@
 // without a rule, which stay, the columns that no rule names, and the
 // values that a rule keeps: each string as text, or each string inside
 // it when WordPress reads it as serialized or it reads as JSON. A value
-// that looks serialized and cannot be read whole is emptied (D-09). The
+// that looks or starts serialized and cannot be read whole is emptied
+// (D-09, Q-021 D-07), or gets a filler in a UNIQUE column. The
 // sweep knows the login, slug, email, display name, and URL of each user
 // of a users table, and their replacements (D-03), from the first pass.
 //
@@ -388,8 +389,32 @@ func firstPass(opts Options, in *dump.Input, gen *pseudo.Generator, sw *sweep.Sw
 	r.first = true
 	r.users, r.shop, r.forms = userTables{}, sh, fs
 	err := r.stream()
+	r.knowRowSlugs()
 	fs.resolvePending()
 	return r.users, r.firstStop, err
+}
+
+// rowSlug is a users row with a slug and neither a login nor an email, as
+// the first pass read it: before is how many rows with neither come before
+// it in the run.
+type rowSlug struct {
+	slug, displayName string
+	lengths           pseudo.Lengths
+	before            uint64
+}
+
+// knowRowSlugs gives the sweep, at the end of the first pass, the slug of
+// each row of rowSlugs with the new slug that the run will give the row.
+// The generator counts these rows on from the first pass to the run
+// (pseudo.Generator.RowUser), so the new slug is not the one that the
+// first pass got. A row that has no replacement stops the run at it.
+func (r *run) knowRowSlugs() {
+	for _, row := range r.rowSlugs {
+		if u, err := r.gen.RowUser(pseudo.Original{DisplayName: row.displayName}, row.lengths, row.before); err == nil {
+			r.sw.KnowSlug(row.slug, u.Slug)
+		}
+	}
+	r.rowSlugs = nil
 }
 
 // people are the users of one users table of the dump, from the first
@@ -669,7 +694,15 @@ type run struct {
 	nicenameCol int
 	urlCol      int
 	lengths     pseudo.Lengths
-	password    []byte
+	// rowSlugs, in the first pass, are the slugs of the users rows with
+	// neither a login nor an email (knowRowSlugs), and bareRows counts
+	// those rows, but for the ones of a taken table. taken: a config table
+	// takes the current users table whole, so that the run asks for no
+	// replacement of its rows.
+	rowSlugs []rowSlug
+	bareRows uint64
+	taken    bool
+	password []byte
 	// link: in the first pass, the people of the current users INSERT;
 	// in the run, the people of the users table that the current
 	// INSERT's rows name their user from: of the longest prefix that
@@ -962,13 +995,14 @@ func (r *run) start(st *dump.Statement) error {
 		}
 		return nil
 	}
+	r.taken = false
 	if r.first {
 		// A users table that a config table takes whole (M-006 D-19)
 		// still gives the sweep its known users (D-23): the first pass
 		// reads it by the rules of the users table it takes, and the run
 		// writes it by the config's choice.
 		if tk := table.Taken(st.Table, r.prefix, names); tk != nil && kindOf(tk, names) == kindUsers {
-			table = tk
+			table, r.taken = tk, true
 		}
 	}
 	if r.listChoice(st.Table, table, names) {
@@ -1209,7 +1243,7 @@ func (r *run) sweepKeyRowValue(tok dump.Token) error {
 		r.sweptRows.Add(report.Counts{NameHint: 1})
 		return r.writeValue(v)
 	}
-	p := place{limit: col.length, unique: col.unique}
+	p := place{limit: col.length, uniqueIn: r.uniqueIn(col)}
 	if row.noRule {
 		p.name = string(row.keyName)
 	}
@@ -1936,7 +1970,7 @@ func (r *run) sweepRowValue(tok dump.Token) error {
 	if where == "" {
 		where = "(value " + strconv.Itoa(tok.Column+1) + ")"
 	}
-	counts, err := r.sweepToken(tok, place{name: c.name, limit: c.length, unique: c.unique},
+	counts, err := r.sweepToken(tok, place{name: c.name, limit: c.length, uniqueIn: r.uniqueIn(c)},
 		func() { r.rep.UnreadableColumn(r.stmt.Table, where) })
 	r.sweptRows.Add(counts)
 	return err
@@ -2247,6 +2281,14 @@ func (r *run) decide() error {
 			if r.urlCol >= 0 {
 				url = string(r.heldValue(r.urlCol))
 			}
+			if orig.Login == "" && orig.Email == "" && !r.taken {
+				// The run gives the row another slug (knowRowSlugs).
+				if slug != "" {
+					r.rowSlugs = append(r.rowSlugs, rowSlug{slug, orig.DisplayName, r.lengths, r.bareRows})
+					slug = ""
+				}
+				r.bareRows++
+			}
 			r.knowUser(orig, u, slug, url)
 			r.keepPerson(orig, u)
 		}
@@ -2517,7 +2559,7 @@ func (r *run) sweptTextColumn(tok dump.Token, c int, rule packs.Rule) error {
 	col := r.cols[c]
 	// WriteValue drops an introducer: the value is read in the
 	// connection charset.
-	p := place{limit: col.length, kept: true, unique: col.unique, cs: r.stmt.Charset()}
+	p := place{limit: col.length, kept: true, uniqueIn: r.uniqueIn(col), cs: r.stmt.Charset()}
 	v, counts, err := r.sweptText(rule, tok.Decode(), p, func() { r.rep.UnreadableColumn(r.stmt.Table, col.name) })
 	if err != nil {
 		return r.stop(r.reasonReplace(), fmt.Errorf("column %s: %w", r.errName(col.name), err))
@@ -2650,7 +2692,7 @@ var stringTypes = map[string]bool{
 // D-27).
 func (r *run) sweepColumn(tok dump.Token, c int, rule packs.Rule) error {
 	col := r.cols[c]
-	p := place{limit: col.length, kept: rule == packs.Keep, unique: col.unique}
+	p := place{limit: col.length, kept: rule == packs.Keep, uniqueIn: r.uniqueIn(col)}
 	if rule == "" {
 		p.name = col.name
 	}
@@ -2698,7 +2740,7 @@ func (r *run) keyValue(tok dump.Token) error {
 		// user of its own address follows the entry's submitter, as a
 		// name key does (M-008 D-02).
 		col := r.cols[r.valueCol]
-		p := place{limit: col.length, kept: true, unique: col.unique, cs: r.stmt.Charset()}
+		p := place{limit: col.length, kept: true, uniqueIn: r.uniqueIn(col), cs: r.stmt.Charset()}
 		r.valueUser, r.formNames = r.row.fperson, r.row.fentry
 		v, counts, err := r.sweptText(kr.Rule, tok.Decode(), p, func() { r.rep.Unreadable(r.stmt.Table, r.row.keyName) })
 		r.valueUser, r.formNames = nil, false
@@ -2739,7 +2781,8 @@ func (r *run) keyValue(tok dump.Token) error {
 // key has no rule, swept with the key's name, or whose rule keeps it,
 // swept with none and no known user (M-004 D-01, D-15, D-27).
 func (r *run) sweepKeyValue(tok dump.Token) error {
-	p := place{limit: r.cols[r.valueCol].length, kept: !r.row.noRule, unique: r.cols[r.valueCol].unique}
+	col := r.cols[r.valueCol]
+	p := place{limit: col.length, kept: !r.row.noRule, uniqueIn: r.uniqueIn(col)}
 	if r.row.noRule {
 		p.name = string(r.row.keyName)
 	}
@@ -2761,7 +2804,7 @@ func (r *run) fieldsColumn(tok dump.Token, c int, kr packs.KeyRule) error {
 		return r.hashValue(tok, col.name, col.length)
 	}
 	counts, _, err := r.fieldsValue(tok, col.name, kr,
-		place{name: col.name, limit: col.length, kept: true, unique: col.unique},
+		place{name: col.name, limit: col.length, kept: true, uniqueIn: r.uniqueIn(col)},
 		func() { r.rep.UnreadableColumn(r.stmt.Table, col.name) })
 	s := &r.sweptCols[c]
 	if tok.Type == dump.TokString && !tok.Empty() {
@@ -2779,7 +2822,8 @@ func (r *run) fieldsColumn(tok dump.Token, c int, kr packs.KeyRule) error {
 // with its rules, as not serialized or not JSON, or as a rule's path
 // meets its data in another shape, is emptied, and unreadable is called
 // (M-003 D-05, M-004 D-09), as it is for each string inside it that
-// looks serialized and cannot be read whole, which is emptied alone. A
+// looks or starts serialized and cannot be read whole, which is emptied
+// alone (Q-021 D-10). A
 // value that its rules take past the column's declared length gets
 // their replacements fitted into the room that the column leaves (M-005
 // D-33); one that no fitted replacements fit, or a rule that cannot give
@@ -2809,9 +2853,9 @@ func (r *run) fieldsValue(tok dump.Token, column string, kr packs.KeyRule, p pla
 	defer func() { r.valueUser, r.formNames = nil, false }()
 	var kept keptFields
 	p.unswept = kr.Unswept
-	v, did, err := ruledValue(r.sw, orig, r.fieldRules(kr, p.cs, addrs, &kept, &ferr), kr.JSON, p)
+	v, did, err := ruledValue(r.sw, orig, r.fieldRules(kr, p.cs, addrs, &kept, &ferr), kr.JSON, p, &kept)
 	did.counts = either(did.counts, kept.total())
-	did.unreadable += kept.emptied()
+	did.unreadable += kept.unreadable
 	if err != nil && !errors.Is(err, errNoRoom) {
 		// The rewrite's errors all mean a value that cannot be read with
 		// its rules; any other would be read the same way, so that
@@ -3619,8 +3663,8 @@ func textParts(text string) []textPart {
 // the other detectors' finds. The replacements sit at example.com, a
 // reserved domain that the sweep keeps (D-10), so no replaced address
 // is swept again. A swept value that starts like a serialized value and
-// cannot be read whole is emptied, and unreadable is called (D-09). It
-// returns what the sweep changed in the value.
+// cannot be read whole is emptied (run.emptied), and unreadable is called
+// (D-09). It returns what the sweep changed in the value.
 func (r *run) sweptText(rule packs.Rule, orig []byte, p place, unreadable func()) ([]byte, report.Counts, error) {
 	v, err := r.replace(rule, orig, p.limit, p.cs)
 	if err != nil || len(v) == 0 {
@@ -3629,7 +3673,7 @@ func (r *run) sweptText(rule packs.Rule, orig []byte, p place, unreadable func()
 	out, did, ok := sweepValue(r.sw, v, p)
 	if !ok {
 		unreadable()
-		return []byte{}, report.Counts{}, nil
+		return r.emptied(orig, p), report.Counts{}, nil
 	}
 	for range did.unreadable {
 		unreadable()
