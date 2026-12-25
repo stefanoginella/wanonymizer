@@ -1,13 +1,17 @@
 package sweep
 
 import (
+	"maps"
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 // hintKind is what a name hint says that a field holds (D-04). A name
 // that holds the hints of several kinds gets the kind that comes first
-// here: a secret before an email, an email before an address part.
+// here: a secret before an email, an email before an address part. Only
+// hintEndSecret stands outside this order: nameKind puts it before every
+// kind but hintSecret.
 type hintKind uint8
 
 const (
@@ -19,13 +23,14 @@ const (
 	hintFirstName                 // a first name of the style and locale, in the value's charset by Field.Name
 	hintLastName                  // a last name of the style and locale, in the value's charset by Field.Name
 	hintAddress                   // a part of a postal address or a birth date: emptied
+	hintEndSecret                 // a secret by endNames, joinedSecrets, or authNames: emptied, but for a flag
 )
 
 // nameHints is the name-hint list of D-04, the one that docs/sweep.md
 // prints. A hint matches a name that holds its words (see words) as a
 // run of whole words, unless the name names a setting (setting, D-32),
 // so that a setting such as email_type or force_from_email keeps its
-// value; the bare word key is no hint (D-16).
+// value; the bare word key is no hint (D-16), but see holdsKeyName.
 var nameHints = [...]struct {
 	name string
 	kind hintKind
@@ -92,6 +97,83 @@ var hintWords = func() [len(nameHints)][]string {
 	return w
 }()
 
+// endNames are the secret names that count only at the end of a name
+// (Q-020 D-04), so that simba_tfa_priv_key_format keeps its setting, and
+// under which a flag stays (Q-020 D-01). docs/sweep.md prints the same
+// list. accesskey is also one of joinedSecrets: here it is one of the
+// names of Q-020 D-06, there it counts after another word.
+var endNames = [...]string{
+	// The codes and the keys of a two-factor login.
+	"backup_code", "backup_codes", "recovery_code", "recovery_codes",
+	"emergency_codes", "totp_key", "totp_pending_key", "two_factor_key",
+	"gauth_key", "priv_key", "2fa_qr", "ga_qr_code",
+	// The keys and the licenses of services and plugins (Q-020 D-06).
+	"service_key", "potential_key", "communication_key",
+	"communication_keys", "nossl_key", "activate_key", "production_key",
+	"sandbox_key", "transaction_key", "signature_key", "api_signature",
+	"merchant_key", "consumer_key", "oauth_key", "encrypt_key",
+	"licence_key", "lic_key", "purchase_code", "purchase_key",
+	"cron_job_key", "accesskey", "localkeys", "encryptionphrase",
+	"cloudflare_key", "protect_key", "unblock_key", "credentials",
+}
+
+// publicKeys are the names of a key that is no secret. At the end of a
+// name they keep its value also inside a group whose name is one of
+// endNames, joinedSecrets, or authNames.
+var publicKeys = [][]string{{"site", "key"}, {"public", "key"}, {"publishable", "key"}}
+
+// endWords holds the words of each of endNames by the last of them, also
+// as words splits the name in capitals where that differs: 2FA_QR is 2,
+// fa, qr. The names of two words that endNames writes together count with
+// a capital between them too: localKeys.
+var endWords = func() map[string][][]string {
+	out := map[string][][]string{}
+	add := func(w []string) { out[w[len(w)-1]] = append(out[w[len(w)-1]], w) }
+	for _, n := range endNames {
+		w := words(n)
+		add(w)
+		if c := words(strings.ToUpper(n)); !slices.Equal(c, w) {
+			add(c)
+		}
+	}
+	add([]string{"local", "keys"})
+	add([]string{"encryption", "phrase"})
+	return out
+}()
+
+// joinedSecrets are the secret words that count also when they are written
+// together with a word before them, at the end of the last word of a name:
+// twiliotoken, clientsecret (Q-020.AC-03). A flag under such a name stays.
+// Left out is key, which ends the name of many other things (monkey,
+// hotkey). docs/sweep.md prints the same list.
+var joinedSecrets = [...]string{
+	"password", "passwords", "passwd", "pwd", "pass", "secret", "secrets",
+	"token", "tokens", "apikey", "apikeys", "secretkey", "accesskey",
+	"privatekey", "licensekey", "licencekey", "encryptionkey", "authkey",
+	"purchasecode",
+}
+
+// joinedKept are the common words, the settings, and the counters of
+// language models that end in one of joinedSecrets and hold no secret.
+// docs/sweep.md prints the same list.
+var joinedKept = map[string]bool{
+	"bypass": true, "compass": true, "encompass": true, "surpass": true,
+	"trespass": true, "overpass": true, "underpass": true, "lowpass": true,
+	"highpass": true, "bandpass": true,
+	"maxtokens": true, "mintokens": true, "totaltokens": true,
+	"inputtokens": true, "outputtokens": true, "prompttokens": true,
+	"completiontokens": true, "cachedtokens": true, "reasoningtokens": true,
+	"maxinputtokens": true, "maxoutputtokens": true, "maxtotaltokens": true,
+	"maxcompletiontokens": true,
+}
+
+// flags are the values that stay under a name of endNames, joinedSecrets,
+// or authNames.
+var flags = map[string]bool{
+	"yes": true, "no": true, "on": true, "off": true,
+	"true": true, "false": true, "0": true, "1": true,
+}
+
 // settingWords are the last words of a name that make it name a
 // setting, not data (D-32): email_type, geo_ip_enabled,
 // first_name_label, and woocommerce_email_from_name hold hint words and
@@ -148,18 +230,37 @@ func NameHints() []string {
 	return out
 }
 
+// SecretNameLists are the lists of the names that empty their value but
+// for a flag, as docs/sweep.md prints them.
+type SecretNameLists struct {
+	AtEnd      []string // at the end of a name
+	Joined     []string // also written together with a word before them
+	JoinedKept []string // the words that end in one of Joined and keep their value
+	Headers    []string // the whole name of an authorization header
+}
+
+// SecretNames returns the lists of the names that empty their value but
+// for a flag (Q-020). docs/sweep.md prints the same lists.
+func SecretNames() SecretNameLists {
+	return SecretNameLists{
+		AtEnd: slices.Clone(endNames[:]), Joined: slices.Clone(joinedSecrets[:]),
+		JoinedKept: slices.Sorted(maps.Keys(joinedKept)), Headers: slices.Clone(authNames[:]),
+	}
+}
+
 // nameKind returns the kind of the name hints that name holds, and false
-// when it holds none or names a setting (D-32).
+// when it holds none or names a setting (D-32). A name of endNames or a
+// word of joinedSecrets at its end comes before every other kind but
+// hintSecret. The name of an authorization header holds a secret as they
+// do.
 func nameKind(name string) (kind hintKind, hinted bool) {
 	if name == "" {
 		return 0, false
 	}
-	w := words(name)
-	// A number at the end is an index, not a word: address_1 is an
-	// address part, as address is.
-	for len(w) > 0 && digitCount(w[len(w)-1]) == len(w[len(w)-1]) {
-		w = w[:len(w)-1]
+	if isAuthName(name) {
+		return hintEndSecret, true
 	}
+	w := wordsOfName(name)
 	if len(w) == 0 {
 		return 0, false
 	}
@@ -169,18 +270,23 @@ func nameKind(name string) (kind hintKind, hinted bool) {
 		}
 	}
 	if setting(w, !hinted || kind != hintSecret && kind != hintAddress) {
-		return 0, false
+		kind, hinted = 0, false
+	}
+	if (!hinted || kind != hintSecret) && endsWithSecret(w) {
+		return hintEndSecret, true
 	}
 	return kind, hinted
 }
 
 // hintOfPath returns the kind of the name hints that the names of path,
 // the outermost first, hold, and false when they hold none. A secret
-// hint covers every string under it, wherever it sits (D-31); else the
-// innermost name that holds a hint gives the kind, so that first_name
-// under acme_phone_book gets a first name (F-76). A name with no hint
-// of its own, one that names a setting included, keeps the outer kind
-// (D-36): name under billing_address is an address part.
+// hint covers every string under it, wherever it sits (D-31), and so does
+// a name of the kind hintEndSecret when no name holds a secret hint, but
+// for the names under it from one that ends in publicKeys on; else
+// the innermost name that holds a hint gives the kind, so that first_name
+// under acme_phone_book gets a first name (F-76). A name with no hint of
+// its own, one that names a setting included, keeps the outer kind (D-36):
+// name under billing_address is an address part.
 func hintOfPath(path []string) (hintKind, bool) {
 	kind, found := hintKind(0), false
 	for _, name := range path {
@@ -188,6 +294,10 @@ func hintOfPath(path []string) (hintKind, bool) {
 		switch {
 		case ok && k == hintSecret:
 			return hintSecret, true
+		case kind == hintEndSecret:
+			if endsWith(wordsOfName(name), publicKeys) {
+				kind, found = 0, false
+			}
 		case ok:
 			kind, found = k, true
 		}
@@ -228,8 +338,25 @@ var hintEnds = func() map[string]bool {
 
 // endsWithHint reports whether the last words of w are the words of a
 // name hint, as in billing_first_name.
-func endsWithHint(w []string) bool {
-	for _, run := range hintWords {
+func endsWithHint(w []string) bool { return endsWith(w, hintWords[:]) }
+
+// endsWithSecret reports whether the last words of w are a name of
+// endNames, or its last word ends with one of joinedSecrets and is none of
+// joinedKept. The 2fa of 2fa_qr counts also at the end of a word:
+// google2fa_qr.
+func endsWithSecret(w []string) bool {
+	last := w[len(w)-1]
+	for _, s := range joinedSecrets {
+		if strings.HasSuffix(last, s) {
+			return !joinedKept[last]
+		}
+	}
+	return endsWith(w, endWords[last]) || last == "qr" && len(w) > 1 && strings.HasSuffix(w[len(w)-2], "2fa")
+}
+
+// endsWith reports whether the last words of w are one of runs.
+func endsWith(w []string, runs [][]string) bool {
+	for _, run := range runs {
 		if len(run) <= len(w) && slices.Equal(w[len(w)-len(run):], run) {
 			return true
 		}
@@ -261,6 +388,16 @@ func holdsRun(w, run []string) bool {
 	return false
 }
 
+// wordsOfName returns the words of name without a number at its end, which
+// is an index and no word: address_1 is an address part, as address is.
+func wordsOfName(name string) []string {
+	w := words(name)
+	for len(w) > 0 && digitCount(w[len(w)-1]) == len(w[len(w)-1]) {
+		w = w[:len(w)-1]
+	}
+	return w
+}
+
 // words splits a name into its words in lower case: at every ASCII byte
 // that is no letter or digit (such as _, -, ., and a space), and at
 // each change to a capital letter, after a small letter or a digit
@@ -271,7 +408,7 @@ func words(name string) []string {
 	start := -1
 	for i := 0; i < len(name); i++ {
 		c := name[i]
-		if c < 0x80 && !isLetter(c) && !isDigit(c) {
+		if c < utf8.RuneSelf && !isAlnum(rune(c)) {
 			if start >= 0 {
 				out = append(out, strings.ToLower(name[start:i]))
 				start = -1
@@ -299,3 +436,8 @@ func isUpper(c byte) bool  { return 'A' <= c && c <= 'Z' }
 func isLower(c byte) bool  { return 'a' <= c && c <= 'z' }
 func isLetter(c byte) bool { return isUpper(c) || isLower(c) }
 func isDigit(c byte) bool  { return '0' <= c && c <= '9' }
+
+// isAlnum reports whether c is an ASCII letter or digit.
+func isAlnum(c rune) bool {
+	return 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' || '0' <= c && c <= '9'
+}

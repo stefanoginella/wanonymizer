@@ -189,7 +189,8 @@ own, or the run stops (see [The sweep](sweep.md)). A value
 that a rule keeps, "kept" below, keeps its rule but is still swept,
 with no name hint from its
 column or key (see [The sweep](sweep.md)): an email, a phone number,
-a public IP address, or a key that the sweep finds in it is replaced
+a public IP address, a key, or a secret in a link or in an authorization
+header that the sweep finds in it is replaced
 or cut out, and every other byte stays.
 
 usermeta, commentmeta, options, postmeta, termmeta, blogmeta, and
@@ -266,7 +267,7 @@ removed with `--strict`.
 | Column | In the output |
 |---|---|
 | `post_password` | `wanonymizer-post` in every post that has a password, so a protected post stays protected and opens with that password |
-| `post_content`, `post_title`, `post_excerpt`, `post_content_filtered` | kept, and swept: the emails, phone numbers, public IP addresses, and keys that the sweep finds are replaced or cut out; names, addresses, and other personal data without a pattern stay |
+| `post_content`, `post_title`, `post_excerpt`, `post_content_filtered` | kept, and swept: the emails, phone numbers, public IP addresses, keys, and the secrets in links and authorization headers that the sweep finds are replaced or cut out; names, addresses, and other personal data without a pattern stay |
 | `guid` | kept (see [The site domain](restored-copy.md#the-site-domain)) |
 | every other column | kept |
 

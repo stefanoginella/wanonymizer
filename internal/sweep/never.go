@@ -45,9 +45,22 @@ func (s *Sweeper) Never(entries []string) {
 
 // isNever reports whether v equals an entry of the never list in ASCII
 // without case, in UTF-8, or with latin1 also in cp1252 (Never). Without
-// a list it does no work.
+// a list it does no work. An address written with %40 also equals the entry
+// that writes it with @ (Q-020.AC-06).
 func (s *Sweeper) isNever(v string, latin1 bool) bool {
-	if len(s.never) == 0 || len(v) > s.neverLen {
+	if len(s.never) == 0 {
+		return false
+	}
+	if s.inNever(v, latin1) {
+		return true
+	}
+	addr, _, ok := decodeAddress(v)
+	return ok && s.inNever(addr, latin1)
+}
+
+// inNever is isNever for v as it is written.
+func (s *Sweeper) inNever(v string, latin1 bool) bool {
+	if len(v) > s.neverLen {
 		return false
 	}
 	var buf [64]byte

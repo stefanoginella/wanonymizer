@@ -148,7 +148,9 @@ a network (blogs, site, signups, `source_domain`). A domain usually
 names the business, not a person; if it names a person, that stays in
 the copy. The sweep keeps the domain in links too, but it replaces each
 email address at the site's domain, such as a staff mailbox, and a site
-address written as a public IP address, such as `http://8.8.8.8/`.
+address written as a public IP address, such as `http://8.8.8.8/`. It
+also empties the [secrets in links](sweep.md#secrets-in-links), so a link
+that needs its token no longer works in the copy.
 To run the copy on a local address, change the domain after
 the import with WP-CLI, which also fixes serialized values. First
 [turn off email, scheduled tasks, and payments](#turn-off-email-scheduled-tasks-and-payments),
