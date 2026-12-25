@@ -34,8 +34,9 @@ table with `action: keep` in the project config. The sweep reads:
   and with no known user, so only the detectors of emails, IP
   addresses, phone numbers, and tokens apply to it, while the fields
   inside a kept serialized or JSON value take their own names and the
-  [name hints](#name-hints) that those names hold, or the
-  [secret name](#secret-names-at-the-end-of-a-name) that ends them.
+  [name hints](#name-hints) that those names hold, the
+  [secret name](#secret-names-at-the-end-of-a-name) that ends them, or
+  the [authorization header](#authorization-headers) that they name.
 
 Sweeping replaces what a detector recognises and keeps every other
 byte: nothing is removed because the sweep does not recognise it. Only
@@ -43,7 +44,8 @@ string values are swept: numbers, hex and bit literals, NULL, and a
 whole date, datetime, or time value pass as they are, but for a name
 hint, which comes first: a date under a secret or an address hint,
 such as a birth date under `birth_date`, is emptied, and so is one under
-a [secret name at the end of a name](#secret-names-at-the-end-of-a-name).
+a [secret name at the end of a name](#secret-names-at-the-end-of-a-name)
+or under the name of an [authorization header](#authorization-headers).
 Each replacement fits the length that its column declares in the dump's
 `CREATE TABLE`: it is cut to fit, as in the users tables, or emptied where no form of
 it fits. A value of a column that the dump does not name, such as a row
@@ -59,7 +61,8 @@ A column that a `PRIMARY KEY` or a `UNIQUE` key of its `CREATE TABLE`
 holds, also as a part of a key of several columns, must keep its
 values distinct, or the import fails. There a value that the sweep
 would empty, a secret or an address part under a name hint, a secret
-under a [secret name](#secret-names-at-the-end-of-a-name), a value
+under a [secret name](#secret-names-at-the-end-of-a-name) or the name of
+an [authorization header](#authorization-headers), a value
 that is all token, or one whose replacement does not fit, gets a
 distinct filler (16 lowercase letters and digits from the run key,
 cut to the column's length) instead of an empty value, and a phone
@@ -103,11 +106,13 @@ ADD UNIQUE` after the rows, as phpMyAdmin writes them.
 ## What the sweep finds
 
 A whole value of a known user, and a field that a
-[name hint](#name-hints) or a
-[secret name](#secret-names-at-the-end-of-a-name) covers, get their
+[name hint](#name-hints), a
+[secret name](#secret-names-at-the-end-of-a-name), or the name of an
+[authorization header](#authorization-headers) covers, get their
 replacement first. In every other string, the detectors of keys and
-tokens, emails, IP addresses, and phone numbers run in this order, and a
-later one never reads inside what an earlier one found:
+tokens (with the credentials of authorization headers), emails, IP
+addresses, and phone numbers run in this order, and a later one never
+reads inside what an earlier one found:
 
 - Keys and tokens, by the 220 fixed-prefix rules of
   [Betterleaks](https://github.com/betterleaks/betterleaks) v1.10.1
@@ -124,6 +129,9 @@ later one never reads inside what an earlier one found:
   after the word bitly, or a header after the word curl), its rules that
   it does not report on their own, its rules for one file type, and its
   online checks of a key. A name hint covers a key found by its name.
+- The credential of an authorization header inside a text, such as a
+  request log: it is cut out as a token is, and counted as one (see
+  [Authorization headers](#authorization-headers)).
 - Emails: an address at any domain becomes the new address that the
   same address gets everywhere in the run, by the email rule and in the
   style of `--style` and the language of `--locale`, compared without
@@ -320,6 +328,38 @@ As a secret hint does, such a name covers every string under it, lists
 and nested arrays included, whatever hint a nearer name holds. The report
 counts a value that it empties as it counts one under a name hint.
 
+## Authorization headers
+
+The header of an HTTP request that holds its password or token has one
+of three names: `Authorization`, `Proxy-Authorization`, or, as PHP writes
+it, `HTTP_AUTHORIZATION`. The sweep reads these names in any case, and
+only as a whole name: the fields of a payment, such as
+`authorization_code` and `payment_authorization`, keep their values.
+
+A column, key, or field with such a name is emptied, with every string
+under it. A flag there stays, and the report counts the value, as for a
+[secret name at the end of a name](#secret-names-at-the-end-of-a-name).
+
+In a text, such as a log or a post, the credential after such a name is
+cut out, and the rest of the text stays. The sweep finds it in these
+forms:
+
+- a line of a request, or a part of one:
+  `Authorization: Bearer 7f3a9c2e` becomes `Authorization: Bearer `, also
+  with quotes around the header, as in a `curl` command;
+- JSON inside a text: `{"Authorization":"Basic dTpw"}` becomes
+  `{"Authorization":"Basic "}`, also with a list of one value, and also
+  when the quotes are escaped (`\"`);
+- an array as PHP prints it: `[HTTP_AUTHORIZATION] => Basic dTpw`.
+
+These schemes before a credential stay: Basic, Bearer, Digest, Negotiate,
+NTLM, OAuth, Token, ApiKey, Hawk, AWS, and AWS4-HMAC-SHA256. Any other
+word before a credential is cut out with it. Where a credential is a list
+of parameters, as in `Digest username="...", response="..."`, the whole
+list is cut out. With no such scheme before it, a flag stays, and so do
+plain words, each of under 16 letters with no digit and no capital after
+its first letter, as in `Authorization: pending`.
+
 ## Serialized and JSON values
 
 A swept value that WordPress reads as PHP-serialized is read whole:
@@ -372,10 +412,15 @@ hex and bit literals, and the last one:
 - keys and passwords without a provider prefix that the Betterleaks
   rules know, such as the secrets of PayPal or reCAPTCHA, unless a name
   hint or a [secret name](#secret-names-at-the-end-of-a-name) covers
-  their field: no rule looks for random-looking strings,
-  and hashes and nonces stay too;
+  their field, or they come after the name of an
+  [authorization header](#authorization-headers): no rule looks for
+  random-looking strings, and hashes and nonces stay too;
+- the credential of an authorization header that a text holds in another
+  form than [those above](#authorization-headers), such as the output of
+  PHP's `var_dump()`, or serialized data inside a longer text;
 - a flag, such as `yes` or `1`, under a
-  [secret name at the end of a name](#secret-names-at-the-end-of-a-name);
+  [secret name at the end of a name](#secret-names-at-the-end-of-a-name)
+  or the name of an [authorization header](#authorization-headers);
 - the keys of a serialized array and the property names of a JSON or
   serialized object under a secret hint or name, such as `live` or
   `user_tokens`: they keep their names, and only the detectors of

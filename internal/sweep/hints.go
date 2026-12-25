@@ -19,7 +19,7 @@ const (
 	hintFirstName                 // a first name of the style and locale, in the value's charset by Field.Name
 	hintLastName                  // a last name of the style and locale, in the value's charset by Field.Name
 	hintAddress                   // a part of a postal address or a birth date: emptied
-	hintEndSecret                 // a secret by a name of endNames: emptied, but for a flag
+	hintEndSecret                 // a secret by a name of endNames or authNames: emptied, but for a flag
 )
 
 // nameHints is the name-hint list of D-04, the one that docs/sweep.md
@@ -118,7 +118,7 @@ var endWords = func() [][]string {
 	return out
 }()
 
-// flags are the values that stay under a name of endNames.
+// flags are the values that stay under a name of endNames or authNames.
 var flags = map[string]bool{
 	"yes": true, "no": true, "on": true, "off": true,
 	"true": true, "false": true, "0": true, "1": true,
@@ -182,10 +182,14 @@ func NameHints() []string {
 
 // nameKind returns the kind of the name hints that name holds, and false
 // when it holds none or names a setting (D-32). A name of endNames at its
-// end comes before every other kind but hintSecret.
+// end comes before every other kind but hintSecret. The name of an
+// authorization header holds a secret as they do.
 func nameKind(name string) (kind hintKind, hinted bool) {
 	if name == "" {
 		return 0, false
+	}
+	if isAuthName(name) {
+		return hintEndSecret, true
 	}
 	w := words(name)
 	// A number at the end is an index, not a word: address_1 is an
@@ -213,7 +217,7 @@ func nameKind(name string) (kind hintKind, hinted bool) {
 // hintOfPath returns the kind of the name hints that the names of path,
 // the outermost first, hold, and false when they hold none. A secret
 // hint covers every string under it, wherever it sits (D-31), and so does
-// a name of endNames when no name holds a secret hint; else the innermost
+// a name of endNames or authNames when no name holds a secret hint; else the innermost
 // name that holds a hint gives the kind, so that first_name under
 // acme_phone_book gets a first name (F-76). A name with no hint of its
 // own, one that names a setting included, keeps the outer kind (D-36):
