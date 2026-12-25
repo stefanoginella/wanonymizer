@@ -1304,7 +1304,7 @@ func (r *run) formStructured(tok dump.Token, text formText, b *formBlock, fv *fo
 		return nil
 	}
 	p.cs = cs
-	var kept keptFields
+	kept := keptFields{uniqueIn: p.uniqueIn}
 	var ferr error
 	// The name rules of the column's or key's fields follow the entry's
 	// submitter too, where a name is the user's account name (M-005 D-35),

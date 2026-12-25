@@ -23,7 +23,7 @@ func loginRule(t *testing.T, gen *pseudo.Generator, orig string, limit int) stri
 // Q-021.AC-02, edges of the form of a value: a login and an email get the
 // replacement of their rules, spaces at the ends of one word stay, and an
 // address inside other text is no email address. In a name with hints of
-// several kinds, a user name comes after the kinds that say more.
+// several kinds, a password, an email, and any older hint of a name win.
 func TestSweepReadsTheFormOfAValueUnderAUserName(t *testing.T) {
 	s, gen := newSweeper(t, pseudo.Realistic, "user name forms")
 	email := func(v string) string { return emailRule(t, gen, v) }

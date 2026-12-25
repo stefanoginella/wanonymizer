@@ -76,7 +76,7 @@ func (s *Sweeper) dropNever(value string, spans []span, latin1 bool) ([]span, in
 	var out []span
 	dropped := 0
 	for i, sp := range spans {
-		if !s.isNever(value[sp.start:sp.end], latin1) {
+		if !s.isNever(sp.text(value), latin1) {
 			if dropped > 0 {
 				out = append(out, sp)
 			}

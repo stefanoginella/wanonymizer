@@ -9,15 +9,21 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/sweep"
 )
 
-// hostForm returns the replacement that the plain address orig gets in
-// the run of gen, as a host name holds it.
-func hostForm(t *testing.T, gen *pseudo.Generator, orig string) string {
+// plainForm returns the replacement that the plain address orig gets in
+// the run of gen.
+func plainForm(t *testing.T, gen *pseudo.Generator, orig string) string {
 	t.Helper()
 	v, err := gen.IP(orig, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return strings.NewReplacer(".", "-", ":", "-").Replace(v)
+	return v
+}
+
+// hostForm returns plainForm as a host name holds it.
+func hostForm(t *testing.T, gen *pseudo.Generator, orig string) string {
+	t.Helper()
+	return strings.NewReplacer(".", "-", ":", "-").Replace(plainForm(t, gen, orig))
 }
 
 // Q-021.AC-05 (D-05, D-06): the public address of a host name gets its
@@ -65,8 +71,8 @@ func TestSweepFindsTheAddressOfAHostNameInEachForm(t *testing.T) {
 }
 
 // Q-021.AC-05 (D-06): text with a similar form stays, and so do the
-// replacements of an earlier run. The phone detector changes no digit of
-// an address that stays, and still finds the number next to it.
+// replacements of an earlier run. The phone detector finds a number with a
+// + next to a private address and changes no digit of the address.
 func TestSweepKeepsWhatOnlyLooksLikeAnAddressInAHostName(t *testing.T) {
 	s, gen := newSweeper(t, pseudo.Realistic, "host name lookalikes")
 	for _, v := range []string{
@@ -92,8 +98,6 @@ func TestSweepKeepsWhatOnlyLooksLikeAnAddressInAHostName(t *testing.T) {
 		"https://example.net/a-81-2-69-142.min.css",
 		"host-" + hostForm(t, gen, "81.2.69.142") + ".example.net",
 		"host-" + hostForm(t, gen, "2a00:1450::1") + ".example.net",
-		"0 10-62-92-49.example.net",
-		"2026-12-25 10:00:01 10-44-42-51.example.net",
 	} {
 		if got, n := s.Value(v, "", 0); got != v || n != (sweep.Counts{}) {
 			t.Errorf("Value(%q) = %q, %+v; want it as it is", v, got, n)

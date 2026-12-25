@@ -151,6 +151,19 @@ type span struct {
 	start, end int
 	kind       spanKind
 	country    int // a phone number's calling code
+	// whole is the start and the end of an IP address that shares a number
+	// with another one (addrSpans), and zero for any other span. The number
+	// they share is not in the span of the address with hyphens.
+	whole [2]int
+}
+
+// text returns what sp found in value: of an IP address, all of it, also
+// a number that another span holds.
+func (sp span) text(value string) string {
+	if sp.whole != [2]int{} {
+		return value[sp.whole[0]:sp.whole[1]]
+	}
+	return value[sp.start:sp.end]
 }
 
 // Field is where a swept value sits.
@@ -217,9 +230,9 @@ func (s *Sweeper) Value(value, name string, limit int) (string, Counts) {
 // wins wherever it sits, and else the innermost name with a hint gives
 // the kind (D-36); a name with no hint of its own, one that names a
 // setting included, keeps the outer kind. A name with hints of several
-// kinds gets the first kind of the list. A known user's value, a hinted
-// value, or a detector's span equal to an entry of the never list stays
-// as it is (Never; M-006 D-08).
+// kinds gets the first kind of the list, but for the later hints
+// (nameKind). A known user's value, a hinted value, or a detector's span
+// equal to an entry of the never list stays as it is (Never; M-006 D-08).
 //
 // It returns the new value, every byte that no detector changed as it
 // is, and how many values each detector changed: 0 or 1 each. A
@@ -370,8 +383,9 @@ func dateTime(v string) bool {
 // detect returns the spans of value at path that the detectors find, in
 // their order, each on the parts that no earlier one found. The phone
 // detector keeps its windows' matches in phones, when not nil, which
-// changes the time only. It reads no digit of an address that a host
-// name holds (phoneFree), also when the IP detector keeps the address.
+// changes the time only. It also reads the digits of an address in a host
+// name that the IP detector keeps, as they can be the end of a phone
+// number (Q-021 D-18).
 //
 // detect reads path only through versionName, so the spans of a value at
 // a path that names no version are those at any other such path (Ahead).
@@ -383,39 +397,8 @@ func detect(value string, path []string, phones *phoneCache) []span {
 		return ipSpans(v, base, value, version)
 	})
 	return claim(spans, value, func(v string, base int) []span {
-		return phonesAround(phoneFree(v, base, value), v, base, value, phones)
+		return phoneSpans(v, base, value, phones)
 	})
-}
-
-// phoneFree returns the addresses of part, a part of value at offset
-// base, that a host name holds and in which the phone detector reads no
-// digit. An address with one more number and a hyphen right before it is
-// not one of them: 06-10-20-30-40.example.fr can start with a phone
-// number. The 2 of ec2-10-62-92-49.example.net is no number.
-func phoneFree(part string, base int, value string) []span {
-	return slices.DeleteFunc(hostSpans(part, base, value, valid), func(sp span) bool {
-		if sp.start == base || value[sp.start-1] != '-' {
-			return false
-		}
-		i := sp.start - 1
-		for i > base && isDigit(value[i-1]) {
-			i--
-		}
-		return i < sp.start-1 && !alnumAt(value, i-1)
-	})
-}
-
-// phonesAround returns the phone numbers of part, a part of value at
-// offset base, in the text around hosts, the addresses in it that
-// phoneFree gives.
-func phonesAround(hosts []span, part string, base int, value string, phones *phoneCache) []span {
-	var out []span
-	at := 0
-	for _, h := range hosts {
-		out = append(out, phoneSpans(part[at:h.start-base], base+at, value, phones)...)
-		at = h.end - base
-	}
-	return append(out, phoneSpans(part[at:], base+at, value, phones)...)
 }
 
 // hintedCounts returns the replacement of a value at f whose names hold
@@ -568,8 +551,9 @@ func merge(spans []span) []span {
 // one of D-06 with its calling code kept. Each replacement gets, in
 // characters, what limit leaves after the rest of the value, the tokens
 // cut out first. In a UNIQUE column, a value with a host name whose new
-// address does not fit comes out empty as a whole, so that it gets a
-// filler (Sweep): without its address, it could equal another one.
+// address, or one that shares a number with it, does not fit comes out
+// empty as a whole, so that it gets a filler (Sweep): without its
+// address, it could equal another one.
 func (s *Sweeper) replace(value string, spans []span, limit int, unique, anyScript bool) (string, Counts) {
 	var c Counts
 	repl := make([]string, len(spans))
@@ -600,9 +584,9 @@ func (s *Sweeper) replace(value string, spans []span, limit int, unique, anyScri
 		case kindIP:
 			c.IP = 1
 			if fits {
-				repl[i] = s.ipSpan(orig, room, unique)
+				repl[i] = s.ipSpan(value, sp, room, unique)
 			}
-			if unique && repl[i] == "" && inHostName(orig) {
+			if unique && repl[i] == "" && (sp.whole != [2]int{} || inHostName(orig)) {
 				return "", c
 			}
 		case kindPhone:
@@ -839,18 +823,23 @@ func (s *Sweeper) ipOwned(owner, orig string, limit int, unique bool) string {
 func (s *Sweeper) takeKept(value string, path []string) []span {
 	var again []span
 	for _, sp := range addrSpans(value, 0, value, versionName(path), kept) {
-		if !s.keep(netip.MustParseAddr(plainAddr(value[sp.start:sp.end]))) { // kept parsed it
+		v := value[sp.start:sp.end]
+		if sp.text(value) == v {
+			v = netip.MustParseAddr(plainAddr(v)).String() // kept parsed it
+		}
+		if !s.keep(v) {
 			again = append(again, sp)
 		}
 	}
 	return again
 }
 
-// keep records a, an address of keptPrefixes in a UNIQUE column, as
-// taken there, and reports whether it stays: false when an earlier
-// replacement of another original holds it (M-010 D-21).
-func (s *Sweeper) keep(a netip.Addr) bool {
-	key := uniqueIP + "\x00" + a.String() // as the generator writes it, lower case
+// keep records addr, an address of keptPrefixes in a UNIQUE column as
+// netip writes it, or the numbers of one that a span holds, as taken
+// there, and reports whether it stays: false when an earlier replacement
+// of another original holds it (M-010 D-21).
+func (s *Sweeper) keep(addr string) bool {
+	key := uniqueIP + "\x00" + pseudo.LowerASCII(addr) // as the generator writes it
 	return s.take(key, sha256.Sum256([]byte(key)))
 }
 
@@ -941,7 +930,7 @@ func (s *Sweeper) hinted(value string, kind hintKind, f Field) (string, Counts) 
 	var v string
 	limit := f.Limit
 	if kind == hintIP {
-		if a, err := netip.ParseAddr(value); err == nil && inKept(a.Unmap()) && (!f.Unique || s.keep(a)) {
+		if a, err := netip.ParseAddr(value); err == nil && inKept(a.Unmap()) && (!f.Unique || s.keep(a.String())) {
 			// An address of keptPrefixes stays, as the detectors keep it
 			// (M-010 AC-05); a UNIQUE column counts it as taken, and
 			// draws it again when another original holds it (D-21).

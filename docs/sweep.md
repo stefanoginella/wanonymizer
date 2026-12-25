@@ -62,7 +62,8 @@ that is all token, one that
 does not fit, gets a
 distinct filler (16 lowercase letters and digits from the run key,
 cut to the column's length) instead of an empty value. So does a value
-with an IP address in a host name when the new address does not fit. A phone
+with an IP address in a host name when the new address does not fit, and so
+does a string inside a serialized or JSON value that cannot be read. A phone
 number or an IP address whose replacement another value of such a
 column already got is drawn again, an IPv4 address inside
 `240.0.0.0/4`. A full, first, or last name that a name hint gives is
@@ -191,11 +192,16 @@ what an earlier one found:
     `photo-81-2-69-142.min.webp` stay. An ending that is both a file type
     and the domain of a country, such as `.pl`, `.sh`, or `.md`, counts as
     a domain, and so does `.mobi`.
+  - An address with hyphens and a plain address can share a number, as the
+    81 in `1-2-3-81.2.69.142.example.net`. Then both are replaced: the plain
+    address `81.2.69.142` gets its new address, and the numbers `1-2-3` become
+    the first numbers of the new address of `1.2.3.81`.
   - The addresses that the sweep keeps in their plain form, such as
-    private ones, stay here too, and the phone detector does not change
-    their digits. But when one more number with a hyphen comes right before
-    the address, the phone detector reads all the numbers:
-    `06-10-20-30-40.example.fr` holds a phone number.
+    private ones, stay here too. But the phone detector reads their digits,
+    as a phone number before a domain can have the same form:
+    `06-10-20-30-40.example.fr` and `010-20-30-40.example.it` hold a phone
+    number. So a private address in a host name can change when a number or
+    a time stands before it, as in `10:00:01 10-44-42-51.example.net`.
   - A value whose own name holds the word `version` is no exception here:
     a host name is no version number.
 - Phone numbers, by the text matcher of libphonenumber (its Go port
@@ -292,19 +298,22 @@ secret_key_only, default_address, and hide_address are emptied, and
 so are
 woocommerce_registration_generate_password and
 woocommerce_default_customer_address, which hold a flag and a choice.
-A name that holds an address hint and one of f_name, l_name,
-author_name, contact_no, user_name, and username, such as
-default_username_address, is emptied too when such a word is in it.
 Words that come before a field of data, such as send in send_to_email
 and notify in limit_login_admin_notify_email, are not on this list, so
 those names keep the email hint. A number at the end of a
 name is an index, so address_1 ends with address and email_template_2
 with template. Where a name holds hints of several kinds, the first
-kind below wins, so woocommerce_email_from_address gets an email,
-ip_address an IP address, and user_name_email an email, and
-username_password is emptied. There is one exception: a user name comes
-before a phone number and an IP address, so phone_or_username gets the
-replacement of a user name.
+kind below wins, so woocommerce_email_from_address gets an email and
+ip_address an IP address.
+
+Six hints count only when the name holds no other hint: f_name, l_name,
+author_name, contact_no, user_name, and username. When it holds another
+one, the sweep reads these six as ordinary words. So
+contact_no_address and default_username_address are emptied,
+full_name_contact_no gets a full name, and contact_email_author_name names
+a setting, as its last word is name. There is one exception: user_name and
+username come before the hint of a phone number or an IP address, so
+phone_or_username gets the replacement of a user name.
 
 - Passwords, secrets, tokens, and API, license, and encryption keys,
   emptied: `password`, `passwords`, `passwd`, `pwd`, `pass`, `secret`,
@@ -313,6 +322,15 @@ replacement of a user name.
   `license_key`, `mail_key`, `encryption_key`, `auth_key`.
 - Emails, the new address that the same address gets everywhere in the
   run: `email`, `e_mail`.
+- User names, replaced by the form of the value: `user_name`,
+  `username`. An email address gets the new address that the same
+  address gets everywhere in the run. A text with a space between two
+  words gets a new full name, also when it is a phone number with
+  spaces. Every other value gets a new login, the one that the same
+  login gets everywhere in the run. A value is an email address only
+  when the email detector reads all of it as one address. Spaces at the
+  start and the end of one word do not count as a part of it, and they
+  stay.
 - Phone numbers, a number of the same shape with other digits, also
   for a phone written as digits only; an email, a token, or an IP
   address in such a field gets the replacement that its detector
@@ -326,15 +344,6 @@ replacement of a user name.
 - First names: `first_name`, `firstname`, `given_name`, `f_name`.
 - Last names: `last_name`, `lastname`, `surname`, `family_name`,
   `l_name`.
-- User names, replaced by the form of the value: `user_name`,
-  `username`. An email address gets the new address that the same
-  address gets everywhere in the run. A text with a space between two
-  words gets a new full name, also when it is a phone number with
-  spaces. Every other value gets a new login, the one that the same
-  login gets everywhere in the run. A value is an email address only
-  when the email detector reads all of it as one address. Spaces at the
-  start and the end of one word do not count as a part of it, and they
-  stay.
 - Address parts and birth dates, emptied: `street`, `address`, `city`,
   `postcode`, `postal_code`, `zipcode`, `zip_code`, `birth_date`,
   `birthdate`, `birthday`, `date_of_birth`.
@@ -586,9 +595,10 @@ serialized one by its first and last characters, such as `d:1.2.3;`, is
 emptied too when it cannot be read whole.
 
 A string inside a serialized or JSON value is emptied alone when it starts
-like a serialized value and cannot be read whole. The value around it keeps
-its structure, its other strings are swept, and each `s:` length around the
-emptied string is written again.
+like a serialized value and cannot be read whole. In a column of a `PRIMARY
+KEY` or a `UNIQUE` key, the string gets a filler instead, as a whole value
+does. The value around it keeps its structure, its other strings are swept,
+and each `s:` length around the string is written again.
 
 The report counts each emptied value and string by table and key or
 column, as for a value that a rule rewrites (see

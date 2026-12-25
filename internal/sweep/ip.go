@@ -36,10 +36,38 @@ func ipSpans(part string, base int, value, name string) []span {
 // addrSpans returns the IP addresses of part for which want reports
 // true, a part of value at offset base: those in their plain form
 // (plainSpans), and those that a host name holds with hyphens
-// (hostSpans). Where two overlap, the one with hyphens wins: in
-// 81-2-69-142.2.69.81.example.net, the plain one starts inside it.
+// (hostSpans).
+//
+// One of each kind can share a number, as the 81 of
+// 1-2-3-81.2.69.142.example.net, which is the last one of an address with
+// hyphens and the first one of a plain address. The span of the plain
+// address then holds the number, and the span of the other one its other
+// numbers only (span.whole; Q-021 F-61).
 func addrSpans(part string, base int, value, name string, want func(v string, four bool) bool) []span {
-	return withFree(hostSpans(part, base, value, want), plainSpans(part, base, value, name, want))
+	plain, hosts := plainSpans(part, base, value, name, want), hostSpans(part, base, value, want)
+	if len(hosts) == 0 {
+		return plain
+	}
+	j := 0 // the first plain span that can share a number with the next one of hosts
+	for i := range hosts {
+		h := &hosts[i]
+		for j < len(plain) && plain[j].end <= h.start {
+			j++
+		}
+		whole := [2]int{h.start, h.end}
+		for k := j; k < len(plain) && plain[k].start < whole[1]; k++ {
+			p := &plain[k]
+			h.whole, p.whole = whole, [2]int{p.start, p.end}
+			if p.start <= whole[0] {
+				h.start = p.end
+			} else {
+				h.end = p.start
+			}
+		}
+	}
+	out := append(plain, hosts...)
+	slices.SortFunc(out, func(a, b span) int { return a.start - b.start })
+	return out
 }
 
 // plainSpans returns the IP addresses of part, written with dots or
@@ -110,13 +138,6 @@ func public(v string, four bool) bool {
 		return false
 	}
 	return !inKept(a)
-}
-
-// valid reports whether v is an IP address, IPv4 when four is true, else
-// IPv6.
-func valid(v string, four bool) bool {
-	_, ok := parseIP(v, four)
-	return ok
 }
 
 // kept reports whether v is an IP address (IPv4 when four is true, else

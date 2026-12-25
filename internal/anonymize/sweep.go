@@ -71,7 +71,7 @@ func (r *run) sweepToken(tok dump.Token, p place, unreadable func()) (report.Cou
 	v, did, ok := sweepValue(r.sw, orig, p)
 	if !ok {
 		unreadable()
-		return report.Counts{}, r.writeValue(r.emptied(orig, p))
+		return report.Counts{}, r.writeValue(emptied(r.sw, orig, p))
 	}
 	for range did.unreadable {
 		unreadable()
@@ -86,14 +86,15 @@ func (r *run) sweepToken(tok dump.Token, p place, unreadable func()) (report.Cou
 	return countsOf(did.counts), r.writeValueLike(tok, v)
 }
 
-// emptied returns what takes the place of orig, a value at p that cannot
-// be read whole: nothing, or, in a UNIQUE column, a filler, so that two
-// such values stay distinct (Q-021 D-17).
-func (r *run) emptied(orig []byte, p place) []byte {
+// emptied returns what takes the place of orig, a value at p or a string
+// inside one, that cannot be read whole: nothing, or, in a UNIQUE column, a
+// filler, so that two values that differ only there stay distinct (Q-021
+// D-17).
+func emptied(sw *sweep.Sweeper, orig []byte, p place) []byte {
 	if p.uniqueIn == "" {
-		return nil
+		return []byte{}
 	}
-	return []byte(r.sw.Filler(string(orig), p.limit))
+	return []byte(sw.Filler(string(orig), p.limit))
 }
 
 // sweepValue sweeps a decoded string value at p. A value that
@@ -139,13 +140,15 @@ func sweepValue(sw *sweep.Sweeper, v []byte, p place) (out []byte, did swept, ok
 // value is, with no name hint and no known user (M-004 D-01, D-27), so
 // that free text in a kept field, such as a session's state, still has
 // its emails and phone numbers replaced, and a kept type such as
-// "order" stays. counts is what the sweep changed in them, per detector
+// "order" stays. uniqueIn is that of the value's place, which the strings
+// share. counts is what the sweep changed in them, per detector
 // 0 or 1; unreadable, how many strings it emptied in them, a kept string
 // itself or strings inside it, as they cannot be read whole (D-09);
 // counted, that the first rewrite of the value is done, which meets each
 // kept string once: a fit that rewrites the value again counts none;
 // never, by kept string, what the never list kept in it (M-006 D-08).
 type keptFields struct {
+	uniqueIn   string
 	counts     sweep.Counts
 	unreadable int
 	counted    bool
@@ -164,9 +167,10 @@ func (k *keptFields) total() sweep.Counts {
 // sweep returns old, a kept field's string, swept in limit characters
 // (0 for none), its names written in cs.
 func (k *keptFields) sweep(sw *sweep.Sweeper, old []byte, limit int, cs dump.Charset) []byte {
-	v, did, ok := sweepValue(sw, old, place{limit: limit, kept: true, cs: cs})
+	p := place{limit: limit, kept: true, uniqueIn: k.uniqueIn, cs: cs}
+	v, did, ok := sweepValue(sw, old, p)
 	if !ok {
-		v, did.unreadable = []byte{}, 1
+		v, did.unreadable = emptied(sw, old, p), 1
 	}
 	if !k.counted {
 		k.unreadable += did.unreadable
@@ -462,11 +466,12 @@ func (s *valueSweep) value(v []byte, path []string, limit, depth int, inJSON boo
 	return []byte(nv), false
 }
 
-// emptyLeaf empties a string inside a value that looks or starts
-// serialized and cannot be read whole, and counts it.
-func (s *valueSweep) emptyLeaf([]byte) []byte {
+// emptyLeaf returns what takes the place of v (emptied), a string inside a
+// value that looks or starts serialized and cannot be read whole, and
+// counts it.
+func (s *valueSweep) emptyLeaf(v []byte) []byte {
 	s.leaves++
-	return []byte{}
+	return emptied(s.sw, v, place{uniqueIn: s.uniqueIn, limit: s.leafLimit(v)})
 }
 
 // nameWriter returns the writer of the names of the sweep in s.cs (see

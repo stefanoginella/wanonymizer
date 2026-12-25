@@ -1,6 +1,7 @@
 package sweep
 
 import (
+	"crypto/sha256"
 	"net/netip"
 	"strings"
 	"unicode"
@@ -267,19 +268,50 @@ func plainAddr(v string) string {
 // that a host name holds with hyphens.
 func inHostName(v string) bool { return !strings.ContainsAny(v, ".:") }
 
-// ipSpan returns the replacement of orig, a span of the IP detector, as
-// ip does. An address that a host name holds gets the replacement of its
-// plain address, of an IPv6 one in its normal form, and is written with
-// hyphens too.
+// ipSpan returns the replacement of sp, a span of the IP detector in
+// value, as ip does. An address that a host name holds gets the
+// replacement of its plain address, of an IPv6 one in its normal form, and
+// is written with hyphens too. When it shares a number with a plain
+// address, it gets the numbers of its replacement but for that one.
 //
 // In a UNIQUE column, an address in another form than the normal one, an
 // IPv6 one or one with extra zeros, is an original of its own: two host
-// names that differ only in that form must stay distinct.
-func (s *Sweeper) ipSpan(orig string, limit int, unique bool) string {
+// names that differ only in that form must stay distinct. So must the
+// numbers without a shared one, which are drawn again on their own and are
+// empty when no free ones are left.
+func (s *Sweeper) ipSpan(value string, sp span, limit int, unique bool) string {
+	orig := sp.text(value)
 	if !inHostName(orig) {
 		return s.ip(orig, limit, unique)
 	}
 	addr := netip.MustParseAddr(plainAddr(orig)).String() // the detector parsed it
+	if orig != value[sp.start:sp.end] {
+		if limit > 0 {
+			limit++ // the number that is left out has a digit or more
+		}
+		draw := func(n int) (string, bool) {
+			v, err := s.gen.IPAgain(addr, limit, n)
+			if err != nil {
+				return "", false
+			}
+			v = hyphens(v)
+			if sp.end < sp.whole[1] {
+				v = v[:strings.LastIndexByte(v, '-')+1]
+			}
+			if sp.start > sp.whole[0] {
+				v = v[strings.IndexByte(v, '-'):]
+			}
+			return v, true
+		}
+		if !unique {
+			v, _ := draw(0)
+			return v
+		}
+		if v, ok := s.claim(uniqueIP, sha256.Sum256([]byte(uniqueIP+"\x00"+orig)), draw); ok {
+			return v
+		}
+		return ""
+	}
 	owner := addr
 	if hyphens(addr) != orig {
 		owner = orig

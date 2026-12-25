@@ -389,32 +389,8 @@ func firstPass(opts Options, in *dump.Input, gen *pseudo.Generator, sw *sweep.Sw
 	r.first = true
 	r.users, r.shop, r.forms = userTables{}, sh, fs
 	err := r.stream()
-	r.knowRowSlugs()
 	fs.resolvePending()
 	return r.users, r.firstStop, err
-}
-
-// rowSlug is a users row with a slug and neither a login nor an email, as
-// the first pass read it: before is how many rows with neither come before
-// it in the run.
-type rowSlug struct {
-	slug, displayName string
-	lengths           pseudo.Lengths
-	before            uint64
-}
-
-// knowRowSlugs gives the sweep, at the end of the first pass, the slug of
-// each row of rowSlugs with the new slug that the run will give the row.
-// The generator counts these rows on from the first pass to the run
-// (pseudo.Generator.RowUser), so the new slug is not the one that the
-// first pass got. A row that has no replacement stops the run at it.
-func (r *run) knowRowSlugs() {
-	for _, row := range r.rowSlugs {
-		if u, err := r.gen.RowUser(pseudo.Original{DisplayName: row.displayName}, row.lengths, row.before); err == nil {
-			r.sw.KnowSlug(row.slug, u.Slug)
-		}
-	}
-	r.rowSlugs = nil
 }
 
 // people are the users of one users table of the dump, from the first
@@ -694,12 +670,12 @@ type run struct {
 	nicenameCol int
 	urlCol      int
 	lengths     pseudo.Lengths
-	// rowSlugs, in the first pass, are the slugs of the users rows with
-	// neither a login nor an email (knowRowSlugs), and bareRows counts
-	// those rows, but for the ones of a taken table. taken: a config table
-	// takes the current users table whole, so that the run asks for no
-	// replacement of its rows.
-	rowSlugs []rowSlug
+	// bareRows counts the rows of the users tables with neither a login
+	// nor an email, in the first pass but for those of a taken table. The
+	// count is the same in the two passes, so it gives such a row the same
+	// replacement in both (pseudo.Original.Number). taken: in the first
+	// pass, a config table takes the current users table whole, so that the
+	// run asks for no replacement of its rows.
 	bareRows uint64
 	taken    bool
 	password []byte
@@ -2265,6 +2241,10 @@ func (r *run) decide() error {
 		for _, c := range r.idCols {
 			setOriginal(&orig, r.cols[c].rule, string(r.heldValue(c)))
 		}
+		if r.kind == kindUsers && !r.taken && orig.Login == "" && orig.Email == "" {
+			r.bareRows++
+			orig.Number = r.bareRows
+		}
 		u, err := r.gen.User(orig, r.lengths)
 		if err != nil {
 			return r.stop(r.reasonReplace(), err)
@@ -2280,14 +2260,6 @@ func (r *run) decide() error {
 			}
 			if r.urlCol >= 0 {
 				url = string(r.heldValue(r.urlCol))
-			}
-			if orig.Login == "" && orig.Email == "" && !r.taken {
-				// The run gives the row another slug (knowRowSlugs).
-				if slug != "" {
-					r.rowSlugs = append(r.rowSlugs, rowSlug{slug, orig.DisplayName, r.lengths, r.bareRows})
-					slug = ""
-				}
-				r.bareRows++
 			}
 			r.knowUser(orig, u, slug, url)
 			r.keepPerson(orig, u)
@@ -2411,9 +2383,9 @@ func (r *run) knowUser(orig pseudo.Original, u pseudo.User, slug, url string) {
 }
 
 // keepPerson keeps, in the first pass, the new display name and login
-// of the current users row by its ID. A row with neither a login nor an
-// email has no memo in gen, so the run gives it other replacements: its
-// ID keeps no names, and the rows of that user draw names of their own.
+// of the current users row by its ID. The ID of a row with neither a
+// login nor an email keeps no names, and the rows of that user draw names
+// of their own.
 // A display name or login that the row holds empty (or NULL, or not at
 // all) stays so in the output, so the ID keeps none of it, and the names
 // that would follow it are drawn on their own. It also keeps the ID of
@@ -2851,7 +2823,7 @@ func (r *run) fieldsValue(tok dump.Token, column string, kr packs.KeyRule, p pla
 	}
 	r.formNames = r.row.fentry
 	defer func() { r.valueUser, r.formNames = nil, false }()
-	var kept keptFields
+	kept := keptFields{uniqueIn: p.uniqueIn}
 	p.unswept = kr.Unswept
 	v, did, err := ruledValue(r.sw, orig, r.fieldRules(kr, p.cs, addrs, &kept, &ferr), kr.JSON, p, &kept)
 	did.counts = either(did.counts, kept.total())
@@ -3663,7 +3635,7 @@ func textParts(text string) []textPart {
 // the other detectors' finds. The replacements sit at example.com, a
 // reserved domain that the sweep keeps (D-10), so no replaced address
 // is swept again. A swept value that starts like a serialized value and
-// cannot be read whole is emptied (run.emptied), and unreadable is called
+// cannot be read whole is emptied (emptied), and unreadable is called
 // (D-09). It returns what the sweep changed in the value.
 func (r *run) sweptText(rule packs.Rule, orig []byte, p place, unreadable func()) ([]byte, report.Counts, error) {
 	v, err := r.replace(rule, orig, p.limit, p.cs)
@@ -3673,7 +3645,7 @@ func (r *run) sweptText(rule packs.Rule, orig []byte, p place, unreadable func()
 	out, did, ok := sweepValue(r.sw, v, p)
 	if !ok {
 		unreadable()
-		return r.emptied(orig, p), report.Counts{}, nil
+		return emptied(r.sw, orig, p), report.Counts{}, nil
 	}
 	for range did.unreadable {
 		unreadable()
