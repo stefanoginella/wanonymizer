@@ -61,6 +61,14 @@ type Visitor struct {
 	// RewriteJSONWith: it gets the path that KeyCount gets, and the style
 	// of the old name, and returns ascii, as LeafASCII does.
 	KeyASCII func(path []string, old []byte, style JSONStyle) (b []byte, ascii bool)
+	// Unreadable, when it is not nil, takes the place of Leaf in WalkWith
+	// and RewriteWith for each string inside the value that looks
+	// serialized (LooksSerialized) or starts so (StartsSerialized) and
+	// cannot be read whole: it returns the new bytes of the string, or old
+	// for no change. The rest of the value is walked as usual. When it is
+	// nil, a string that looks serialized and cannot be read whole makes
+	// the whole value unreadable in WalkWith, and is a leaf in RewriteWith.
+	Unreadable func(old []byte) []byte
 }
 
 // lastName adapts a visitFunc to a Leaf: the name of a leaf is the last
@@ -96,13 +104,17 @@ func Walk(value []byte, visit visitFunc) ([]byte, error) {
 }
 
 // WalkWith walks value as Walk does, and calls v.Leaf, or v.LeafRoom or
-// v.LeafCount when it is not nil, with each string leaf and its path.
+// v.LeafCount when it is not nil, with each string leaf and its path. With
+// v.Unreadable, a string inside the value that cannot be read whole gives
+// no error: v.Unreadable gets it.
 func WalkWith(value []byte, v Visitor) ([]byte, error) {
 	d, err := parse(value, 0)
 	if err != nil {
 		return nil, err
 	}
-	if err := expand(d.root); err != nil {
+	if v.Unreadable != nil {
+		expandLoose(d.root)
+	} else if err := expand(d.root); err != nil {
 		return nil, err
 	}
 	if !walkLeaves(d.root, nil, v) {
@@ -147,19 +159,19 @@ func expand(n *node) error {
 	return nil
 }
 
-// expandLoose reads each string under n that looks serialized, that
-// no rule replaced, and that is not read yet, as expand does, at any
-// depth; one that cannot be read whole stays a string, a leaf.
+// expandLoose reads each string under n that looks serialized or starts
+// so, that no rule replaced, and that is not read yet, as expand does, at
+// any depth. One that cannot be read whole stays a string, marked unread,
+// and the strings around it are still read.
 func expandLoose(n *node) {
 	switch n.kind {
 	case kindString:
 		if n.replaced {
 			return
 		}
-		if n.inner == nil && looksSerialized(n.str) {
-			if d, err := parse(n.str, n.depth+1); err == nil && expand(d.root) == nil {
-				n.inner = d
-			}
+		if n.inner == nil && !n.unread && (looksSerialized(n.str) || StartsSerialized(n.str)) {
+			d, err := parse(n.str, n.depth+1)
+			n.inner, n.unread = d, err != nil
 		}
 		if n.inner != nil {
 			expandLoose(n.inner.root)
@@ -172,7 +184,8 @@ func expandLoose(n *node) {
 }
 
 // walkLeaves calls v.Leaf, or v.LeafRoom or v.LeafCount, with each
-// string leaf under n, whose path is path, and v.Key, or v.KeyCount, with
+// string leaf under n, whose path is path, v.Unreadable, when it is not
+// nil, with each string marked unread, and v.Key, or v.KeyCount, with
 // each string key of an array and each property name of an object under
 // n, sets changed on each node that holds a changed string or key, and
 // reports whether n does.
@@ -210,6 +223,8 @@ func (w *leafWalk) leaves(n *node, path []string) bool {
 		var nb []byte
 		count := -1
 		switch {
+		case n.unread && w.v.Unreadable != nil:
+			nb = w.v.Unreadable(n.str)
 		case w.v.LeafRoom != nil:
 			room := sameDigitsMax(len(n.str)) - len(n.str)
 			for _, r := range w.rooms {

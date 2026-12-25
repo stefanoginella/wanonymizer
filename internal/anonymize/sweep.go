@@ -46,8 +46,9 @@ type place struct {
 // the sweep leaves it, every other literal and NULL as it is. A string
 // that starts like a serialized value and cannot be read whole is
 // written empty, and unreadable is called (D-09), as it is for each
-// such string inside a JSON value, which is emptied alone. It returns
-// what the sweep changed in the value: 0 or 1 per detector.
+// such string inside a serialized or JSON value, which is emptied alone
+// (Q-021 D-10). It returns what the sweep changed in the value: 0 or 1
+// per detector.
 func (r *run) sweepToken(tok dump.Token, p place, unreadable func()) (report.Counts, error) {
 	if tok.Type != dump.TokString || tok.Empty() {
 		return report.Counts{}, r.writeToken(tok)
@@ -91,9 +92,9 @@ func (r *run) sweepToken(tok dump.Token, p place, unreadable func()) (report.Cou
 //
 // It returns the new value, every byte that no detector changed as it
 // is, and what the sweep did in it: per detector, 0 or 1, and the
-// strings inside it that look serialized and cannot be read whole, each
-// emptied alone (D-09); ok is false for a value that looks serialized
-// and cannot be read whole, which is emptied whole.
+// strings inside it that look or start serialized and cannot be read
+// whole, each emptied alone (D-09, Q-021 D-10); ok is false for a value
+// that does so itself, which is emptied whole.
 func sweepValue(sw *sweep.Sweeper, v []byte, p place) (out []byte, did swept, ok bool) {
 	path := []string{p.name}
 	s := newValueSweep(sw, p, false)
@@ -118,13 +119,14 @@ func sweepValue(sw *sweep.Sweeper, v []byte, p place) (out []byte, did swept, ok
 // that free text in a kept field, such as a session's state, still has
 // its emails and phone numbers replaced, and a kept type such as
 // "order" stays. counts is what the sweep changed in them, per detector
-// 0 or 1; unreadable, the strings among them that look serialized and
-// cannot be read whole, each emptied alone (D-09), counted once each,
-// however many times a fit rewrites the value; never, what the never
-// list kept in each string (M-006 D-08), counted once per string too.
+// 0 or 1; unreadable, by kept string, how many strings it emptied in it,
+// the kept string itself or strings inside it, as they cannot be read
+// whole (D-09), counted once however many times a fit rewrites the
+// value; never, what the never list kept in each string (M-006 D-08),
+// counted once per string too.
 type keptFields struct {
 	counts     sweep.Counts
-	unreadable map[string]bool
+	unreadable map[string]int
 	never      map[string]int
 }
 
@@ -137,16 +139,27 @@ func (k *keptFields) total() sweep.Counts {
 	return c
 }
 
+// emptied returns the sum of unreadable.
+func (k *keptFields) emptied() int {
+	sum := 0
+	for _, n := range k.unreadable {
+		sum += n
+	}
+	return sum
+}
+
 // sweep returns old, a kept field's string, swept in limit characters
 // (0 for none), its names written in cs.
 func (k *keptFields) sweep(sw *sweep.Sweeper, old []byte, limit int, cs dump.Charset) []byte {
 	v, did, ok := sweepValue(sw, old, place{limit: limit, kept: true, cs: cs})
 	if !ok {
+		v, did.unreadable = []byte{}, 1
+	}
+	if did.unreadable > 0 {
 		if k.unreadable == nil {
-			k.unreadable = map[string]bool{}
+			k.unreadable = map[string]int{}
 		}
-		k.unreadable[string(old)] = true
-		return []byte{}
+		k.unreadable[string(old)] = did.unreadable
 	}
 	if did.counts.Never > 0 {
 		if k.never == nil {
@@ -352,7 +365,7 @@ func writtenLen(v []byte, cs dump.Charset) int {
 type swept struct {
 	counts sweep.Counts
 	// unreadable is how many strings inside the value it emptied, as
-	// they look serialized and cannot be read whole (D-09).
+	// they look or start serialized and cannot be read whole (D-09).
 	unreadable int
 }
 
@@ -391,8 +404,8 @@ type valueSweep struct {
 	levels []level
 	top    int
 	counts sweep.Counts
-	// unreadable: the value looks serialized and cannot be read whole;
-	// leaves: the strings inside it that do, each emptied alone.
+	// unreadable: the value looks or starts serialized and cannot be read
+	// whole; leaves: the strings inside it that do, each emptied alone.
 	unreadable bool
 	leaves     int
 }
@@ -408,7 +421,7 @@ func newValueSweep(sw *sweep.Sweeper, p place, fit bool) *valueSweep {
 // depth.
 func (s *valueSweep) value(v []byte, path []string, limit, depth int, inJSON bool) ([]byte, bool) {
 	if depth < maxNest {
-		if rewrite.LooksSerialized(v) {
+		if rewrite.LooksSerialized(v) || rewrite.StartsSerialized(v) {
 			out, err := rewrite.WalkWith(v, s.visitor(path, depth, inJSON))
 			switch {
 			case err == nil:
@@ -419,8 +432,7 @@ func (s *valueSweep) value(v []byte, path []string, limit, depth int, inJSON boo
 			}
 			// A string inside a JSON value: only it is emptied, and
 			// the value keeps its structure (F-11).
-			s.leaves++
-			return []byte{}, false
+			return s.emptyLeaf(v), false
 		}
 		if looksJSON(v) {
 			// Text that is not JSON is swept as text below.
@@ -436,6 +448,13 @@ func (s *valueSweep) value(v []byte, path []string, limit, depth int, inJSON boo
 		return v, false
 	}
 	return []byte(nv), false
+}
+
+// emptyLeaf empties a string inside a value that looks or starts
+// serialized and cannot be read whole, and counts it.
+func (s *valueSweep) emptyLeaf([]byte) []byte {
+	s.leaves++
+	return []byte{}
 }
 
 // nameWriter returns the writer of the names of the sweep in s.cs (see
@@ -621,17 +640,18 @@ func (s *valueSweep) place(x string, cp1252, apply bool) bool {
 // visitor returns the visitor of a walk of a serialized value at path
 // and depth, inside a JSON string when inJSON is true: each leaf swept
 // as a value of its own one level deeper, with the path and the names
-// that hold it (serialLeaf), and each key with the names around it.
+// that hold it (serialLeaf), each key with the names around it, and each
+// string that cannot be read whole emptied alone (Q-021 D-10).
 func (s *valueSweep) visitor(path []string, depth int, inJSON bool) rewrite.Visitor {
 	key := func(fields []string, old []byte) ([]byte, int) {
 		return s.serialString(old, 0, func() []byte { return s.key(path, fields, old, inJSON) })
 	}
 	if s.fit {
-		return rewrite.Visitor{KeyCount: key, LeafRoom: func(fields []string, old []byte, room int) ([]byte, int) {
+		return rewrite.Visitor{KeyCount: key, Unreadable: s.emptyLeaf, LeafRoom: func(fields []string, old []byte, room int) ([]byte, int) {
 			return s.serialLeaf(path, fields, old, room, depth, inJSON)
 		}}
 	}
-	return rewrite.Visitor{KeyCount: key, LeafCount: func(fields []string, old []byte) ([]byte, int) {
+	return rewrite.Visitor{KeyCount: key, Unreadable: s.emptyLeaf, LeafCount: func(fields []string, old []byte) ([]byte, int) {
 		return s.serialLeaf(path, fields, old, 0, depth, inJSON)
 	}}
 }

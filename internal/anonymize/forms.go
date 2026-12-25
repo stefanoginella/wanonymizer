@@ -840,7 +840,7 @@ func (r *run) formValue(tok dump.Token, b *formBlock, fv *formVals, key string, 
 		unreadable()
 		return report.Counts{}, true, r.writeValue(nil)
 	}
-	if d.kind == fdRule && d.other && serialized && b.f.Reader == packs.ContactForm7 {
+	if d.kind == fdRule && d.other && (serialized || rewrite.StartsSerialized(orig)) && b.f.Reader == packs.ContactForm7 {
 		if _, err := rewrite.Rewrite(orig, nil); err != nil {
 			// A list of values that cannot be read: emptied, counted as
 			// unreadable, as every value that the run cannot read (Q-008 D-05).
@@ -1326,7 +1326,7 @@ func (r *run) formStructured(tok dump.Token, text formText, b *formBlock, fv *fo
 	}, addrOf, person))
 	v, did, err := ruledValue(r.sw, orig, rules, json, p)
 	did.counts = either(did.counts, kept.total())
-	did.unreadable += len(kept.unreadable)
+	did.unreadable += kept.emptied()
 	if err != nil && !errors.Is(err, errNoRoom) {
 		unreadable()
 		return report.Counts{}, true, r.writeValue(nil)

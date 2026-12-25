@@ -322,9 +322,9 @@ field that a rule replaced is not swept again. Every other serialized
 or JSON value is swept, field by field (see
 [Serialized and JSON values](sweep.md#serialized-and-json-values)).
 
-A value that the run cannot read whole (a wrong `s:` length, an
-unknown token, a `C:` object, data after the end, or more than 4096
-levels) is emptied, so that nothing inside it leaks. So is a value
+A value that the run cannot read whole (a missing end, a wrong `s:`
+length, an unknown token, a `C:` object, data after the end, or more than
+4096 levels) is emptied, so that nothing inside it leaks. So is a value
 where a ruled field holds something other than a string: a list, an
 object, or a number where the rule expects a string, or a plain string
 where it expects a list, such as `keywords`, or a list keyed by
@@ -333,8 +333,12 @@ integer keys. The one field that may take any shape is
 `involved_people_list` in `_wp_attachment_metadata`: each string in
 it is emptied, at any depth, and its keys, numbers, booleans, and
 nulls stay, so its list keeps its elements. A field that is missing,
-`NULL`, or a boolean changes nothing. The run goes on,
-and the report counts these values by table and key. With `--prefix`,
+`NULL`, or a boolean changes nothing. A string inside the value that
+holds a serialized value of its own, and that cannot be read whole, is
+emptied alone when the sweep reads it (see
+[Values that cannot be read](sweep.md#values-that-cannot-be-read)). The
+run goes on, and the report counts these values and strings by table and
+key. With `--prefix`,
 in the options and `sitemeta` tables of another prefix, it counts them by
 table and column. WordPress reads an empty value as a missing one.
 

@@ -120,10 +120,10 @@ func Rewrite(value []byte, rules []Rule) ([]byte, error) {
 // WalkWith does, with v, over the strings and keys that no rule
 // touched, so that the sweep reads the fields that no rule names
 // (M-004 D-01): a string that a rule replaced is no leaf, and a string
-// that looks serialized is read again unless a rule replaced it, or as
-// a leaf when it cannot be read whole. With no v.Leaf, no v.LeafCount,
-// no v.Key, and no v.KeyCount, it
-// is Rewrite. An error is ErrUnreadable, from the rules' paths only.
+// that looks serialized is read again unless a rule replaced it; one
+// that cannot be read whole goes to v.Unreadable, or is a leaf without
+// it. With no v.Leaf, no v.LeafCount, no v.Key, and no v.KeyCount, it is
+// Rewrite. An error is ErrUnreadable, from the rules' paths only.
 func RewriteWith(value []byte, rules []Rule, v Visitor) ([]byte, error) {
 	d, err := parse(value, 0)
 	if err != nil {
@@ -414,6 +414,7 @@ func (w *walker) visitString(n *node, states []state) error {
 		}
 		d, err := parse(n.str, n.depth+1)
 		if err != nil && !through {
+			n.unread = true // expandLoose does not read it again
 			return nil
 		}
 		if err != nil {

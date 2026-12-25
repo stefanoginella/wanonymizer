@@ -141,8 +141,10 @@ func aheadLeaves(v []byte, depth int, add func([]byte)) {
 				add(old)
 				return old
 			},
+			// The sweep empties such a string, with no detector.
+			Unreadable: func(old []byte) []byte { return old },
 		}
-		if rewrite.LooksSerialized(v) {
+		if rewrite.LooksSerialized(v) || rewrite.StartsSerialized(v) {
 			_, _ = rewrite.WalkWith(v, visitor)
 			return
 		}

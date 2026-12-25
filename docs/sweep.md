@@ -525,10 +525,34 @@ of an array, and an integer key stays.
 ### Values that cannot be read
 
 A swept value that starts like a serialized value and cannot be read
-whole is emptied, so that nothing inside it leaks; a string inside a
-JSON value that does so is emptied alone, and the JSON value keeps its
-structure. The report counts each by table and key or column, as for a value that a rule
-rewrites (see [Values inside PHP-serialized data](core.md#values-inside-php-serialized-data)).
+whole is emptied, so that nothing inside it leaks. One cause is a value
+that was too long for its column: the database then stored only the first
+part of it, such as the first 65,535 bytes in a `text` column.
+
+A value starts like a serialized value when it begins with one of these
+texts, with any numbers in them. Spaces and line ends before the text do
+not count.
+
+- `a:5:{` starts an array.
+- `O:8:"` and `C:8:"` start an object. The run cannot read an object that
+  starts with `C:`, so it empties such a value also when it is whole.
+- `s:12:"` starts a string.
+
+The value is emptied at any length, wherever it is cut, and also when more
+text comes after its end. A post that begins with exactly one of these
+texts is emptied too. A text that only resembles one of them, such as `a:5`
+or `s: note`, is swept as text. A value that WordPress takes for a
+serialized one by its first and last characters, such as `d:1.2.3;`, is
+emptied too when it cannot be read whole.
+
+A string inside a serialized or JSON value is emptied alone when it starts
+like a serialized value and cannot be read whole. The value around it keeps
+its structure, its other strings are swept, and each `s:` length around the
+emptied string is written again.
+
+The report counts each emptied value and string by table and key or
+column, as for a value that a rule rewrites (see
+[Values inside PHP-serialized data](core.md#values-inside-php-serialized-data)).
 WordPress reads an empty value as a missing one.
 
 ## What the sweep does not find
