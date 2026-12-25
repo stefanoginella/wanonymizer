@@ -113,7 +113,7 @@ real recipient from the copy.
 | `gf_entry`: the form, post, and user IDs, statuses, dates, and the payment amount, status, method, and transaction ID | kept |
 | `gf_entry_notes` | a note of the type `user` (by staff) filler, and its `user_name` a name; a note by Gravity Forms or an add-on kept, and swept |
 | `gf_draft_submissions` (Save and Continue) | the resume token `uuid`, the table's primary key, which opens the draft, a new token of the same 32 hex digits, one per draft (the hash rule); the page URL (`source_url`), which holds the token of a resumed draft (`?gf_token=`), without its query and fragment (the `file-url` rule: a URL that ends in `/` kept, a last path part a new name); `email` and `ip` by their kinds; the `submission` JSON by its fields' types (`submitted_values` by input ID, a multi-input field's inputs inside its field ID), its `partial_entry` IP by the IP rule, its browser string emptied, and its page URL as `source_url` is; the original file names of its uploads (`uploaded_filename`) new names |
-| `submission_data` and `order_data` in entry meta (the Stripe and PayPal Checkout add-ons) | the payer's names, email, phone, and address by their kinds; the card's number, expiry, security code, and name emptied; the PayPal order, payer, and capture IDs kept, and swept |
+| `submission_data` and `order_data` in entry meta (the Stripe and PayPal Checkout add-ons) | the payer's names, email, phone, and address by their kinds; the card's number, expiry, security code, and name emptied; the PayPal order, payer, and capture IDs kept, and swept. In the `line_items` and `discounts` of `submission_data`, each name, description, and option text, and the `id` of a discount, which holds the coupon's code, filler of its byte length; the amounts, the quantities, and the `id` of a line item kept, and swept. A coupon that takes nothing off is stored as a line item, so its code stays in that `id`. A product with a negative price is stored as a discount whose `id` is an integer, which the run cannot fill: it empties the whole row, and counts it as unreadable |
 | `userregistration_password` in entry meta, a plain-text password | emptied |
 | `feed_<id>_status` in entry meta | each run's message and data emptied; its time, status, and code kept |
 | the Stripe customer, checkout session, intent, and subscription IDs in entry meta, and the payment tables `gf_addon_payment_transaction` and `gf_addon_payment_callback` | kept |
@@ -259,9 +259,8 @@ and can still point to a person together with other records:
 - Three places in a Gravity Forms entry keep text that can be typed, or
   a value that is no choice of its field, beyond what the sweep finds:
   - Gravity Forms copies the value of a product, option, or shipping
-    field into the entry's `gform_product_info_*` and `submission_data`
-    rows. The copy stays, also where the field's own value is no choice
-    and becomes filler.
+    field into the entry's `gform_product_info_*` rows. The copy stays,
+    also where the field's own value is no choice and becomes filler.
   - The text that a visitor typed in a product field whose price the
     visitor enters stays.
   - The prefix and the suffix of a name field stay. The suffix is a text

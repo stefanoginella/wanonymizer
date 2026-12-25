@@ -263,8 +263,16 @@ tables:
         # billing email gets the run's email replacement, the street
         # lines the fixed street value, the city and postcode the address
         # rules with its country and state (kept); the card's number,
-        # expiry, security code, and name are emptied (D-08). The form
-        # title, amounts, and line items are kept and swept.
+        # expiry, security code, and name are emptied (D-08). The items
+        # and the discounts copy the names of products, options, and
+        # coupons, which can hold a text that a person typed: each name,
+        # description, and option text, and a coupon's code (in the id,
+        # name, and options of its discount), is filler of its byte
+        # length (Q-022 D-02). The id of a line item is a field ID. It,
+        # the form title, the amounts, and the quantities are kept and
+        # swept. A discount that is a product with a negative price has an
+        # integer as its id, which no rule fills: its row is unreadable,
+        # so it is emptied and counted.
         submission_data:
           serialized:
             email: email
@@ -278,6 +286,17 @@ tables:
             card_expiration_date: empty-all
             card_security_code: empty
             card_name: empty
+            line_items.*.name: filler
+            line_items.*.description: filler
+            line_items.*.options.*.field_label: filler
+            line_items.*.options.*.option_name: filler
+            line_items.*.options.*.option_label: filler
+            discounts.*.id: filler
+            discounts.*.name: filler
+            discounts.*.description: filler
+            discounts.*.options.*.field_label: filler
+            discounts.*.options.*.option_name: filler
+            discounts.*.options.*.option_label: filler
           address:
             - {country: country, state: state, city: city, postcode: zip}
         # The PayPal order of PayPal Checkout (a PayPal Orders v2 object):
