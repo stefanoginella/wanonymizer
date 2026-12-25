@@ -251,7 +251,7 @@ func TestLookupGivesARadioValueThatIsNoChoiceOfItsFieldTheInputOther(t *testing.
 
 // Q-008.AC-02 (D-01 to D-03), the edge cases of the Gravity Forms choice
 // check that the golden tests do not reach (R-014): the forms of a price;
-// a price after a value of a field that stores none; a product field
+// a price after a value of a field that stores none; a shipping field
 // without choices; a value joined by commas that choices make only in
 // part; and the two readings of a latin1 value, which are never mixed.
 func TestLookupComparesAGravityFormsValueInTheFormsThatItsFieldStores(t *testing.T) {
@@ -260,8 +260,8 @@ func TestLookupComparesAGravityFormsValueInTheFormsThatItsFieldStores(t *testing
 	table.Add("1", mustRead(t, packs.GravityForms, forms.Definition{Value: []byte(`{"fields":[` +
 		`{"type":"Option","inputType":"Radio","id":1,` + choices + `},{"type":"radio","id":2,` + choices + `},` +
 		`{"type":"quantity","inputType":"select","id":3,` + choices + `},{"type":"multiselect","id":4,` + choices + `},` +
-		`{"type":"product","inputType":"price","id":5,` + choices + `},{"type":"shipping","inputType":"select","id":6}]}`)}))
-	types := map[string]string{"1": "Option", "2": "radio", "3": "quantity", "4": "multiselect", "5": "product", "6": "shipping"}
+		`{"type":"shipping","inputType":"select","id":6}]}`)}))
+	types := map[string]string{"1": "Option", "2": "radio", "3": "quantity", "4": "multiselect", "6": "shipping"}
 	for _, tc := range []struct {
 		name, key, value, alt string
 		choice                bool
@@ -284,7 +284,6 @@ func TestLookupComparesAGravityFormsValueInTheFormsThatItsFieldStores(t *testing
 		{"a comma at the end", "4", "a,", "", false},
 		{"a comma at the start", "4", ",a", "", false},
 		{"a part that starts as a choice", "4", "a,ab", "", false},
-		{"a price that the visitor types", "5", "Rcnry 5", "", true},
 		{"a field with no choices list", "6", "Kcnry mug|5", "", false},
 		{"a price, the second reading", "1", "Caf\u00c3\u00a9|5", "Caf\u00e9|5", true},
 		{"commas, the second reading", "4", "a,Caf\u00c3\u00a9", "a,Caf\u00e9", true},

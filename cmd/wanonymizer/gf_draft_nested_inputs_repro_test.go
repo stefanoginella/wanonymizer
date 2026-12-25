@@ -15,13 +15,15 @@ import (
 // name's first name sits at submitted_values/1/1.3 and an address's
 // country at submitted_values/2/2.6. Each takes the rule of its input, as
 // the same value in partial_entry does: the first name the user's new
-// first name, the prefix kept, the street the fixed street, the country
-// kept, the postcode drawn again valid for it.
+// first name, the prefix, a choice of the field's own list (Q-022.AC-05),
+// kept, the street the fixed street, the country kept, the postcode drawn
+// again valid for it.
 // M-011.AC-04: neither report counts values filled before their
 // definition.
 func TestGravityFormsDraftNestedInputsTakeTheirInputRules(t *testing.T) {
 	def := `{\"title\":\"Kcnry\",\"id\":1,\"fields\":[` +
-		`{\"type\":\"name\",\"id\":1,\"inputs\":[{\"id\":\"1.2\"},{\"id\":\"1.3\"},{\"id\":\"1.4\"},{\"id\":\"1.6\"},{\"id\":\"1.8\"}]},` +
+		`{\"type\":\"name\",\"id\":1,\"inputs\":[{\"id\":\"1.2\",\"inputType\":\"radio\",` +
+		`\"choices\":[{\"text\":\"Mr.\",\"value\":\"Mr.\"},{\"text\":\"Mrs.\",\"value\":\"Mrs.\"}]},{\"id\":\"1.3\"},{\"id\":\"1.4\"},{\"id\":\"1.6\"},{\"id\":\"1.8\"}]},` +
 		`{\"type\":\"address\",\"id\":2,\"inputs\":[{\"id\":\"2.1\"},{\"id\":\"2.2\"},{\"id\":\"2.3\"},{\"id\":\"2.4\"},{\"id\":\"2.5\"},{\"id\":\"2.6\"}]},` +
 		`{\"type\":\"email\",\"id\":3}]}`
 	sub := `{\"submitted_values\":{` +

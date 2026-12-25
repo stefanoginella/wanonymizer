@@ -49,9 +49,9 @@ func checkQ008Value(t *testing.T, where, got, orig string, kept bool) {
 	t.Helper()
 	switch {
 	case kept && got != orig:
-		t.Errorf("%s (a choice): %q, want it kept as %q", where, got, orig)
+		t.Errorf("%s: %q, want it kept as %q", where, got, orig)
 	case !kept && !isFillerOf(got, orig):
-		t.Errorf("%s (no choice of its field): %q, want filler of %d bytes", where, got, len(orig))
+		t.Errorf("%s: %q, want filler of %d bytes", where, got, len(orig))
 	}
 }
 
