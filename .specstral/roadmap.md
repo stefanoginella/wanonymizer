@@ -4,7 +4,6 @@
 
 - Quick: Unique keys added after the rows (B-114, B-063)
 - Quick: Amounts, file names, and slugs stay as they are (B-115)
-- Quick: Settings keep their values (B-116)
 - Quick: Secrets under names without a hint (B-117)
 - Quick: Names under fields without a hint (B-118)
 - Quick: Gravity Forms values that stay (B-119, B-085, B-086, B-088)
@@ -86,7 +85,6 @@
 - B-113: Two corrections of `docs/plugin-guide.md`, "Rules for one site" step 5 and "A built-in pack" step 5: the reader copies the real `CREATE TABLE` into a made-up dump, and the page does not say that a comment or a default value in it can hold real data; and the checks to run after the two expected failures leave out `make test-memory`, which `make check` does not reach there (Q-015 fix rounds 1 and 2, pre-existing) (added 2026-12-23)
 - B-114: The run does not read a unique key that an `ALTER TABLE` adds after the rows, as phpMyAdmin writes it, so a swept column with such a key can be emptied in every row, and the import fails with 1062. Source: .specstral/.local/db-tests-2026-12-23/report.md. (added 2026-12-23)
 - B-115: The phone and email detectors and the phone hint change values that are no personal data: decimal numbers (`0.703279`, so tax and order amounts change), image file names in `_wp_attachment_metadata` and `_wp_attached_file` (`a_02-1024x1024.jpg`, `a@2x-245x245.png`, the Divi size `et-pb-image--responsive--phone`), and order slugs (`order-apr-01-2018-0844-pm`). Source: .specstral/.local/db-tests-2026-12-23/report.md. (added 2026-12-23)
-- B-116: Name hints and known users replace settings: the type, label, and position of a field definition under `billing_email`, flags such as `send_summary_email: no`, `REMOTE_ADDR` under an `ip_header` key, the schedule of a cron hook with `email` in its name, and a value such as `info` that equals a login (changes M-004 D-04 and D-35). Source: .specstral/.local/db-tests-2026-12-23/report.md. (added 2026-12-23)
 - B-117: Secrets stay under names without a secret hint: 2FA QR URLs and backup codes, `Authorization` headers in request logs, `twiliotoken`, plugin licenses and service keys, and the license key and `%40` email in a plugin's update URL. Source: .specstral/.local/db-tests-2026-12-23/report.md. (added 2026-12-23)
 - B-118: Personal data stays in fields without a hint (`f_name`, `l_name`, `contact_no`, `author_name`, `user_name`), as a known user's `user_nicename`, as a login in an array key, as an IP address inside a host name, and in a serialized value cut at 65,535 bytes, which `docs/sweep.md` says is emptied. Source: .specstral/.local/db-tests-2026-12-23/report.md. (added 2026-12-23)
 - B-119: The `display_meta` of a Gravity Forms form can hold a copy of its notifications, whose addresses stay, while the `notifications` column gets new ones. Source: .specstral/.local/db-tests-2026-12-23/report.md. (added 2026-12-23)
