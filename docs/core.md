@@ -366,11 +366,11 @@ names of the users table of the longest prefix that its own name starts
 with, in the same database: `wp_2_comments` takes those of `wp_users`.
 A user ID without a users row gets names of its own. The first pass
 also gives the sweep its known users: the login, email, display name,
-and URL of every user of every users table, also of one that a project
-config takes whole, whose rows then follow the config's choice (see
-[What the sweep finds](sweep.md#what-the-sweep-finds)), so a user's login,
-display name, or URL in a plugin table that the dump holds before its
-users table, as mysqldump writes `wp_actionscheduler_logs` before
+slug, and URL of every user of every users table, also of one that a
+project config takes whole, whose rows then follow the config's choice
+(see [What the sweep finds](sweep.md#what-the-sweep-finds)), so a user's
+login, display name, slug, or URL in a plugin table that the dump holds
+before its users table, as mysqldump writes `wp_actionscheduler_logs` before
 `wp_users`, is found too. A pipe or stdin cannot be read twice, so the
 tool refuses them (see [The dump file](input.md#the-dump-file)).
 

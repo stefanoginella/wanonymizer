@@ -33,8 +33,11 @@ type Sweeper struct {
 	// known maps the digest of each value of a known user (D-03), in
 	// lower case, to the replacement that the user's row got for it, so
 	// that it grows with the users of the dump only, not with the
-	// length of their values. knownRunes is the most characters of one.
+	// length of their values. slugs is the same for the slugs of the
+	// users that equal no value of known (KnowSlug). knownRunes is the
+	// most characters of a value of the two.
 	known      map[[sha256.Size]byte]string
+	slugs      map[[sha256.Size]byte]string
 	knownRunes int
 	// issued maps each replacement given in a UNIQUE column (D-29), by
 	// kind, to the digest of its original, so that no two originals get
@@ -79,6 +82,24 @@ func (s *Sweeper) Know(orig, repl string) {
 		s.known[key] = repl
 		s.knownRunes = max(s.knownRunes, utf8.RuneCountInString(orig))
 	}
+}
+
+// KnowSlug adds the slug (user_nicename) of a known user, as Know adds
+// the user's other values (Q-021.AC-03). A value given to Know wins over
+// an equal slug, also when Know gets it later: the slug of one user can
+// be the login of another.
+func (s *Sweeper) KnowSlug(orig, repl string) {
+	if orig == "" {
+		return
+	}
+	if _, ok := s.knownValue(orig); ok {
+		return
+	}
+	if s.slugs == nil {
+		s.slugs = map[[sha256.Size]byte]string{}
+	}
+	s.slugs[foldDigest(orig)] = repl
+	s.knownRunes = max(s.knownRunes, utf8.RuneCountInString(orig))
 }
 
 // spanKind is the detector that found a span.
@@ -789,10 +810,10 @@ func (s *Sweeper) hinted(value string, kind hintKind, f Field) (string, Counts) 
 // limit characters (0 for none), cut as the users rules cut that kind
 // of value (M-002 D-31), so that it keeps its form and its tag: an
 // email by the email rule's cut of value, the address it replaces; a URL
-// with its slug cut before its tag; a login with its name cut before its
-// tag; a display name cut at the limit, never inside a character. Every
-// replacement but a display name is ASCII, so a byte is a character. It
-// is empty when no form fits.
+// with its slug cut before its tag; a login or a slug with its name cut
+// before its tag; a display name cut at the limit, never inside a
+// character. Every replacement but a display name is ASCII, so a byte is
+// a character. It is empty when no form fits.
 func (s *Sweeper) fitKnown(value, repl string, limit int) string {
 	if limit == 0 || utf8.RuneCountInString(repl) <= limit {
 		return repl
@@ -840,10 +861,14 @@ func cutTagged(v string, limit int) (string, bool) {
 func (s *Sweeper) knownValue(value string) (string, bool) {
 	// A character takes 4 bytes at most, and lower case keeps the
 	// characters' count, so a longer value equals no known one.
-	if len(s.known) == 0 || len(value) > utf8.UTFMax*s.knownRunes {
+	if len(value) > utf8.UTFMax*s.knownRunes {
 		return "", false
 	}
-	repl, ok := s.known[foldDigest(value)]
+	key := foldDigest(value)
+	repl, ok := s.known[key]
+	if !ok {
+		repl, ok = s.slugs[key]
+	}
 	return repl, ok
 }
 

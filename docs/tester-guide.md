@@ -245,7 +245,7 @@ These are bugs, so report them:
 - an email, a phone number, an IP address, or a key in a form that
   [What the sweep finds](sweep.md#what-the-sweep-finds) describes;
 - a value without a rule that is, as a whole, the login, the email, the
-  display name, or the URL of a user;
+  display name, the slug (`user_nicename`), or the URL of a user;
 - a value in a column, a key, or a field without a rule whose name tells
   what it holds, such as `first_name`, `phone`, or `street`. There, a
   name, a street, and a phone number in digits only must change too.

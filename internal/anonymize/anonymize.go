@@ -12,8 +12,8 @@
 // values that a rule keeps: each string as text, or each string inside
 // it when WordPress reads it as serialized or it reads as JSON. A value
 // that looks serialized and cannot be read whole is emptied (D-09). The
-// sweep knows the login, email, display name, and URL of each user of a
-// users table, and their replacements (D-03), from the first pass.
+// sweep knows the login, slug, email, display name, and URL of each user
+// of a users table, and their replacements (D-03), from the first pass.
 //
 // The input is a regular file (M-011: internal/dump refuses any other),
 // and a first pass reads it before the run with the same reader and
@@ -31,7 +31,7 @@
 //
 // It holds in memory the head of the current row (up to the values that
 // its rules need: its when columns, its key, its user ID, and the login,
-// email, display name, and URL of a users row), the tokens of an
+// slug, email, display name, and URL of a users row), the tokens of an
 // INSERT of keys before its first kept row and between two rows, the
 // column names and lengths of each CREATE TABLE, the new display name
 // and login of each user of the first pass, the values of the known
@@ -139,8 +139,9 @@ const (
 const stopWait = time.Second
 
 // maxHeld caps the bytes of a users row that the run holds until its
-// login, email, and display name are read (D-24, D-30): far beyond any WordPress row, and a
-// bound on memory that does not grow with a plugin's columns.
+// login, slug, email, display name, and URL are read (D-24, D-30): far
+// beyond any WordPress row, and a bound on memory that does not grow
+// with a plugin's columns.
 const maxHeld = 64 << 20
 
 // outputs are the -o or stdout output and the --report file of a run,
@@ -562,8 +563,8 @@ type run struct {
 	// nil for none, and firstStop the count of tokens at which the first
 	// pass stopped on it, -1 for its end: the run stops there too, so
 	// that it writes no token after the one that the first pass stopped
-	// on. By default a users row is held until its login, email, display
-	// name, and url are read (ready, urlCol), as the first pass reads
+	// on. By default a users row is held until its login, slug, email,
+	// display name, and url are read (ready), as the first pass reads
 	// them, so the run writes no value of a row before the first pass
 	// knows its user. A users table that a config sweeps whole (action:
 	// sweep) is not held: where the first pass stops partway through a
@@ -661,13 +662,14 @@ type run struct {
 	// it is made from.
 	identity bool
 	idCols   []int
-	// urlCol: the position of the url column of a users table, whose
-	// value the sweep's known users take (D-03), or -1. The run holds a
-	// users row until it, as the first pass does, so that both stop at
-	// the same row (D-24).
-	urlCol   int
-	lengths  pseudo.Lengths
-	password []byte
+	// nicenameCol and urlCol: the positions of the slug and the url
+	// column of a users table, whose values the sweep's known users take
+	// (D-03, Q-021.AC-03), or -1. The run holds a users row until them,
+	// as the first pass does, so that both stop at the same row (D-24).
+	nicenameCol int
+	urlCol      int
+	lengths     pseudo.Lengths
+	password    []byte
 	// link: in the first pass, the people of the current users INSERT;
 	// in the run, the people of the users table that the current
 	// INSERT's rows name their user from: of the longest prefix that
@@ -752,8 +754,8 @@ func (h *held) token(i int) dump.Token {
 
 // rowState is a row of the current INSERT. Its tokens are held until
 // the values that its rules need are read: the when columns, the key,
-// and the login, email, and display name of a row that takes a
-// users-row replacement. Then the row is decided: it stays or leaves
+// and the login, slug, email, display name, and URL of a row that takes
+// a users-row replacement. Then the row is decided: it stays or leaves
 // the output, and the rules of its values are fixed.
 type rowState struct {
 	decided bool
@@ -1246,7 +1248,8 @@ func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column, k ki
 	for range table.WhenColumns() {
 		r.whenCols = append(r.whenCols, -1)
 	}
-	r.identity, r.idCols, r.urlCol, r.lengths = false, r.idCols[:0], -1, pseudo.Lengths{}
+	r.identity, r.idCols, r.lengths = false, r.idCols[:0], pseudo.Lengths{}
+	r.nicenameCol, r.urlCol = -1, -1
 	r.password = []byte(pseudo.Password)
 	r.removable = r.kind == kindKeys
 	r.head.reset()
@@ -1300,6 +1303,9 @@ func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column, k ki
 			r.idCols = append(r.idCols, i)
 		case packs.Slug:
 			r.lengths.Slug = c.length
+			if r.kind == kindUsers && r.nicenameCol < 0 {
+				r.nicenameCol = i
+			}
 		case packs.URL:
 			r.lengths.URL = c.length
 			if r.kind == kindUsers && r.urlCol < 0 {
@@ -2069,12 +2075,13 @@ func (r *run) hold(tok dump.Token) error {
 
 // ready reports whether the row holds the values that its rules need:
 // the when columns, the key, the user ID of a row that takes its names
-// from its user, and the login, email, display name, and URL of a row
-// that takes a users-row replacement.
+// from its user, and the login, slug, email, display name, and URL of a
+// row that takes a users-row replacement.
 func (r *run) ready() bool {
 	at := r.row.at
 	if r.keyCol >= 0 && at[r.keyCol] < 0 ||
-		r.userCol >= 0 && at[r.userCol] < 0 || r.urlCol >= 0 && at[r.urlCol] < 0 ||
+		r.userCol >= 0 && at[r.userCol] < 0 ||
+		r.nicenameCol >= 0 && at[r.nicenameCol] < 0 || r.urlCol >= 0 && at[r.urlCol] < 0 ||
 		r.orderCol >= 0 && at[r.orderCol] < 0 || r.setCol >= 0 && at[r.setCol] < 0 {
 		return false
 	}
@@ -2233,11 +2240,14 @@ func (r *run) decide() error {
 			// The first pass reads only the rows of the users tables, and
 			// gives the sweep every user of the dump, before the run sweeps
 			// a value (D-03).
-			url := ""
+			slug, url := "", ""
+			if r.nicenameCol >= 0 {
+				slug = string(r.heldValue(r.nicenameCol))
+			}
 			if r.urlCol >= 0 {
 				url = string(r.heldValue(r.urlCol))
 			}
-			r.knowUser(orig, u, url)
+			r.knowUser(orig, u, slug, url)
 			r.keepPerson(orig, u)
 		}
 	}
@@ -2346,15 +2356,16 @@ func setOriginal(orig *pseudo.Original, rule packs.Rule, v string) {
 	}
 }
 
-// knowUser gives the sweep the login, email, display name, and URL (""
-// for none) of the current users row with the replacements that the row
-// gets for them, so that a swept value equal to one gets the same
+// knowUser gives the sweep the login, email, display name, slug, and URL
+// ("" for none) of the current users row with the replacements that the
+// row gets for them, so that a swept value equal to one gets the same
 // (D-03).
-func (r *run) knowUser(orig pseudo.Original, u pseudo.User, url string) {
+func (r *run) knowUser(orig pseudo.Original, u pseudo.User, slug, url string) {
 	r.sw.Know(orig.Login, u.Login)
 	r.sw.Know(orig.Email, u.Email)
 	r.sw.Know(orig.DisplayName, u.DisplayName)
 	r.sw.Know(url, u.URL)
+	r.sw.KnowSlug(slug, u.Slug)
 }
 
 // keepPerson keeps, in the first pass, the new display name and login

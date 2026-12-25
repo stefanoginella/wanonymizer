@@ -70,8 +70,8 @@ Flags:
   form. With it, a core table of another prefix is a table without a
   rule: its rows are kept and swept like the rows of a plugin's table,
   or removed with `--strict`. The sweep has no rule of a users table
-  for them: `--prefix wp_2_` keeps the logins, display names, and URLs
-  of `wp_users` as they are, and replaces only what the sweep finds,
+  for them: `--prefix wp_2_` keeps the logins, display names, slugs,
+  and URLs of `wp_users` as they are, and replaces only what the sweep finds,
   such as each `user_email`, which a name hint covers, and each
   `user_pass`, which the password hint `pass` empties. The options and
   `sitemeta` tables of another prefix, such as `wp_options` and

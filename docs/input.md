@@ -221,9 +221,9 @@ A run stops with exit 1 when the input holds:
   one column, so the second could not be told apart;
 - a comment, a run of spaces, a name, or a `DELIMITER` line longer than
   64 MiB, or a users row whose values, up to the last of its login,
-  email, and display name, take more than 64 MiB; a row of another core
-  table whose values, up to the last one that its rules need (such as
-  the key of a usermeta row, the `post_type` of a post, or the
+  slug, email, display name, and URL, take more than 64 MiB; a row of
+  another core table whose values, up to the last one that its rules
+  need (such as the key of a usermeta row, the `post_type` of a post, or the
   `user_id` of a comment), take more
   than 64 MiB; with `--prefix`, a row of an options or sitemeta table
   of another prefix whose values before its key column take more than

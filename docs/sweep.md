@@ -181,18 +181,21 @@ what an earlier one found:
 - Values of known users: in a value that no rule names (a row of a
   table or key without a rule, a column that the pack does not name,
   and the fields inside them), a whole value equal to the login, email,
-  display name, or URL of a user of a users table, compared without
-  case (`jane doe` is `Jane Doe`), gets the new value that the user got
-  for it, cut to its column's length as the users rules cut it: an
-  email, a login, or a URL keeps its tag, and an email stays an address
-  at `example.com`. A value that a rule keeps is not
+  display name, slug (`user_nicename`), or URL of a user of a users
+  table, compared without case (`jane doe` is `Jane Doe`), gets the new
+  value that the user got for it, cut to its column's length as the users rules cut it: an
+  email, a login, a slug, or a URL keeps its tag, and an email stays an
+  address at `example.com`. When a slug equals a login, an email, or a
+  display name, of the same user or of another one, the value gets the
+  new login, email, or display name. A value that a rule keeps is not
   matched, so `siteurl` and `home` stay as they are when the first
   administrator's URL is the site's, as the WordPress installer sets
-  it. Every user of the dump is known, as the first pass reads every
-  users table (see
+  it. A rule also keeps the address of a page (`post_name`) and of a
+  category (`slug`), so it stays when it equals the slug of a user. Every
+  user of the dump is known, as the first pass reads every users table (see
   [The first pass and the names](core.md#the-first-pass-and-the-names)). With
-  `--prefix`, only the users tables of PREFIX count. A login or a name
-  inside longer text is not matched: in `Hi Jane Doe`, it stays.
+  `--prefix`, only the users tables of PREFIX count. A login, a slug, or
+  a name inside longer text is not matched: in `Hi Jane Doe`, it stays.
 
 ## Name hints
 
@@ -344,7 +347,8 @@ hex and bit literals, and the last one:
   inside text, such as a post, a comment in plugin data, or a form
   message, unless the whole value equals a known user's value or a
   name hint covers its field;
-- the login, display name, or URL of a known user inside longer text;
+- the login, display name, slug, or URL of a known user inside longer
+  text;
 - values in base64, compressed, or URL-encoded form (`jane%40mail.com`),
   and characters written as `\u` escapes in JSON that the sweep does
   not read as JSON, such as JSON inside a longer text or deeper than 16
