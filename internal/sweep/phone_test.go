@@ -7,10 +7,11 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/sweep"
 )
 
-// M-004.AC-04 (D-04, D-06): a phone-hinted field that holds a number
-// with + or 00 gets a number of D-06 that keeps its country code, the
-// one that the same number gets in text; the phone detector finds it,
-// so it counts as a phone (M-004.AC-07).
+// Q-019.AC-01 (supersedes M-004.AC-04) (M-004 D-04, D-06): a
+// phone-hinted field that holds a number with + or 00 gets a number of
+// D-06 that keeps its country code, the one that the same number gets
+// in text; the phone detector finds it, so it counts as a phone
+// (M-004.AC-07).
 func TestSweepKeepsTheCountryCodeOfAPhoneHintedNumber(t *testing.T) {
 	s, _ := newSweeper(t, pseudo.Realistic, "hinted phones")
 	for _, orig := range []string{"+39 312 345 6789", "0044 20 7946 0123", "+1 201-555-0123"} {

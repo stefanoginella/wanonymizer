@@ -266,5 +266,17 @@ func FuzzWalkKeepsEveryByteWhenNothingChanges(f *testing.F) {
 		if got, err := rewrite.WalkJSON(in, keep); err == nil && !bytes.Equal(got, in) {
 			t.Errorf("WalkJSON with no change gave %q for %q", got, in)
 		}
+		// The same with the marks of names, as the sweep walks (Q-019.AC-03).
+		marks := rewrite.Visitor{
+			Leaf:   func(_ []string, old []byte) []byte { return old },
+			Mark:   func(name []byte) uint8 { return 1 << (len(name) % 8) },
+			Marked: func(rewrite.Holder) {},
+		}
+		if got, err := rewrite.WalkWith(in, marks); err == nil && !bytes.Equal(got, in) {
+			t.Errorf("WalkWith with marks and no change gave %q for %q", got, in)
+		}
+		if got, err := rewrite.WalkJSONWith(in, marks); err == nil && !bytes.Equal(got, in) {
+			t.Errorf("WalkJSONWith with marks and no change gave %q for %q", got, in)
+		}
 	})
 }

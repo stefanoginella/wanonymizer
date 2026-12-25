@@ -51,6 +51,23 @@ type Visitor struct {
 	// it does none of these (settleKeys). The leaves under a key keep its
 	// old name in their path.
 	Key func(old []byte) []byte
+	// Mark, when it is not nil, returns the caller's marks of a name of an
+	// array or object, one bit each, from its decoded old bytes, which it
+	// must not change or keep. An integer key has none. Marked is called
+	// before each leaf with its Holder: the marks of the leaf's own name,
+	// and those of all the names of the array or object that holds this
+	// name, whatever their order. A string of a list, an array whose keys
+	// are all integers, gets those of the list, but one of a list inside a
+	// list gets none. Set both or none.
+	//
+	// At is where the value itself sits, when it is a string of another
+	// value: the Holder that Marked gave for that string. So a value that is
+	// a list at its top gives its strings the marks of the string that holds
+	// it, as a list that is no text does. A serialized string inside a
+	// serialized value is read in the same way.
+	Mark   func(name []byte) uint8
+	Marked func(h Holder)
+	At     Holder
 }
 
 // lastName adapts a visitFunc to a Leaf: the name of a leaf is the last
@@ -95,7 +112,7 @@ func WalkWith(value []byte, v Visitor) ([]byte, error) {
 	if err := expand(d.root); err != nil {
 		return nil, err
 	}
-	if !walkLeaves(d.root, nil, v) {
+	if !walkLeaves(d.root, v) {
 		return bytes.Clone(value), nil
 	}
 	return writeNew(d), nil
@@ -162,13 +179,13 @@ func expandLoose(n *node) {
 }
 
 // walkLeaves calls v.Leaf, or v.LeafRoom or v.LeafCount, with each
-// string leaf under n, whose path is path, and v.Key with each string
+// string leaf under n, the root of a value, and v.Key with each string
 // key of an array and each property name of an object under n, sets
 // changed on each node that holds a changed string or key, and reports
 // whether n does.
-func walkLeaves(n *node, path []string, v Visitor) bool {
+func walkLeaves(n *node, v Visitor) bool {
 	w := leafWalk{v: v}
-	return w.leaves(n, path)
+	return w.leaves(n, nil, v.At)
 }
 
 // leafWalk is a walk of the leaves of a value (walkLeaves).
@@ -180,8 +197,9 @@ type leafWalk struct {
 	rooms []int
 }
 
-// leaves walks n, whose path is path, as walkLeaves does.
-func (w *leafWalk) leaves(n *node, path []string) bool {
+// leaves walks n, whose path is path and which sits at h, as walkLeaves
+// does.
+func (w *leafWalk) leaves(n *node, path []string, h Holder) bool {
 	switch n.kind {
 	case kindString:
 		if n.replaced {
@@ -189,13 +207,16 @@ func (w *leafWalk) leaves(n *node, path []string) bool {
 		}
 		if n.inner != nil {
 			if w.v.LeafRoom == nil {
-				n.changed = w.leaves(n.inner.root, path)
+				n.changed = w.leaves(n.inner.root, path, h)
 				return n.changed
 			}
 			w.rooms = append(w.rooms, sameDigitsMax(len(n.str))-len(n.str))
-			n.changed = w.leaves(n.inner.root, path)
+			n.changed = w.leaves(n.inner.root, path, h)
 			w.rooms = w.rooms[:len(w.rooms)-1]
 			return n.changed
+		}
+		if w.v.Marked != nil {
+			w.v.Marked(h)
 		}
 		var nb []byte
 		count := -1
@@ -225,8 +246,16 @@ func (w *leafWalk) leaves(n *node, path []string) bool {
 		if w.v.Key != nil && walkKeys(n, w.v.Key) {
 			n.changed = true
 		}
+		var g groupMarks
+		if w.v.Mark != nil {
+			g = itemsMarks(n.items, w.v.Mark)
+		}
 		for _, it := range n.items {
-			if w.leaves(it.val, append(path[:len(path):len(path)], string(it.name))) {
+			var at Holder
+			if w.v.Mark != nil {
+				at = g.under(h, it.name, w.v.Mark)
+			}
+			if w.leaves(it.val, append(path[:len(path):len(path)], string(it.name)), at) {
 				n.changed = true
 			}
 		}

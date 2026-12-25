@@ -137,7 +137,7 @@ func RewriteWith(value []byte, rules []Rule, v Visitor) ([]byte, error) {
 			v.Leaf = func(_ []string, old []byte) []byte { return old }
 		}
 		expandLoose(d.root)
-		walkLeaves(d.root, nil, v)
+		walkLeaves(d.root, v)
 	}
 	if !mark(d.root) {
 		return bytes.Clone(value), nil

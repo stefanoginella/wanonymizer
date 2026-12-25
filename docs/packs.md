@@ -1134,12 +1134,15 @@ drops them. `keep` writes the logins, emails, and password hashes as
 they are, so the old passwords work in the copy. `sweep`, or a suffix
 such as `wp_users` whose rules leave those columns unnamed, leaves them
 to the sweep: it replaces the emails that it finds and the logins and
-display names as values of known users, and it empties each
+display names as values of known users (but a display name that is a
+common word, such as `Marketing`, stays in the column `display_name`, see
+[Common words](sweep.md#common-words)), and it empties each
 `user_pass` by its name hint `pass` (see
 [Name hints](sweep.md#name-hints)) instead of writing core's fixed
 value. The users of a taken table stay known users: the first pass
 still reads their logins, emails, display names, and URLs by core's
-rules, so the sweep replaces them in every other swept table too (see
+rules, so the sweep replaces them in every other swept table too, a
+common word only in a field that names a user (see
 [The first pass and the names](core.md#the-first-pass-and-the-names)).
 
 The report names each built-in table taken, by its suffix, with the
@@ -1278,8 +1281,13 @@ place of the line that the domain was kept: read the new address with
 
 The sweep replaces the emails, phone numbers, public IP addresses,
 tokens, and values of known users that it finds in the values that no
-rule changes, and the values under a hinted field name (see
-[The sweep](sweep.md)). An entry of `never` stops that,
+rule changes, and the values under a hinted field name, but for flags
+and other settings (see
+[Values that stay under a hint](sweep.md#values-that-stay-under-a-hint),
+[Settings of a form field definition](sweep.md#settings-of-a-form-field-definition),
+and
+[Schedules of events and types of image sizes](sweep.md#schedules-of-events-and-types-of-image-sizes)).
+An entry of `never` stops that,
 and only that: where what the sweep would replace equals an entry, in
 ASCII without case, it stays as it is. In a statement that the server
 reads in latin1, an entry is compared in its latin1 (cp1252) bytes too. Use it for values that are not

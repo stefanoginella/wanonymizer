@@ -126,8 +126,9 @@ var flagEnds = map[string]bool{"override": true, "force": true, "only": true}
 // whose kind is no secret or address part, make it name a setting, not
 // data (D-35, D-37, F-79): force_from_email and validation-email hold a
 // flag or a message, while default_password and hide_my_site_password
-// hold a secret. Words that come before a field of data (send in
-// send_to_email, notify in admin_notify_email) are not on it.
+// hold a secret. (A flag stays under those too, Q-019 D-02.) Words that
+// come before a field of data (send in send_to_email, notify in
+// admin_notify_email) are not on it.
 // docs/sweep.md prints the same list.
 var leadWords = map[string]bool{
 	"allow": true, "default": true, "disable": true, "enable": true,
@@ -138,7 +139,8 @@ var leadWords = map[string]bool{
 
 // NameHints returns the name-hint list of D-04: the names that, as
 // whole words of a column, key, or field name that names no setting
-// (D-32), give the field their kind's replacement whatever its value.
+// (D-32), give the field their kind's replacement, but for a value that
+// has the form of a setting (Q-019 AC-01, staysSetting).
 // docs/sweep.md prints the same list.
 func NameHints() []string {
 	out := make([]string, len(nameHints))

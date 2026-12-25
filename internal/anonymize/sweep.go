@@ -39,6 +39,8 @@ type place struct {
 	// unswept: the strings of a serialized or JSON value that no field's
 	// rule names keep their bytes, not swept (ruledValue; M-008 D-30).
 	unswept bool
+	// data is what its row's key says of it.
+	data rowData
 }
 
 // sweepToken writes a row value that leaves the run without a rule, or
@@ -366,6 +368,11 @@ type valueSweep struct {
 	// column is in a UNIQUE or PRIMARY KEY (D-29).
 	kept   bool
 	unique bool
+	// at is where the string being swept sits among the settings of a form
+	// field definition (withDefinitions).
+	at rewrite.Holder
+	// data is place.data.
+	data rowData
 	// cs is the charset that the names of the sweep are written in
 	// (M-010 D-03).
 	cs dump.Charset
@@ -399,7 +406,7 @@ type valueSweep struct {
 
 // newValueSweep returns the sweep of a value at p, with fit or not.
 func newValueSweep(sw *sweep.Sweeper, p place, fit bool) *valueSweep {
-	return &valueSweep{sw: sw, kept: p.kept, unique: p.unique, cs: p.cs, fit: fit}
+	return &valueSweep{sw: sw, kept: p.kept, unique: p.unique, data: p.data, cs: p.cs, fit: fit}
 }
 
 // value sweeps v, a value or a string inside one at the depth whose
@@ -430,7 +437,7 @@ func (s *valueSweep) value(v []byte, path []string, limit, depth int, inJSON boo
 		}
 	}
 	nv, c := s.sw.Sweep(string(v), sweep.Field{Path: path, Limit: limit, Kept: s.kept, Unique: s.unique, Name: s.nameWriter(inJSON),
-		Latin1: s.cs == dump.CharsetLatin1})
+		Latin1: s.cs == dump.CharsetLatin1, NoHint: sweep.FieldSetting(s.at.Own, s.at.Group) || !inJSON && s.data.setting(path), RowKey: s.data.key})
 	s.counts = either(s.counts, c)
 	if nv == string(v) {
 		return v, false
@@ -624,13 +631,13 @@ func (s *valueSweep) place(x string, cp1252, apply bool) bool {
 // that hold it (serialLeaf), and each key by the value detectors.
 func (s *valueSweep) visitor(path []string, depth int, inJSON bool) rewrite.Visitor {
 	if s.fit {
-		return rewrite.Visitor{Key: s.key, LeafRoom: func(fields []string, old []byte, room int) ([]byte, int) {
+		return s.withDefinitions(rewrite.Visitor{Key: s.key, LeafRoom: func(fields []string, old []byte, room int) ([]byte, int) {
 			return s.serialLeaf(path, fields, old, room, depth, inJSON)
-		}}
+		}})
 	}
-	return rewrite.Visitor{Key: s.key, LeafCount: func(fields []string, old []byte) ([]byte, int) {
+	return s.withDefinitions(rewrite.Visitor{Key: s.key, LeafCount: func(fields []string, old []byte) ([]byte, int) {
 		return s.serialLeaf(path, fields, old, 0, depth, inJSON)
-	}}
+	}})
 }
 
 // serialLeaf sweeps the leaf old of a serialized value at path, under
@@ -676,7 +683,7 @@ func (s *valueSweep) jsonVisitor(path []string, depth int) rewrite.Visitor {
 		s.named, s.uni = outer, outerUni
 		return nv, ascii
 	}
-	return rewrite.Visitor{LeafASCII: leaf, Key: s.key}
+	return s.withDefinitions(rewrite.Visitor{LeafASCII: leaf, Key: s.key})
 }
 
 // leafLimit returns the limit of a string old inside a value: its own

@@ -228,6 +228,7 @@ report these, unless the list of bugs below the table names them:
 | What stayed | Where it is described |
 |---|---|
 | a name, a street, or another text without a pattern; a phone number in digits only or without its area code; a value in base64 or hex | [What the sweep does not find](sweep.md#what-the-sweep-does-not-find) |
+| a login or a display name that is a common word, such as `info`, in a field whose name does not name a user | [Common words](sweep.md#common-words) |
 | data of a plugin or a theme without rules | [What has no rules yet](sweep.md#what-has-no-rules-yet) |
 | the site domain | [The site domain](restored-copy.md#the-site-domain) |
 | dates and user IDs | [The dates that stay](core.md#the-dates-that-stay) |
@@ -245,7 +246,8 @@ These are bugs, so report them:
 - an email, a phone number, an IP address, or a key in a form that
   [What the sweep finds](sweep.md#what-the-sweep-finds) describes;
 - a value without a rule that is, as a whole, the login, the email, the
-  display name, or the URL of a user;
+  display name, or the URL of a user, but for a login or a display name
+  that is a common word (see the table above);
 - a value in a column, a key, or a field without a rule whose name tells
   what it holds, such as `first_name`, `phone`, or `street`. There, a
   name, a street, and a phone number in digits only must change too.

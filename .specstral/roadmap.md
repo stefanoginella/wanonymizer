@@ -1,11 +1,19 @@
 # Roadmap
 
+## Next
+
+- Quick: Unique keys added after the rows (B-114, B-063)
+- Quick: Amounts, file names, and slugs stay as they are (B-115)
+- Quick: Secrets under names without a hint (B-117)
+- Quick: Names under fields without a hint (B-118)
+- Quick: Gravity Forms values that stay (B-119, B-085, B-086, B-088)
+
 ## Later
 
 - Reader and encoding hardening: the dump reader accepts only the statement forms that the dump tools write, and the rewriter, the sweep, and the always lists handle every charset and escape style without losing, leaking, or overflowing a value (B-003, B-004, B-015, B-016, B-017, B-018, B-027).
 - Reversible pseudonymization: a mode that keeps an encrypted map of original and replacement values, and a command that restores them. The output of this mode stays personal data (R-002).
 - Companion logs and files: debug.log, WooCommerce logs, Nginx and Apache access and error logs, and any text or CSV file, rewritten with the same replacements as the dump and packed with it.
-- More plugin packs: email, security, and log plugins (MailPoet, WP Mail SMTP, Wordfence, Redirection, activity logs); Easy Digital Downloads, Goose Commerce, LearnDash, MemberPress, BuddyPress, bbPress; the forms of Elementor, Divi, Oxygen builder, and Bricks; also Teams for WooCommerce Memberships and Gravity Forms' legacy tables (B-028, B-037).
+- More plugin packs: email, security, and log plugins (MailPoet, WP Mail SMTP, Wordfence, Redirection, activity logs); Easy Digital Downloads, Goose Commerce, LearnDash, MemberPress, BuddyPress, bbPress; the forms of Elementor, Divi, Oxygen builder, and Bricks; also Teams for WooCommerce Memberships and Gravity Forms' legacy tables (B-028, B-037). Source: .specstral/.local/db-tests-2026-12-23/report.md.
 - More name locales for `--locale`: `it`, `de`, `nl`, `pt-BR`, `en-GB`, `en-IE`, `en-AU`, `en-CA`, and others, each once a source with a licence that allows shipping is found for both its given names and its surnames ([R-005](research/R-005-name-sources.md) lists the gaps).
 - A WP-CLI command or a WordPress plugin that wraps the tool on a live site.
 - winget and Scoop packages for Windows.
@@ -75,6 +83,11 @@
 - B-111: `CONTRIBUTING.md` does not say under which license a contribution comes. Decide whether to say that it comes under the MIT license of the project (Q-015 implementer) (added 2026-12-23)
 - B-112: The link test (`cmd/wanonymizer/docs_links_test.go`) reads only `README.md` and `docs/`, so a broken link in `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, or the pull request template fails no check (Q-015 implementer) (added 2026-12-23)
 - B-113: Two corrections of `docs/plugin-guide.md`, "Rules for one site" step 5 and "A built-in pack" step 5: the reader copies the real `CREATE TABLE` into a made-up dump, and the page does not say that a comment or a default value in it can hold real data; and the checks to run after the two expected failures leave out `make test-memory`, which `make check` does not reach there (Q-015 fix rounds 1 and 2, pre-existing) (added 2026-12-23)
+- B-114: The run does not read a unique key that an `ALTER TABLE` adds after the rows, as phpMyAdmin writes it, so a swept column with such a key can be emptied in every row, and the import fails with 1062. Source: .specstral/.local/db-tests-2026-12-23/report.md. (added 2026-12-23)
+- B-115: The phone and email detectors and the phone hint change values that are no personal data: decimal numbers (`0.703279`, so tax and order amounts change), image file names in `_wp_attachment_metadata` and `_wp_attached_file` (`a_02-1024x1024.jpg`, `a@2x-245x245.png`, the Divi size `et-pb-image--responsive--phone`), and order slugs (`order-apr-01-2018-0844-pm`). Source: .specstral/.local/db-tests-2026-12-23/report.md. (added 2026-12-23)
+- B-117: Secrets stay under names without a secret hint: 2FA QR URLs and backup codes, `Authorization` headers in request logs, `twiliotoken`, plugin licenses and service keys, and the license key and `%40` email in a plugin's update URL. Source: .specstral/.local/db-tests-2026-12-23/report.md. (added 2026-12-23)
+- B-118: Personal data stays in fields without a hint (`f_name`, `l_name`, `contact_no`, `author_name`, `user_name`), as a known user's `user_nicename`, as a login in an array key, as an IP address inside a host name, and in a serialized value cut at 65,535 bytes, which `docs/sweep.md` says is emptied. Source: .specstral/.local/db-tests-2026-12-23/report.md. (added 2026-12-23)
+- B-119: The `display_meta` of a Gravity Forms form can hold a copy of its notifications, whose addresses stay, while the `notifications` column gets new ones. Source: .specstral/.local/db-tests-2026-12-23/report.md. (added 2026-12-23)
 
 ## Deferred
 
