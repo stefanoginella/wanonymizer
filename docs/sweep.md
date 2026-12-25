@@ -148,7 +148,9 @@ later one never reads inside what an earlier one found:
   `example.net`, `example.org`, and every domain that ends in `.test`,
   `.example`, `.invalid`, or `.localhost`, with their subdomains. The
   name of a high-density image, such as `logo@2x.png`, is no address;
-  an address at a domain such as `10x.vc` is one.
+  an address at a domain such as `10x.vc` is one. An address written with
+  `%40` for its `@`, as in a link, is replaced too (see
+  [Email addresses written with %40](#email-addresses-written-with-40)).
 - Public IP addresses, IPv4 and IPv6: an IPv4 address of
   `240.0.0.0/4` or an IPv6 one of `2001:db8::/32`, the same for the
   same original, as in the comments (see
@@ -488,6 +490,37 @@ quote, `<`, or `>`, each also percent-encoded in a percent-encoded link.
 Punctuation at the end of a link in a text, such as a full stop or a
 closing bracket, stays.
 
+## Email addresses written with %40
+
+In the parameters of a link, the `@` of an email address is often written
+as `%40`. The sweep finds such an address in every value that it reads:
+alone, in a text, and in a plain or a percent-encoded link. It becomes the
+replacement of the same address written with `@`, and its `@` is written
+as `%40` again: when `jane@mail.com` becomes `ann.lee.x7k2@example.com`,
+`https://example.com/?user=jane%40mail.com&v=2` becomes
+`https://example.com/?user=ann.lee.x7k2%40example.com&v=2`.
+
+- An address in a link inside another link can be encoded more than once.
+  `%2540` is read as `%40` is, and written again as `%2540`.
+- The name of the address can hold encoded characters of its own:
+  `jane%2Bshop%40mail.com` is `jane+shop@mail.com`. The escape of a
+  character that the sweep does not read as a part of a name, such as
+  `%3D` (`=`), `%26` (`&`), or `%20` (a space), is not a part of the
+  address, and it stays.
+- A `+` before the address is read as a part of its name, also where it
+  stands for a space: in `?text=to+jane%40mail.com`, the whole of
+  `to+jane%40mail.com` is replaced, by another address than the one that
+  `jane@mail.com` gets.
+- The addresses and image names that stay when they are written with `@`
+  stay here too, such as `jane%40example.com` and `logo%402x.png`. An entry
+  of the never list that is written with `@` also keeps the address written
+  with `%40`.
+- Under an email hint, and for the email of a known user, a whole value
+  written with `%40` gets the replacement of the same value written with
+  `@`, also written with `%40`.
+
+The report counts such an address as an email.
+
 ## Serialized and JSON values
 
 A swept value that WordPress reads as PHP-serialized is read whole:
@@ -532,8 +565,10 @@ hex and bit literals, and the last one:
   message, unless the whole value equals a known user's value or a
   name hint covers its field;
 - the login, display name, or URL of a known user inside longer text;
-- values in base64, compressed, or URL-encoded form (`jane%40mail.com`),
-  but for the [secrets in a percent-encoded link](#secrets-in-links),
+- values in base64, compressed, or URL-encoded form, such as the phone
+  number `%2B1%20202-555-0199`, but for the
+  [secrets in a percent-encoded link](#secrets-in-links) and the
+  [email addresses written with `%40`](#email-addresses-written-with-40),
   and characters written as `\u` escapes in JSON that the sweep does
   not read as JSON, such as JSON inside a longer text or deeper than 16
   levels (`note: {"to":"jane\u0040mail.com"}`); in a value that reads
@@ -577,7 +612,7 @@ hex and bit literals, and the last one:
   is, as a flag such as `on` under a `phone` key does;
 - the letters outside ASCII at the start of an email's name: in
   `jörg@mail.de`, the address from `rg` on is replaced, and `jö`
-  stays;
+  stays, also in `j%C3%B6rg%40mail.de`, where `j%C3%B6` stays;
 - email addresses with a domain in letters outside ASCII
   (`jo@müller.de`);
 - hex and bit literals (`0x...`, `b'...'`), such as a blob that

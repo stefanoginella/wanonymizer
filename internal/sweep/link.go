@@ -340,22 +340,14 @@ func percentChar(v string, i int) (c rune, level, n int) {
 	case i >= len(v):
 		return 0, 0, 0
 	case v[i] == '%':
-		b, ok := hexByte(v, i+1)
-		if !ok {
+		b, level, n := percentByte(v, i)
+		if n == 0 {
 			return '%', 0, 1
-		}
-		at := i + 3
-		for level = 1; b == '%'; level++ {
-			next, ok := hexByte(v, at)
-			if !ok {
-				break
-			}
-			b, at = next, at+2
 		}
 		if b >= utf8.RuneSelf || level > maxLinkLevel {
 			b = 'x'
 		}
-		return rune(b), level, at - i
+		return rune(b), level, n
 	case v[i] < utf8.RuneSelf:
 		return rune(v[i]), 0, 1
 	}
@@ -364,6 +356,28 @@ func percentChar(v string, i int) (c rune, level, n int) {
 		c = rune(v[i]) // the byte of a latin1 dump
 	}
 	return c, 0, n
+}
+
+// percentByte returns the byte that the percent escape at v[i] writes, the
+// number of times that it is encoded, and the bytes that write it, 0 when
+// no escape is there.
+func percentByte(v string, i int) (b byte, level, n int) {
+	if v[i] != '%' {
+		return 0, 0, 0
+	}
+	b, ok := hexByte(v, i+1)
+	if !ok {
+		return 0, 0, 0
+	}
+	at := i + 3
+	for level = 1; b == '%'; level++ {
+		next, ok := hexByte(v, at)
+		if !ok {
+			break
+		}
+		b, at = next, at+2
+	}
+	return b, level, at - i
 }
 
 // hexByte returns the byte that the two hex digits at v[i] write.

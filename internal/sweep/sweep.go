@@ -151,12 +151,14 @@ func (s *Sweeper) Value(value, name string, limit int) (string, Counts) {
 // (holdsKeyName), only a value with the form of a key is emptied, and any
 // other goes on as if the name were not there (Q-020 D-05). Else a value
 // equal as a whole, without case, to a value of a known user gets that
-// user's replacement, cut to the limit (D-03), unless f is kept (D-27). Else a
-// name of the path that holds a name hint gives the whole value its
-// kind's replacement (D-04). Else the detectors run in their order, each
-// on the parts that no earlier one found: tokens,
+// user's replacement, cut to the limit (D-03), unless f is kept (D-27); an
+// address written with %40 is compared as the same one with @, and counts as
+// an email (Q-020.AC-06). Else a name of the path that holds a name hint
+// gives the whole value its kind's replacement (D-04). Else the detectors
+// run in their order, each on the parts that no earlier one found: tokens,
 // the credentials of authorization headers, and the secrets in links (cut
-// out, D-08, Q-020.AC-02, Q-020.AC-05), emails (D-10), public IP addresses (D-07), and phone numbers (D-05,
+// out, D-08, Q-020.AC-02, Q-020.AC-05), emails (D-10), also written with %40
+// (Q-020.AC-06), public IP addresses (D-07), and phone numbers (D-05,
 // D-06). Where the path holds hints of several kinds, a secret hint
 // wins wherever it sits, and else the innermost name with a hint gives
 // the kind (D-36); a name with no hint of its own, one that names a
@@ -236,18 +238,29 @@ func (s *Sweeper) sweep(value string, f Field, again []span) (string, Counts) {
 		return s.hintedCounts(value, f, kind)
 	}
 	if !f.Kept {
-		if repl, ok := s.knownValue(value); ok {
+		orig, at, count := value, "@", Counts{KnownUser: 1}
+		repl, ok := s.knownValue(value)
+		if !ok {
+			if addr, enc, encoded := decodeAddress(value); encoded {
+				orig, at, count = addr, enc, Counts{Email: 1}
+				repl, ok = s.knownValue(addr)
+			}
+		}
+		if ok {
 			if s.isNever(value, f.Latin1) {
 				return value, Counts{Never: 1}
 			}
-			repl = s.fitKnown(value, repl, limit)
-			if f.Name != nil {
-				repl = f.Name(repl, limit)
-			}
+			repl = writeAt(at, limit, func(limit int) string {
+				v := s.fitKnown(orig, repl, limit)
+				if f.Name != nil {
+					v = f.Name(v, limit)
+				}
+				return v
+			})
 			if repl == value {
 				return value, Counts{}
 			}
-			return repl, Counts{KnownUser: 1}
+			return repl, count
 		}
 	}
 	if hinted && kind == hintPhone {
@@ -322,6 +335,9 @@ func detect(value string, path []string, phones *phoneCache) []span {
 	version := versionName(path)
 	// The secrets of a text, each read in the whole value, and cut out.
 	spans := slices.Concat(tokens().spans(value), authSpans(value), linkSpans(value))
+	// Those with %40 first: in https://jo%40mail.com@host.com, the address
+	// is jo@mail.com.
+	spans = claim(spans, value, encodedEmailSpans)
 	spans = claim(spans, value, emailSpans)
 	spans = claim(spans, value, func(v string, base int) []span {
 		return ipSpans(v, base, value, version)
@@ -539,8 +555,13 @@ func (s *Sweeper) replace(value string, spans []span, limit int, unique, anyScri
 // for none); empty when no form of it fits. An address seen for the
 // first time whose replacement does not fit limit gets its replacement
 // with no limit first, so that the generator cuts that one to fit,
-// keeping its tag, as for a shorter users column (M-002 D-31).
+// keeping its tag, as for a shorter users column (M-002 D-31). An orig
+// written with %40 gets the replacement of the same one with @, written
+// with %40 too (Q-020.AC-06).
 func (s *Sweeper) email(orig string, limit int) string {
+	if addr, at, ok := decodeAddress(orig); ok {
+		return writeAt(at, limit, func(limit int) string { return s.email(addr, limit) })
+	}
 	u, err := s.gen.User(pseudo.Original{Email: orig}, pseudo.Lengths{Email: limit})
 	if err != nil && limit > 0 {
 		if _, err = s.gen.User(pseudo.Original{Email: orig}, pseudo.Lengths{}); err == nil {

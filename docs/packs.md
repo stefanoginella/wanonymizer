@@ -1289,7 +1289,9 @@ its public phone number.
 - An email, a phone number, an IP address, or a token found inside a
   value stays when the text that the sweep found equals an entry; the
   others beside it are still replaced. Write a phone number as the dump
-  writes it, such as `+1 202-555-0199`.
+  writes it, such as `+1 202-555-0199`. An entry such as
+  `help@acme-shop.it` also keeps the address written with `%40`, as in a
+  link: `help%40acme-shop.it`.
 - A value under a hinted field name, or a value equal to a known user's
   login, email, display name, or URL, stays when the whole value equals
   an entry.
