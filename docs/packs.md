@@ -1292,7 +1292,8 @@ its public phone number.
   writes it, such as `+1 202-555-0199`.
 - A value under a hinted field name, or a value equal to a known user's
   login, email, display name, slug, or URL, stays when the whole value
-  equals an entry.
+  equals an entry. So does the key of an array or an object that equals a
+  value of a known user.
 - A rule still replaces the same value: `help@acme-shop.it` in
   `wp_users.user_email`, which a rule replaces, gets a new address.
 

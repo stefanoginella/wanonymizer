@@ -51,6 +51,16 @@ type Visitor struct {
 	// it does none of these (settleKeys). The leaves under a key keep its
 	// old name in their path.
 	Key func(old []byte) []byte
+	// KeyCount, when it is not nil, takes Key's place in WalkWith and
+	// RewriteWith. It gets path too, the names of the fields that hold the
+	// array or object of the key, as Leaf gets those of a leaf: the key
+	// itself is not in it. It returns n too, what the s: of a changed key
+	// counts, as LeafCount does. It must not change path.
+	KeyCount func(path []string, old []byte) (b []byte, n int)
+	// KeyASCII, when it is not nil, takes Key's place in WalkJSONWith and
+	// RewriteJSONWith: it gets the path that KeyCount gets, and the style
+	// of the old name, and returns ascii, as LeafASCII does.
+	KeyASCII func(path []string, old []byte, style JSONStyle) (b []byte, ascii bool)
 }
 
 // lastName adapts a visitFunc to a Leaf: the name of a leaf is the last
@@ -162,10 +172,10 @@ func expandLoose(n *node) {
 }
 
 // walkLeaves calls v.Leaf, or v.LeafRoom or v.LeafCount, with each
-// string leaf under n, whose path is path, and v.Key with each string
-// key of an array and each property name of an object under n, sets
-// changed on each node that holds a changed string or key, and reports
-// whether n does.
+// string leaf under n, whose path is path, and v.Key, or v.KeyCount, with
+// each string key of an array and each property name of an object under
+// n, sets changed on each node that holds a changed string or key, and
+// reports whether n does.
 func walkLeaves(n *node, path []string, v Visitor) bool {
 	w := leafWalk{v: v}
 	return w.leaves(n, path)
@@ -222,7 +232,7 @@ func (w *leafWalk) leaves(n *node, path []string) bool {
 			}
 		}
 	case kindArray, kindObject:
-		if w.v.Key != nil && walkKeys(n, w.v.Key) {
+		if walkKeys(n, path, w.v) {
 			n.changed = true
 		}
 		for _, it := range n.items {
@@ -244,20 +254,33 @@ func sameDigitsMax(n int) int {
 	return m
 }
 
-// walkKeys calls key with each string key of the array n, or each
-// property name of the object n, keeps each changed one,
-// settled by settleKeys, and reports whether one changed. A property
-// keeps the class part of its name.
-func walkKeys(n *node, key func([]byte) []byte) bool {
+// walkKeys calls v.Key, or v.KeyCount, with each string key of the array
+// n, or each property name of the object n, whose path is path, keeps
+// each changed one, settled by settleKeys, and reports whether one
+// changed. A property keeps the class part of its name.
+func walkKeys(n *node, path []string, v Visitor) bool {
+	if v.Key == nil && v.KeyCount == nil {
+		return false
+	}
 	keys := make([]levelKey, len(n.items))
 	changed := false
-	for i, it := range n.items {
+	for i := range n.items {
+		it := &n.items[i]
 		keys[i].old = it.name
 		if it.intKey {
 			continue
 		}
-		if nk := key(it.name); !bytes.Equal(nk, it.name) {
+		var nk []byte
+		var count int
+		if v.KeyCount != nil {
+			nk, count = v.KeyCount(path, it.name)
+		} else {
+			nk = v.Key(it.name)
+			count = len(nk)
+		}
+		if !bytes.Equal(nk, it.name) {
 			keys[i].repl, keys[i].changed, changed = nk, true, true
+			it.extra = count - len(nk)
 		}
 	}
 	if !changed {

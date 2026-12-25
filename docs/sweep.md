@@ -196,6 +196,8 @@ what an earlier one found:
   [The first pass and the names](core.md#the-first-pass-and-the-names)). With
   `--prefix`, only the users tables of PREFIX count. A login, a slug, or
   a name inside longer text is not matched: in `Hi Jane Doe`, it stays.
+  The key of an array or an object is matched too, but only under a name
+  of a user (see [Keys that are a value of a user](#keys-that-are-a-value-of-a-user)).
 
 ## Name hints
 
@@ -289,10 +291,11 @@ hint: name under billing_address is emptied. A secret hint covers every
 string under it, wherever it sits: each string of a serialized or JSON
 value under it is emptied, and the value keeps its structure, lists
 and nested arrays included. The keys of its serialized arrays and the
-property names of its JSON and serialized objects keep their names, as
-field names such as live, smtp, and user_tokens do; only the value
-detectors run on them, as on every key. A hint empties a secret or an address
-part first. Then a value of a known user gets that user's
+property names of its JSON and serialized objects take no hint, so
+field names such as live, smtp, and user_tokens stay. These keys are swept
+as every other key is (see
+[Serialized and JSON values](#serialized-and-json-values)). A hint empties
+a secret or an address part first. Then a value of a known user gets that user's
 replacement, and then the other hints apply. An email, IP, or user name
 hint replaces its value also when it is an address at example.com or
 127.0.0.1, which the sweep keeps everywhere else. A replacement that
@@ -303,6 +306,127 @@ hold names, not secrets. A column or key whose rule keeps its value
 gives no hint either, so that a core setting whose name holds a hint
 word, such as require_name_email or admin_email_lifespan, keeps its
 value; the fields inside such a value still give theirs.
+
+## Common words
+
+A site often has a user whose login or display name is a common word, such
+as customer or support. Plugins use the same words as the keys of an array:
+the name of a role, a type, or a state. So a key that equals one of the
+words below, compared without case, always stays, also when it is the login
+or the display name of a user and a name around it names a user (see
+[Keys that are a value of a user](#keys-that-are-a-value-of-a-user)).
+
+The list is for keys only. A value that equals a common word still gets the
+replacement of the user whose login or display name it is.
+
+None of these words is a given name or a surname of the name lists of the
+three locales, so page, a surname there, is not on the list. Three more
+names are left out: post, a surname in Dutch, sales, one in Portuguese, and
+dev, a given name. But some words of the list, such as link, are also names
+of persons in other languages. A login or a display name that is such a
+word stays where it is a key.
+
+- Roles in English: `admin`, `administrator`, `superadmin`, `sysadmin`,
+  `root`, `webmaster`, `hostmaster`, `postmaster`, `owner`, `manager`,
+  `editor`, `author`, `contributor`, `subscriber`, `customer`,
+  `customers`, `client`, `clients`, `member`, `members`, `user`,
+  `users`, `guest`, `guests`, `visitor`, `moderator`, `operator`,
+  `developer`, `designer`, `photographer`, `publisher`, `assistant`,
+  `secretary`, `treasurer`, `president`, `director`, `teacher`,
+  `trainer`, `student`, `students`, `staff`, `team`, `agent`, `agency`,
+  `partner`, `partners`, `supplier`, `suppliers`, `vendor`, `vendors`,
+  `affiliate`, `volunteer`.
+- Departments and mailboxes in English: `info`, `information`, `office`,
+  `support`, `help`, `helpdesk`, `contact`, `contacts`, `hello`, `mail`,
+  `mailbox`, `mailer`, `noreply`, `no-reply`, `newsletter`, `news`,
+  `press`, `media`, `marketing`, `social`, `communication`, `community`,
+  `service`, `services`, `reception`, `booking`, `bookings`,
+  `reservation`, `reservations`, `events`, `orders`, `billing`,
+  `invoice`, `invoices`, `accounting`, `accounts`, `finance`, `legal`,
+  `privacy`, `security`, `jobs`, `hr`, `it`, `seo`, `administration`,
+  `management`, `shop`, `store`, `webshop`, `warehouse`, `logistics`,
+  `shipping`, `delivery`, `production`, `quality`, `education`,
+  `school`, `library`, `company`, `business`, `studio`, `workshop`,
+  `website`, `web`, `blog`.
+- Types of content: `text`, `link`, `image`, `video`, `audio`,
+  `gallery`, `file`, `files`, `document`, `documents`, `folder`,
+  `category`, `categories`, `tag`, `tags`, `menu`, `widget`, `form`,
+  `forms`, `title`, `content`, `comment`, `comments`, `product`,
+  `products`, `order`, `coupon`, `cart`, `checkout`, `payment`,
+  `payments`, `refund`, `subscription`, `membership`, `event`, `course`,
+  `project`, `slider`, `popup`, `header`, `footer`, `sidebar`,
+  `profile`, `dashboard`, `home`, `homepage`, `search`, `email`, `sms`,
+  `phone`, `mobile`.
+- States and choices: `default`, `custom`, `none`, `all`, `auto`,
+  `automatic`, `manual`, `general`, `standard`, `basic`, `premium`,
+  `free`, `trial`, `public`, `private`, `active`, `inactive`, `enabled`,
+  `disabled`, `pending`, `draft`, `published`, `approved`, `spam`,
+  `open`, `closed`, `new`, `daily`, `weekly`, `monthly`, `yearly`,
+  `external`, `internal`, `local`, `global`, `primary`, `secondary`,
+  `anonymous`, `unknown`, `other`.
+- Settings and technical words: `error`, `warning`, `notice`, `success`,
+  `debug`, `log`, `logs`, `login`, `logout`, `register`, `registration`,
+  `account`, `settings`, `option`, `options`, `plugin`, `theme`,
+  `template`, `module`, `system`, `server`, `database`, `backup`,
+  `update`, `cron`, `cache`, `cookie`, `cookies`, `session`, `token`,
+  `api`, `app`, `cms`, `crm`, `ftp`, `smtp`, `wordpress`, `woocommerce`,
+  `test`, `tests`, `demo`, `example`, `staging`, `development`,
+  `sandbox`, `temp`, `import`, `export`, `download`, `upload`.
+- Italian: `amministrazione`, `amministratore`, `segreteria`,
+  `segretaria`, `contabilita`, `contabilità`, `stampa`, `ufficio`,
+  `ufficiostampa`, `redazione`, `direzione`, `direttore`, `vendite`,
+  `acquisti`, `magazzino`, `spedizioni`, `logistica`, `produzione`,
+  `qualita`, `qualità`, `sicurezza`, `assistenza`, `supporto`,
+  `tecnico`, `commerciale`, `clienti`, `cliente`, `fornitori`,
+  `fornitore`, `utente`, `utenti`, `ospite`, `formazione`, `docente`,
+  `studenti`, `scuola`, `biblioteca`, `eventi`, `evento`,
+  `prenotazioni`, `ordini`, `ordine`, `fatture`, `fatturazione`,
+  `pagamenti`, `negozio`, `azienda`, `notizie`, `comunicazione`,
+  `contatti`, `contatto`, `informazioni`, `collaboratore`, `presidente`,
+  `gestione`, `autore`, `servizi`.
+- Spanish: `administracion`, `administración`, `administrador`,
+  `administradora`, `secretaria`, `contabilidad`, `facturacion`,
+  `facturación`, `facturas`, `ventas`, `compras`, `pedidos`, `tienda`,
+  `almacen`, `soporte`, `ayuda`, `clientes`, `proveedor`, `usuario`,
+  `usuarios`, `invitado`, `redaccion`, `prensa`, `comunicacion`,
+  `comunicación`, `noticias`, `contacto`, `correo`, `informacion`,
+  `información`, `direccion`, `gerente`, `recepcion`, `reservas`,
+  `eventos`, `formacion`, `formación`, `cursos`, `alumno`, `profesor`,
+  `escuela`, `calidad`, `seguridad`, `empresa`, `sistemas`, `prueba`,
+  `colaborador`, `autor`.
+- French: `administrateur`, `administratrice`, `accueil`,
+  `comptabilite`, `comptabilité`, `compta`, `facturation`, `factures`,
+  `ventes`, `achats`, `commande`, `commandes`, `boutique`, `magasin`,
+  `livraison`, `assistance`, `aide`, `fournisseur`, `membre`, `membres`,
+  `utilisateur`, `redaction`, `rédaction`, `redacteur`, `presse`,
+  `actualites`, `actualités`, `informations`, `direction`, `directeur`,
+  `directrice`, `evenements`, `formation`, `etudiant`, `professeur`,
+  `ecole`, `qualite`, `securite`, `atelier`, `association`, `mairie`,
+  `informatique`, `recrutement`, `abonne`, `contributeur`, `auteur`,
+  `gestion`, `gestionnaire`.
+- German: `verwaltung`, `sekretariat`, `buchhaltung`, `rechnung`,
+  `rechnungen`, `vertrieb`, `verkauf`, `einkauf`, `bestellungen`,
+  `versand`, `kundendienst`, `kundenservice`, `kunden`, `mitglied`,
+  `mitglieder`, `benutzer`, `redaktion`, `nachrichten`, `aktuelles`,
+  `kontakt`, `leitung`, `geschaeftsfuehrung`, `geschäftsführung`,
+  `empfang`, `reservierung`, `buchungen`, `veranstaltungen`,
+  `ausbildung`, `schule`, `sicherheit`, `datenschutz`, `produktion`,
+  `firma`, `technik`, `entwicklung`, `personal`, `vorstand`, `verein`,
+  `hilfe`, `werbung`, `mitarbeiter`, `gemeinde`, `praxis`, `kanzlei`.
+- Dutch: `beheer`, `beheerder`, `administratie`, `secretariaat`,
+  `boekhouding`, `facturen`, `factuur`, `verkoop`, `inkoop`,
+  `bestelling`, `bestellingen`, `webwinkel`, `magazijn`, `verzending`,
+  `klantenservice`, `klanten`, `leden`, `gebruiker`, `gebruikers`,
+  `redactie`, `nieuws`, `nieuwsbrief`, `informatie`, `directie`,
+  `receptie`, `reserveringen`, `bedrijf`, `bestuur`, `vereniging`,
+  `kantoor`, `medewerker`.
+- Portuguese: `administracao`, `administração`, `contabilidade`,
+  `faturamento`, `vendas`, `loja`, `suporte`, `ajuda`, `atendimento`,
+  `fornecedor`, `utilizador`, `convidado`, `redacao`, `imprensa`,
+  `comunicacao`, `comunicação`, `contato`, `direcao`, `diretoria`,
+  `diretor`, `recepcao`, `formacao`, `aluno`, `professor`, `escola`,
+  `qualidade`, `seguranca`, `teste`, `pagamentos`, `financeiro`,
+  `comercial`, `cadastro`.
 
 ## Serialized and JSON values
 
@@ -320,15 +444,55 @@ byte that the sweep does not change stays as it is.
 A plugin can key an array by an email or an IP address, as a log of
 failed logins does, or an object that `json_decode()` made and
 WordPress serialized. So the string keys of a serialized array and the
-property names of a serialized or JSON object go through the detectors
-of emails, IP addresses, phone numbers, and tokens too, with no name
-hint and no known user, and a changed key's `s:` length is written
-again. Integer keys stay integers, and a private or protected
+property names of a serialized or JSON object are swept too. A key that
+is a value of a user gets the new value of that user, but only under a
+name of a user (see
+[Keys that are a value of a user](#keys-that-are-a-value-of-a-user)).
+Every other key goes through the detectors of emails, IP addresses, phone
+numbers, and tokens. No name hint applies to a key. A changed key's `s:`
+length is written again. Integer keys stay integers, and a private or protected
 property keeps the class part of its name (`\0Class\0`, `\0*\0`). A
 new key that would equal another key of its array or object, or that
 PHP would read as an integer key, or a property name of a serialized
 object that would be empty, takes a suffix `~2`, `~3`, and so on, so
 that the value keeps its elements.
+
+### Keys that are a value of a user
+
+A plugin can also key an array by the login of a user, as a log of failed
+logins does. A key gets the new value of a user when all of these are true:
+
+- the whole key equals the login, email, display name, or slug of a user of
+  a users table, compared without case. A key that equals the URL of a user
+  stays;
+- the names around the key name a user;
+- the key is not on the list of [Common words](#common-words);
+- no rule keeps the value that holds the key.
+
+The names around a key are the name with which the whole value is swept,
+of its column or, in a table of keys, of its row's key, and the name of each
+array key and property that holds the key. The key itself is not one of
+them. A name is split into words as for a name hint. The sweep reads these
+names from the nearest one to the farthest one:
+
+- A name with the word role, roles, or capabilities names no user, so the
+  key stays. This is so also when the same name holds a word of the next
+  list, as in user_roles.
+- A name with the word user, users, username, usernames, login, logins,
+  author, or authors names a user, so the key changes.
+- A name with none of these words is passed over, and the next name is
+  read. When no name is left, the key stays.
+
+So `jane` in the array of the option `acme_login_log` gets the new login of
+the user jane, also when the array sits under the key `today`. Under
+`acme_counts`, `jane` stays. The login `shop_manager` stays in the array
+`roles` of the option `acme_users`, and it changes in the array `users` of
+the option `acme_roles`.
+
+PHP turns a login that holds only digits into an integer when it is the key
+of an array, and an integer key stays.
+
+### Values that cannot be read
 
 A swept value that starts like a serialized value and cannot be read
 whole is emptied, so that nothing inside it leaks; a string inside a
@@ -360,9 +524,15 @@ hex and bit literals, and the last one:
   and hashes and nonces stay too;
 - the keys of a serialized array and the property names of a JSON or
   serialized object under a secret hint, such as `live` or
-  `user_tokens`: they keep their names, and only the detectors of
-  emails, IP addresses, phone numbers, and tokens run on them, while
+  `user_tokens`: a key takes no name hint, so it stays unless it is a value
+  of a user or a detector finds something in it (see
+  [Serialized and JSON values](#serialized-and-json-values)), while
   every string value under the hint is emptied;
+- a key that is the login, email, display name, or slug of a user, when no
+  name around it names a user, when it is a common word, or when PHP stores
+  it as an integer (see
+  [Keys that are a value of a user](#keys-that-are-a-value-of-a-user)). An
+  email that a detector finds is replaced in every key;
 - phone numbers written as digits only, grouped in another way than
   their region writes them, or national numbers of a region outside
   the list above, unless a name hint covers their field;

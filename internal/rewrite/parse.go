@@ -70,6 +70,7 @@ type item struct {
 	val        *node
 	newKey     []byte // the new bytes of a string key of an array that a walk changed, when keyChanged
 	keyChanged bool
+	extra      int // what the s: of newKey counts beyond its bytes (Visitor.KeyCount)
 }
 
 // parser reads one serialized value as PHP's unserialize() does.

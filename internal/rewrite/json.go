@@ -42,9 +42,9 @@ func WalkJSON(value []byte, visit visitFunc) ([]byte, error) {
 
 // WalkJSONWith walks value as WalkJSON does, and calls v.Leaf, or
 // v.LeafASCII when it is not nil, with each string value and its path:
-// the property of each object level, the outermost first; and v.Key,
-// when it is not nil, with each property name, which it writes again as
-// a changed string is written.
+// the property of each object level, the outermost first; and v.Key, or
+// v.KeyASCII, when it is not nil, with each property name, which it writes
+// again as a changed string is written.
 func WalkJSONWith(value []byte, v Visitor) ([]byte, error) {
 	return RewriteJSONWith(value, nil, v)
 }
@@ -98,7 +98,7 @@ func RewriteJSONWith(value []byte, rules []Rule, v Visitor) ([]byte, error) {
 	if err := s.top(); err != nil {
 		return nil, err
 	}
-	s = &jsonScan{src: value, visit: v.Leaf, visitASCII: v.LeafASCII, key: v.Key}
+	s = &jsonScan{src: value, visit: v.Leaf, visitASCII: v.LeafASCII, key: v.Key, keyASCII: v.KeyASCII}
 	s.setRules(rules)
 	s.walk = v.Leaf != nil || v.LeafASCII != nil || len(s.rules) > 0
 	if err := s.top(); err != nil {
@@ -133,6 +133,7 @@ type jsonScan struct {
 	visit      func(path []string, old []byte) []byte
 	visitASCII func(path []string, old []byte, style JSONStyle) ([]byte, bool)
 	key        func(old []byte) []byte
+	keyASCII   func(path []string, old []byte, style JSONStyle) ([]byte, bool) // takes the place of key
 	edits      []jsonEdit
 	// rules are the rules with a Replace, parts their paths split at ".",
 	// and states the state of each at the top: at the first part. A
@@ -241,7 +242,7 @@ func (s *jsonScan) enterItem(states []state, array bool, name string, index int)
 type jsonEdit struct {
 	start, end int
 	text       []byte
-	style      jsonString // a key's old string, whose escapes its new one follows
+	style      jsonString // a key's old string, whose escapes its new one follows (and uni for Visitor.KeyASCII)
 }
 
 // jsonString is a string token: its span, quotes included, and what its
@@ -401,12 +402,14 @@ func (s *jsonScan) object(path []string, states []state) error {
 		if s.walk || len(states) > 0 || len(s.recs) > 0 {
 			old = s.decode(key)
 			name = string(old)
-			if s.walk && s.key != nil {
+			if s.walk && (s.key != nil || s.keyASCII != nil) {
 				k, edit := levelKey{old: old}, -1
-				if nk := s.key(old); !bytes.Equal(nk, old) {
+				if nk, ascii := s.newKey(path, key, old); !bytes.Equal(nk, old) {
 					// Its text comes once the object's keys are settled.
 					k.repl, k.changed, edit = nk, true, len(s.edits)
-					s.edits = append(s.edits, jsonEdit{start: key.start, end: key.end, style: key})
+					style := key
+					style.uni = style.uni || ascii
+					s.edits = append(s.edits, jsonEdit{start: key.start, end: key.end, style: style})
 				}
 				keys, edits = append(keys, k), append(edits, edit)
 			}
@@ -433,6 +436,16 @@ func (s *jsonScan) object(path []string, states []state) error {
 			return nil
 		}
 	}
+}
+
+// newKey returns what the visitor gives for old, the property name t of
+// an object at path, and whether it is written with \u for each character
+// from U+0080 whatever its old style.
+func (s *jsonScan) newKey(path []string, t jsonString, old []byte) ([]byte, bool) {
+	if s.keyASCII != nil {
+		return s.keyASCII(path, old, s.style(t))
+	}
+	return s.key(old), false
 }
 
 // settle writes the changed keys of one object, settled by settleKeys,

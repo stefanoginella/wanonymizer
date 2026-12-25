@@ -79,8 +79,8 @@ func (r *run) sweepToken(tok dump.Token, p place, unreadable func()) (report.Cou
 // swept with the value's name and the array keys or properties that hold
 // it, so that a secret hint on any of them and else the innermost hint
 // covers the string (D-31, F-76), and each
-// string key of its arrays and property name of its objects swept by
-// the value detectors; one that reads
+// string key of its arrays and property name of its objects swept as a
+// key under the names around it (sweep.Key); one that reads
 // as a JSON object or array, the same with each of its strings and
 // property names; any other value is swept as text. When the value has
 // a limit and its sweep does not fit it, it is swept again with each
@@ -384,9 +384,9 @@ type valueSweep struct {
 	cp1252   bool
 	textName func(name string, limit int) string
 	utf8Name func(name string, limit int) string
-	// levels, with fit, holds the strings around the leaf being swept,
-	// the outermost first and the leaf's own last: each a leaf of a walk
-	// of a serialized or JSON value. top, with fit, is how many more
+	// levels, with fit, holds the strings around the leaf or key being
+	// swept, the outermost first and its own last: each a leaf of a walk
+	// of a serialized or JSON value, or a key as the last. top, with fit, is how many more
 	// characters the value may take in its column.
 	levels []level
 	top    int
@@ -621,30 +621,43 @@ func (s *valueSweep) place(x string, cp1252, apply bool) bool {
 // visitor returns the visitor of a walk of a serialized value at path
 // and depth, inside a JSON string when inJSON is true: each leaf swept
 // as a value of its own one level deeper, with the path and the names
-// that hold it (serialLeaf), and each key by the value detectors.
+// that hold it (serialLeaf), and each key with the names around it.
 func (s *valueSweep) visitor(path []string, depth int, inJSON bool) rewrite.Visitor {
+	key := func(fields []string, old []byte) ([]byte, int) {
+		return s.serialString(old, 0, func() []byte { return s.key(path, fields, old, inJSON) })
+	}
 	if s.fit {
-		return rewrite.Visitor{Key: s.key, LeafRoom: func(fields []string, old []byte, room int) ([]byte, int) {
+		return rewrite.Visitor{KeyCount: key, LeafRoom: func(fields []string, old []byte, room int) ([]byte, int) {
 			return s.serialLeaf(path, fields, old, room, depth, inJSON)
 		}}
 	}
-	return rewrite.Visitor{Key: s.key, LeafCount: func(fields []string, old []byte) ([]byte, int) {
+	return rewrite.Visitor{KeyCount: key, LeafCount: func(fields []string, old []byte) ([]byte, int) {
 		return s.serialLeaf(path, fields, old, 0, depth, inJSON)
 	}}
 }
 
 // serialLeaf sweeps the leaf old of a serialized value at path, under
-// fields, and returns it and what its s: counts: its UTF-8 bytes when a
-// name was written in it in cp1252 bytes (nameWriter; M-010 D-22), else
-// its bytes. With fit, room is the most that its s: may count beyond
-// len(old) (rewrite.Visitor.LeafRoom).
+// fields, and returns it and what its s: counts (serialString).
 func (s *valueSweep) serialLeaf(path, fields []string, old []byte, room, depth int, inJSON bool) ([]byte, int) {
+	return s.serialString(old, room, func() []byte {
+		nv, _ := s.value(old, append(path[:len(path):len(path)], fields...), s.leafLimit(old), depth+1, inJSON)
+		return nv
+	})
+}
+
+// serialString returns what sweep gives for old, a leaf or a key of a
+// serialized value, and what its s: counts: its UTF-8 bytes when a name
+// was written in it in cp1252 bytes (nameWriter; M-010 D-22), else its
+// bytes. With fit, room is the most that its s: may count beyond
+// len(old) (rewrite.Visitor.LeafRoom); it is 0 for a key, so that no s:
+// around the key gains a digit either.
+func (s *valueSweep) serialString(old []byte, room int, sweep func() []byte) ([]byte, int) {
 	outer := s.cp1252
 	s.cp1252 = false
 	if s.fit {
 		s.levels = append(s.levels, level{old: old, room: room})
 	}
-	nv, _ := s.value(old, append(path[:len(path):len(path)], fields...), s.leafLimit(old), depth+1, inJSON)
+	nv := sweep()
 	if s.fit {
 		s.levels = s.levels[:len(s.levels)-1]
 	}
@@ -657,26 +670,39 @@ func (s *valueSweep) serialLeaf(path, fields []string, old []byte, room, depth i
 }
 
 // jsonVisitor returns the visitor of a walk of a JSON value at path and
-// depth, as visitor does, whose leaves sit inside a JSON string: a leaf
-// in which a name with a character from U+0080 was written in UTF-8
-// under latin1, or under the \u escapes of its old string (nameWriter),
-// is written with \u for each character from U+0080.
+// depth, as visitor does, whose leaves and keys sit inside a JSON string
+// (jsonString).
 func (s *valueSweep) jsonVisitor(path []string, depth int) rewrite.Visitor {
 	leaf := func(fields []string, old []byte, style rewrite.JSONStyle) ([]byte, bool) {
-		outer, outerUni := s.named, s.uni
-		s.named, s.uni = false, style.Uni
-		if s.fit {
-			s.levels = append(s.levels, level{old: old, json: true, slash: style.Slash, uni: style.Uni, written: style.Raw})
-		}
-		nv, _ := s.value(old, append(path[:len(path):len(path)], fields...), s.leafLimit(old), depth+1, true)
-		if s.fit {
-			s.levels = s.levels[:len(s.levels)-1]
-		}
-		ascii := s.named
-		s.named, s.uni = outer, outerUni
-		return nv, ascii
+		return s.jsonString(old, style, func() []byte {
+			nv, _ := s.value(old, append(path[:len(path):len(path)], fields...), s.leafLimit(old), depth+1, true)
+			return nv
+		})
 	}
-	return rewrite.Visitor{LeafASCII: leaf, Key: s.key}
+	key := func(fields []string, old []byte, style rewrite.JSONStyle) ([]byte, bool) {
+		return s.jsonString(old, style, func() []byte { return s.key(path, fields, old, true) })
+	}
+	return rewrite.Visitor{LeafASCII: leaf, KeyASCII: key}
+}
+
+// jsonString returns what sweep gives for old, a leaf or a key of a JSON
+// value that is written in style, and whether it is written with \u for
+// each character from U+0080: when a name with such a character was
+// written in it in UTF-8 under latin1, or under the \u escapes of its
+// old string (nameWriter).
+func (s *valueSweep) jsonString(old []byte, style rewrite.JSONStyle, sweep func() []byte) ([]byte, bool) {
+	outer, outerUni := s.named, s.uni
+	s.named, s.uni = false, style.Uni
+	if s.fit {
+		s.levels = append(s.levels, level{old: old, json: true, slash: style.Slash, uni: style.Uni, written: style.Raw})
+	}
+	nv := sweep()
+	if s.fit {
+		s.levels = s.levels[:len(s.levels)-1]
+	}
+	ascii := s.named
+	s.named, s.uni = outer, outerUni
+	return nv, ascii
 }
 
 // leafLimit returns the limit of a string old inside a value: its own
@@ -688,11 +714,11 @@ func (s *valueSweep) leafLimit(old []byte) int {
 	return 0
 }
 
-// key sweeps a key of a serialized or JSON value.
-func (s *valueSweep) key(old []byte) []byte {
-	// A key is a name and data alike: the value detectors run on it,
-	// with no name hint and no known user (F-05).
-	nk, c := s.sw.Sweep(string(old), sweep.Field{Limit: s.leafLimit(old), Kept: true, Latin1: s.cs == dump.CharsetLatin1})
+// key sweeps old, a key of a serialized or JSON value at path, in an
+// array or object under fields. inJSON is value's.
+func (s *valueSweep) key(path, fields []string, old []byte, inJSON bool) []byte {
+	nk, c := s.sw.Key(string(old), sweep.Field{Path: append(path[:len(path):len(path)], fields...), Limit: s.leafLimit(old), Kept: s.kept,
+		Name: s.nameWriter(inJSON), Latin1: s.cs == dump.CharsetLatin1})
 	s.counts = either(s.counts, c)
 	return []byte(nk)
 }
