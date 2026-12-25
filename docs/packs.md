@@ -1128,18 +1128,18 @@ the run, as [How a dump table gets its rules](#how-a-dump-table-gets-its-rules)
 says).
 
 **Taking `users` takes its protection.** Core's `users` rules replace
-each login, email, and display name and set every `user_pass` to a
-value that matches no password. A config table that takes `users`
-drops them. `keep` writes the logins, emails, and password hashes as
+each login, email, display name, slug, and URL and set every `user_pass`
+to a value that matches no password. A config table that takes `users`
+drops them. `keep` writes these values and the password hashes as
 they are, so the old passwords work in the copy. `sweep`, or a suffix
 such as `wp_users` whose rules leave those columns unnamed, leaves them
-to the sweep: it replaces the emails that it finds and the logins and
-display names as values of known users, and it empties each
+to the sweep: it replaces the emails that it finds and the logins,
+display names, slugs, and URLs as values of known users, and it empties each
 `user_pass` by its name hint `pass` (see
 [Name hints](sweep.md#name-hints)) instead of writing core's fixed
 value. The users of a taken table stay known users: the first pass
-still reads their logins, emails, display names, and URLs by core's
-rules, so the sweep replaces them in every other swept table too (see
+still reads their logins, emails, display names, slugs, and URLs by
+core's rules, so the sweep replaces them in every other swept table too (see
 [The first pass and the names](core.md#the-first-pass-and-the-names)).
 
 The report names each built-in table taken, by its suffix, with the
@@ -1289,10 +1289,13 @@ its public phone number.
 - An email, a phone number, an IP address, or a token found inside a
   value stays when the text that the sweep found equals an entry; the
   others beside it are still replaced. Write a phone number as the dump
-  writes it, such as `+1 202-555-0199`.
+  writes it, such as `+1 202-555-0199`. An entry `81.2.69.142` does not
+  keep the address in the host name `host-81-2-69-142.example.net`: for
+  that, add the entry `81-2-69-142`.
 - A value under a hinted field name, or a value equal to a known user's
-  login, email, display name, or URL, stays when the whole value equals
-  an entry.
+  login, email, display name, slug, or URL, stays when the whole value
+  equals an entry. So does the key of an array or an object that equals a
+  value of a known user.
 - A rule still replaces the same value: `help@acme-shop.it` in
   `wp_users.user_email`, which a rule replaces, gets a new address.
 

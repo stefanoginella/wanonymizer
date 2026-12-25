@@ -57,13 +57,24 @@ A column that a `PRIMARY KEY` or a `UNIQUE` key of its `CREATE TABLE`
 holds, also as a part of a key of several columns, must keep its
 values distinct, or the import fails. There a value that the sweep
 would empty, a secret or an address part under a name hint, a value
-that is all token, or one whose replacement does not fit, gets a
+that is all token, one that
+[cannot be read](#values-that-cannot-be-read), or one whose replacement
+does not fit, gets a
 distinct filler (16 lowercase letters and digits from the run key,
-cut to the column's length) instead of an empty value, and a phone
+cut to the column's length) instead of an empty value. So does a value
+with an IP address in a host name when the new address does not fit, and so
+does a string inside a serialized or JSON value that cannot be read. A phone
 number or an IP address whose replacement another value of such a
 column already got is drawn again, an IPv4 address inside
-`240.0.0.0/4`. An address that the sweep keeps in such a column, one
-of `240.0.0.0/4` or of the documentation ranges, counts as taken: no
+`240.0.0.0/4`. A full, first, or last name that a name hint gives is
+drawn again too when another value of the column already has it. Names
+that differ only in case or accents count as equal there. A list holds
+about 950 first names, so a value that finds no free name in 64 draws
+gets a filler, and after that each other value of the column has one draw
+only. The new value of a known user becomes a filler when another value of the
+column already has it: with `--style synthetic`, the new login and the
+new slug of one user are equal. An address that the sweep
+keeps in such a column, one of `240.0.0.0/4` or of the documentation ranges, counts as taken: no
 later replacement takes it, so a run on an output keeps its addresses
 distinct. One exception: a kept address that an earlier replacement
 in the column already holds is drawn again inside `240.0.0.0/4` and
@@ -151,6 +162,48 @@ what an earlier one found:
   `conversion_log`; in a list, the list's name) is a version number,
   not an address. A name around the value does not count: an address
   under `client` inside `acme_version_info` is replaced.
+- Public IP addresses in a host name, written with a hyphen between all
+  their parts, as an internet provider names the computer of a customer:
+  `host-81-2-69-142.example.net` or `2a00-1450-4001-82a--200e.example.net`.
+  Only the address changes, and the rest of the host name stays. The new
+  address is the one that the plain address (`81.2.69.142`) gets in the
+  run, also written with hyphens. For an IPv6 address, that is the plain
+  address in its shortest form, in lower case. In a column of a `UNIQUE`
+  key, another form of the same address, such as one with extra zeros,
+  gets a new address of its own, so that the values stay distinct.
+  - An IPv4 address is four numbers of 0 to 255. Extra zeros at the start
+    of a number do not count: `081-002-069-142.example.net` gets the new
+    address of `81.2.69.142`, written without extra zeros. A letter can
+    come right before the address, as in
+    `ip81-2-69-142.example.net`. When more than four numbers with hyphens
+    come before the dot, the last four are the address: in
+    `host-5-81-2-69-142.example.net`, the 5 stays.
+  - An IPv6 address is eight groups of hex digits, or fewer groups with
+    one double hyphen in the place of the double colon. Its first group
+    has four digits. In the short form, that group also starts with 2 or
+    3, as every public IPv6 address in use does, so words such as
+    `a--b.example.com` stay.
+  - A domain of two names or more must come right after the address.
+    `host-81-2-69-142` and `host-81-2-69-142.lan` stay. A name can also
+    hold `_` or a letter outside ASCII. A dot and a number can follow the
+    domain (`81-2-69-142.example.net.51234`), and so can a hyphen and a
+    word, as in the key `81-2-69-142.example.net-login`.
+  - A domain does not end in a file type, so `photo-81-2-69-142.jpg` and
+    `photo-81-2-69-142.min.webp` stay. An ending that is both a file type
+    and the domain of a country, such as `.pl`, `.sh`, or `.md`, counts as
+    a domain, and so does `.mobi`.
+  - An address with hyphens and a plain address can share a number, as the
+    81 in `1-2-3-81.2.69.142.example.net`. Then both are replaced: the plain
+    address `81.2.69.142` gets its new address, and the numbers `1-2-3` become
+    the first numbers of the new address of `1.2.3.81`.
+  - The addresses that the sweep keeps in their plain form, such as
+    private ones, stay here too. But the phone detector reads their digits,
+    as a phone number before a domain can have the same form:
+    `06-10-20-30-40.example.fr` and `010-20-30-40.example.it` hold a phone
+    number. So a private address in a host name can change when a number or
+    a time stands before it, as in `10:00:01 10-44-42-51.example.net`.
+  - A value whose own name holds the word `version` is no exception here:
+    a host name is no version number.
 - Phone numbers, by the text matcher of libphonenumber (its Go port
   `github.com/nyaruka/phonenumbers/v2` v2.1.0, at the leniency VALID,
   as a copy in `internal/phonenumbers` with three changes for speed
@@ -180,18 +233,30 @@ what an earlier one found:
 - Values of known users: in a value that no rule names (a row of a
   table or key without a rule, a column that the pack does not name,
   and the fields inside them), a whole value equal to the login, email,
-  display name, or URL of a user of a users table, compared without
-  case (`jane doe` is `Jane Doe`), gets the new value that the user got
-  for it, cut to its column's length as the users rules cut it: an
-  email, a login, or a URL keeps its tag, and an email stays an address
-  at `example.com`. A value that a rule keeps is not
+  display name, slug (`user_nicename`), or URL of a user of a users
+  table, compared without case (`jane doe` is `Jane Doe`), gets the new
+  value that the user got for it, cut to its column's length as the users rules cut it: an
+  email, a login, a slug, or a URL keeps its tag, and an email stays an
+  address at `example.com`. When a slug equals a login, an email, or a
+  display name, of the same user or of another one, the value gets the
+  new login, email, or display name. But when the name of its own column,
+  key, or field holds the word nicename, as in `user_nicename`, a value
+  that is a slug or a login gets the new slug. A value that a rule keeps is not
   matched, so `siteurl` and `home` stay as they are when the first
   administrator's URL is the site's, as the WordPress installer sets
-  it. Every user of the dump is known, as the first pass reads every
-  users table (see
+  it. A rule also keeps the address of a page (`post_name`) and of a
+  category (`slug`), so it stays when it equals the slug of a user. In the
+  data of a plugin, a value of a column, a key, or a field named
+  `post_name` is not matched with a slug either, as it is the address of a
+  page. A field named `slug` is matched there, as plugins also store the
+  slug of a user under this name. In a list, the name of the list counts as
+  the name of the value. Every
+  user of the dump is known, as the first pass reads every users table (see
   [The first pass and the names](core.md#the-first-pass-and-the-names)). With
-  `--prefix`, only the users tables of PREFIX count. A login or a name
-  inside longer text is not matched: in `Hi Jane Doe`, it stays.
+  `--prefix`, only the users tables of PREFIX count. A login, a slug, or
+  a name inside longer text is not matched: in `Hi Jane Doe`, it stays.
+  The key of an array or an object is matched too, but only under a name
+  of a user (see [Keys that are a value of a user](#keys-that-are-a-value-of-a-user)).
 
 ## Name hints
 
@@ -241,6 +306,20 @@ with template. Where a name holds hints of several kinds, the first
 kind below wins, so woocommerce_email_from_address gets an email and
 ip_address an IP address.
 
+The sweep reads six hints apart from the others: f_name, l_name,
+author_name, contact_no, user_name, and username. When a name holds one of
+these six and another hint, the sweep first reads the name with the other
+hints only, and the six are ordinary words there. If that gives a kind, it
+is the kind of the name. So contact_no_address and
+default_username_address are emptied, and full_name_contact_no gets a full
+name. If the name is a setting in this first reading, the sweep reads it
+again with the six hints only. So billing_address_f_name, whose last word
+is name, gets a first name, and contact_email_author_name gets a full name.
+A name that is a setting in both readings, such as username_email_label,
+keeps its value. There is one exception: user_name and username come before
+the hint of a phone number or an IP address, so phone_or_username gets the
+replacement of a user name.
+
 - Passwords, secrets, tokens, and API, license, and encryption keys,
   emptied: `password`, `passwords`, `passwd`, `pwd`, `pass`, `secret`,
   `secrets`, `token`, `tokens`, `api_key`, `api_keys`, `apikey`,
@@ -248,18 +327,28 @@ ip_address an IP address.
   `license_key`, `mail_key`, `encryption_key`, `auth_key`.
 - Emails, the new address that the same address gets everywhere in the
   run: `email`, `e_mail`.
+- User names, replaced by the form of the value: `user_name`,
+  `username`. An email address gets the new address that the same
+  address gets everywhere in the run. A text with a space between two
+  words gets a new full name, also when it is a phone number with
+  spaces. Every other value gets a new login, the one that the same
+  login gets everywhere in the run. A value is an email address only
+  when the email detector reads all of it as one address. Spaces at the
+  start and the end of one word do not count as a part of it, and they
+  stay.
 - Phone numbers, a number of the same shape with other digits, also
   for a phone written as digits only; an email, a token, or an IP
   address in such a field gets the replacement that its detector
-  gives: `phone`, `telephone`, `tel`.
+  gives: `phone`, `telephone`, `tel`, `contact_no`.
 - IP addresses, an address of 240.0.0.0/4 or 2001:db8::/32, as in the
   comments; an address already in 240.0.0.0/4 or a documentation
   range stays as it is, as the detector keeps it: `ip`, `ipaddress`,
   `remote_addr`.
 - Full names, a name of the style and the locale: `full_name`,
-  `fullname`, `your_name`.
-- First names: `first_name`, `firstname`, `given_name`.
-- Last names: `last_name`, `lastname`, `surname`, `family_name`.
+  `fullname`, `your_name`, `author_name`.
+- First names: `first_name`, `firstname`, `given_name`, `f_name`.
+- Last names: `last_name`, `lastname`, `surname`, `family_name`,
+  `l_name`.
 - Address parts and birth dates, emptied: `street`, `address`, `city`,
   `postcode`, `postal_code`, `zipcode`, `zip_code`, `birth_date`,
   `birthdate`, `birthday`, `date_of_birth`.
@@ -274,19 +363,142 @@ hint: name under billing_address is emptied. A secret hint covers every
 string under it, wherever it sits: each string of a serialized or JSON
 value under it is emptied, and the value keeps its structure, lists
 and nested arrays included. The keys of its serialized arrays and the
-property names of its JSON and serialized objects keep their names, as
-field names such as live, smtp, and user_tokens do; only the value
-detectors run on them, as on every key. A hint empties a secret or an address
-part first. Then a value of a known user gets that user's
-replacement, and then the other hints apply. An email or IP hint replaces its value also when it is an
-address at example.com or 127.0.0.1, which the sweep keeps everywhere
-else. A replacement that does not fit its column is emptied.
+property names of its JSON and serialized objects take no hint, so
+field names such as live, smtp, and user_tokens stay. These keys are swept
+as every other key is (see
+[Serialized and JSON values](#serialized-and-json-values)). A hint empties
+a secret or an address part first. Then a value of a known user gets that user's
+replacement, and then the other hints apply. An email, IP, or user name
+hint replaces its value also when it is an address at example.com or
+127.0.0.1, which the sweep keeps everywhere else. A replacement that
+does not fit its column is emptied.
 
 The word key alone is no hint: the names of meta keys and cache keys
 hold names, not secrets. A column or key whose rule keeps its value
 gives no hint either, so that a core setting whose name holds a hint
 word, such as require_name_email or admin_email_lifespan, keeps its
 value; the fields inside such a value still give theirs.
+
+## Common words
+
+A site often has a user whose login or display name is a common word, such
+as customer or support. Plugins use the same words as the keys of an array:
+the name of a role, a type, or a state. So a key that equals one of the
+words below, compared without case, always stays, also when it is the login
+or the display name of a user and a name around it names a user (see
+[Keys that are a value of a user](#keys-that-are-a-value-of-a-user)).
+
+The list is for keys only. A value that equals a common word still gets the
+replacement of the user whose login or display name it is.
+
+None of these words is a given name or a surname of the name lists of the
+three locales, so page and sales, two surnames there, are not on the list.
+Two more names are left out: post, a surname in Dutch, and dev, a given
+name. But some words of the list, such as link, are also names
+of persons in other languages. A login or a display name that is such a
+word stays where it is a key.
+
+- Roles in English: `admin`, `administrator`, `superadmin`, `sysadmin`,
+  `root`, `webmaster`, `hostmaster`, `postmaster`, `owner`, `manager`,
+  `editor`, `author`, `contributor`, `subscriber`, `customer`,
+  `customers`, `client`, `clients`, `member`, `members`, `user`,
+  `users`, `guest`, `guests`, `visitor`, `moderator`, `operator`,
+  `developer`, `designer`, `photographer`, `publisher`, `assistant`,
+  `secretary`, `treasurer`, `president`, `director`, `teacher`,
+  `trainer`, `student`, `students`, `staff`, `team`, `agent`, `agency`,
+  `partner`, `partners`, `supplier`, `suppliers`, `vendor`, `vendors`,
+  `affiliate`, `volunteer`.
+- Departments and mailboxes in English: `info`, `information`, `office`,
+  `support`, `help`, `helpdesk`, `contact`, `contacts`, `hello`, `mail`,
+  `mailbox`, `mailer`, `noreply`, `no-reply`, `newsletter`, `news`,
+  `press`, `media`, `marketing`, `social`, `communication`, `community`,
+  `service`, `services`, `reception`, `booking`, `bookings`,
+  `reservation`, `reservations`, `events`, `orders`, `billing`,
+  `invoice`, `invoices`, `accounting`, `accounts`, `finance`, `legal`,
+  `privacy`, `security`, `jobs`, `hr`, `it`, `seo`, `administration`,
+  `management`, `shop`, `store`, `webshop`, `warehouse`, `logistics`,
+  `shipping`, `delivery`, `production`, `quality`, `education`,
+  `school`, `library`, `company`, `business`, `studio`, `workshop`,
+  `website`, `web`, `blog`.
+- Types of content: `text`, `link`, `image`, `video`, `audio`,
+  `gallery`, `file`, `files`, `document`, `documents`, `folder`,
+  `category`, `categories`, `tag`, `tags`, `menu`, `widget`, `form`,
+  `forms`, `title`, `content`, `comment`, `comments`, `product`,
+  `products`, `order`, `coupon`, `cart`, `checkout`, `payment`,
+  `payments`, `refund`, `subscription`, `membership`, `event`, `course`,
+  `project`, `slider`, `popup`, `header`, `footer`, `sidebar`,
+  `profile`, `dashboard`, `home`, `homepage`, `search`, `email`, `sms`,
+  `phone`, `mobile`.
+- States and choices: `default`, `custom`, `none`, `all`, `auto`,
+  `automatic`, `manual`, `general`, `standard`, `basic`, `premium`,
+  `free`, `trial`, `public`, `private`, `active`, `inactive`, `enabled`,
+  `disabled`, `pending`, `draft`, `published`, `approved`, `spam`,
+  `open`, `closed`, `new`, `daily`, `weekly`, `monthly`, `yearly`,
+  `external`, `internal`, `local`, `global`, `primary`, `secondary`,
+  `anonymous`, `unknown`, `other`.
+- Settings and technical words: `error`, `warning`, `notice`, `success`,
+  `debug`, `log`, `logs`, `login`, `logout`, `register`, `registration`,
+  `account`, `settings`, `option`, `options`, `plugin`, `theme`,
+  `template`, `module`, `system`, `server`, `database`, `backup`,
+  `update`, `cron`, `cache`, `cookie`, `cookies`, `session`, `token`,
+  `api`, `app`, `cms`, `crm`, `ftp`, `smtp`, `wordpress`, `woocommerce`,
+  `test`, `tests`, `demo`, `example`, `staging`, `development`,
+  `sandbox`, `temp`, `import`, `export`, `download`, `upload`.
+- Italian: `amministrazione`, `amministratore`, `segreteria`,
+  `segretaria`, `contabilita`, `contabilità`, `stampa`, `ufficio`,
+  `ufficiostampa`, `redazione`, `direzione`, `direttore`, `vendite`,
+  `acquisti`, `magazzino`, `spedizioni`, `logistica`, `produzione`,
+  `qualita`, `qualità`, `sicurezza`, `assistenza`, `supporto`,
+  `tecnico`, `commerciale`, `clienti`, `cliente`, `fornitori`,
+  `fornitore`, `utente`, `utenti`, `ospite`, `formazione`, `docente`,
+  `studenti`, `scuola`, `biblioteca`, `eventi`, `evento`,
+  `prenotazioni`, `ordini`, `ordine`, `fatture`, `fatturazione`,
+  `pagamenti`, `negozio`, `azienda`, `notizie`, `comunicazione`,
+  `contatti`, `contatto`, `informazioni`, `collaboratore`, `presidente`,
+  `gestione`, `autore`, `servizi`.
+- Spanish: `administracion`, `administración`, `administrador`,
+  `administradora`, `secretaria`, `contabilidad`, `facturacion`,
+  `facturación`, `facturas`, `ventas`, `compras`, `pedidos`, `tienda`,
+  `almacen`, `soporte`, `ayuda`, `clientes`, `proveedor`, `usuario`,
+  `usuarios`, `invitado`, `redaccion`, `prensa`, `comunicacion`,
+  `comunicación`, `noticias`, `contacto`, `correo`, `informacion`,
+  `información`, `direccion`, `gerente`, `recepcion`, `reservas`,
+  `eventos`, `formacion`, `formación`, `cursos`, `alumno`, `profesor`,
+  `escuela`, `calidad`, `seguridad`, `empresa`, `sistemas`, `prueba`,
+  `colaborador`, `autor`.
+- French: `administrateur`, `administratrice`, `accueil`,
+  `comptabilite`, `comptabilité`, `compta`, `facturation`, `factures`,
+  `ventes`, `achats`, `commande`, `commandes`, `boutique`, `magasin`,
+  `livraison`, `assistance`, `aide`, `fournisseur`, `membre`, `membres`,
+  `utilisateur`, `redaction`, `rédaction`, `redacteur`, `presse`,
+  `actualites`, `actualités`, `informations`, `direction`, `directeur`,
+  `directrice`, `evenements`, `formation`, `etudiant`, `professeur`,
+  `ecole`, `qualite`, `securite`, `atelier`, `association`, `mairie`,
+  `informatique`, `recrutement`, `abonne`, `contributeur`, `auteur`,
+  `gestion`, `gestionnaire`.
+- German: `verwaltung`, `sekretariat`, `buchhaltung`, `rechnung`,
+  `rechnungen`, `vertrieb`, `verkauf`, `einkauf`, `bestellungen`,
+  `versand`, `kundendienst`, `kundenservice`, `kunden`, `mitglied`,
+  `mitglieder`, `benutzer`, `redaktion`, `nachrichten`, `aktuelles`,
+  `kontakt`, `leitung`, `geschaeftsfuehrung`, `geschäftsführung`,
+  `empfang`, `reservierung`, `buchungen`, `veranstaltungen`,
+  `ausbildung`, `schule`, `sicherheit`, `datenschutz`, `produktion`,
+  `firma`, `technik`, `entwicklung`, `personal`, `vorstand`, `verein`,
+  `hilfe`, `werbung`, `mitarbeiter`, `gemeinde`, `praxis`, `kanzlei`.
+- Dutch: `beheer`, `beheerder`, `administratie`, `secretariaat`,
+  `boekhouding`, `facturen`, `factuur`, `verkoop`, `inkoop`,
+  `bestelling`, `bestellingen`, `webwinkel`, `magazijn`, `verzending`,
+  `klantenservice`, `klanten`, `leden`, `gebruiker`, `gebruikers`,
+  `redactie`, `nieuws`, `nieuwsbrief`, `informatie`, `directie`,
+  `receptie`, `reserveringen`, `bedrijf`, `bestuur`, `vereniging`,
+  `kantoor`, `medewerker`.
+- Portuguese: `administracao`, `administração`, `contabilidade`,
+  `faturamento`, `vendas`, `loja`, `suporte`, `ajuda`, `atendimento`,
+  `fornecedor`, `utilizador`, `convidado`, `redacao`, `imprensa`,
+  `comunicacao`, `comunicação`, `contato`, `direcao`, `diretoria`,
+  `diretor`, `recepcao`, `formacao`, `aluno`, `professor`, `escola`,
+  `qualidade`, `seguranca`, `teste`, `pagamentos`, `financeiro`,
+  `comercial`, `cadastro`.
 
 ## Serialized and JSON values
 
@@ -304,21 +516,98 @@ byte that the sweep does not change stays as it is.
 A plugin can key an array by an email or an IP address, as a log of
 failed logins does, or an object that `json_decode()` made and
 WordPress serialized. So the string keys of a serialized array and the
-property names of a serialized or JSON object go through the detectors
-of emails, IP addresses, phone numbers, and tokens too, with no name
-hint and no known user, and a changed key's `s:` length is written
-again. Integer keys stay integers, and a private or protected
+property names of a serialized or JSON object are swept too. A key that
+is a value of a user gets the new value of that user, but only under a
+name of a user (see
+[Keys that are a value of a user](#keys-that-are-a-value-of-a-user)).
+Every other key goes through the detectors of emails, IP addresses, phone
+numbers, and tokens. No name hint applies to a key. A changed key's `s:`
+length is written again. An integer key stays, but for a login of 7 digits
+or more under a name of a user, which becomes a string key. A private or protected
 property keeps the class part of its name (`\0Class\0`, `\0*\0`). A
 new key that would equal another key of its array or object, or that
 PHP would read as an integer key, or a property name of a serialized
 object that would be empty, takes a suffix `~2`, `~3`, and so on, so
-that the value keeps its elements.
+that the value keeps its elements. Where the value has no room for the
+suffix in its column, the new key is cut before it.
+
+### Keys that are a value of a user
+
+A plugin can also key an array by the login of a user, as a log of failed
+logins does. A key gets the new value of a user when all of these are true:
+
+- the whole key equals the login, email, display name, or slug of a user of
+  a users table, compared without case. A key that equals the URL of a user
+  stays;
+- the names around the key name a user;
+- the key is not on the list of [Common words](#common-words);
+- no rule keeps the value that holds the key, and no rule names a field
+  inside that value. In such a value, a string that equals a value of a
+  user is not matched either.
+
+The names around a key are the name with which the whole value is swept,
+of its column or, in a table of keys, of its row's key, and the name of each
+array key and property that holds the key. The key itself is not one of
+them. A name is split into words as for a name hint. The sweep reads these
+names from the nearest one to the farthest one:
+
+- A name with the word role, roles, or capabilities names no user, so the
+  key stays. This is so also when the same name holds a word of the next
+  list, as in user_roles.
+- A name with the word user, users, username, usernames, login, logins,
+  author, or authors names a user, so the key changes.
+- A name with none of these words decides nothing, and the sweep reads the
+  next name. When no name is left, the key stays.
+
+So `jane` in the array of the option `acme_login_log` gets the new login of
+the user jane, also when the array sits under the key `today`. Under
+`acme_counts`, `jane` stays. The login `shop_manager` stays in the array
+`roles` of the option `acme_users`, and it changes in the array `users` of
+the option `acme_roles`.
+
+When PHP writes an array, it stores a key that is a whole number, such as a
+login of only digits, as an integer. Such a key changes by the same
+conditions when it has 7 digits or more, as a phone number has, and it
+becomes a string key. A shorter integer key always stays: it can also be the
+ID of a user or a place in a list, and a change could break the array. PHP
+keeps three kinds of logins of digits as strings, so these change at any
+length: one that starts with a zero, one that is too long for an integer,
+and one that is a property name in JSON.
+
+### Values that cannot be read
 
 A swept value that starts like a serialized value and cannot be read
-whole is emptied, so that nothing inside it leaks; a string inside a
-JSON value that does so is emptied alone, and the JSON value keeps its
-structure. The report counts each by table and key or column, as for a value that a rule
-rewrites (see [Values inside PHP-serialized data](core.md#values-inside-php-serialized-data)).
+whole is emptied, so that nothing inside it leaks. One cause is a value
+that was too long for its column: the database then stored only the first
+part of it, such as the first 65,535 bytes in a `text` column.
+
+A value starts like a serialized value when it begins with one of these
+texts, with any numbers in them. Spaces and line ends before the text do
+not count.
+
+- `a:5:{` starts an array.
+- `O:8:"` and `C:8:"` start an object. The run cannot read an object that
+  starts with `C:`, so it empties such a value also when it is whole.
+- `s:12:"` starts a string.
+
+The value is emptied at any length, wherever it is cut, and also when more
+text comes after its end. In a column of a `PRIMARY KEY` or a `UNIQUE` key,
+the value gets a filler instead, so that two such values stay distinct, and
+the report counts it as an emptied one. A post that begins with exactly one of these
+texts is emptied too. A text that only resembles one of them, such as `a:5`
+or `s: note`, is swept as text. A value that WordPress takes for a
+serialized one by its first and last characters, such as `d:1.2.3;`, is
+emptied too when it cannot be read whole.
+
+A string inside a serialized or JSON value is emptied alone when it starts
+like a serialized value and cannot be read whole. In a column of a `PRIMARY
+KEY` or a `UNIQUE` key, the string gets a filler instead, as a whole value
+does. The value around it keeps its structure, its other strings are swept,
+and each `s:` length around the string is written again.
+
+The report counts each emptied value and string by table and key or
+column, as for a value that a rule rewrites (see
+[Values inside PHP-serialized data](core.md#values-inside-php-serialized-data)).
 WordPress reads an empty value as a missing one.
 
 ## What the sweep does not find
@@ -331,7 +620,8 @@ hex and bit literals, and the last one:
   inside text, such as a post, a comment in plugin data, or a form
   message, unless the whole value equals a known user's value or a
   name hint covers its field;
-- the login, display name, or URL of a known user inside longer text;
+- the login, display name, slug, or URL of a known user inside longer
+  text;
 - values in base64, compressed, or URL-encoded form (`jane%40mail.com`),
   and characters written as `\u` escapes in JSON that the sweep does
   not read as JSON, such as JSON inside a longer text or deeper than 16
@@ -343,9 +633,20 @@ hex and bit literals, and the last one:
   and hashes and nonces stay too;
 - the keys of a serialized array and the property names of a JSON or
   serialized object under a secret hint, such as `live` or
-  `user_tokens`: they keep their names, and only the detectors of
-  emails, IP addresses, phone numbers, and tokens run on them, while
+  `user_tokens`: a key takes no name hint, so it stays unless it is a value
+  of a user or a detector finds something in it (see
+  [Serialized and JSON values](#serialized-and-json-values)), while
   every string value under the hint is emptied;
+- a key that is the login, email, display name, or slug of a user, when no
+  name around it names a user, when it is a common word, or when PHP stores
+  it as an integer of fewer than 7 digits (see
+  [Keys that are a value of a user](#keys-that-are-a-value-of-a-user)). An
+  email that a detector finds is replaced in every key;
+- a string or a key that is the login, display name, slug, or URL of a user,
+  in a value that a rule keeps or in which a rule names a field, unless a
+  name hint covers the string;
+- the slug of a user under the name `post_name`, which holds the address of
+  a page;
 - phone numbers written as digits only, grouped in another way than
   their region writes them, or national numbers of a region outside
   the list above, unless a name hint covers their field;
@@ -358,6 +659,17 @@ hex and bit literals, and the last one:
   stays;
 - email addresses with a domain in letters outside ASCII
   (`jo@müller.de`);
+- an IP address in a host name in another form than the one with hyphens
+  between all its parts (see [What the sweep finds](#what-the-sweep-finds)):
+  as 8 hex digits (`5102458e.example.net`), as 12 digits
+  (`081002069142.example.net`), or with a word between the address and
+  the first dot (`81-2-69-142-dsl.example.net`). Some providers write the
+  four numbers in reverse order. The sweep reads them as they are written,
+  so such an address stays when it then looks like a private one or like one
+  of the ranges that the sweep keeps: `240-69-2-81.dsl.example.net` stands for
+  `81.2.69.240`. An address also stays in
+  a file name that starts with a host name, such as
+  `81-2-69-142.example.net.log`;
 - hex and bit literals (`0x...`, `b'...'`), such as a blob that
   `mysqldump --hex-blob` or phpMyAdmin writes as hex: kept as they are,
   and emptied with `--strict` in a column that no rule names (in a

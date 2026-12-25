@@ -44,13 +44,40 @@ type Visitor struct {
 	// (without the \0Class\0 or \0*\0 of a private or protected one,
 	// which stays), or of a property name of a JSON object, from its
 	// decoded old bytes, or old for no change; it must not change old.
-	// Integer keys are no keys. A key that changes keeps the value's
+	// Integer keys are no keys (IntKey). A key that changes keeps the value's
 	// structure: a new key that equals another key of its level, or that
 	// PHP would read as an integer key, or a serialized object's property
 	// name that would be empty, takes a suffix ~2, ~3, and so on, until
 	// it does none of these (settleKeys). The leaves under a key keep its
 	// old name in their path.
 	Key func(old []byte) []byte
+	// KeyCount, when it is not nil, takes Key's place in WalkWith and
+	// RewriteWith. It gets path too, the names of the fields that hold the
+	// array or object of the key, as Leaf gets those of a leaf: the key
+	// itself is not in it. It returns n too, what the s: of a changed key
+	// counts, as LeafCount does. It must not change path.
+	KeyCount func(path []string, old []byte) (b []byte, n int)
+	// KeyASCII, when it is not nil, takes Key's place in WalkJSONWith and
+	// RewriteJSONWith: it gets the path that KeyCount gets, and the style
+	// of the old name, and returns ascii, as LeafASCII does.
+	KeyASCII func(path []string, old []byte, style JSONStyle) (b []byte, ascii bool)
+	// IntKey, when it is not nil, gets each integer key of a serialized
+	// array or object in decimal, as KeyCount gets a string key. One that
+	// changes becomes a string key.
+	IntKey func(path []string, old []byte) (b []byte, n int)
+	// KeyAgain, when it is not nil, is called for a changed key that takes
+	// a suffix of less characters: old is the key, and repl what Key,
+	// KeyCount, KeyASCII, or IntKey gave for it. It returns the new bytes
+	// that the suffix follows, and what they count in the s: of the key, so
+	// that the whole key can stay as long as repl.
+	KeyAgain func(path []string, old, repl []byte, less int) (b []byte, n int)
+	// Unreadable, when it is not nil, takes the place of Leaf in WalkWith
+	// and RewriteWith for each string inside the value that looks or
+	// starts serialized (MaybeSerialized) and cannot be read whole: it
+	// returns the new bytes of the string, or old for no change. The rest of the value is walked as usual. When it is
+	// nil, a string that looks serialized and cannot be read whole makes
+	// the whole value unreadable in WalkWith, and is a leaf in RewriteWith.
+	Unreadable func(old []byte) []byte
 }
 
 // lastName adapts a visitFunc to a Leaf: the name of a leaf is the last
@@ -86,13 +113,17 @@ func Walk(value []byte, visit visitFunc) ([]byte, error) {
 }
 
 // WalkWith walks value as Walk does, and calls v.Leaf, or v.LeafRoom or
-// v.LeafCount when it is not nil, with each string leaf and its path.
+// v.LeafCount when it is not nil, with each string leaf and its path. With
+// v.Unreadable, a string inside the value that cannot be read whole gives
+// no error: v.Unreadable gets it.
 func WalkWith(value []byte, v Visitor) ([]byte, error) {
 	d, err := parse(value, 0)
 	if err != nil {
 		return nil, err
 	}
-	if err := expand(d.root); err != nil {
+	if v.Unreadable != nil {
+		expandLoose(d.root)
+	} else if err := expand(d.root); err != nil {
 		return nil, err
 	}
 	if !walkLeaves(d.root, nil, v) {
@@ -108,6 +139,14 @@ func WalkWith(value []byte, v Visitor) ([]byte, error) {
 // be read whole.
 func LooksSerialized(value []byte) bool {
 	return looksSerialized(value)
+}
+
+// MaybeSerialized reports whether value looks serialized
+// (LooksSerialized) or starts so (StartsSerialized): the sweep reads such
+// a value as a serialized one, and empties it when it cannot be read
+// whole.
+func MaybeSerialized(value []byte) bool {
+	return looksSerialized(value) || StartsSerialized(value)
 }
 
 // expand reads each string under n that looks serialized as a value of
@@ -137,19 +176,19 @@ func expand(n *node) error {
 	return nil
 }
 
-// expandLoose reads each string under n that looks serialized, that
-// no rule replaced, and that is not read yet, as expand does, at any
-// depth; one that cannot be read whole stays a string, a leaf.
+// expandLoose reads each string under n that looks serialized or starts
+// so, that no rule replaced, and that is not read yet, as expand does, at
+// any depth. One that cannot be read whole stays a string, marked unread,
+// and the strings around it are still read.
 func expandLoose(n *node) {
 	switch n.kind {
 	case kindString:
 		if n.replaced {
 			return
 		}
-		if n.inner == nil && looksSerialized(n.str) {
-			if d, err := parse(n.str, n.depth+1); err == nil && expand(d.root) == nil {
-				n.inner = d
-			}
+		if n.inner == nil && !n.unread && MaybeSerialized(n.str) {
+			d, err := parse(n.str, n.depth+1)
+			n.inner, n.unread = d, err != nil
 		}
 		if n.inner != nil {
 			expandLoose(n.inner.root)
@@ -162,10 +201,11 @@ func expandLoose(n *node) {
 }
 
 // walkLeaves calls v.Leaf, or v.LeafRoom or v.LeafCount, with each
-// string leaf under n, whose path is path, and v.Key with each string
-// key of an array and each property name of an object under n, sets
-// changed on each node that holds a changed string or key, and reports
-// whether n does.
+// string leaf under n, whose path is path, v.Unreadable, when it is not
+// nil, with each string marked unread, v.Key, or v.KeyCount, with
+// each string key of an array and each property name of an object under
+// n, and v.IntKey with each integer key, sets changed on each node that
+// holds a changed string or key, and reports whether n does.
 func walkLeaves(n *node, path []string, v Visitor) bool {
 	w := leafWalk{v: v}
 	return w.leaves(n, path)
@@ -200,6 +240,8 @@ func (w *leafWalk) leaves(n *node, path []string) bool {
 		var nb []byte
 		count := -1
 		switch {
+		case n.unread && w.v.Unreadable != nil:
+			nb = w.v.Unreadable(n.str)
 		case w.v.LeafRoom != nil:
 			room := sameDigitsMax(len(n.str)) - len(n.str)
 			for _, r := range w.rooms {
@@ -222,7 +264,7 @@ func (w *leafWalk) leaves(n *node, path []string) bool {
 			}
 		}
 	case kindArray, kindObject:
-		if w.v.Key != nil && walkKeys(n, w.v.Key) {
+		if walkKeys(n, path, w.v) {
 			n.changed = true
 		}
 		for _, it := range n.items {
@@ -244,40 +286,59 @@ func sameDigitsMax(n int) int {
 	return m
 }
 
-// walkKeys calls key with each string key of the array n, or each
-// property name of the object n, keeps each changed one,
-// settled by settleKeys, and reports whether one changed. A property
-// keeps the class part of its name.
-func walkKeys(n *node, key func([]byte) []byte) bool {
+// walkKeys calls v.Key, or v.KeyCount, with each string key of the array
+// n, or each property name of the object n, whose path is path, and
+// v.IntKey with each integer key, keeps each changed one, settled by
+// settleKeys, and reports whether one changed. A property keeps the class
+// part of its name.
+func walkKeys(n *node, path []string, v Visitor) bool {
+	if v.Key == nil && v.KeyCount == nil && v.IntKey == nil {
+		return false
+	}
 	keys := make([]levelKey, len(n.items))
 	changed := false
-	for i, it := range n.items {
+	for i := range n.items {
+		it := &n.items[i]
 		keys[i].old = it.name
-		if it.intKey {
+		var nk []byte
+		var count int
+		switch {
+		case it.intKey && v.IntKey != nil:
+			nk, count = v.IntKey(path, it.name)
+		case it.intKey || v.Key == nil && v.KeyCount == nil:
 			continue
+		case v.KeyCount != nil:
+			nk, count = v.KeyCount(path, it.name)
+		default:
+			nk = v.Key(it.name)
+			count = len(nk)
 		}
-		if nk := key(it.name); !bytes.Equal(nk, it.name) {
+		if !bytes.Equal(nk, it.name) {
 			keys[i].repl, keys[i].changed, changed = nk, true, true
+			keys[i].extra = count - len(nk)
 		}
 	}
 	if !changed {
 		return false
 	}
-	settleKeys(keys, n.kind == kindObject)
+	settleKeys(keys, n.kind == kindObject, path, v.KeyAgain)
 	for i := range n.items {
 		if keys[i].changed {
 			it := &n.items[i]
 			it.newKey, it.keyChanged = append(bytes.Clone(it.prefix), keys[i].repl...), true
+			it.extra = keys[i].extra
 		}
 	}
 	return true
 }
 
 // levelKey is a key of one array or object level: its old bytes, and
-// its new ones when changed.
+// its new ones when changed, with what the s: of the key counts beyond
+// them (item.extra).
 type levelKey struct {
 	old, repl []byte
 	changed   bool
+	extra     int
 }
 
 // settleKeys gives each changed key of one level that equals another
@@ -288,7 +349,9 @@ type levelKey struct {
 // and so on, the first that makes it none of these, so that the level
 // keeps its elements and the type of its keys. Unchanged keys stay as
 // they are. Keys compare without the class part of a property's name.
-func settleKeys(keys []levelKey, property bool) {
+// again, when it is not nil, is the Visitor.KeyAgain of the walk, and path
+// that of the level: it gives the text before each longer suffix.
+func settleKeys(keys []levelKey, property bool, path []string, again func(path []string, old, repl []byte, less int) ([]byte, int)) {
 	taken := make(map[string]bool, len(keys))
 	for _, k := range keys {
 		if !k.changed {
@@ -300,9 +363,16 @@ func settleKeys(keys []levelKey, property bool) {
 		if !k.changed {
 			continue
 		}
-		v := k.repl
+		v, text, less := k.repl, k.repl, 0
 		for n := 2; taken[string(v)] || intKey(v) || property && len(v) == 0; n++ {
-			v = append(bytes.Clone(k.repl), "~"+strconv.Itoa(n)...)
+			suffix := "~" + strconv.Itoa(n)
+			if again != nil && len(suffix) != less {
+				count := 0
+				text, count = again(path, k.old, k.repl, len(suffix))
+				k.extra = count - len(text)
+				less = len(suffix)
+			}
+			v = append(bytes.Clone(text), suffix...)
 		}
 		k.repl = v
 		taken[string(v)] = true

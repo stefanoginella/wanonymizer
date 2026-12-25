@@ -120,10 +120,11 @@ func Rewrite(value []byte, rules []Rule) ([]byte, error) {
 // WalkWith does, with v, over the strings and keys that no rule
 // touched, so that the sweep reads the fields that no rule names
 // (M-004 D-01): a string that a rule replaced is no leaf, and a string
-// that looks serialized is read again unless a rule replaced it, or as
-// a leaf when it cannot be read whole. With no v.Leaf, no v.LeafCount,
-// and no v.Key, it
-// is Rewrite. An error is ErrUnreadable, from the rules' paths only.
+// that looks serialized is read again unless a rule replaced it; one
+// that cannot be read whole goes to v.Unreadable, or is a leaf without
+// it. With no v.Leaf, no v.LeafCount, no v.Key, no v.KeyCount, and no
+// v.IntKey, it is Rewrite. An error is ErrUnreadable, from the rules' paths
+// only.
 func RewriteWith(value []byte, rules []Rule, v Visitor) ([]byte, error) {
 	d, err := parse(value, 0)
 	if err != nil {
@@ -132,7 +133,7 @@ func RewriteWith(value []byte, rules []Rule, v Visitor) ([]byte, error) {
 	if err := applyRules(d, rules); err != nil {
 		return nil, err
 	}
-	if v.Leaf != nil || v.LeafCount != nil || v.Key != nil {
+	if v.Leaf != nil || v.LeafCount != nil || v.Key != nil || v.KeyCount != nil || v.IntKey != nil {
 		if v.Leaf == nil && v.LeafCount == nil {
 			v.Leaf = func(_ []string, old []byte) []byte { return old }
 		}
@@ -414,6 +415,7 @@ func (w *walker) visitString(n *node, states []state) error {
 		}
 		d, err := parse(n.str, n.depth+1)
 		if err != nil && !through {
+			n.unread = true // expandLoose does not read it again
 			return nil
 		}
 		if err != nil {
@@ -446,7 +448,7 @@ func mark(n *node) bool {
 
 // sizeDoc returns the bytes that writeDoc appends for d, and the length
 // that an s: of them counts: their bytes and the extra of each replaced
-// string in them (Rule.Count, Visitor.LeafCount).
+// string and key in them (Rule.Count, Visitor.LeafCount, Visitor.KeyCount).
 func sizeDoc(d *doc) (bytes, count int) {
 	b, c := size(d, d.root)
 	around := d.lo + len(d.src) - d.hi
@@ -483,9 +485,10 @@ func size(d *doc, n *node) (bytes, count int) {
 		total := n.open - n.start + 1
 		count = total
 		for _, it := range n.items {
+			kb, kc := keySize(it)
 			b, c := size(d, it.val)
-			total += keySize(it) + b
-			count += keySize(it) + c
+			total += kb + b
+			count += kc + c
 		}
 		return total, count
 	}
@@ -524,22 +527,25 @@ func write(buf []byte, d *doc, n *node) []byte {
 	}
 }
 
-// keySize returns the bytes that writeKey appends for the key of it.
-func keySize(it item) int {
+// keySize returns the bytes that writeKey appends for the key of it, and
+// the length that an s: around them counts, as size does.
+func keySize(it item) (bytes, count int) {
 	if !it.keyChanged {
-		return it.val.start - it.keyStart
+		return it.val.start - it.keyStart, it.val.start - it.keyStart
 	}
-	return len(`s:`) + len(strconv.Itoa(len(it.newKey))) + len(`:"`) + len(it.newKey) + len(`";`)
+	l := len(it.newKey) + it.extra
+	head := len(`s:`) + len(strconv.Itoa(l)) + len(`:"`) + len(`";`)
+	return head + len(it.newKey), head + l
 }
 
 // writeKey appends the key of it to buf: as read, or a changed key as
-// s: with its length in bytes.
+// s: with its length in bytes and its extra.
 func writeKey(buf []byte, d *doc, it item) []byte {
 	if !it.keyChanged {
 		return append(buf, d.src[it.keyStart:it.val.start]...)
 	}
 	buf = append(buf, "s:"...)
-	buf = strconv.AppendInt(buf, int64(len(it.newKey)), 10)
+	buf = strconv.AppendInt(buf, int64(len(it.newKey)+it.extra), 10)
 	buf = append(buf, ":\""...)
 	buf = append(buf, it.newKey...)
 	return append(buf, "\";"...)

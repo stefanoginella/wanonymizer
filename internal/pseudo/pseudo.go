@@ -44,11 +44,15 @@ const (
 const Password = "!wanonymizer-locked" //nolint:gosec // G101: a fixed value that matches no password, not a credential
 
 // Original is the decoded bytes of a row's user_login, user_email, and
-// display_name.
+// display_name, and the number of a row that has neither of the first two.
 type Original struct {
 	Login       string // user_login
 	Email       string // user_email
 	DisplayName string // display_name, in the dump's charset: only compared, so that the row never gets it back (D-30)
+	// Number, when it is not 0, gives a row with neither a login nor an
+	// email its replacement, so that a run that reads the row twice gets
+	// the same one both times. Without it, each such row gets a new one.
+	Number uint64
 }
 
 // Lengths are the declared lengths of the replaced columns, in
@@ -74,12 +78,13 @@ type User struct {
 
 // The rule kinds of the HMAC input kind || 0x00 || original.
 const (
-	kindLogin        = "login"          // a user_login
-	kindLoginOfEmail = "login-of-email" // the user_email of a row with an empty user_login
-	kindLoginOfRow   = "login-of-row"   // a row counter, for a row with neither
-	kindEmail        = "email"          // a user_email in ASCII lower case
-	kindName         = "name"           // the seed of a realistic name
-	kindNameAgain    = "name-again"     // the seed and draw number of a name drawn again (D-30)
+	kindLogin         = "login"           // a user_login
+	kindLoginOfEmail  = "login-of-email"  // the user_email of a row with an empty user_login
+	kindLoginOfRow    = "login-of-row"    // a row counter, for a row with neither
+	kindLoginOfNumber = "login-of-number" // the number of a row with neither (Original.Number)
+	kindEmail         = "email"           // a user_email in ASCII lower case
+	kindName          = "name"            // the seed of a realistic name
+	kindNameAgain     = "name-again"      // the seed and draw number of a name drawn again (D-30)
 )
 
 const (
@@ -100,7 +105,7 @@ type Generator struct {
 	mac   hash.Hash // HMAC-SHA256 keyed with the run key
 	style Style
 	names *lists // the name lists of the run's locale (M-010)
-	rows  uint64 // the rows so far with neither a login nor an email
+	rows  uint64 // the rows so far with neither a login, nor an email, nor a number
 
 	logins map[digest]identity // by the digest of the original login
 	emails map[digest]string   // by the digest of the lowered original email
@@ -172,7 +177,7 @@ func (Generator) Format(f fmt.State, _ rune) {
 // names a column and its length, never a value.
 func (g *Generator) User(orig Original, lengths Lengths) (User, error) {
 	email := LowerASCII(orig.Email)
-	id, err := g.identity(orig.Login, email, orig.DisplayName, lengths)
+	id, err := g.identity(orig, email, lengths)
 	if err != nil {
 		return User{}, err
 	}
@@ -207,17 +212,19 @@ func (g *Generator) User(orig Original, lengths Lengths) (User, error) {
 	return u, nil
 }
 
-// identity returns the identity of a row: from its login, else from its
-// email, else from a row counter, so that a row with an empty login
-// still gets a slug, a URL, and a display name. The realistic name of a
-// new identity is drawn again while its display name equals own, the
-// row's original display name (D-30).
-func (g *Generator) identity(login, email, own string, lengths Lengths) (identity, error) {
-	kind, orig := kindLogin, login
+// identity returns the identity of a row: from its login, else from email,
+// its email in lower case, else from its number, else from a row counter,
+// so that a row with an empty login still gets a slug, a URL, and a display
+// name. The realistic name of a new identity is drawn again while its
+// display name equals the row's original one (D-30).
+func (g *Generator) identity(row Original, email string, lengths Lengths) (identity, error) {
+	kind, orig := kindLogin, row.Login
 	switch {
-	case login != "":
+	case row.Login != "":
 	case email != "":
 		kind, orig = kindLoginOfEmail, email
+	case row.Number > 0:
+		kind, orig = kindLoginOfNumber, strconv.FormatUint(row.Number, 10)
 	default:
 		kind, orig = kindLoginOfRow, strconv.FormatUint(g.rows, 10)
 		g.rows++
@@ -243,7 +250,7 @@ func (g *Generator) identity(login, email, own string, lengths Lengths) (identit
 		seed = orig
 	}
 	id.realName = g.name(seed)
-	id, err := g.redraw(id, seed, own, lengths.DisplayName)
+	id, err := g.redraw(id, seed, row.DisplayName, lengths.DisplayName)
 	if err != nil {
 		return identity{}, err
 	}

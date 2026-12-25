@@ -15,6 +15,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/stefanoginella/wanonymizer/internal/cp1252"
 	"github.com/stefanoginella/wanonymizer/internal/pseudo"
 )
 
@@ -33,14 +34,22 @@ type Sweeper struct {
 	// known maps the digest of each value of a known user (D-03), in
 	// lower case, to the replacement that the user's row got for it, so
 	// that it grows with the users of the dump only, not with the
-	// length of their values. knownRunes is the most characters of one.
+	// length of their values. slugs is the same for the slugs of the
+	// users, but for one that is also the login of its user (KnowSlug).
+	// knownRunes is the most characters of a value of the two.
 	known      map[[sha256.Size]byte]string
+	slugs      map[[sha256.Size]byte]string
 	knownRunes int
+	// around is the last answer of aroundUser: the keys of one array or
+	// object have the same names around them.
+	around aroundNames
 	// issued maps each replacement given in a UNIQUE column (D-29), by
 	// kind, to the digest of its original, so that no two originals get
 	// the same one there; it grows with the distinct values of those
-	// columns.
-	issued map[string][sha256.Size]byte
+	// columns. A name and a known user's value are kept per column (hold);
+	// columns holds the state of each, by Field.Column.
+	issued  map[string][sha256.Size]byte
+	columns map[string]*uniqueColumn
 	// keyFillers counts the fillers that KeyFiller drew.
 	keyFillers uint64
 	// phones is the run's cache of phone-window matches (M-009 D-02),
@@ -55,6 +64,18 @@ type Sweeper struct {
 	never    map[string]struct{}
 	neverCP  map[string]struct{}
 	neverLen int
+}
+
+// uniqueColumn is the state of a UNIQUE column (Field.Column).
+type uniqueColumn struct {
+	// kind is the kind in issued of its names and its known users' values.
+	kind string
+	// spent: a value found no free name in maxUniqueDraws draws, so each
+	// other value gets one draw only. draws holds, by the digest of the
+	// original, the number of the draw that it got, but for the first one,
+	// so that it gets the same name again.
+	spent bool
+	draws map[[sha256.Size]byte]int
 }
 
 // New returns a sweeper whose replacements come from gen.
@@ -81,6 +102,40 @@ func (s *Sweeper) Know(orig, repl string) {
 	}
 }
 
+// KnowSlug adds the slug (user_nicename) of a known user, as Know adds
+// the user's other values, which come first (Q-021.AC-03). A value given
+// to Know wins over an equal slug, also when Know gets it later: the slug
+// of one user can be the login of another. Under a name with the word
+// nicename, the slug wins (D-16).
+//
+// WordPress makes the slug from the login, so the two are often equal.
+// Such a slug takes no memory: the new slug comes from the new login
+// (slugOf).
+func (s *Sweeper) KnowSlug(orig, repl string) {
+	if orig == "" {
+		return
+	}
+	key := foldDigest(orig)
+	if known, ok := s.known[key]; ok && slugOf(known) == repl {
+		return
+	}
+	if s.slugs == nil {
+		s.slugs = map[[sha256.Size]byte]string{}
+	}
+	s.slugs[key] = repl
+	s.knownRunes = max(s.knownRunes, utf8.RuneCountInString(orig))
+}
+
+// slugOf returns the new slug of the user whose new login is repl, as
+// internal/pseudo makes it (pseudo.User.Slug), and the replacement of any
+// other value of a user as it is.
+func slugOf(repl string) string {
+	if strings.ContainsAny(repl, "@/ ") {
+		return repl // an email, a URL, or a display name
+	}
+	return strings.ReplaceAll(repl, ".", "-")
+}
+
 // spanKind is the detector that found a span.
 type spanKind uint8
 
@@ -96,6 +151,19 @@ type span struct {
 	start, end int
 	kind       spanKind
 	country    int // a phone number's calling code
+	// whole is the start and the end of an IP address that shares a number
+	// with another one (addrSpans), and zero for any other span. The number
+	// they share is not in the span of the address with hyphens.
+	whole [2]int
+}
+
+// text returns what sp found in value: of an IP address, all of it, also
+// a number that another span holds.
+func (sp span) text(value string) string {
+	if sp.whole != [2]int{} {
+		return value[sp.whole[0]:sp.whole[1]]
+	}
+	return value[sp.start:sp.end]
 }
 
 // Field is where a swept value sits.
@@ -117,11 +185,17 @@ type Field struct {
 	// replacement there: a value that would come out empty (under a
 	// secret or an address hint, all token, or with a replacement that
 	// does not fit) gets a distinct filler instead, and a replacement
-	// phone number or IP address that another original holds, or that
-	// would equal an IP address that the column keeps as it is (M-010
-	// D-08), is drawn again, as is a kept IP address that an earlier
-	// replacement of another original holds (M-010 D-21).
+	// phone number, IP address, or name of a name hint that another
+	// original holds, or that would equal an IP address that the column
+	// keeps as it is (M-010 D-08), is drawn again, as is a kept IP address
+	// that an earlier replacement of another original holds (M-010 D-21).
+	// A name with no free draw, and the new value of a known user that
+	// another original holds, give way to a filler too (Q-021 D-17).
 	Unique bool
+	// Column names the column of Unique, so that the names and the known
+	// users' values of two columns do not count as clashes. "" is a column
+	// of its own.
+	Column string
 	// Name, when not nil, writes a name that the sweep gives, which
 	// internal/pseudo gives in UTF-8 (a known user's value, a name
 	// hint's replacement), as the value's charset holds it, in limit
@@ -146,7 +220,8 @@ func (s *Sweeper) Value(value, name string, limit int) (string, Counts) {
 // empties the value (D-04, D-31, D-32): a hint covers every string
 // under its column, key, or field. Else a value equal as a whole,
 // without case, to a value of a known user gets that user's
-// replacement, cut to the limit (D-03), unless f is kept (D-27). Else a
+// replacement, cut to the limit (D-03), unless f is kept (D-27); the own
+// name of the value decides about a slug (lookUp). Else a
 // name of the path that holds a name hint gives the whole value its
 // kind's replacement (D-04). Else the detectors run in their order, each
 // on the parts that no earlier one found: tokens (cut out, D-08),
@@ -155,9 +230,9 @@ func (s *Sweeper) Value(value, name string, limit int) (string, Counts) {
 // wins wherever it sits, and else the innermost name with a hint gives
 // the kind (D-36); a name with no hint of its own, one that names a
 // setting included, keeps the outer kind. A name with hints of several
-// kinds gets the first kind of the list. A known user's value, a hinted
-// value, or a detector's span equal to an entry of the never list stays
-// as it is (Never; M-006 D-08).
+// kinds gets the first kind of the list, but for the later hints
+// (nameKind). A known user's value, a hinted value, or a detector's span
+// equal to an entry of the never list stays as it is (Never; M-006 D-08).
 //
 // It returns the new value, every byte that no detector changed as it
 // is, and how many values each detector changed: 0 or 1 each. A
@@ -174,18 +249,18 @@ func (s *Sweeper) Sweep(value string, f Field) (string, Counts) {
 	v, c := s.sweep(value, f, again)
 	if v == "" && value != "" && f.Unique {
 		// Empty values would clash in a UNIQUE column (D-29).
-		v = s.filler(value, f.Limit)
+		v = s.Filler(value, f.Limit)
 	}
 	return v, c
 }
 
-// filler returns the filler that a non-empty value of a UNIQUE column
-// gets where Sweep would empty it (D-29), in a column of limit
-// characters (0 for none). It is drawn per original, so equal values
+// Filler returns the filler that a non-empty value of a UNIQUE column
+// gets where Sweep, or its caller, would empty it (D-29), in a column of
+// limit characters (0 for none). It is drawn per original, so equal values
 // get the same one, and recorded with the run's other fillers of UNIQUE
 // columns, so that two originals share one only when maxUniqueDraws
 // draws find no free one, as in a short column.
-func (s *Sweeper) filler(value string, limit int) string {
+func (s *Sweeper) Filler(value string, limit int) string {
 	return s.unique(kindFiller, value, func(n int) (string, bool) {
 		return s.gen.Distinct(value, limit, n), true
 	})
@@ -195,7 +270,7 @@ func (s *Sweeper) filler(value string, limit int) string {
 // column that --strict would empty (Q-003 D-03), in a column of limit
 // characters (0 for none). It is drawn per value, from the run key and
 // a counter of the run, never from the value, so two equal values get
-// two fillers. It is recorded with the fillers of filler, so it equals
+// two fillers. It is recorded with the fillers of Filler, so it equals
 // no other filler of the run, swept ones included. ok is false when
 // maxUniqueDraws draws find no free filler of limit characters; the
 // value then has none.
@@ -221,18 +296,8 @@ func (s *Sweeper) sweep(value string, f Field, again []span) (string, Counts) {
 		return s.hintedCounts(value, f, kind)
 	}
 	if !f.Kept {
-		if repl, ok := s.knownValue(value); ok {
-			if s.isNever(value, f.Latin1) {
-				return value, Counts{Never: 1}
-			}
-			repl = s.fitKnown(value, repl, limit)
-			if f.Name != nil {
-				repl = f.Name(repl, limit)
-			}
-			if repl == value {
-				return value, Counts{}
-			}
-			return repl, Counts{KnownUser: 1}
+		if repl, ok := s.knownValue(value, f.Latin1, f.Path); ok {
+			return s.replaceKnown(value, repl, f)
 		}
 	}
 	if hinted && kind == hintPhone {
@@ -246,7 +311,7 @@ func (s *Sweeper) sweep(value string, f Field, again []span) (string, Counts) {
 		// (AC-02), and the phone matcher is slow on its 7 digits or more.
 		return value, Counts{}
 	}
-	spans, kept := s.dropNever(value, withAgain(s.detect(value, f.Path), again), f.Latin1)
+	spans, kept := s.dropNever(value, withFree(s.detect(value, f.Path), again), f.Latin1)
 	if len(spans) == 0 {
 		return value, Counts{Never: kept}
 	}
@@ -255,14 +320,32 @@ func (s *Sweeper) sweep(value string, f Field, again []span) (string, Counts) {
 	return v, rc
 }
 
-// withAgain returns spans, sorted by start, with each span of again
-// that overlaps none of them. It never writes into spans, which an
-// Ahead may hold.
-func withAgain(spans, again []span) []span {
+// replaceKnown returns the new text of value at f, a value of a known
+// user whose replacement is repl: cut to the limit, and written by
+// f.Name.
+func (s *Sweeper) replaceKnown(value, repl string, f Field) (string, Counts) {
+	if s.isNever(value, f.Latin1) {
+		return value, Counts{Never: 1}
+	}
+	v := s.written(value, foldDigest(value), s.fitKnown(value, repl, f.Limit), f)
+	if v == value {
+		return value, Counts{}
+	}
+	return v, Counts{KnownUser: 1}
+}
+
+// withFree returns spans with each span of more that overlaps none of
+// them, sorted by start; the two are sorted, each with no overlap of its
+// own. It never writes into spans, which an Ahead may hold.
+func withFree(spans, more []span) []span {
 	out := slices.Clip(spans)
-	for _, a := range again {
-		if !slices.ContainsFunc(spans, func(sp span) bool { return sp.start < a.end && a.start < sp.end }) {
-			out = append(out, a)
+	j := 0 // the first of spans that can overlap the next of more
+	for _, m := range more {
+		for j < len(spans) && spans[j].end <= m.start {
+			j++
+		}
+		if j == len(spans) || m.end <= spans[j].start {
+			out = append(out, m)
 		}
 	}
 	if len(out) > len(spans) {
@@ -300,9 +383,12 @@ func dateTime(v string) bool {
 // detect returns the spans of value at path that the detectors find, in
 // their order, each on the parts that no earlier one found. The phone
 // detector keeps its windows' matches in phones, when not nil, which
-// changes the time only. It reads path only through versionName, so the
-// spans of a value at a path that names no version are those at any
-// other such path (Ahead).
+// changes the time only. It also reads the digits of an address in a host
+// name that the IP detector keeps, as they can be the end of a phone
+// number (Q-021 D-18).
+//
+// detect reads path only through versionName, so the spans of a value at
+// a path that names no version are those at any other such path (Ahead).
 func detect(value string, path []string, phones *phoneCache) []span {
 	version := versionName(path)
 	spans := tokens().spans(value)
@@ -464,7 +550,10 @@ func merge(spans []span) []span {
 // email by the email rule, an address by the IP rule, a phone number by
 // one of D-06 with its calling code kept. Each replacement gets, in
 // characters, what limit leaves after the rest of the value, the tokens
-// cut out first.
+// cut out first. In a UNIQUE column, a value with a host name whose new
+// address, or one that shares a number with it, does not fit comes out
+// empty as a whole, so that it gets a filler (Sweep): without its
+// address, it could equal another one.
 func (s *Sweeper) replace(value string, spans []span, limit int, unique, anyScript bool) (string, Counts) {
 	var c Counts
 	repl := make([]string, len(spans))
@@ -495,7 +584,10 @@ func (s *Sweeper) replace(value string, spans []span, limit int, unique, anyScri
 		case kindIP:
 			c.IP = 1
 			if fits {
-				repl[i] = s.ip(orig, room, unique)
+				repl[i] = s.ipSpan(value, sp, room, unique)
+			}
+			if unique && repl[i] == "" && (sp.whole != [2]int{} || inHostName(orig)) {
+				return "", c
 			}
 		case kindPhone:
 			// A number of D-06 has the length of orig.
@@ -525,16 +617,175 @@ func (s *Sweeper) replace(value string, spans []span, limit int, unique, anyScri
 // with no limit first, so that the generator cuts that one to fit,
 // keeping its tag, as for a shorter users column (M-002 D-31).
 func (s *Sweeper) email(orig string, limit int) string {
-	u, err := s.gen.User(pseudo.Original{Email: orig}, pseudo.Lengths{Email: limit})
-	if err != nil && limit > 0 {
-		if _, err = s.gen.User(pseudo.Original{Email: orig}, pseudo.Lengths{}); err == nil {
-			u, err = s.gen.User(pseudo.Original{Email: orig}, pseudo.Lengths{Email: limit})
+	return s.user(pseudo.Original{Email: orig}, pseudo.Lengths{Email: limit}).Email
+}
+
+// login returns the login rule's replacement of orig, the one that the
+// same login gets everywhere in the run and no other login gets, cut to
+// limit characters (0 for none) as email cuts an address; empty when no
+// form of it fits.
+func (s *Sweeper) login(orig string, limit int) string {
+	return s.user(pseudo.Original{Login: orig}, pseudo.Lengths{Login: limit}).Login
+}
+
+// user returns the generator's replacement of orig in lengths, drawn
+// with no length first when the first draw does not fit (email), and an
+// empty one when no form of it fits.
+func (s *Sweeper) user(orig pseudo.Original, lengths pseudo.Lengths) pseudo.User {
+	u, err := s.gen.User(orig, lengths)
+	if err != nil && lengths != (pseudo.Lengths{}) {
+		if _, err = s.gen.User(orig, pseudo.Lengths{}); err == nil {
+			u, err = s.gen.User(orig, lengths)
 		}
 	}
 	if err != nil {
+		return pseudo.User{}
+	}
+	return u
+}
+
+// userName returns the replacement of a value at f under a hint of a
+// user name, by the value's form (Q-021 D-02): a new full name for two
+// words or more with a space between them, else a new email address for
+// a word that the email detector reads whole as one address, one at a
+// reserved domain included, else a new login. Spaces at the ends of one
+// word are no part of it and stay, so that the word gets the replacement
+// that it gets without them. A space is any that Unicode names, such as
+// a tab. A value of spaces alone stays.
+func (s *Sweeper) userName(value string, f Field) string {
+	parts := strings.Fields(value)
+	switch len(parts) {
+	case 0:
+		return value
+	case 1:
+	default:
+		return s.name(value, f, s.gen.Name)
+	}
+	word := parts[0]
+	before, after, _ := strings.Cut(value, word)
+	limit := f.Limit
+	if limit > 0 {
+		if limit -= utf8.RuneCountInString(before + after); limit < 1 {
+			return ""
+		}
+	}
+	var v string
+	if a := Addresses(word); len(a) == 1 && a[0] == [2]int{0, len(word)} {
+		v = s.email(word, limit)
+	} else {
+		v = s.login(word, limit)
+	}
+	if v == "" {
 		return ""
 	}
-	return u.Email
+	return s.own(value, foldDigest(value), before+v+after, f)
+}
+
+// name returns the full, first, or last name that replaces a value at f,
+// by draw, the generator's rule of that kind, and written by f.Name;
+// empty when none fits. In a UNIQUE column (D-29), a name that another
+// original holds is drawn again, up to maxUniqueDraws times, and then the
+// value gets a filler: a list has about 950 first names, and a column can
+// hold more values. Once that happens, every other value of the column has
+// one draw only, so that a long column costs little more than a short one.
+// The generator numbers no draws of a name, so another draw is the name of
+// value, 0x00, and the number.
+func (s *Sweeper) name(value string, f Field, draw func(orig string, p *pseudo.Person, limit int) (string, error)) string {
+	owner := sha256.Sum256([]byte(value))
+	if !f.Unique {
+		v, err := draw(value, nil, f.Limit)
+		if err != nil {
+			return ""
+		}
+		return s.written(value, owner, v, f)
+	}
+	col, old := s.column(f), strings.TrimSpace(foldText(value))
+	first, end := col.draws[owner], maxUniqueDraws
+	if col.spent {
+		end = first + 1
+	}
+	for n := first; n < end; n++ {
+		orig := value
+		if n > 0 {
+			orig += "\x00" + strconv.Itoa(n)
+		}
+		v, err := draw(orig, nil, f.Limit)
+		if err != nil {
+			return "" // no name fits the limit
+		}
+		// The generator compares its draw with the text that it gets, so
+		// another draw is compared with the old name here.
+		if n > 0 && foldText(v) == old || !s.hold(owner, v, f) {
+			continue
+		}
+		if n > 0 {
+			col.draws[owner] = n
+		}
+		return s.written(value, owner, v, f)
+	}
+	col.spent = true
+	return s.Filler(value, f.Limit)
+}
+
+// written returns the new text of the whole value at f that v gives, a
+// name or a known user's value in UTF-8: v as f.Name writes it, or, in a
+// UNIQUE column where another owner holds it, a filler (own).
+func (s *Sweeper) written(value string, owner [sha256.Size]byte, v string, f Field) string {
+	if o := s.own(value, owner, v, f); o != v || v == "" || f.Name == nil {
+		return o
+	}
+	w := f.Name(v, f.Limit)
+	n := utf8.RuneCountInString(w)
+	if f.Unique && n > 0 && n < utf8.RuneCountInString(v) && !s.hold(owner, string([]rune(v)[:n]), f) {
+		return s.Filler(value, n) // f.Name cut it to a text that is taken
+	}
+	return w
+}
+
+// own returns v, the new text of the whole value at f, or, in a UNIQUE
+// column where another owner holds v, a distinct filler (Q-021 D-17). The
+// owner of a value that is compared without case, one of a user, is its
+// foldDigest: a key of several columns can hold a login in two cases.
+func (s *Sweeper) own(value string, owner [sha256.Size]byte, v string, f Field) string {
+	if !f.Unique || v == "" || s.hold(owner, v, f) {
+		return v
+	}
+	return s.Filler(value, f.Limit)
+}
+
+// hold records owner, the digest of an original, as the holder of v, its
+// whole new text in the UNIQUE column of f, and reports whether it is:
+// false when another owner holds v there. Two texts that differ only in
+// case or accents are one, as the collations of WordPress read them
+// (foldText).
+func (s *Sweeper) hold(owner [sha256.Size]byte, v string, f Field) bool {
+	return s.take(s.column(f).kind+"\x00"+foldText(v), owner)
+}
+
+// column returns the state of the UNIQUE column of f.
+func (s *Sweeper) column(f Field) *uniqueColumn {
+	col, ok := s.columns[f.Column]
+	if !ok {
+		if s.columns == nil {
+			s.columns = map[string]*uniqueColumn{}
+		}
+		col = &uniqueColumn{kind: kindColumn + strconv.Itoa(len(s.columns)), draws: map[[sha256.Size]byte]int{}}
+		s.columns[f.Column] = col
+	}
+	return col
+}
+
+// foldText returns v in lower case with no accents and no spaces at its
+// end. Text that is not UTF-8 is read as latin1.
+func foldText(v string) string {
+	if !utf8.ValidString(v) {
+		r := make([]rune, len(v))
+		for i := range len(v) {
+			r[i] = cp1252.Rune(v[i])
+		}
+		v = string(r)
+	}
+	return strings.TrimRight(pseudo.LowerASCII(pseudo.ASCIIForm(v)), " ")
 }
 
 // ip returns the IP rule's replacement of orig (M-003 D-07) in limit
@@ -543,6 +794,12 @@ func (s *Sweeper) email(orig string, limit int) string {
 // equal an address that the column keeps (takeKept), is drawn again,
 // IPv4 inside 240.0.0.0/4 (M-010 D-01).
 func (s *Sweeper) ip(orig string, limit int, unique bool) string {
+	return s.ipOwned(orig, orig, limit, unique)
+}
+
+// ipOwned returns ip's replacement of orig, which owner holds in a
+// UNIQUE column.
+func (s *Sweeper) ipOwned(owner, orig string, limit int, unique bool) string {
 	if !unique {
 		v, err := s.gen.IP(orig, limit)
 		if err != nil {
@@ -550,7 +807,7 @@ func (s *Sweeper) ip(orig string, limit int, unique bool) string {
 		}
 		return v
 	}
-	return s.unique(uniqueIP, orig, func(n int) (string, bool) {
+	return s.unique(uniqueIP, owner, func(n int) (string, bool) {
 		v, err := s.gen.IPAgain(orig, limit, n)
 		return v, err == nil
 	})
@@ -566,33 +823,30 @@ func (s *Sweeper) ip(orig string, limit int, unique bool) string {
 func (s *Sweeper) takeKept(value string, path []string) []span {
 	var again []span
 	for _, sp := range addrSpans(value, 0, value, versionName(path), kept) {
-		if !s.keep(netip.MustParseAddr(value[sp.start:sp.end])) { // kept parsed it
+		v := value[sp.start:sp.end]
+		if sp.text(value) == v {
+			v = netip.MustParseAddr(plainAddr(v)).String() // kept parsed it
+		}
+		if !s.keep(v) {
 			again = append(again, sp)
 		}
 	}
 	return again
 }
 
-// keep records a, an address of keptPrefixes in a UNIQUE column, as
-// taken there, and reports whether it stays: false when an earlier
-// replacement of another original holds it (M-010 D-21).
-func (s *Sweeper) keep(a netip.Addr) bool {
-	if s.issued == nil {
-		s.issued = map[string][sha256.Size]byte{}
-	}
-	key := uniqueIP + "\x00" + a.String() // as the generator writes it, lower case
-	self := sha256.Sum256([]byte(key))
-	o, taken := s.issued[key]
-	if !taken {
-		s.issued[key] = self
-	}
-	return !taken || o == self
+// keep records addr, an address of keptPrefixes in a UNIQUE column as
+// netip writes it, or the numbers of one that a span holds, as taken
+// there, and reports whether it stays: false when an earlier replacement
+// of another original holds it (M-010 D-21).
+func (s *Sweeper) keep(addr string) bool {
+	key := uniqueIP + "\x00" + pseudo.LowerASCII(addr) // as the generator writes it
+	return s.take(key, sha256.Sum256([]byte(key)))
 }
 
 // phone returns the number of D-06 that replaces orig, read with the
+// calling code country. In a UNIQUE column (D-29), a number that another
 // original holds is drawn again. With anyScript, a decimal digit of any
 // script is a digit (the phone rule, M-005 D-40).
-// original holds is drawn again.
 func (s *Sweeper) phone(orig string, country int, unique, anyScript bool) string {
 	draw := s.gen.PhoneAgain
 	if anyScript {
@@ -611,12 +865,15 @@ const (
 	// issued.
 	uniqueIP = "ip"
 	// kindFiller is the kind of the fillers of a UNIQUE column in
-	// issued, those of filler and KeyFiller; kindKeyFiller makes the
+	// issued, those of Filler and KeyFiller; kindKeyFiller makes the
 	// holder of each KeyFiller one of its own.
 	kindFiller    = "filler"
 	kindKeyFiller = "key filler"
+	// kindColumn, and the number of a column, is the kind in issued of
+	// the names and the known users' values of that column (hold).
+	kindColumn = "column"
 	// maxUniqueDraws bounds the draws of one value of a UNIQUE column;
-	// the last one is kept.
+	// the last one is kept, but for a name (name).
 	maxUniqueDraws = 64
 )
 
@@ -634,9 +891,6 @@ func (s *Sweeper) unique(kind, orig string, draw func(n int) (string, bool)) str
 // its holder, and returns true; a draw that is not ok is skipped. After
 // maxUniqueDraws draws it returns the last ok one, unrecorded, and false.
 func (s *Sweeper) claim(kind string, owner [sha256.Size]byte, draw func(n int) (string, bool)) (string, bool) {
-	if s.issued == nil {
-		s.issued = map[string][sha256.Size]byte{}
-	}
 	last := ""
 	for n := range maxUniqueDraws {
 		v, ok := draw(n)
@@ -644,29 +898,39 @@ func (s *Sweeper) claim(kind string, owner [sha256.Size]byte, draw func(n int) (
 			continue
 		}
 		last = v
-		key := kind + "\x00" + v
-		if o, taken := s.issued[key]; !taken || o == owner {
-			s.issued[key] = owner
+		if s.take(kind+"\x00"+v, owner) {
 			return v, true
 		}
 	}
 	return last, false
 }
 
+// take records owner as the holder of key, a kind and a replacement, in
+// issued, and reports whether it is: false when another holder has it.
+func (s *Sweeper) take(key string, owner [sha256.Size]byte) bool {
+	if s.issued == nil {
+		s.issued = map[string][sha256.Size]byte{}
+	}
+	o, taken := s.issued[key]
+	if !taken {
+		s.issued[key] = owner
+	}
+	return !taken || o == owner
+}
+
 // hinted returns the replacement of a value whose name holds a hint of
 // kind (D-04), whatever the value: a secret or an address part
 // emptied, an email by the email rule, an IP address by the IP rule
-// (one of keptPrefixes kept), a name of the style, written by f.Name. A
-// replacement that cannot fit f's limit is empty. A value under a phone
-// hint goes to phoneHinted. A value that it would replace and that
-// equals an entry of the never list stays, counted under Never (M-006
-// D-08).
+// (one of keptPrefixes kept), a name of the style, written by f.Name, a
+// user name by its form (userName). A replacement that cannot fit f's
+// limit is empty. A value under a phone hint goes to phoneHinted. A
+// value that it would replace and that equals an entry of the never list
+// stays, counted under Never (M-006 D-08).
 func (s *Sweeper) hinted(value string, kind hintKind, f Field) (string, Counts) {
 	var v string
-	var err error
 	limit := f.Limit
 	if kind == hintIP {
-		if a, err := netip.ParseAddr(value); err == nil && inKept(a.Unmap()) && (!f.Unique || s.keep(a)) {
+		if a, err := netip.ParseAddr(value); err == nil && inKept(a.Unmap()) && (!f.Unique || s.keep(a.String())) {
 			// An address of keptPrefixes stays, as the detectors keep it
 			// (M-010 AC-05); a UNIQUE column counts it as taken, and
 			// draws it again when another original holds it (D-21).
@@ -682,20 +946,13 @@ func (s *Sweeper) hinted(value string, kind hintKind, f Field) (string, Counts) 
 	case hintIP:
 		v = s.ip(value, limit, f.Unique)
 	case hintFullName:
-		v, err = s.gen.Name(value, nil, limit)
+		v = s.name(value, f, s.gen.Name)
 	case hintFirstName:
-		v, err = s.gen.FirstName(value, nil, limit)
+		v = s.name(value, f, s.gen.FirstName)
 	case hintLastName:
-		v, err = s.gen.LastName(value, nil, limit)
-	}
-	if err != nil {
-		v = ""
-	}
-	if f.Name != nil {
-		switch kind {
-		case hintFullName, hintFirstName, hintLastName:
-			v = f.Name(v, limit)
-		}
+		v = s.name(value, f, s.gen.LastName)
+	case hintUserName:
+		v = s.userName(value, f)
 	}
 	if v == value {
 		return value, Counts{}
@@ -707,10 +964,10 @@ func (s *Sweeper) hinted(value string, kind hintKind, f Field) (string, Counts) 
 // limit characters (0 for none), cut as the users rules cut that kind
 // of value (M-002 D-31), so that it keeps its form and its tag: an
 // email by the email rule's cut of value, the address it replaces; a URL
-// with its slug cut before its tag; a login with its name cut before its
-// tag; a display name cut at the limit, never inside a character. Every
-// replacement but a display name is ASCII, so a byte is a character. It
-// is empty when no form fits.
+// with its slug cut before its tag; a login or a slug with its name cut
+// before its tag; a display name cut at the limit, never inside a
+// character. Every replacement but a display name is ASCII, so a byte is
+// a character. It is empty when no form fits.
 func (s *Sweeper) fitKnown(value, repl string, limit int) string {
 	if limit == 0 || utf8.RuneCountInString(repl) <= limit {
 		return repl
@@ -754,15 +1011,51 @@ func cutTagged(v string, limit int) (string, bool) {
 }
 
 // knownValue returns the replacement of a value of a known user equal to
-// value without case, and false when there is none.
-func (s *Sweeper) knownValue(value string) (string, bool) {
+// value without case, and false when there is none. path holds the names
+// around value, which tell what a slug is there (lookUp).
+//
+// A JSON value holds its strings in UTF-8, also in a latin1 dump, whose
+// users table gives a name in cp1252 bytes: with latin1, value is
+// compared in both.
+func (s *Sweeper) knownValue(value string, latin1 bool, path []string) (string, bool) {
 	// A character takes 4 bytes at most, and lower case keeps the
 	// characters' count, so a longer value equals no known one.
-	if len(s.known) == 0 || len(value) > utf8.UTFMax*s.knownRunes {
+	if len(value) > utf8.UTFMax*s.knownRunes {
 		return "", false
 	}
-	repl, ok := s.known[foldDigest(value)]
+	repl, ok := s.lookUp(value, path)
+	if !ok && latin1 {
+		if cp, held := cp1252.Encode(value); held && cp != value {
+			repl, ok = s.lookUp(cp, path)
+		}
+	}
 	return repl, ok
+}
+
+// lookUp returns the replacement of the value of a known user that value
+// equals at path, whose own name (ownName) decides about a slug. Where a
+// user's slug equals another value of a user, that value wins, but the
+// slug wins under a name with the word nicename (Q-021 D-16). Under
+// post_name, which holds the address of a page, no slug is looked for
+// (D-12).
+func (s *Sweeper) lookUp(value string, path []string) (string, bool) {
+	key := foldDigest(value)
+	repl, known := s.known[key]
+	slug, isSlug := s.slugs[key]
+	if !known && !isSlug {
+		return "", false
+	}
+	name := ownName(path)
+	switch {
+	case slices.Contains(words(name), "nicename"):
+		if isSlug {
+			return slug, true
+		}
+		return slugOf(repl), true
+	case known:
+		return repl, true
+	}
+	return slug, !strings.EqualFold(name, "post_name")
 }
 
 // foldDigest returns the SHA-256 digest of v in lower case: each

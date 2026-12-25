@@ -39,6 +39,10 @@ var fileExts = func() map[string]bool {
 	return m
 }()
 
+// FileType reports whether ext, in lower case without its dot, is one of
+// fileExts, the file types of uploads.
+func FileType(ext string) bool { return fileExts[ext] }
+
 // FileURL returns the file-url rule's value of orig, a file upload's URL,
 // path, or file name (D-04): its scheme, host, and folders (all up to
 // its last / or \) and the extension of its file name kept, and the
@@ -91,7 +95,7 @@ func (g *Generator) fileURL(orig string, limit int) (string, error) {
 		return path, nil
 	}
 	stem, ext := name, ""
-	if dot := strings.LastIndexByte(name, '.'); dot > 0 && fileExts[strings.ToLower(name[dot+1:])] {
+	if dot := strings.LastIndexByte(name, '.'); dot > 0 && FileType(strings.ToLower(name[dot+1:])) {
 		stem, ext = name[:dot], name[dot:]
 	}
 	room := fileStem

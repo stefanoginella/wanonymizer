@@ -45,6 +45,7 @@ type node struct {
 	str       []byte
 	depth     int
 	inner     *doc   // the string read as a serialized value
+	unread    bool   // the string cannot be read whole as a serialized value
 	newStr    []byte // the bytes of Replace
 	replaced  bool
 	extra     int // what the s: length of newStr counts beyond its bytes (Rule.Count, Visitor.LeafCount)
@@ -68,8 +69,9 @@ type item struct {
 	keyStart   int    // the offset of the key token; the value follows it
 	intKey     bool   // the key is an i: integer, as in a list
 	val        *node
-	newKey     []byte // the new bytes of a string key of an array that a walk changed, when keyChanged
+	newKey     []byte // the new bytes of a key that a walk changed, written as a string key, when keyChanged
 	keyChanged bool
+	extra      int // what the s: of newKey counts beyond its bytes (Visitor.KeyCount)
 }
 
 // parser reads one serialized value as PHP's unserialize() does.
@@ -556,6 +558,31 @@ func looksSerialized(s []byte) bool {
 		return n > 0 && 2+n == len(s)-1
 	}
 	return false
+}
+
+// StartsSerialized reports whether value starts, after PHP's whitespace,
+// as a serialized array (a:5:{), object (O:8:" or C:8:"), or string
+// (s:12:"). LooksSerialized needs the end of a value too, so it is false
+// for one that a database column cut in the middle. StartsSerialized does
+// not tell whether the value can be read whole.
+func StartsSerialized(value []byte) bool {
+	s := bytes.TrimLeft(value, " \t\n\r\x00\v")
+	if len(s) < 5 || s[1] != ':' { // a:0:{ is the shortest start
+		return false
+	}
+	open := byte('"')
+	switch s[0] {
+	case 'a':
+		open = '{'
+	case 'O', 'C', 's':
+	default:
+		return false
+	}
+	i := 2
+	for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+		i++
+	}
+	return i > 2 && i+1 < len(s) && s[i] == ':' && s[i+1] == open
 }
 
 // trimPHP trims what PHP's trim() does: space, \t, \n, \r, \0, \v.

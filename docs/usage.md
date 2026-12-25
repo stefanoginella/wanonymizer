@@ -70,8 +70,8 @@ Flags:
   form. With it, a core table of another prefix is a table without a
   rule: its rows are kept and swept like the rows of a plugin's table,
   or removed with `--strict`. The sweep has no rule of a users table
-  for them: `--prefix wp_2_` keeps the logins, display names, and URLs
-  of `wp_users` as they are, and replaces only what the sweep finds,
+  for them: `--prefix wp_2_` keeps the logins, display names, slugs,
+  and URLs of `wp_users` as they are, and replaces only what the sweep finds,
   such as each `user_email`, which a name hint covers, and each
   `user_pass`, which the password hint `pass` empties. The options and
   `sitemeta` tables of another prefix, such as `wp_options` and
@@ -193,10 +193,12 @@ these speed-ups had to meet on `phone-dense`.
 mix.
 
 The run streams the dump, so its memory does not grow with the dump's
-size, but with two things: the users (see
-[The first pass and the names](core.md#the-first-pass-and-the-names)), and each
+size, but with three things: the users (see
+[The first pass and the names](core.md#the-first-pass-and-the-names)), each
 distinct email address that the sweep replaces, about 600 B to 800 B
-each, which the run keeps so that equal addresses get equal
+each, and each distinct login that it replaces under a
+[name hint](sweep.md#name-hints) of a user name, which takes less than
+an email address. The run keeps them so that equal originals get equal
 replacements and no two get the same one. So a dump with a million
 distinct emails in plugin data needs about 0.6 GB to 0.8 GB more. In a
 shop, it also grows with what the first pass reads: the rows of the

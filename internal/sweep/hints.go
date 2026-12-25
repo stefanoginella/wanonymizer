@@ -7,12 +7,14 @@ import (
 
 // hintKind is what a name hint says that a field holds (D-04). A name
 // that holds the hints of several kinds gets the kind that comes first
-// here: a secret before an email, an email before an address part.
+// here: a secret before an email, an email before an address part. But the
+// hints of laterHints are read apart from the others (nameKind).
 type hintKind uint8
 
 const (
 	hintSecret    hintKind = iota // a password, secret, token, or API key: emptied
 	hintEmail                     // the email rule's replacement
+	hintUserName                  // an email, a full name, or a login, by the value's form (userName; Q-021 D-02)
 	hintPhone                     // a number of D-06
 	hintIP                        // the IP rule's replacement (M-003 D-07, M-010 D-01)
 	hintFullName                  // a first and last name of the style and locale, in the value's charset by Field.Name
@@ -53,22 +55,28 @@ var nameHints = [...]struct {
 	{"auth_key", hintSecret},
 	{"email", hintEmail},
 	{"e_mail", hintEmail},
+	{"user_name", hintUserName},
+	{"username", hintUserName},
 	{"phone", hintPhone},
 	{"telephone", hintPhone},
 	{"tel", hintPhone},
+	{"contact_no", hintPhone},
 	{"ip", hintIP},
 	{"ipaddress", hintIP},
 	{"remote_addr", hintIP},
 	{"full_name", hintFullName},
 	{"fullname", hintFullName},
 	{"your_name", hintFullName},
+	{"author_name", hintFullName},
 	{"first_name", hintFirstName},
 	{"firstname", hintFirstName},
 	{"given_name", hintFirstName},
+	{"f_name", hintFirstName},
 	{"last_name", hintLastName},
 	{"lastname", hintLastName},
 	{"surname", hintLastName},
 	{"family_name", hintLastName},
+	{"l_name", hintLastName},
 	{"street", hintAddress},
 	{"address", hintAddress},
 	{"city", hintAddress},
@@ -82,14 +90,26 @@ var nameHints = [...]struct {
 	{"date_of_birth", hintAddress},
 }
 
-// hintWords holds the words of each name hint, in the order of
-// nameHints.
-var hintWords = func() [len(nameHints)][]string {
-	var w [len(nameHints)][]string
-	for i, h := range nameHints {
-		w[i] = strings.Split(h.name, "_")
+// wordHint is a name hint as its words.
+type wordHint struct {
+	words []string
+	kind  hintKind
+}
+
+// laterHints are the six name hints of Q-021 (D-01), and olderHints all
+// others. A name is read with olderHints first, and with laterHints alone
+// when that gives no kind (nameKind).
+var olderHints, laterHints = func() (older, later []wordHint) {
+	for _, h := range nameHints {
+		w := wordHint{strings.Split(h.name, "_"), h.kind}
+		switch h.name {
+		case "f_name", "l_name", "contact_no", "author_name", "user_name", "username":
+			later = append(later, w)
+		default:
+			older = append(older, w)
+		}
 	}
-	return w
+	return older, later
 }()
 
 // settingWords are the last words of a name that make it name a
@@ -150,6 +170,12 @@ func NameHints() []string {
 
 // nameKind returns the kind of the name hints that name holds, and false
 // when it holds none or names a setting (D-32).
+//
+// The name is read with olderHints first, so that contact_no_address and
+// default_username_address are address parts. When they give no kind, as in
+// billing_address_f_name, which they make a setting, it is read with
+// laterHints alone. But a user name wins over a phone or an IP address,
+// which say less of the value of phone_or_username (Q-021 D-19).
 func nameKind(name string) (kind hintKind, hinted bool) {
 	if name == "" {
 		return 0, false
@@ -163,15 +189,37 @@ func nameKind(name string) (kind hintKind, hinted bool) {
 	if len(w) == 0 {
 		return 0, false
 	}
-	for i, h := range nameHints {
-		if (!hinted || h.kind < kind) && holdsRun(w, hintWords[i]) {
-			kind, hinted = h.kind, true
+	kind, hinted = readHints(w, olderHints)
+	if !hinted {
+		return readHints(w, laterHints)
+	}
+	if kind == hintPhone || kind == hintIP {
+		if later, ok := firstKind(w, laterHints); ok && later == hintUserName {
+			return hintUserName, true
 		}
 	}
-	if setting(w, !hinted || kind != hintSecret && kind != hintAddress) {
+	return kind, true
+}
+
+// readHints returns the first kind of hints that w, the words of a name,
+// holds, and false when it holds none or names a setting with them.
+func readHints(w []string, hints []wordHint) (hintKind, bool) {
+	kind, ok := firstKind(w, hints)
+	if !ok || setting(w, hints, kind != hintSecret && kind != hintAddress) {
 		return 0, false
 	}
-	return kind, hinted
+	return kind, true
+}
+
+// firstKind returns the first kind of hints that w holds, and false when
+// it holds none.
+func firstKind(w []string, hints []wordHint) (kind hintKind, ok bool) {
+	for _, h := range hints {
+		if (!ok || h.kind < kind) && holdsRun(w, h.words) {
+			kind, ok = h.kind, true
+		}
+	}
+	return kind, ok
 }
 
 // hintOfPath returns the kind of the name hints that the names of path,
@@ -195,42 +243,42 @@ func hintOfPath(path []string) (hintKind, bool) {
 	return kind, found
 }
 
-// setting reports whether w, the words of a name, name a setting
-// (D-32, D-35): its last word is a setting word and no name hint ends
-// it, or, when flags is true, a lead word comes before its first name
-// hint or its last word is a flag end. flags is true when the kind
-// that the name's hints give it is no secret or address part (D-37),
-// so that the word address in hide_email_address, whose kind is an
-// email, keeps the lead word (F-86). A setting word that also ends a
-// name hint (name) names a setting only when no name hint ends the
-// words before it either, so that street_name keeps the hint of street
-// and email_from_name its value.
-func setting(w []string, flags bool) bool {
-	if flags && slices.ContainsFunc(w[:firstHint(w)], func(s string) bool { return leadWords[s] }) {
+// setting reports whether w, the words of a name, name a setting (D-32,
+// D-35), where only hints are name hints: its last word is a setting word
+// and no name hint ends it, or, when flags is true, a lead word comes
+// before its first name hint or its last word is a flag end. flags is true
+// when the kind that the name's hints give it is no secret or address part
+// (D-37), so that the word address in hide_email_address, whose kind is an
+// email, keeps the lead word (F-86). A setting word that also ends a name
+// hint (name) names a setting only when no name hint ends the words before
+// it either, so that street_name keeps the hint of street and
+// email_from_name its value.
+func setting(w []string, hints []wordHint, flags bool) bool {
+	if flags && slices.ContainsFunc(w[:firstHint(w, hints)], func(s string) bool { return leadWords[s] }) {
 		return true
 	}
 	last := w[len(w)-1]
 	ends := settingWords[last] || flags && flagEnds[last]
-	if !ends || endsWithHint(w) {
+	if !ends || endsWithHint(w, hints) {
 		return false
 	}
-	return !hintEnds[last] || !endsWithHint(w[:len(w)-1])
+	return !hintEnds[last] || !endsWithHint(w[:len(w)-1], hints)
 }
 
 // hintEnds holds the last word of each name hint.
 var hintEnds = func() map[string]bool {
 	m := map[string]bool{}
-	for _, w := range hintWords {
-		m[w[len(w)-1]] = true
+	for _, h := range slices.Concat(olderHints, laterHints) {
+		m[h.words[len(h.words)-1]] = true
 	}
 	return m
 }()
 
-// endsWithHint reports whether the last words of w are the words of a
-// name hint, as in billing_first_name.
-func endsWithHint(w []string) bool {
-	for _, run := range hintWords {
-		if len(run) <= len(w) && slices.Equal(w[len(w)-len(run):], run) {
+// endsWithHint reports whether the last words of w are the words of one
+// of hints, as in billing_first_name.
+func endsWithHint(w []string, hints []wordHint) bool {
+	for _, h := range hints {
+		if len(h.words) <= len(w) && slices.Equal(w[len(w)-len(h.words):], h.words) {
 			return true
 		}
 	}
@@ -238,12 +286,12 @@ func endsWithHint(w []string) bool {
 }
 
 // firstHint returns the index of the first word of w where the words of
-// a name hint start, and len(w) when w holds none.
-func firstHint(w []string) int {
+// one of hints start, and len(w) when w holds none.
+func firstHint(w []string, hints []wordHint) int {
 	first := len(w)
-	for _, run := range hintWords {
-		for i := 0; i+len(run) <= len(w) && i < first; i++ {
-			if slices.Equal(w[i:i+len(run)], run) {
+	for _, h := range hints {
+		for i := 0; i+len(h.words) <= len(w) && i < first; i++ {
+			if slices.Equal(w[i:i+len(h.words)], h.words) {
 				first = i
 			}
 		}

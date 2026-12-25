@@ -34,7 +34,44 @@ func ipSpans(part string, base int, value, name string) []span {
 }
 
 // addrSpans returns the IP addresses of part for which want reports
-// true, a part of value at offset base. An IPv4 address inside an IPv6
+// true, a part of value at offset base: those in their plain form
+// (plainSpans), and those that a host name holds with hyphens
+// (hostSpans).
+//
+// One of each kind can share a number, as the 81 of
+// 1-2-3-81.2.69.142.example.net, which is the last one of an address with
+// hyphens and the first one of a plain address. The span of the plain
+// address then holds the number, and the span of the other one its other
+// numbers only (span.whole; Q-021 F-61).
+func addrSpans(part string, base int, value, name string, want func(v string, four bool) bool) []span {
+	plain, hosts := plainSpans(part, base, value, name, want), hostSpans(part, base, value, want)
+	if len(hosts) == 0 {
+		return plain
+	}
+	j := 0 // the first plain span that can share a number with the next one of hosts
+	for i := range hosts {
+		h := &hosts[i]
+		for j < len(plain) && plain[j].end <= h.start {
+			j++
+		}
+		whole := [2]int{h.start, h.end}
+		for k := j; k < len(plain) && plain[k].start < whole[1]; k++ {
+			p := &plain[k]
+			h.whole, p.whole = whole, [2]int{p.start, p.end}
+			if p.start <= whole[0] {
+				h.start = p.end
+			} else {
+				h.end = p.start
+			}
+		}
+	}
+	out := append(plain, hosts...)
+	slices.SortFunc(out, func(a, b span) int { return a.start - b.start })
+	return out
+}
+
+// plainSpans returns the IP addresses of part, written with dots or
+// colons, for which want reports true. An IPv4 address inside an IPv6
 // one is part of it. A dotted quad after a letter or a digit (v1.2.3.4),
 // after a product name and a slash (Chrome/131.0.0.0, as a user agent
 // writes a version; see product), or with more dotted numbers around
@@ -44,7 +81,7 @@ func ipSpans(part string, base int, value, name string) []span {
 // An IPv6 candidate that starts right after a letter or a digit, as in
 // IP:2606:4700::1111 where the candidate takes the label's colon or
 // last letters, is tried again from the next byte.
-func addrSpans(part string, base int, value, name string, want func(v string, four bool) bool) []span {
+func plainSpans(part string, base int, value, name string, want func(v string, four bool) bool) []span {
 	var out []span
 	if strings.Count(part, ":") >= 2 {
 		for at := 0; at < len(part); {
@@ -157,20 +194,23 @@ func digitAt(v string, i int) bool {
 	return i >= 0 && i < len(v) && isDigit(v[i])
 }
 
-// versionName returns the value's own name, the last name of path past
-// the integer keys of the lists that hold it, when it holds the word
-// version (db_version, dbVersion), or "". A name around it does not
+// versionName returns the value's own name (ownName) when it holds the
+// word version (db_version, dbVersion), or "". A name around it does not
 // count, so that a client address under acme_version_info stays one.
 func versionName(path []string) string {
-	for i := len(path) - 1; i >= 0; i-- {
-		name := path[i]
-		if name != "" && digitCount(name) == len(name) {
-			continue // a list's integer key
-		}
-		if isVersionName(name) {
+	if name := ownName(path); isVersionName(name) {
+		return name
+	}
+	return ""
+}
+
+// ownName returns the value's own name: the last name of path past the
+// integer keys of the lists that hold it, or "".
+func ownName(path []string) string {
+	for _, name := range slices.Backward(path) {
+		if name == "" || digitCount(name) != len(name) {
 			return name
 		}
-		break
 	}
 	return ""
 }
