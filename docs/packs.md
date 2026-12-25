@@ -426,7 +426,16 @@ Beside `serialized` or `json`:
 A value that the run cannot read whole, or whose ruled field holds
 another shape than the rule expects, is emptied, and the report counts
 it. The fields that no rule names are swept with their names, unless
-`sweep: false` keeps them, and a field ruled `keep` is swept too.
+`sweep: false` keeps them, and a field ruled `keep` is swept too. In
+the value column of a definitions block, no field is swept (see
+[Form plugins](#form-plugins-forms)).
+
+A PHP-serialized value under `json` cannot be read, nor a JSON value
+under `serialized`. One column is an exception, in two tables:
+`display_meta` of `gf_form_meta` and of `gf_form_revisions`. Old
+versions of Gravity Forms wrote it as PHP-serialized data, so its
+`json` rules, those of the built-in pack and of a config, read both
+forms, with the same paths.
 
 ```yaml wanonymizer.yaml
 format: 1
@@ -777,7 +786,14 @@ type: filler, counted. The same holds for a `_field_` key of a post whose type t
 does not know (see `post_types`).
 
 The rows or keys of a definitions block are kept byte for byte, not
-swept, also with `--strict`. An entries block that reads no value (no
+swept, also with `--strict`. One part can change: the fields that
+`json:` rules of its `value` column name, as the Gravity Forms pack
+names the copies of the notifications in `display_meta`. Every other
+byte of the definition stays, also with `sweep: true`: a field ruled
+`keep`, and the rest of a text ruled `emails-in-text`, are not swept
+there. A definition that these rules cannot read is emptied, and the
+report counts it. The run types the entries by the original definition.
+An entries block that reads no value (no
 `value` or `keys`) names `entry` and `user`, or `entry` and `payment`.
 With `user`, it gives the submitter of each entry to the blocks of its
 reader whose `entry` holds the entry's ID, as `gf_entry` does for
@@ -796,7 +812,8 @@ With no such key, or before it, its names are names of their own.
 Each column that a block names needs no column rule; a rule of one is
 `keep`, but an entries block's `value`, whose rule, if any, is
 `serialized:` or `json:`, for the strings that the reader gives no
-field. No `when` block or address names such a column, and a key of a
+field, and a definitions block's `value`, whose rule is `keep` or
+`json:`. No `when` block or address names such a column, and a key of a
 definitions block has no key rule but `keep`: with `keys: ["*"]`, no
 key rule of the table is other than `keep`. The load fails on a block
 without `role` or `reader`, or with an unknown one, or with a reader
@@ -830,6 +847,11 @@ its other columns, keys, and types left out:
     match: [form_id, display_meta, notifications]
     columns:
       form_id: keep
+      display_meta:
+        json:
+          notifications.*.to: email-list
+          notifications.*.fromName: sender-name
+          confirmations.*.message: emails-in-text
     forms:
       - role: definitions
         reader: gravity-forms
@@ -1667,9 +1689,10 @@ In short:
   secrets, the license key, the site secret, and the add-ons' secrets
   (an encrypted settings value whole); replaces the notifications'
   literal addresses (`email-list`, merge tags kept), the sender's name,
-  and the addresses inside a confirmation message (`emails-in-text`);
-  turns a staff note into filler; and keeps the definitions byte for
-  byte and the payment tables and gateway IDs.
+  and the addresses inside a confirmation message (`emails-in-text`),
+  and the same in the copies of both inside `display_meta`; turns a
+  staff note into filler; and keeps every other byte of the definitions,
+  and the payment tables and gateway IDs.
 - WPForms: it rules a Pro entry's `fields` JSON by each field's own
   `type`, and `wpforms_entry_fields` by the type of the same field of
   its entry; links each payment to its entry with `payment`, so the

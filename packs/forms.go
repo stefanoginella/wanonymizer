@@ -18,7 +18,8 @@ type FormRole string
 const (
 	// FormDefinitions: a plugin's form definitions, which give each
 	// field its type. The run reads them first, and keeps them byte for
-	// byte, not swept.
+	// byte, not swept, but for the fields that a json: rule of the
+	// block's value column names (Q-022 D-05).
 	FormDefinitions FormRole = "definitions"
 	// FormEntries: the values of a plugin's form entries, each ruled by
 	// its field's type; or, in a block that reads no value, the
@@ -167,6 +168,19 @@ func (f *Forms) PostColumn() string {
 		return f.Form
 	}
 	return f.Entry
+}
+
+// serializedForms are the columns, by the suffix of their pack table,
+// whose json: rules read a PHP-serialized value too: Gravity Forms wrote
+// display_meta that way before version 1.8, and still reads it (R-021).
+// Everywhere else, a serialized value under json: is unreadable.
+var serializedForms = map[string]string{"gf_form_meta": "display_meta", "gf_form_revisions": "display_meta"}
+
+// ReadsSerialized reports whether the json: rules of a column, compared
+// without case, apply to a PHP-serialized value too (serializedForms).
+func (t *Table) ReadsSerialized(column string) bool {
+	c, ok := serializedForms[t.suffix]
+	return ok && c == strings.ToLower(column)
 }
 
 // ReadsPostType reports whether the block reads the rows or keys of a
@@ -544,10 +558,11 @@ func decodeForms(suffix string, files []formsFile) ([]*Forms, error) {
 // that a block names a match column, whose column rule, if any, is
 // keep, but an entries block's value column, whose rule, if any, rules
 // the fields of its value (the strings that no field of the reader
-// takes); no when block or address names such a column; a key of a
-// definitions block has no key rule other than keep; and no two blocks
-// that read one value (conflicts). Each error names the block by its
-// number in the table's list.
+// takes), and a definitions block's, whose rule can also be json:, the
+// fields that do not stay (Q-022 D-05); no when block or address names
+// such a column; a key of a definitions block has no key rule other than
+// keep; and no two blocks that read one value (conflicts). Each error
+// names the block by its number in the table's list.
 func (t *Table) addForms(suffix string, blocks []*Forms) error {
 	for i, f := range blocks {
 		fail := func(err error) error { return fmt.Errorf("%s: %s: %w", suffix, formsNumber(f.cfg, i), err) }
@@ -570,6 +585,9 @@ func (t *Table) addForms(suffix string, blocks []*Forms) error {
 			case c[0] == "value" && f.Role == FormEntries && r.Fields != nil:
 			case c[0] == "value" && f.Role == FormEntries:
 				return fail(fmt.Errorf("value column %s: its column rule is none or the fields of its value (serialized: or json:), as the block rules it", c[1]))
+			case c[0] == "value" && r.Fields != nil && r.JSON:
+			case c[0] == "value":
+				return fail(fmt.Errorf("value column %s: its column rule is keep or the fields of its value (json:), as the block keeps its definitions", c[1]))
 			default:
 				return fail(fmt.Errorf("%s column %s: its column rule must be keep, as the block reads it", c[0], c[1]))
 			}

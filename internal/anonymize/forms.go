@@ -50,7 +50,8 @@ import (
 //     the column's or key's fields, else the sweep, as a kept field.
 //   - A value of no known type (a deleted field, an unmapped type, a
 //     form with no definition) is filler (D-12), counted. Definitions
-//     keep every byte, not swept.
+//     keep every byte, not swept, but for the fields that the json: rules
+//     of their column name (Q-022 D-05).
 //   - Names follow the entry's submitter (D-02): a first, last, or full
 //     name equal to the user's account name takes the user's new name;
 //     inside a serialized or JSON value with no submitter, the user whom
@@ -328,7 +329,7 @@ type formCols struct {
 	blocks []formBlock
 	// byValue: by position, the entries block that reads the column's
 	// values, -1 for none; asIs: the value column of a definitions
-	// block, written as it is.
+	// block, written as it is but for the fields that its rules name.
 	byValue []int
 	asIs    []bool
 	// need: the positions whose values a row's decision needs.
@@ -367,7 +368,8 @@ type formVals struct {
 // formsInsert sets the forms blocks of an INSERT of the pack table into
 // the dump table name with the value columns names, after r.cols: each
 // column that a block names and no rule rules is kept (and swept), and
-// the value column of a definitions block is written as it is.
+// the value column of a definitions block is written as it is, but for
+// the fields that its rules name.
 func (r *run) formsInsert(name string, table *packs.Table, names []string) {
 	fc := &r.fcols
 	fc.blocks, fc.need, fc.keyEntries, fc.keyDefs = fc.blocks[:0], fc.need[:0], fc.keyEntries[:0], fc.keyDefs[:0]
@@ -466,12 +468,13 @@ func (r *run) fileRowKey(key string) ([]byte, error) {
 
 // formsClass returns the report's class of a column of the pack table
 // that a forms block names, and false for another column: an entries
-// block's value column is replaced, every other column of a block kept.
+// block's value column is replaced, and so is a definitions block's whose
+// fields have rules; every other column of a block is kept.
 func formsClass(table *packs.Table, column string) (report.Class, bool) {
 	lower := strings.ToLower(column)
 	for _, f := range table.Forms() {
 		if len(f.Keys) == 0 && f.Value == lower {
-			if f.Role == packs.FormEntries {
+			if kr, _ := table.Column(column); f.Role == packs.FormEntries || kr.Fields != nil {
 				return report.Replaced, true
 			}
 			return report.Kept, true

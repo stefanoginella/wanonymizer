@@ -468,6 +468,8 @@ func TestLoadRejectsAFormsBlockThatCannotBeRead(t *testing.T) {
 		{"a column ruled other than keep", "columns: {id: keep, form_id: keep, ip: ip}", "columns: {id: keep, form_id: keep, ip: ip, created_by: empty}", "created_by"},
 		{"an entries value ruled whole", "submission: {json: {partial_entry.ip: ip}}", "submission: filler", "submission"},
 		{"a definition's value ruled", "notifications: {json: {\"**.cc\": email}}", "notifications: {json: {\"**.cc\": email}}\n      display_meta: filler", "display_meta"},
+		{"a definition's value with serialized rules", "notifications: {json: {\"**.cc\": email}}",
+			"notifications: {json: {\"**.cc\": email}}\n      display_meta: {serialized: {title: filler}}", "json:"},
 		{"a when block on a column a block reads", "columns: {id: keep, form_id: keep, ip: ip}",
 			"columns: {id: keep, form_id: keep, ip: ip}\n    when: [{column: form_id, value: \"1\", columns: {id: empty}}]", "entry column id"},
 		{"a definition's key with another rule", "        _form: keep\n", "        _form: empty\n", "_form"},

@@ -39,6 +39,9 @@ type place struct {
 	// unswept: the strings of a serialized or JSON value that no field's
 	// rule names keep their bytes, not swept (ruledValue; M-008 D-30).
 	unswept bool
+	// asIs: the value is a form definition, so no string of it is swept,
+	// one that a field's rule names included (fieldsValue; Q-022 D-05).
+	asIs bool
 }
 
 // sweepToken writes a row value that leaves the run without a rule, or
@@ -122,7 +125,9 @@ func sweepValue(sw *sweep.Sweeper, v []byte, p place) (out []byte, did swept, ok
 // cannot be read whole, each emptied alone (D-09), counted once each,
 // however many times a fit rewrites the value; never, what the never
 // list kept in each string (M-006 D-08), counted once per string too.
+// asIs: the value is a form definition, whose strings are not swept.
 type keptFields struct {
+	asIs       bool
 	counts     sweep.Counts
 	unreadable map[string]bool
 	never      map[string]int
@@ -140,6 +145,9 @@ func (k *keptFields) total() sweep.Counts {
 // sweep returns old, a kept field's string, swept in limit characters
 // (0 for none), its names written in cs.
 func (k *keptFields) sweep(sw *sweep.Sweeper, old []byte, limit int, cs dump.Charset) []byte {
+	if k.asIs {
+		return old
+	}
 	v, did, ok := sweepValue(sw, old, place{limit: limit, kept: true, cs: cs})
 	if !ok {
 		if k.unreadable == nil {

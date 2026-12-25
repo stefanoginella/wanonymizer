@@ -117,9 +117,10 @@ real recipient from the copy.
 | `userregistration_password` in entry meta, a plain-text password | emptied |
 | `feed_<id>_status` in entry meta | each run's message and data emptied; its time, status, and code kept |
 | the Stripe customer, checkout session, intent, and subscription IDs in entry meta, and the payment tables `gf_addon_payment_transaction` and `gf_addon_payment_callback` | kept |
-| `display_meta` of `gf_form_meta`, the form's fields | kept byte for byte, not swept |
+| `display_meta` of `gf_form_meta`, the form's fields | kept byte for byte, not swept, but for the copies of the notifications and confirmations that it can hold (`notifications`, `confirmations`, and the older `notification`, `autoResponder`, and `confirmation`). In a copy, each address of the recipients and the sender, and each email address in a name, a subject, a message, a confirmation's URL and query string, and the value of a routing or conditional logic rule, gets the replacement that it gets in the `notifications` column, and `fromName` a name; the rest of the copy stays, not swept. The run reads these copies in JSON and in the PHP-serialized data of an old version. A `display_meta` that it cannot read is emptied, and counted as unreadable |
 | `notifications` and `confirmations` of `gf_form_meta` | the addresses of `to`, `toEmail`, `cc`, `bcc`, `from`, `replyTo`, and each routing rule's `email` replaced, their merge tags kept; `fromName` a name; a confirmation message's email addresses replaced; the rest kept, and swept |
-| `gf_form_revisions`, `gf_addon_feed` (the add-ons' feeds and field mappings) | kept, and swept |
+| `display_meta` of `gf_form_revisions`, the older versions of a form | the copies as in `gf_form_meta`; the rest kept, and swept; one that the run cannot read emptied, and counted as unreadable |
+| `gf_addon_feed` (the add-ons' feeds and field mappings) | kept, and swept |
 | `gf_rest_api_keys` | the key's hash, the secret, and the nonces emptied, so no client can sign a request to the copy; the user, description, and last seven characters of the key kept |
 | options: the license key (`rg_gforms_key`, also in sitemeta, and the setup wizard's copy), `gf_site_secret`, the reCAPTCHA private key, and the secrets of the reCAPTCHA, Web API, Stripe, Mailchimp, and PayPal Checkout add-ons | emptied; the site keys, public and publishable keys, account IDs, and modes kept, and swept. An add-on's settings that Gravity Forms encrypts (with `GF_ENCRYPTION_KEY`) cannot be read: emptied whole, and counted as unreadable |
 
@@ -224,7 +225,9 @@ as a message (a `flamingo_inbound` post) and each sender as a contact
 These stay as they are, on purpose or because no rule can find them,
 and can still point to a person together with other records:
 
-- The form definitions keep every byte, not swept: a default value or
+- The form definitions keep every byte, not swept, but for the email
+  addresses and sender names in the copies of the notifications and
+  confirmations in Gravity Forms' `display_meta`: a default value or
   a text that a site admin typed into a form, such as Gravity Forms'
   `defaultValue`, a Contact Form 7 tag's default in `_form`, a Ninja
   Forms field's `default` or any other field setting, a WPForms

@@ -9,7 +9,8 @@ Rules name the tables, columns, and keys of
 [five form plugins](forms.md), and of your own plugins in
 [a project config](usage.md#the-project-config). Every value that no
 rule names goes through the sweep, and so do most values that a rule
-keeps. Kept, but not swept, are the form definitions (see
+keeps. Kept, but not swept, are the form definitions, but for the
+fields of them that a rule names (see
 [Form plugins](forms.md#the-risk-that-stays-with-the-form-plugins)), a
 shop's location rules (see [Addresses](woocommerce.md#addresses)), and a
 table with `action: keep` in the project config. The sweep reads:

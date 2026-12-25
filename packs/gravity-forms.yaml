@@ -27,9 +27,10 @@
 # a choice field that is no choice of it, such as a typed Other answer or
 # a choice that was renamed later, becomes filler (Q-005 D-01, Q-008
 # D-01); card fragments and stored passwords are emptied (D-08). The
-# form definitions keep every byte; the notifications' literal addresses
-# get the run's email replacement and the sender's name a name, their
-# merge tags kept. The feed messages are emptied (D-09), the secrets are
+# form definitions keep every byte, but for the copies of the
+# notifications and confirmations in them (Q-022 D-05); the
+# notifications' literal addresses get the run's email replacement and
+# the sender's name a name, their merge tags kept, in both places. The feed messages are emptied (D-09), the secrets are
 # emptied, and the payment tables and gateway IDs are kept (D-08). The
 # legacy pre-2.3 rg_ tables have no rule and are kept and swept.
 format: 1
@@ -47,8 +48,17 @@ tables:
       is_trash: keep
 
   # wp_gf_form_meta: the form definitions. display_meta, the fields with
-  # their types, is the definition that the entries are typed by, kept
-  # byte for byte and not swept. The notifications (JSON keyed by
+  # their types, is the definition that the entries are typed by. It can
+  # hold copies of the notifications and confirmations, which Gravity
+  # Forms writes when it saves the form's settings, and the older keys
+  # notification, autoResponder, and confirmation, which an upgrade from
+  # before version 1.7 left (R-021). Their addresses and sender names get
+  # the replacements that they get in the notifications column, by fixed
+  # paths, as a field can have a property of the same name, which stays.
+  # Every other byte is kept and not swept, also the rest of a text with
+  # an address. The rules read JSON, and the PHP-serialized data of an old
+  # version; a display_meta that is neither is emptied and counted as
+  # unreadable (Q-022 D-06). The notifications (JSON keyed by
   # notification ID): the recipients (to, toEmail, cc, bcc, from, replyTo,
   # and the email of each routing rule) are lists of addresses whose merge
   # tags ({admin_email}, {Email:3}) and field IDs (a to of toType field)
@@ -66,6 +76,47 @@ tables:
     match: [form_id, display_meta, notifications]
     columns:
       form_id: keep
+      display_meta:
+        json:
+          # The copies of the notifications.
+          notifications.*.to: email-list
+          notifications.*.toEmail: email-list
+          notifications.*.cc: email-list
+          notifications.*.bcc: email-list
+          notifications.*.from: email-list
+          notifications.*.replyTo: email-list
+          notifications.*.fromName: sender-name
+          notifications.*.name: emails-in-text
+          notifications.*.subject: emails-in-text
+          notifications.*.message: emails-in-text
+          notifications.*.routing.*.email: email-list
+          notifications.*.routing.*.value: emails-in-text
+          notifications.*.conditionalLogic.rules.*.value: emails-in-text
+          # The copies of the confirmations.
+          confirmations.*.name: emails-in-text
+          confirmations.*.message: emails-in-text
+          confirmations.*.url: emails-in-text
+          confirmations.*.queryString: emails-in-text
+          confirmations.*.conditionalLogic.rules.*.value: emails-in-text
+          # The older keys, from before version 1.7.
+          notification.to: email-list
+          notification.bcc: email-list
+          notification.from: email-list
+          notification.replyTo: email-list
+          notification.fromName: sender-name
+          notification.subject: emails-in-text
+          notification.message: emails-in-text
+          notification.routing.*.email: email-list
+          notification.routing.*.value: emails-in-text
+          autoResponder.bcc: email-list
+          autoResponder.from: email-list
+          autoResponder.replyTo: email-list
+          autoResponder.fromName: sender-name
+          autoResponder.subject: emails-in-text
+          autoResponder.message: emails-in-text
+          confirmation.message: emails-in-text
+          confirmation.url: emails-in-text
+          confirmation.queryString: emails-in-text
       entries_grid_meta: keep
       confirmations:
         json:
@@ -86,15 +137,56 @@ tables:
         form: form_id
         value: display_meta
 
-  # wp_gf_form_revisions: a JSON copy of a form's definition, kept for
-  # forms with a consent field: kept and swept, so an address typed into
-  # a description or a default value gets the run's replacement.
+  # wp_gf_form_revisions: a copy of a form's display_meta, kept for forms
+  # with a consent field: the rules of display_meta in gf_form_meta, and
+  # the rest kept and swept, so an address typed into a description or a
+  # default value gets the run's replacement.
   - suffix: gf_form_revisions
     match: [id, form_id, display_meta]
     columns:
       id: keep
       form_id: keep
-      display_meta: keep
+      display_meta:
+        json:
+          # The copies of the notifications.
+          notifications.*.to: email-list
+          notifications.*.toEmail: email-list
+          notifications.*.cc: email-list
+          notifications.*.bcc: email-list
+          notifications.*.from: email-list
+          notifications.*.replyTo: email-list
+          notifications.*.fromName: sender-name
+          notifications.*.name: emails-in-text
+          notifications.*.subject: emails-in-text
+          notifications.*.message: emails-in-text
+          notifications.*.routing.*.email: email-list
+          notifications.*.routing.*.value: emails-in-text
+          notifications.*.conditionalLogic.rules.*.value: emails-in-text
+          # The copies of the confirmations.
+          confirmations.*.name: emails-in-text
+          confirmations.*.message: emails-in-text
+          confirmations.*.url: emails-in-text
+          confirmations.*.queryString: emails-in-text
+          confirmations.*.conditionalLogic.rules.*.value: emails-in-text
+          # The older keys, from before version 1.7.
+          notification.to: email-list
+          notification.bcc: email-list
+          notification.from: email-list
+          notification.replyTo: email-list
+          notification.fromName: sender-name
+          notification.subject: emails-in-text
+          notification.message: emails-in-text
+          notification.routing.*.email: email-list
+          notification.routing.*.value: emails-in-text
+          autoResponder.bcc: email-list
+          autoResponder.from: email-list
+          autoResponder.replyTo: email-list
+          autoResponder.fromName: sender-name
+          autoResponder.subject: emails-in-text
+          autoResponder.message: emails-in-text
+          confirmation.message: emails-in-text
+          confirmation.url: emails-in-text
+          confirmation.queryString: emails-in-text
       date_created: keep
 
   # wp_gf_form_view: the view counts per form and hour; its ip column is

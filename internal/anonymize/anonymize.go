@@ -478,6 +478,9 @@ type column struct {
 	// serialized: or json: (Fields not nil), or the literal rule with its
 	// text (M-007 D-07).
 	fields packs.KeyRule
+	// serialized: json: rules in fields read a PHP-serialized value too
+	// (packs.Table.ReadsSerialized).
+	serialized bool
 }
 
 // mode is what the run does with the tokens of the current statement.
@@ -1266,7 +1269,8 @@ func (r *run) insert(st *dump.Statement, table *packs.Table, defs []column, k ki
 		rule := kr.Rule
 		lower := strings.ToLower(name)
 		d := byName[lower]
-		c := column{name: name, length: d.length, unique: d.unique, typ: d.typ, prefix: d.prefix, rule: rule}
+		c := column{name: name, length: d.length, unique: d.unique, typ: d.typ, prefix: d.prefix, rule: rule,
+			serialized: table.ReadsSerialized(name)}
 		if kr.Fields != nil || rule == packs.Literal || rule == packs.EmailSlug {
 			c.fields = kr
 		}
@@ -2405,8 +2409,9 @@ func (row *rowState) userPerson() *pseudo.Person {
 // column's name, or with --strict emptied when it is a string, and of a
 // kept column, swept with none (M-004 D-01, D-02, D-15); an empty or
 // NULL value as it is; every other value as its replacement. A form
-// definition is written as it is, and a form entry value by its field's
-// type (M-008).
+// definition is written as it is, but for the fields that its column's
+// rules name (Q-022 D-05), and a form entry value by its field's type
+// (M-008).
 func (r *run) value(tok dump.Token, c int) error {
 	if c == r.valueCol {
 		if r.row.setEmail {
@@ -2425,6 +2430,9 @@ func (r *run) value(tok dump.Token, c int) error {
 	}
 	if r.fcols.active {
 		if r.fcols.asIs[c] {
+			if fields := r.cols[c].fields; fields.Fields != nil {
+				return r.fieldsColumn(tok, c, fields)
+			}
 			return r.writeToken(tok)
 		}
 		if b := r.fcols.byValue[c]; b >= 0 {
@@ -2742,18 +2750,24 @@ func (r *run) sweepKeyValue(tok dump.Token) error {
 // rules kr are those of the fields of its serialized or JSON value
 // (fieldsValue): the fields that no rule touches are swept with the
 // column's name and no known user, as inside a kept value, and counted
-// as the column's sweep (M-004 D-01, D-27; M-005 D-15). A hash that
-// kr's else rule takes gets the hash rule's replacement (M-005 D-30).
+// as the column's sweep (M-004 D-01, D-27; M-005 D-15). In a form
+// definition nothing is swept: every byte that no field's rule replaces
+// stays (Q-022 D-05). A hash that kr's else rule takes gets the hash
+// rule's replacement (M-005 D-30).
 func (r *run) fieldsColumn(tok dump.Token, c int, kr packs.KeyRule) error {
 	col := r.cols[c]
 	if elseHash(kr, tok) {
 		return r.hashValue(tok, col.name, col.length)
 	}
+	if kr.JSON && col.serialized && rewrite.LooksSerialized(tok.Decode()) {
+		kr.JSON = false
+	}
+	definition := r.fcols.active && r.fcols.asIs[c]
 	counts, _, err := r.fieldsValue(tok, col.name, kr,
-		place{name: col.name, limit: col.length, kept: true, unique: col.unique},
+		place{name: col.name, limit: col.length, kept: true, unique: col.unique, asIs: definition},
 		func() { r.rep.UnreadableColumn(r.stmt.Table, col.name) })
 	s := &r.sweptCols[c]
-	if tok.Type == dump.TokString && !tok.Empty() {
+	if tok.Type == dump.TokString && !tok.Empty() && !definition {
 		s.rows++ // the sweep reads strings only
 	}
 	s.changed.Add(counts)
@@ -2796,8 +2810,8 @@ func (r *run) fieldsValue(tok dump.Token, column string, kr packs.KeyRule, p pla
 	}
 	r.formNames = r.row.fentry
 	defer func() { r.valueUser, r.formNames = nil, false }()
-	var kept keptFields
-	p.unswept = kr.Unswept
+	kept := keptFields{asIs: p.asIs}
+	p.unswept = kr.Unswept || p.asIs
 	v, did, err := ruledValue(r.sw, orig, r.fieldRules(kr, p.cs, addrs, &kept, &ferr), kr.JSON, p)
 	did.counts = either(did.counts, kept.total())
 	did.unreadable += len(kept.unreadable)
