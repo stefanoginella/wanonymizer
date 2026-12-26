@@ -3,11 +3,15 @@ id: Q-022
 title: gravity forms values that stay
 type: feature
 rigor: strict
-status: building
-spec_hash: e74b267c356e4801c533051be74776c9779d51b87406acefc4bb6293104bd217
+status: done
+spec_hash: 7ef3bb0b9652de09fa3abc5b5399eacf1d5b16a98085150ed38a99641d866be3
 ac_test_commits:
   - a0b5cb94610b29396224ba95f2591649e4b86984 43ac111773cb
   - aae0c827b049f3442790f842523555eafe5e1185 e74b267c356e
+  - 6a1f4c2d1758d2baf75de04ae430bb5282f25ee0 7ef3bb0b9652
+changelog:
+  - "Security: Four kinds of Gravity Forms data no longer stay in the output: the email addresses and sender names in a form's own copy of its notifications, the rows that copy the values of an entry (the report names them), a typed price that is no plain amount, and the typed prefix and suffix of a name. In a project config, add `other` to `name` in a `types` map copied from an older pack, and use the new rule `filler-or-id` for a value that is an ID or a text."
+  - "Fixed: The names and options of the items in a PayPal Checkout order of Gravity Forms become filler."
 ---
 
 ## Spec
@@ -25,6 +29,7 @@ Four kinds of Gravity Forms data still leave the run as they are, in a default a
 ### Amendments
 
 - D-09: Both reports list `display_meta` of `gf_form_meta` and `gf_form_revisions` as replaced, no longer as kept (AC-01). The two tests of M-011.AC-03, which compare whole reports with a recorded base, make this one move in the recorded copy and compare every other byte as before; the user's answer 2A at gate 3.
+- D-14: A plain amount (AC-04) has at most 8 digits before the decimal mark, not 9, so a national phone number of 9 digits, as in Spain, Portugal, and Poland, becomes filler in each way of writing it. It replaces this limit of D-03; the limit of 2 decimals (D-12) and the rest of D-03 stay. The amounts of 9 digits in the AC test become filler; the user's answer A at gate 3 (F-09).
 
 ## Route
 
@@ -54,13 +59,14 @@ quick
 - [x] AC-03: the item, option, and coupon texts of submission_data become filler, its amounts stay
 - [x] AC-04: a typed price that is no plain amount becomes filler
 - [x] AC-05: the suffix and a prefix outside the field's own list become filler
-- [ ] review
-- [ ] verify
+- [x] review (skipped: UI/a11y: no UI; agent instructions: none changed; test quality did not read the docs, which hold no tests; 2 fix rounds, no finding open; make check in full: exit 0 at 559f5ca and at a71edcc)
+- [x] verify (checker at a71edcc: each part of make check pass; specstral check 0 errors; DoD: canary tests for each rule, docs match; AC-test commits a0b5cb9, aae0c82, and 6a1f4c2 red, 7, 6, and 1 failing as recorded; no session check, as no AC names a running environment. CI on PR #36, run 51923913619: every job green, `check-import` and `test (macos-latest)` included)
 
 ## AC tests
 
 - a0b5cb9: go test -short -count=1 ./cmd/wanonymizer/ ./internal/forms/ ./packs/ → 7 failing in cmd/wanonymizer: the display_meta copies keep their addresses and names, an unreadable display_meta is not emptied, the copied rows stay and no report names them, and the submission_data texts, typed prices, prefixes, and suffixes stay
 - aae0c82: go test -short -count=1 ./... → 6 failing in cmd/wanonymizer: a number in a display_meta copy empties the form (AC-01), no report names a removed key with its rows (AC-02, two tests), a discount with an integer id empties its row and a coupon code stays in a line item's id, and the loader does not know `filler-or-id` (AC-03, two tests), and typed prices with more than 2 decimals stay (AC-04). The two tests of M-011.AC-03 with the move of D-09 are green: the code of AC-01 is already there
+- 6a1f4c2: go test -short -count=1 ./... → 1 failing in cmd/wanonymizer (default and strict): each of the 11 prices with 9 digits before the decimal mark stays (AC-04, D-14)
 
 ## Findings
 
@@ -74,7 +80,7 @@ quick
 | F-06 | Medium | high | yes | spec/intent, correctness, data/API contract | internal/forms/gravity.go:93 | edge-path: the entries of a form with a PHP-serialized definition get no field types, so a plain amount and a listed prefix become filler too; the docs and the report's reasons do not say so | fixed in 559f5ca (red: 2 failing: the amount, the prefix, and the choice become filler) |
 | F-07 | Medium | medium | no | correctness | packs/gravity-forms.yaml:295 | edge-path: an item name or option text that is stored as an integer empties the whole `submission_data` row | rejected: Gravity Forms and its Stripe and Coupons add-ons store these fields as texts, only site code gives an integer (read in the sources of R-021); the general rule of docs/packs.md empties and counts the row |
 | F-08 | Low | high | yes | correctness, spec/intent | internal/rewrite/json.go:369 | wrong-result: a JSON string with mixed escapes is written again in one style when an address in it changes, so other bytes of `display_meta` change | listed: the decoded value is the same; the encoder is that of B-016 |
-| F-09 | Medium | high | no | security | internal/forms/gravity.go:70 | sensitive-data-exposure: a phone number of 9 digits (`612 345 678`) is a plain amount and stays unswept; the reason of D-03 does not hold for it | open |
+| F-09 | Medium | high | no | security | internal/forms/gravity.go:70 | sensitive-data-exposure: a phone number of 9 digits (`612 345 678`) is a plain amount and stays unswept; the reason of D-03 does not hold for it | fixed in a71edcc by D-14 (red: 1 failing: the 11 prices with 9 digits stay) |
 | F-10 | Medium | medium | yes | security | packs/gravity-forms.yaml:339 | sensitive-data-exposure: the PayPal Checkout row `order_data` copies the item names and option texts (`purchase_units.*.items.*`), and no rule names them | fixed in 559f5ca (red: 2 failing: the item names and the description stay) |
 | F-11 | Medium | high | no | documentation quality | docs/packs.md:737 | doc-wrong: a plain amount under `keep` is not swept only where the type's map names `other` | fixed in 559f5ca |
 | F-12 | Medium | medium | no | documentation quality | docs/packs.md:775 | doc-unclear: the upgrade advice misses a `types` map copied from v0.7.0, which keeps each typed prefix and suffix | fixed in 559f5ca |
@@ -84,13 +90,19 @@ quick
 | F-16 | Medium | high | no | test quality | cmd/wanonymizer/gf_visitor_price_test.go:36 | missing-ac-test: 21 of the 25 currency codes have no test | fixed in 559f5ca |
 | F-17 | Low | high | no | documentation quality, performance | docs/forms.md:125 | doc-wrong: 9 more places in the docs were wrong or incomplete (docs/sweep.md, docs/forms.md, docs/packs.md, docs/report.md, docs/usage.md) | fixed in 559f5ca |
 | F-18 | Low | high | no | simplicity | packs/gravity-forms.yaml:153 | duplicate-logic: the rules of `display_meta` were written twice, and two pieces of `internal/anonymize` did more than needed | fixed in 559f5ca |
-| F-19 | Low | high | no | documentation quality | .specstral/architecture/structure.md:6 | doc-wrong: three stale sentences in structure.md and pack-format.md | fixed in the close commit |
+| F-19 | Low | high | no | documentation quality | .specstral/architecture/structure.md:6 | doc-wrong: three stale sentences in structure.md and pack-format.md | fixed in ebf6e1e |
 | F-20 | Low | medium | no | correctness, spec/intent | internal/forms/gravity.go:67 | edge-path: an amount with no digit before the decimal mark (`.50`) becomes filler | listed |
 | F-21 | Low | high | no | performance | internal/anonymize/anonymize.go:2766 | unbounded-read: a PHP-serialized `display_meta` of about 15 MB or more takes the heap over the 256 MiB of docs/usage.md | listed |
 | F-22 | Low | medium | no | security | internal/anonymize/forms.go:477 | sensitive-data-exposure: no report line says that the rest of a definition stays unswept | listed |
-| F-23 | Low | medium | yes | security | packs/gravity-forms.yaml:553 | sensitive-data-exposure: in a draft, a text typed into a quantity or number field stays | listed (+12 more Low, three of them from the re-review: a copy that is a PHP reference, a `\u0040` in a JSON text inside a message, and a `fromName` one level deeper) |
-| F-24 | Medium | high | no | correctness | docs/packs.md:784 | doc-wrong: the upgrade advice names version 0.3.1 as the last one with plain `keep` choice types, but it is 0.3.2 (only `radio` of Gravity Forms has `other` there) | open |
+| F-23 | Low | medium | yes | security | packs/gravity-forms.yaml:553 | sensitive-data-exposure: in a draft, a text typed into a quantity or number field stays | listed (+13 more Low, four of them from the re-reviews: a copy that is a PHP reference, a `\u0040` in a JSON text inside a message, a `fromName` one level deeper, and a price that a draft's JSON holds as a bare number) |
+| F-24 | Medium | high | no | correctness | docs/packs.md:784 | doc-wrong: the upgrade advice names version 0.3.1 as the last one with plain `keep` choice types, but it is 0.3.2 (only `radio` of Gravity Forms has `other` there) | fixed in a71edcc |
 
-## Blockers
+## Not added
 
-- Gate 3: F-09: a plain amount can have 9 digits before the decimal mark (D-03), as "a phone or card number does not fit", but the national numbers of Spain, Portugal, and Poland have 9 digits, so `612 345 678` stays, which the sweep replaced before. How many digits may a plain amount have before the decimal mark: at most 8 (changes five kept values of the AC test), or 9 as now?
+- A literal text of a config with a character that cp1252 lacks empties a latin1 `display_meta` whose lengths count UTF-8 bytes: the report counts it, and only a config with such a text meets it.
+
+## Learnings
+
+- A closed list of paths misses what a plugin or an add-on stores beside them. The save code of the plugin shows which keys it writes; the code that reads them does not.
+- The reason of a limit needs a check against real data: "a phone number does not fit" was false for 9 digits.
+- An AC that asks the report for something new needs the form of the report at gate 1, as the recorded reports pin every byte.
