@@ -6,8 +6,9 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/testutil"
 )
 
-// Q-022.AC-04 (D-03, D-12; Q-022 F-15): the limits of 9 digits before the
-// decimal mark and of 2 decimals hold for each thousands mark.
+// Q-022.AC-04 (D-12, D-14; Q-022 F-15): the limits of 8 digits before the
+// decimal mark and of 2 decimals hold for each thousands mark, also for
+// longer numbers; gfPlainAmounts and gfTypedPrices hold 8 and 9 digits.
 func TestAVisitorsPriceKeepsItsLimitsForEachThousandsMark(t *testing.T) {
 	var cases []q008GFCase
 	for _, v := range []string{

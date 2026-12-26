@@ -19,11 +19,14 @@ const gfPriceForm = `{"title":"Kcnry","id":1,"fields":[` +
 	`{"type":"product","inputType":"hiddenproduct","id":15,"label":"Kcnry fee","inputs":[{"id":"15.1"},{"id":"15.2"},{"id":"15.3"}]},` +
 	`{"type":"product","inputType":"calculation","id":16,"label":"Kcnry sum","inputs":[{"id":"16.1"},{"id":"16.2"},{"id":"16.3"}]}]}`
 
-// gfPlainAmounts are plain amounts (D-03, D-12), in the formats that Gravity
-// Forms writes for its currencies (R-021) and beside them.
+// gfPlainAmounts are plain amounts (D-03, D-12, D-14), in the formats that
+// Gravity Forms writes for its currencies (R-021) and beside them.
 var gfPlainAmounts = []string{
-	// A number alone; 9 digits before the decimal mark are the most.
-	"0", "25", "1234.50", "1234,50", "1,234.50", "1.234,50", "1 234,50", "1'234.50", "123456789", "123,456,789.00",
+	// A number alone.
+	"0", "25", "1234.50", "1234,50", "1,234.50", "1.234,50", "1 234,50", "1'234.50",
+	// 8 digits before the decimal mark, the most (D-14), with no thousands
+	// marks and with each one.
+	"12345678", "$12,345,678.00", "12.345.678,00 €", "12 345 678,50 Kč", "CHF 12'345'678.50",
 	// , for thousands, . for decimals.
 	"$25.00", "$1,234.50", "HK$1,234.50", "R1,234.50", "£ 1,234.50", "$ 1,234.50", "$ 1,234.50 CAD", "₪ 1,234.50",
 	"RM 1,234.50", "Php 1,234.50", "฿ 1,234.50", "¥ 1,235",
@@ -35,7 +38,7 @@ var gfPlainAmounts = []string{
 	// A code of the list, and a currency sign that is not in the list.
 	"25.00 USD", "EUR 25,00", "₹ 1,234.50",
 	// Amounts that the sweep would change as phone numbers.
-	"R$ 912.345.678", "912.345.678,00 €", "912 345 678,50 Kč",
+	"R$ 39.010.200", "43.316.200,00 €", "6 116 300,50 Kč", "43517.50",
 	// One decimal, and 3 digits after a point, which marks thousands (D-12).
 	"7.5", "12.345",
 }
@@ -44,13 +47,17 @@ var gfPlainAmounts = []string{
 var gfTypedPrices = []string{
 	"Smith 5", "Ann 5", "Rcnry-tip $25.00", "$25.00 Rcnry-note", "rcnry5@mail.test", "+1 201-555-0142", "201-555-0142",
 	"4111 1111 1111 1111", "4111111111111111", "-5.00", "-$5.00", "$ -5.00", "10 20", "$10.00 $20.00", "1234567890.00", "$1,234,567,890.00",
+	// 9 digits before the decimal mark (D-14): amounts, and a national phone
+	// number in the ways that a visitor writes it.
+	"123456789", "123,456,789.00", "R$ 912.345.678", "912.345.678,00 €", "912 345 678,50 Kč", "912'345'678",
+	"612 345 678", "612345678", "612.345.678", "$ 612 345 678 CAD", "612.345.678,00 €",
 	// More than 2 decimals (D-12): a phone and a card number typed with one
 	// decimal mark, and amounts with 3 decimals.
 	"201.5550142", "0.2015550142", "4111.1111111111111", "$1,234.567", "1234,567",
 }
 
-// Q-022.AC-04 (D-03, D-12; B-086; risk: personal data stays in the output, P×I
-// 9): in a default and a --strict run, the value of a Gravity Forms
+// Q-022.AC-04 (D-03, D-12, D-14; B-086; risk: personal data stays in the
+// output, P×I 9): in a default and a --strict run, the value of a Gravity Forms
 // product field with a price that the visitor enters stays byte for byte
 // when it is a plain amount, also one that the sweep would take for a
 // phone number, and becomes filler of its byte length when it is any

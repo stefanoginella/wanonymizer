@@ -22,7 +22,7 @@ tables:
         types:
           product: keep
 `))
-	const phoneLike = "R$ 912.345.678"
+	const phoneLike = "R$ 39.010.200"
 	dump := formsDumpOf(t, [][2]string{
 		{"wp_gf_entry_meta", "(1,1,1,'3','Kcnry 5',''),(2,1,2,'3','" + phoneLike + "','')"},
 		{"wp_gf_form_meta", q008GFFormRow(gfPriceForm)},
