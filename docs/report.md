@@ -28,7 +28,10 @@ failed run prints only its error. The report lists:
   swept column, the columns that no rule names and those whose rule
   keeps their values, with the rows swept (those whose value is a
   string that is not empty, as the sweep reads strings only) and the
-  values that each detector changed; with
+  values that each detector changed; a column of form definitions is
+  listed only with the rows in which the run replaced an email address
+  that no field's rule names (see
+  [Form plugins: forms](packs.md#form-plugins-forms)); with
   `--strict`, a line per column whose values it emptied, with the
   values emptied;
 - each table of keys, such as usermeta or options, with its rows: kept,
@@ -36,9 +39,11 @@ failed run prints only its error. The report lists:
   was empty or NULL), removed by a rule, swept without a rule, and
   removed without a rule (with `--strict`); its columns that no rule
   names, swept or, with `--strict`, emptied; the values that each
-  detector changed in the whole table; and the keys without a rule
-  (see below), each with its rows and, without `--strict`, the values
-  that each detector changed in them;
+  detector changed in the whole table; in an entry table of a form
+  pack or of the project config, the key rules that removed rows (see
+  [The names of keys](#the-names-of-keys)), each with its rows; and the
+  keys without a rule (see below), each with its rows and, without
+  `--strict`, the values that each detector changed in them;
 - each table without a rule, with the rows removed (without
   `--strict`, none, but for the rows that a built-in rule or a config
   rule removes, with `--prefix`, from an options or sitemeta table of
@@ -131,6 +136,16 @@ count is 0:
 form entry values filled with no known field type: 4; their field was deleted from its form, its form has no definition in the dump, or the form pack does not map its type.
 ```
 
+A table that holds only form entries, today Gravity Forms'
+`gf_entry_meta`, also gets a line per key rule that removed its rows,
+after its `whole table:` line:
+
+```text
+  keys removed by a rule:
+    gform_product_info_*: 3 rows removed
+    payment_element_order: 1 row removed
+```
+
 With `--strict`, the same run reports
 `emptied column acme_note (--strict): 3 values` under `wp_users`,
 `5 removed without a rule` in `wp_options`, with its keys under
@@ -168,6 +183,20 @@ are; the JSON report names them all. An unreadable value under a key
 that the report does not name is counted under
 `(a key that the report does not name)`.
 
+The report names a key whose rows a rule removed only in an entry table
+of a form pack or of the project config: a table of keys of which a
+`forms` block with `role: entries` reads every key (`keys: ["*"]`), with
+no `post_types`
+(see [Form plugins: forms](packs.md#form-plugins-forms)). Of the
+built-in packs, only Gravity Forms has such a table, `gf_entry_meta`.
+The name is that of the rule, such as `gform_product_info_*`, and one
+name counts the rows of every key that the rule removed. So a config
+rule that names one key exactly, with no `*`, shows that key, but for a
+word of the always or never list, which shows as `*`. The rule with the most rows comes first, and rules with the
+same number of rows are in the order of their names. For every other
+table of keys, such as options or postmeta, the report gives only the
+number of rows that the rules removed.
+
 ## The JSON report
 
 With `--report FILE`, the JSON report holds the facts of the text
@@ -188,7 +217,9 @@ table and its choice). The keys:
   `replaced`, `emptied`, `kept`, and `swept`;
 - `key_tables`, each with `name`, `rows`, `rows_kept`,
   `rows_rewritten`, `rows_removed_by_rule`,
-  `rows_removed_without_rule`, `keys_without_rule` (each with `name`,
+  `rows_removed_without_rule`, `keys_removed_by_rule` (each key rule
+  that removed rows, with `name` and `rows`, only in an entry table of a
+  form pack or of the project config that lost rows to a rule), `keys_without_rule` (each with `name`,
   `rows`, and `values_changed`), `other_keys_without_rule` (with
   `keys`, `rows`, and `values_changed`), and `values_changed`, for the
   whole table;
@@ -230,11 +261,12 @@ Each `values_changed` holds the values changed per detector: `email`,
 ## What neither report holds
 
 Neither report holds a value from the dump: only table names, column
-names, the key names above, the paths of the config files and the
-names of the rules that the config replaced, and counts. Neither takes
+names, the key names above, the paths of the config files, the names of
+the key rules that removed rows of an entry table and of the rules that
+the config replaced, and counts. Neither takes
 a word of the always or never list from the local file, but a name of
 the dump can hold one. In a table, key, or column name, and in the
-name of a replaced rule, each occurrence of an entry of the always or
+name of a rule, each occurrence of an entry of the always or
 the never list, in any ASCII case and whole word or not, shows as a
 mask of its length: `zentrino_banner` shows as `********_banner`. The
 mask is never the entry's filler, which the output's values hold, so a

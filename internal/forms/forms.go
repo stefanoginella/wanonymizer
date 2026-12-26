@@ -37,9 +37,16 @@ var errReader = errors.New("unknown form reader")
 // for any other field, and in what Lookup returns. Own is, in what Lookup
 // returns with the input OtherInput, the input that the value has for a
 // types map that does not name OtherInput (Q-008 D-04); "" elsewhere.
+// Price tells, in a definition, that the visitor enters a price in the
+// field (a Gravity Forms product of the inputType price), whose Choices are
+// then an empty list; and Amount, in what Lookup returns, that the value of
+// such a field is a plain amount (Q-022 D-03). Prefixes is, in the
+// definition of a Gravity Forms name field, what an entry stores for each
+// choice of the field's own list of prefixes, nil for none (Q-022 D-04).
 type Field struct {
 	Key, Type, Input, Own string
-	Choices               []string
+	Choices, Prefixes     []string
+	Price, Amount         bool
 }
 
 // OtherInput is the input that Lookup gives a non-empty entry value of
@@ -47,7 +54,10 @@ type Field struct {
 // Gravity Forms radio field's Other choice (Q-005 D-01) or the text of a
 // Contact Form 7 free_text tag, or the value of a choice that the
 // definition does not hold: one renamed or removed later, or one of a
-// list that a plugin fills at page load (Q-008 D-01).
+// list that a plugin fills at page load (Q-008 D-01). A value of a field
+// with a Price has it unless it is a plain amount. In a Gravity Forms name
+// field, a prefix has it unless it is one of the field's Prefixes, and
+// each suffix has it (Q-022 D-04); the other inputs never have it.
 const OtherInput = "other"
 
 // Definition is a stored form definition, as a definitions block reads
@@ -63,13 +73,16 @@ type Definition struct {
 // Read returns the fields of one definition of the reader's plugin, in
 // the order of the definition:
 //
-//   - gravity-forms: a form's display_meta JSON; each field of its fields
+//   - gravity-forms: a form's display_meta, JSON or the PHP-serialized
+//     data of an old version, its strings in UTF-8; each field of its fields
 //     list, and of the fields list of a field that holds one, by its id,
 //     of its type; a radio, select, multiselect, or checkbox field, and a
 //     product, option, shipping, or quantity field whose inputType is
 //     radio, select, or checkbox, or that has choices and no inputType,
 //     with the value and the text of each choice of its choices list as
-//     its Choices.
+//     its Choices; a product field whose inputType is price as a Price;
+//     and a name field with the value and the text of each choice of its
+//     prefix input as its Prefixes.
 //   - ninja-forms: a row of nf3_fields (Field its ID, Value its type),
 //     or a repeater's serialized fields setting of nf3_field_meta (Key
 //     fields), each child by its id (15.1) with its type.
@@ -116,11 +129,11 @@ func Read(r packs.FormReader, d Definition) ([]Field, error) {
 // for a string inside a serialized or JSON value, the key of each level
 // that holds it, the outermost first, an array's element by its index in
 // decimal (nil for the value itself); and Value, the value itself,
-// decoded, as UTF-8 text, for a field with choices (HasChoices; "" for
-// any other field and for an empty value), with Alt, a second reading of
-// it where its bytes have two (under latin1: cp1252 in Value, the bytes
-// as they are in Alt), "" for none. The value is a choice when either
-// reading is one.
+// decoded, as UTF-8 text, for a value that is checked against choices
+// (HasChoices; "" for any other value and for an empty one), with Alt, a
+// second reading of it where its bytes have two (under latin1: cp1252 in
+// Value, the bytes as they are in Alt), "" for none. The value is a choice
+// when either reading is one.
 type Where struct {
 	Key, Field, Input, Value, Alt string
 	Path                          []string
@@ -186,20 +199,43 @@ type Table struct {
 
 // entry is a field of a Table, of one type and input: choices, of a
 // field with Choices, those of each of its definitions, else nil; lens,
-// each length that one of them has, once; next, the same field with
-// another type or input, as another definition gives it (Mixed), nil for
-// none.
+// each length that one of them has, once; price, that one of them is a
+// Price; prefixes, the Prefixes of each of its definitions, nil for none;
+// next, the same field with another type or input, as another
+// definition gives it (Mixed), nil for none.
 type entry struct {
 	typ, input string
 	choices    map[string]struct{}
 	lens       []int
+	price      bool
+	prefixes   map[string]struct{}
 	next       *entry
 }
 
-// checked reports whether each definition of the field gives it choices.
-func (e *entry) checked() bool {
+// noChoices are the choices of a value that is always typed text.
+var noChoices = map[string]struct{}{}
+
+// at returns e with the choices that its value under the input given is
+// checked against, nil for none: those of the field, but in a Gravity Forms
+// name field the prefixes for the prefix, and no choice for the suffix.
+func (t *Table) at(e *entry, input string) entry {
+	v := *e
+	if t.reader != packs.GravityForms || input != gfPrefixInput && input != gfSuffixInput ||
+		packs.LowerASCII(e.typ) != gfNameType {
+		return v
+	}
+	v.choices = noChoices
+	if input == gfPrefixInput && e.prefixes != nil {
+		v.choices = e.prefixes
+	}
+	return v
+}
+
+// checked reports whether each definition of the field e gives choices to
+// its value under the input given.
+func (t *Table) checked(e *entry, input string) bool {
 	for ; e != nil; e = e.next {
-		if e.choices == nil {
+		if t.at(e, input).choices == nil {
 			return false
 		}
 	}
@@ -250,6 +286,13 @@ func (t *Table) Add(form string, fields []Field) {
 			}
 			e = e.next
 		}
+		e.price = e.price || f.Price
+		if len(f.Prefixes) > 0 && e.prefixes == nil {
+			e.prefixes = make(map[string]struct{}, len(f.Prefixes))
+		}
+		for _, p := range f.Prefixes {
+			e.prefixes[p] = struct{}{}
+		}
 		if f.Choices != nil {
 			if e.choices == nil {
 				e.choices = make(map[string]struct{}, len(f.Choices))
@@ -265,14 +308,22 @@ func (t *Table) Add(form string, fields []Field) {
 	}
 }
 
-// holds reports whether the value of w, in one of its readings, is a
-// choice of e, in a form in which the reader's plugin stores one.
-func (t *Table) holds(e *entry, w Where) bool {
-	is := e.isChoice
+// amount reports whether e is a Price and the value of w, in one of its
+// readings, is a plain amount.
+func (e *entry) amount(w Where) bool {
+	return e.price && (gfIsAmount(w.Value) || w.Alt != "" && gfIsAmount(w.Alt))
+}
+
+// holds reports whether the value of w under the input given, in one of
+// its readings, is a choice of e (at), in a form in which the reader's
+// plugin stores one, or a plain amount of a Price.
+func (t *Table) holds(e *entry, input string, w Where) bool {
+	c := t.at(e, input)
+	is := c.isChoice
 	if t.reader == packs.GravityForms {
-		is = func(v string) bool { return gravityIsChoice(*e, v) }
+		is = func(v string) bool { return gravityIsChoice(c, v) }
 	}
-	return is(w.Value) || w.Alt != "" && is(w.Alt)
+	return is(w.Value) || w.Alt != "" && is(w.Alt) || e.amount(w)
 }
 
 // find returns where the entry value of the form at w sits, and its field
@@ -301,14 +352,15 @@ func (t *Table) find(form string, w Where) (ref, entry, Status) {
 }
 
 // HasChoices reports whether the entry value of the form that sits at w
-// is of a field whose values Lookup checks against its choices, so that
-// w needs its Value.
+// is one that Lookup checks against choices, so that w needs its Value: a
+// value of a field with Choices, or the prefix or the suffix of a Gravity
+// Forms name field.
 func (t *Table) HasChoices(form string, w Where) bool {
 	if t.reader != packs.GravityForms && t.reader != packs.ContactForm7 {
 		return false
 	}
-	_, e, st := t.find(form, w)
-	return st == Found && e.checked()
+	r, e, st := t.find(form, w)
+	return st == Found && t.checked(&e, r.input)
 }
 
 // Lookup returns the field of an entry value of the form that sits at
@@ -321,10 +373,12 @@ func (t *Table) HasChoices(form string, w Where) bool {
 // in place of the one of where it sits, which is then the field's Own.
 // Each reading is compared whole, never a part of one with a part of the
 // other. A Gravity Forms value is a choice too with a price after it, or
-// as choices joined by commas (gravityIsChoice). A field with two types
-// or inputs is Mixed, but a value that is a choice of it, when each of
-// its definitions has choices, is Found, of the first type and input
-// that has the choice.
+// as choices joined by commas (gravityIsChoice). A plain amount in a field
+// with a Price counts as a choice, and has Amount. The prefix of a Gravity
+// Forms name field is compared so with the field's Prefixes, and its suffix
+// is never a choice (at). A field with two types or inputs is Mixed, but a
+// value that is a choice of it, when each of its definitions has choices,
+// is Found, of the first type and input that has the choice.
 // Where the storage alone gives the type (a Gravity Forms file row), the
 // value is Found with no field key, the form's definition read or not.
 // Where each reader's entry values sit:
@@ -361,11 +415,11 @@ func (t *Table) Lookup(form string, w Where) (Field, Status) {
 		return Field{Type: r.typ, Input: r.input}, Found
 	}
 	e, mixed := &first, first.next != nil
-	check := w.Value != "" && first.checked()
+	check := w.Value != "" && t.checked(&first, r.input)
 	choice := false
 	if check {
 		for d := e; d != nil && !choice; d = d.next {
-			if choice = t.holds(d, w); choice {
+			if choice = t.holds(d, r.input, w); choice {
 				e = d
 			}
 		}
@@ -373,7 +427,7 @@ func (t *Table) Lookup(form string, w Where) (Field, Status) {
 	if mixed && !choice {
 		return Field{}, Mixed
 	}
-	f := Field{Key: r.field, Type: e.typ, Input: r.input}
+	f := Field{Key: r.field, Type: e.typ, Input: r.input, Amount: check && e.amount(w)}
 	if f.Input == "" {
 		f.Input = e.input
 	}

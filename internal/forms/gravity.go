@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/stefanoginella/wanonymizer/internal/rewrite"
 	"github.com/stefanoginella/wanonymizer/packs"
 )
 
@@ -28,8 +29,8 @@ var gfChoiceTypes = map[string]bool{"radio": true, "select": true, gfMultiType: 
 // when their inputType, which names the class of the field, is one of
 // gfProductInputs (class-gf-fields.php), or when they have choices and no
 // inputType, as an imported form can hold them (R-015). Any other one,
-// such as a single product, a price that the visitor types, or a number,
-// has no choices, also where a list of them stayed in the form.
+// such as a single product, a price that the visitor types (gfIsPrice), or
+// a number, has no choices, also where a list of them stayed in the form.
 var gfProductTypes = map[string]bool{"product": true, "option": true, "shipping": true, "quantity": true}
 
 // gfPriceTypes are the types of the fields that store the price of a
@@ -39,20 +40,68 @@ var gfPriceTypes = map[string]bool{"product": true, "option": true, "shipping": 
 // gfProductInputs are the input types of a product field with choices.
 var gfProductInputs = map[string]bool{"radio": true, "select": true, "checkbox": true}
 
+// gfNameType is the type of a Gravity Forms name field, and gfPrefixInput
+// and gfSuffixInput are its inputs whose values can be typed text: the
+// prefix, a choice of the field's own list of prefixes, or typed text in a
+// field without one; and the suffix, always typed text (R-021).
+const (
+	gfNameType    = "name"
+	gfPrefixInput = "2"
+	gfSuffixInput = "8"
+)
+
 // gfPrice is a price as an entry stores it after a choice, a plain
 // number with no symbol and no thousands separator (10, 10.5, 0, -5).
 // GFCommon::to_number writes no zeros at the end of its decimals, but an
 // entry from the API can hold them (10.00).
 var gfPrice = regexp.MustCompile(`^-?(0|[1-9][0-9]*)(\.[0-9]+)?$`)
 
+// The parts of gfAmount. gfNumber is one number of at most 8 digits before
+// its decimal mark: with no thousands marks, or with one mark (a comma, a
+// point, a space, or ') before each 3 digits, and at most 2 decimals after
+// a decimal mark that is not the thousands mark. So a phone number of 9
+// digits (612 345 678), and a phone or card number typed with one decimal
+// mark (201.5550142), do not fit. With a thousands mark, 3 digits can stand
+// before one group of 3, but only 1 or 2 before two groups. gfCurrency is a
+// Unicode currency sign, or another symbol or a code of the currencies of Gravity Forms 3.2.3.1 (R-021,
+// currency.php), Fr. of its older versions included. The rouble's symbol
+// is a Latin p and y and a Cyrillic letter, as Gravity Forms writes it.
+const (
+	gfNumber = `(?:[0-9]{1,8}(?:[.,][0-9]{1,2})?` +
+		`|(?:[0-9]{3}|[0-9]{1,2}(?:,[0-9]{3})?),[0-9]{3}(?:\.[0-9]{1,2})?` +
+		`|(?:[0-9]{3}|[0-9]{1,2}(?:\.[0-9]{3})?)\.[0-9]{3}(?:,[0-9]{1,2})?` +
+		`|(?:[0-9]{3}|[0-9]{1,2}(?:[ ][0-9]{3})?)[ ][0-9]{3}(?:[.,][0-9]{1,2})?` +
+		`|(?:[0-9]{3}|[0-9]{1,2}(?:'[0-9]{3})?)'[0-9]{3}(?:[.,][0-9]{1,2})?)`
+	gfCurrency = `(?:\p{Sc}|HK\$|R\$|R|RM|Php|Kr|kr\.|Ft|K\x{10D}|z\x{142}|py\x{431}|Fr\.` +
+		`|AUD|BRL|CAD|CHF|CZK|DKK|EUR|GBP|HKD|HUF|ILS|JPY|MXN|MYR|NOK|NZD|PHP|PLN|RUB|SEK|SGD|THB|TWD|USD|ZAR)`
+)
+
+// gfAmount is a plain amount (Q-022 D-03, D-12, D-14): a number, alone or
+// with one currency before or after it. The Canadian dollar has both a
+// symbol and a code, as Gravity Forms writes it.
+var gfAmount = regexp.MustCompile(`^(?:(?:` + gfCurrency + ` ?)?` + gfNumber +
+	`|` + gfNumber + ` ?` + gfCurrency +
+	`|\$ ?` + gfNumber + ` ?CAD)$`)
+
 // The keys of a Gravity Forms draft's submission JSON whose properties
 // are input IDs (R-011, forms_model.php:4290-4310).
 var gfDraftKeys = map[string]bool{"submitted_values": true, "partial_entry": true}
 
-// readGravity reads a form's display_meta JSON: each field of its
+// readGravity reads a form's display_meta, JSON or, as a Gravity Forms
+// version before 1.8 wrote it, PHP-serialized data (R-021), which it reads
+// as the JSON of the same form (rewrite.ToJSON): each field of its
 // fields list, and of a nested fields list (a repeater's), by its id; a
-// choice field (gfHasChoices) with its choices (gravityChoices).
+// choice field (gfHasChoices) with its choices (gravityChoices), a price
+// that the visitor enters (gfIsPrice) as a Price with no choice, and a
+// name field with its prefixes (gravityPrefixes).
 func readGravity(value []byte) ([]Field, error) {
+	if rewrite.LooksSerialized(value) {
+		v, err := rewrite.ToJSON(value)
+		if err != nil {
+			return nil, errNotJSON
+		}
+		value = v
+	}
 	form := object(value)
 	if form == nil {
 		return nil, errNotJSON
@@ -66,8 +115,13 @@ func readGravity(value []byte) ([]Field, error) {
 			typ, ok2 := text(f["type"])
 			if ok && ok2 && isDigits(id) {
 				field := Field{Key: id, Type: typ}
-				if in, _ := text(f["inputType"]); gfHasChoices(typ, in, f["choices"]) {
+				switch in, _ := text(f["inputType"]); {
+				case gfHasChoices(typ, in, f["choices"]):
 					field.Choices = gravityChoices(f["choices"])
+				case gfIsPrice(typ, in):
+					field.Choices, field.Price = []string{}, true
+				case packs.LowerASCII(typ) == gfNameType:
+					field.Prefixes = gravityPrefixes(id, f["inputs"])
 				}
 				out = append(out, field)
 			}
@@ -93,6 +147,18 @@ func gfHasChoices(typ, inputType string, choices json.RawMessage) bool {
 		return len(gfList(choices)) > 0
 	}
 	return gfProductInputs[packs.LowerASCII(inputType)]
+}
+
+// gfIsPrice reports whether a field of the type and the inputType given is
+// a product whose price the visitor enters: its value is stored as typed.
+func gfIsPrice(typ, inputType string) bool {
+	return packs.LowerASCII(typ) == "product" && packs.LowerASCII(inputType) == "price"
+}
+
+// gfIsAmount reports whether v, one reading of an entry value, is a plain
+// amount (gfAmount), trimmed, as it is or with its HTML entities decoded.
+func gfIsAmount(v string) bool {
+	return gfAmount.MatchString(gfTrim(v)) || strings.Contains(v, "&") && gfAmount.MatchString(gfTrim(gfEntities(v)))
 }
 
 // gfList returns the elements of a field's choices list: of a JSON array,
@@ -214,6 +280,21 @@ func gravityChoices(list json.RawMessage) []string {
 					out = append(out, f)
 				}
 			}
+		}
+	}
+	return out
+}
+
+// gravityPrefixes returns what an entry stores for each prefix of the
+// name field id (gravityChoices): the choices of its prefix input, which
+// its inputs list holds, not the field itself (R-021); nil for a field
+// with no list of prefixes, or an empty one.
+func gravityPrefixes(id string, inputs json.RawMessage) []string {
+	var out []string
+	for _, raw := range gfList(inputs) {
+		in := object(raw)
+		if k, ok := text(in["id"]); ok && k == id+"."+gfPrefixInput {
+			out = append(out, gravityChoices(in["choices"])...)
 		}
 	}
 	return out

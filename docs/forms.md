@@ -14,9 +14,10 @@ file with a comment that says why for each rule. They load after the
 packs of the WooCommerce extensions, add their rules to the core
 tables (postmeta, posts, options, and sitemeta), and rule the tables of
 their own. As the other packs, a pack reads no plugin list, an empty or
-NULL value stays as it is, a value that a rule keeps is still swept,
-and a table, key, or field that no rule names is swept, or removed or
-emptied with `--strict`.
+NULL value stays as it is, a value that a rule keeps is still swept, but
+for the few that [The sweep](sweep.md#the-sweep) lists, such as a plain
+amount in a visitor's price field, and a table, key, or field that no
+rule names is swept, or removed or emptied with `--strict`.
 
 Each pack was written from one version of its plugin and the sources
 below. A later version may store data under keys that the pack does
@@ -58,6 +59,7 @@ entries (see [The first pass and the names](core.md#the-first-pass-and-the-names
 | A field of the kind | In the output |
 |---|---|
 | a name: first, middle, last, or whole | a name in the style and language of the run; where the entry's submitter is a logged-in user and the name equals the user's original account name (`first_name` and `last_name` in usermeta), the user's new name, as in an order, so one person stays one person in the copy; a name given for someone else gets a name of its own |
+| the prefix and the suffix of a Gravity Forms name field | a prefix that is a choice of the field's own list of prefixes in the form's current definition kept, and swept; any other prefix, also in a field without such a list, and each suffix, also a common one such as `Jr.`, the whole value ASCII filler words of the original's length in bytes. In a dump whose charset is neither UTF-8 nor latin1, a prefix with a non-ASCII character that is not written as JSON matches no choice |
 | an email | the new address that the same address gets everywhere in the run |
 | a phone | the number that the sweep gives the same number, as in an address |
 | an address | its country and state kept; its street lines `1 Example Street`, its city `Example City`, and its postcode drawn again, still valid for its country when it was (a country's English name, as Gravity Forms stores it, such as `United Kingdom`, or any two letters, read as a country code; a postcode that its country's pattern does not take, or of a code with no pattern, keeps its shape, and one whose pattern allows no other value stays as it is); with no country in the entry, or a name that the run does not know, each digit of the postcode drawn again and its letters kept. While a postcode waits for its country, as in Gravity Forms and Ninja Forms, which keep each part in a row of its own, the run holds the entry's output, at most 64 MiB. The joined address that WPForms keeps beside the parts becomes filler |
@@ -65,6 +67,7 @@ entries (see [The first pass and the names](core.md#the-first-pass-and-the-names
 | a website | an address under `https://example.com` |
 | a file or image upload (Gravity Forms' URL and its `{path, url, file_name}` row, WPForms' `file`, `file_original`, and `file_user_name`, Fluent Forms' `ff-<md5>-ff-<name>`), and Gravity Forms' signature file | its scheme, host, and folders kept, its file name a new one of 16 lower-case letters and digits, the same for the same original name everywhere in the run, and its extension kept when it is a known file type, such as `.pdf` or `.jpg`, else dropped; a query or fragment after it dropped. The file is not in the dump, so the link opens nothing on the copy either way |
 | a choice, number, rating, consent, product, quantity, date, or time | kept, and swept |
+| a Gravity Forms product field whose price the visitor enters (its `inputType` is `price`) | a plain amount kept, and not swept, as an amount such as `43517.50` can have the form of a phone number; any other value, such as `Smith 5`, `-5.00`, or `1234.567`, the whole value ASCII filler words of the original's length in bytes. A plain amount is one number of at most 8 digits before the decimal mark and at most 2 decimals, with or without thousands marks (a comma, a point, a space, or `'` before each 3 digits), alone or with one currency before or after it: a symbol or code of Gravity Forms' own list, written as there (`$25.00`, `1.234,50 €`, `25.00 USD`), or one Unicode currency sign (`₹ 1,234.50`). The Canadian dollar can have both, as Gravity Forms writes it (`$ 1,234.50 CAD`). In a dump whose charset is neither UTF-8 nor latin1, an amount with a non-ASCII symbol that is not written as JSON becomes filler |
 | a Gravity Forms value that is no choice of its choice field: a `radio`, `select`, `multiselect`, or `checkbox` field, or a `product`, `option`, `shipping`, or `quantity` field whose `inputType` is `select`, `radio`, or `checkbox`, or that has choices and no `inputType`. One example is the answer that a visitor typed in the Other choice of a radio field, whether the field's Other choice is on or not. The choices come only from the form's current definition (`display_meta` of `gf_form_meta`, not `gf_form_revisions`), so in an older entry the stored value of a choice that was later renamed or removed is no choice either, and neither is any value of a list that a plugin fills at page load, such as a list of people: a field of these types that has no choices in the form has no value that is one. In a `product`, `option`, or `shipping` field, a choice with a price after it (`value\|10.5`) is a choice: the price is a plain number, with no currency symbol and no thousands separator, and is not compared with the choice's price. A multiselect value whose choices are joined by commas is kept only when all of it is made of choices. In a dump whose charset is neither UTF-8 nor latin1, a value with a non-ASCII character that is not written as JSON matches no choice | the whole value ASCII filler words of the original's length in bytes, also a value that reads as JSON or serialized data; but in a multiselect's JSON list that holds strings only, only the strings that are no choice |
 | a Contact Form 7 `checkbox`, `radio`, or `select` value that is no choice of its tag, such as the choice with the text that a visitor typed in a `free_text` tag. The choices are the quoted values of the tags of that name in the site's current forms (`_form`), also beside a `data:` option, each the part after its first `\|`, if it has one, so the stored value of a choice that was later renamed or removed is no choice either, and neither is any value of a `data:` list that a plugin fills at page load, such as a list of countries or of people. Where the tags of one name have two types or two `autocomplete:` options, a choice of one of them is kept when each of them is a `checkbox`, `radio`, or `select` tag; any other value of that name has no known type (below) | the whole value ASCII filler words of the original's length in bytes, also a value that reads as JSON; but in a serialized list of strings, as Flamingo stores these values, only the strings that are no choice. A serialized value that cannot be read is emptied, and counted as unreadable |
 | a password, a card field (the masked number, the cardholder's name, the expiry, and WPForms' whole card block; Gravity Forms' card type is kept), a captcha response, a Ninja Forms signature (a typed name or a drawn image), and WPForms' protection hash of a file | emptied |
@@ -73,10 +76,11 @@ entries (see [The first pass and the names](core.md#the-first-pass-and-the-names
 Inside a serialized or JSON entry value, such as a Gravity Forms list,
 a WPForms entry's `fields`, or a Fluent Forms `response`, each string
 takes the rule of its field, and the value keeps its structure, but a
-value of a choice field that is no choice of it becomes filler whole, as
-the table says. The plugin's own keys beside the fields have rules of
-their own, such as the Stripe payer fields of Fluent Forms; the rest is
-swept.
+value of a choice field that is no choice of it, a visitor's price that
+is no plain amount, or a typed prefix or suffix of a Gravity Forms name
+becomes filler whole, as the table says. The
+plugin's own keys beside the fields have rules of their own, such as the
+Stripe payer fields of Fluent Forms; the rest is swept.
 
 Each IP of an entry, a draft, or a view gets an address as in the
 comments, each browser string is emptied, and the page URLs and
@@ -95,7 +99,9 @@ a merge tag there such as `{site_name}` too. A text that a site admin
 types, such as a confirmation message or a Contact Form 7 mail's
 `Name <address>` sender and headers, keeps every byte but its email
 addresses, which get the run's email, and is swept. The subject and the
-message of a notification are kept, and swept.
+message of a notification are kept, and swept. In the copies of the
+notifications in Gravity Forms' `display_meta`, only their email
+addresses are swept (see [Gravity Forms](#gravity-forms)).
 
 Logs and queued tasks that copy a whole submission as text keep their
 rows and IDs with their text emptied: no rule can read a `print_r`
@@ -113,13 +119,16 @@ real recipient from the copy.
 | `gf_entry`: the form, post, and user IDs, statuses, dates, and the payment amount, status, method, and transaction ID | kept |
 | `gf_entry_notes` | a note of the type `user` (by staff) filler, and its `user_name` a name; a note by Gravity Forms or an add-on kept, and swept |
 | `gf_draft_submissions` (Save and Continue) | the resume token `uuid`, the table's primary key, which opens the draft, a new token of the same 32 hex digits, one per draft (the hash rule); the page URL (`source_url`), which holds the token of a resumed draft (`?gf_token=`), without its query and fragment (the `file-url` rule: a URL that ends in `/` kept, a last path part a new name); `email` and `ip` by their kinds; the `submission` JSON by its fields' types (`submitted_values` by input ID, a multi-input field's inputs inside its field ID), its `partial_entry` IP by the IP rule, its browser string emptied, and its page URL as `source_url` is; the original file names of its uploads (`uploaded_filename`) new names |
-| `submission_data` and `order_data` in entry meta (the Stripe and PayPal Checkout add-ons) | the payer's names, email, phone, and address by their kinds; the card's number, expiry, security code, and name emptied; the PayPal order, payer, and capture IDs kept, and swept |
+| `submission_data` and `order_data` in entry meta (the Stripe and PayPal Checkout add-ons) | the payer's names, email, phone, and address by their kinds; the card's number, expiry, security code, and name emptied; the PayPal order, payer, and capture IDs kept, and swept. In the `line_items` and `discounts` of `submission_data`, each name, description, and option text filler of its byte length; an `id` of only digits, a field ID or a coupon's code of only digits, kept, not swept, and any other `id`, which holds a coupon's code, filler of its byte length (the `filler-or-id` rule); the amounts and the quantities kept, and swept. In the `items` of each purchase unit of `order_data`, which copy the names of products and options, each `name` and `description` filler of its byte length. The run cannot read a value with a number in the place of a text that becomes filler, or with an `id` that is a negative or a decimal number: the whole value of the row is emptied, and counted as unreadable |
+| `gform_product_info_*` in entry meta, the product summary, a copy of the names of products and options and of the prices | the row removed, and named in the report. When the row is missing, Gravity Forms builds the summary again from the entry and the current form, so a label or a price that changed after the entry shows as it is now |
+| `payment_element_order` in entry meta (the Stripe add-on), a copy of the whole entry | the row removed, and named in the report. The row exists only for a subscription whose payment was pending, and the add-on does not build it again, so a later payment event of the copy finds no such row |
 | `userregistration_password` in entry meta, a plain-text password | emptied |
 | `feed_<id>_status` in entry meta | each run's message and data emptied; its time, status, and code kept |
 | the Stripe customer, checkout session, intent, and subscription IDs in entry meta, and the payment tables `gf_addon_payment_transaction` and `gf_addon_payment_callback` | kept |
-| `display_meta` of `gf_form_meta`, the form's fields | kept byte for byte, not swept |
+| `display_meta` of `gf_form_meta`, the form's fields | kept byte for byte, not swept, but for the copies of the notifications and confirmations that it can hold (`notifications`, `confirmations`, and the older `notification`, `autoResponder`, and `confirmation`). In a copy, each address of the recipients and the sender gets the replacement that it gets in the `notifications` column, `fromName` a name, and each email address in a confirmation's message a new one. In the rest of these five properties, under any key, also one that an add-on writes, each email address gets the replacement of the sweep, as in the columns `notifications` and `confirmations`: an address at a reserved domain such as `example.com`, or on the never list, stays. Nothing else in a copy is swept, so a phone number in a message stays there, while the column gets a new one. The run reads these copies in JSON and in the PHP-serialized data of an old version, also under latin1, where its string lengths can count the bytes of the dump or the UTF-8 bytes. A number in the place of an address, a name, or a text stays. A `display_meta` that the run cannot read, such as a cut one, is emptied, and counted as unreadable |
 | `notifications` and `confirmations` of `gf_form_meta` | the addresses of `to`, `toEmail`, `cc`, `bcc`, `from`, `replyTo`, and each routing rule's `email` replaced, their merge tags kept; `fromName` a name; a confirmation message's email addresses replaced; the rest kept, and swept |
-| `gf_form_revisions`, `gf_addon_feed` (the add-ons' feeds and field mappings) | kept, and swept |
+| `display_meta` of `gf_form_revisions`, the older versions of a form | the recipients, senders, and confirmation messages of the copies as in `gf_form_meta`; the rest, also of a copy, kept, and swept; one that the run cannot read emptied, and counted as unreadable |
+| `gf_addon_feed` (the add-ons' feeds and field mappings) | kept, and swept |
 | `gf_rest_api_keys` | the key's hash, the secret, and the nonces emptied, so no client can sign a request to the copy; the user, description, and last seven characters of the key kept |
 | options: the license key (`rg_gforms_key`, also in sitemeta, and the setup wizard's copy), `gf_site_secret`, the reCAPTCHA private key, and the secrets of the reCAPTCHA, Web API, Stripe, Mailchimp, and PayPal Checkout add-ons | emptied; the site keys, public and publishable keys, account IDs, and modes kept, and swept. An add-on's settings that Gravity Forms encrypts (with `GF_ENCRYPTION_KEY`) cannot be read: emptied whole, and counted as unreadable |
 
@@ -224,7 +233,11 @@ as a message (a `flamingo_inbound` post) and each sender as a contact
 These stay as they are, on purpose or because no rule can find them,
 and can still point to a person together with other records:
 
-- The form definitions keep every byte, not swept: a default value or
+- The form definitions keep every byte, not swept, but for the email
+  addresses and sender names in the copies of the notifications and
+  confirmations in Gravity Forms' `display_meta`. Any other personal
+  data in these copies, such as a phone number in a message, stays. Also
+  in every definition, a default value or
   a text that a site admin typed into a form, such as Gravity Forms'
   `defaultValue`, a Contact Form 7 tag's default in `_form`, a Ninja
   Forms field's `default` or any other field setting, a WPForms
@@ -253,16 +266,15 @@ and can still point to a person together with other records:
   entry and payment dates: with the site's gateway account, an ID
   opens the payer's record. The report has no line on these for the
   form packs.
-- Three places in a Gravity Forms entry keep text that can be typed, or
-  a value that is no choice of its field, beyond what the sweep finds:
-  - Gravity Forms copies the value of a product, option, or shipping
-    field into the entry's `gform_product_info_*` and `submission_data`
-    rows. The copy stays, also where the field's own value is no choice
-    and becomes filler.
-  - The text that a visitor typed in a product field whose price the
-    visitor enters stays.
-  - The prefix and the suffix of a name field stay. The suffix is a text
-    that the visitor types, and so is a prefix without choices.
+- A plain amount in a Gravity Forms product field whose price the visitor
+  enters stays, and the sweep does not read it. So a phone number that a
+  visitor typed there stays when it has the form of an amount: a number of
+  at most 8 digits written as one number, as a phone number of Denmark or
+  Norway can be, or a number with a decimal mark in it, with at most 8
+  digits before the mark and at most 2 after it, such as `201555.01`. A
+  phone number of 9 digits with no decimal mark, such as `612 345 678`, or
+  one with more than 2 digits after its one decimal mark, such as
+  `201.5550142`, is no amount, and becomes filler.
 - The text that the packs keep and sweep: a notification's subject and
   message, a confirmation message, a note by the plugin, the page URLs
   and their query strings, WPForms' entry meta and a protected file's

@@ -520,7 +520,11 @@ func (r *run) readValueAddresses(v []byte, kr packs.KeyRule) *valueAddresses {
 			if f == "" {
 				continue
 			}
-			rules = append(rules, rewrite.Rule{Path: f,
+			rule := packs.Keep // of a country and a state (M-005 D-22)
+			if role == roleCity || role == rolePostcode {
+				rule = packs.City
+			}
+			rules = append(rules, rewrite.Rule{Path: f, Numbers: fieldNumbers(kr, rule),
 				Keys: func(keys []string) { parent = strings.Join(keys[:max(0, len(keys)-1)], "\x00") },
 				Replace: func(old []byte) []byte {
 					seen = append(seen, met{i, role, string(old), parent})

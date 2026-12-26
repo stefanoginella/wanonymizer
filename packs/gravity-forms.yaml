@@ -26,10 +26,14 @@
 # numbers, consents, and dates are kept and swept (D-10), but a value of
 # a choice field that is no choice of it, such as a typed Other answer or
 # a choice that was renamed later, becomes filler (Q-005 D-01, Q-008
-# D-01); card fragments and stored passwords are emptied (D-08). The
-# form definitions keep every byte; the notifications' literal addresses
-# get the run's email replacement and the sender's name a name, their
-# merge tags kept. The feed messages are emptied (D-09), the secrets are
+# D-01), and so does a price that the visitor enters, unless it is a plain
+# amount (Q-022 D-03, D-12), and the suffix of a name and a prefix that
+# is no choice of its field (Q-022 D-04); card fragments and stored
+# passwords are emptied (D-08), and the rows that copy an entry's values are removed
+# (Q-022 D-01, D-02). The form definitions keep every byte, but for the copies
+# of the notifications and confirmations in them (Q-022 D-05); the
+# notifications' literal addresses get the run's email replacement and
+# the sender's name a name, their merge tags kept, in both places. The feed messages are emptied (D-09), the secrets are
 # emptied, and the payment tables and gateway IDs are kept (D-08). The
 # legacy pre-2.3 rg_ tables have no rule and are kept and swept.
 format: 1
@@ -47,8 +51,23 @@ tables:
       is_trash: keep
 
   # wp_gf_form_meta: the form definitions. display_meta, the fields with
-  # their types, is the definition that the entries are typed by, kept
-  # byte for byte and not swept. The notifications (JSON keyed by
+  # their types, is the definition that the entries are typed by. It can
+  # hold copies of the notifications and confirmations, which Gravity
+  # Forms writes when it saves the form's settings, and the older keys
+  # notification, autoResponder, and confirmation, which an upgrade from
+  # before version 1.7 left (R-021). Their addresses and sender names get
+  # the replacements that they get in the notifications and confirmations
+  # columns, by fixed paths, as a field can have a property of the same
+  # name, which stays. In the rest of these five properties, under any key,
+  # the run replaces the email addresses as the sweep does (Q-022 D-13), so
+  # the fields that those columns only sweep, such as a name, a subject, or
+  # a condition, have no rule here. Every other byte is kept and not swept,
+  # also the rest of a text with an address. The rules read JSON, and the
+  # PHP-serialized data of an old version. A number in a ruled place stays,
+  # as it holds no address and no name. A display_meta that the rules cannot
+  # read is emptied and counted as unreadable (Q-022 D-06). The rules are
+  # anchored here (&gf_display_meta) and merged into gf_form_revisions. The
+  # notifications (JSON keyed by
   # notification ID): the recipients (to, toEmail, cc, bcc, from, replyTo,
   # and the email of each routing rule) are lists of addresses whose merge
   # tags ({admin_email}, {Email:3}) and field IDs (a to of toType field)
@@ -66,6 +85,32 @@ tables:
     match: [form_id, display_meta, notifications]
     columns:
       form_id: keep
+      <<: &gf_display_meta
+        display_meta:
+          json:
+            # The copies of the notifications.
+            notifications.*.to: email-list
+            notifications.*.toEmail: email-list
+            notifications.*.cc: email-list
+            notifications.*.bcc: email-list
+            notifications.*.from: email-list
+            notifications.*.replyTo: email-list
+            notifications.*.fromName: sender-name
+            notifications.*.routing.*.email: email-list
+            # The copies of the confirmations.
+            confirmations.*.message: emails-in-text
+            # The older keys, from before version 1.7.
+            notification.to: email-list
+            notification.bcc: email-list
+            notification.from: email-list
+            notification.replyTo: email-list
+            notification.fromName: sender-name
+            notification.routing.*.email: email-list
+            autoResponder.bcc: email-list
+            autoResponder.from: email-list
+            autoResponder.replyTo: email-list
+            autoResponder.fromName: sender-name
+            confirmation.message: emails-in-text
       entries_grid_meta: keep
       confirmations:
         json:
@@ -86,15 +131,17 @@ tables:
         form: form_id
         value: display_meta
 
-  # wp_gf_form_revisions: a JSON copy of a form's definition, kept for
-  # forms with a consent field: kept and swept, so an address typed into
-  # a description or a default value gets the run's replacement.
+  # wp_gf_form_revisions: a copy of a form's display_meta, kept for forms
+  # with a consent field: the rules of display_meta in gf_form_meta (one
+  # list for both, so the two cannot drift apart), and the rest kept and
+  # swept, so an address typed into a description or a default value gets
+  # the run's replacement.
   - suffix: gf_form_revisions
     match: [id, form_id, display_meta]
     columns:
       id: keep
       form_id: keep
-      display_meta: keep
+      <<: *gf_display_meta
       date_created: keep
 
   # wp_gf_form_view: the view counts per form and hour; its ip column is
@@ -171,8 +218,17 @@ tables:
         # billing email gets the run's email replacement, the street
         # lines the fixed street value, the city and postcode the address
         # rules with its country and state (kept); the card's number,
-        # expiry, security code, and name are emptied (D-08). The form
-        # title, amounts, and line items are kept and swept.
+        # expiry, security code, and name are emptied (D-08). The items
+        # and the discounts copy the names of products, options, and
+        # coupons, which can hold a text that a person typed: each name,
+        # description, and option text is filler of its byte length
+        # (Q-022 D-02). The id of an item is a field ID, a number or a
+        # text of digits, which stays, or it holds a coupon's code, which
+        # is filler unless it is digits only (Q-022 D-11): the code alone
+        # in a discount, and a field ID, a pipe, and the code in a line
+        # item, for a coupon that takes nothing off. A product with a
+        # negative price is a discount with a field ID. The form title, the
+        # amounts, and the quantities are kept and swept.
         submission_data:
           serialized:
             email: email
@@ -186,14 +242,29 @@ tables:
             card_expiration_date: empty-all
             card_security_code: empty
             card_name: empty
+            line_items.*.id: filler-or-id
+            line_items.*.name: filler
+            line_items.*.description: filler
+            line_items.*.options.*.field_label: filler
+            line_items.*.options.*.option_name: filler
+            line_items.*.options.*.option_label: filler
+            discounts.*.id: filler-or-id
+            discounts.*.name: filler
+            discounts.*.description: filler
+            discounts.*.options.*.field_label: filler
+            discounts.*.options.*.option_name: filler
+            discounts.*.options.*.option_label: filler
           address:
             - {country: country, state: state, city: city, postcode: zip}
         # The PayPal order of PayPal Checkout (a PayPal Orders v2 object):
         # the payer's and the shipping names, email, phone, and address
         # get their kinds, a name equal to the account's the user's new
         # name; the card's name, last digits, and expiry are emptied
-        # (D-08). The order, payer, capture, and other IDs and the
-        # statuses are kept (D-08) and swept.
+        # (D-08). The items copy the names of products and options, which
+        # can hold a text that a person typed: each name and description is
+        # filler of its byte length, as in submission_data (Q-022 F-10). The
+        # order, payer, capture, and other IDs and the statuses are kept
+        # (D-08) and swept.
         order_data:
           serialized:
             payer.name.given_name: first-name
@@ -219,6 +290,8 @@ tables:
             payment_source.card.name: empty
             payment_source.card.last_digits: empty
             payment_source.card.expiry: empty
+            purchase_units.*.items.*.name: filler
+            purchase_units.*.items.*.description: filler
             purchase_units.*.shipping.name.full_name: name
             purchase_units.*.shipping.address.address_line_1: street
             purchase_units.*.shipping.address.address_line_2: street
@@ -240,21 +313,30 @@ tables:
               city: purchase_units.*.shipping.address.admin_area_2
               postcode: purchase_units.*.shipping.address.postal_code
         # The entry's previous status, its processed feeds, the payment
-        # gateway, the order and product summaries, and the list of
-        # encrypted fields: no person, kept.
+        # gateway, the order summary, which holds IDs and the texts of the
+        # add-on's feed, and the list of encrypted fields: no person, kept.
         previous_status: keep
         processed_feeds: keep
         payment_gateway: keep
         gform_order: keep
-        gform_product_info_*: keep
         _openssl_encrypted_fields: keep
+        # Two copies of the entry's values: removed, and the report names
+        # each rule with its rows. The product summary copies the names of
+        # products and options and the prices, which can hold a text that a
+        # person typed; Gravity Forms builds it again from the entry and
+        # the current form when the row is missing (Q-022 D-01). The
+        # payment element's order holds the whole entry, with its IP and
+        # browser string. The Stripe add-on writes it only for a
+        # subscription whose payment was pending, never builds it again,
+        # and reads it only at a later payment event, which finds no such
+        # row in the copy (Q-022 D-02, R-021).
+        gform_product_info_*: remove
+        payment_element_order: remove
         # Stripe's customer, checkout session, intent, and subscription
-        # IDs, its feed and draft links, and the payment element's order
-        # summary: kept (D-08).
+        # IDs, and its feed and draft links: kept (D-08).
         stripe_customer_id: keep
         stripe_session_id: keep
         payment_element_intent_id: keep
-        payment_element_order: keep
         _feed_id: keep
         _draft_id: keep
         _subscription_id: keep
@@ -267,8 +349,12 @@ tables:
         types:
           # Names: the first and middle names (.3, .4) a first name, the
           # last name (.6) a last name, a simple name (one value) a full
-          # name; the prefix and suffix (.2, .8) are choices, kept.
-          name: {"2": keep, "3": first-name, "4": first-name, "6": last-name, "8": keep, "*": name}
+          # name. The prefix (.2) is kept and swept when it is a choice of
+          # the field's own list of prefixes. Any other prefix, also in a
+          # field without a list, and each suffix (.8), also a common one
+          # such as Jr., is typed text: it has the input other, and is
+          # filler of its byte length, whole (Q-022 D-04).
+          name: {"2": keep, "3": first-name, "4": first-name, "6": last-name, "8": filler, "other": filler, "*": name}
           email: email
           phone: phone
           # An address (.1 to .6): street lines, city, state, postcode,
@@ -300,11 +386,16 @@ tables:
           # holds (Q-008 D-01). A product, quantity, option, or shipping
           # field is a choice field when its inputType is select, radio,
           # or checkbox, or when it has choices and no inputType; with
-          # another inputType it keeps its values. A choice field with no
-          # choices in the form has no value that is a choice: each one is
-          # filler. A choice of a product, option, or shipping field, not
-          # of a quantity field, can have a price after it, a plain number
-          # (value|10.5, Q-008 D-03). A multiselect value joined by commas
+          # another inputType it keeps its values, but in a product field
+          # whose inputType is price, the visitor enters the price, and a
+          # value that is no plain amount has the input other. A plain
+          # amount is one number of at most 8 digits before the decimal
+          # mark and at most 2 after it, alone or with one currency symbol
+          # or code; it is kept and not swept (Q-022 D-03, D-12, D-14). A
+          # choice field with no choices in the form has no value that is a
+          # choice: each one is filler. A choice of a product, option, or
+          # shipping field, not of a quantity field, can have a price after
+          # it, a plain number (value|10.5, Q-008 D-03). A multiselect value joined by commas
           # is kept when all of it is made of choices, else all of it is
           # filler (Q-008 D-02); in a JSON list that holds strings only,
           # each string is decided alone. Any other value that is no choice
@@ -385,7 +476,7 @@ tables:
         form: form_id
         value: submission
         types:
-          name: {"2": keep, "3": first-name, "4": first-name, "6": last-name, "8": keep, "*": name}
+          name: {"2": keep, "3": first-name, "4": first-name, "6": last-name, "8": filler, "other": filler, "*": name}
           email: email
           phone: phone
           address: {"1": street, "2": street, "3": city, "4": state, "5": postcode, "6": country}
@@ -401,8 +492,10 @@ tables:
           post_custom_field: filler
           fileupload: file-url
           signature: file-url
-          # A value that is no choice of its field has the input other, as
-          # in gf_entry_meta.
+          # A value that is no choice of its field, or no plain amount in a
+          # field for a visitor's price, has the input other, as in
+          # gf_entry_meta, and so have a name's suffix and a prefix that is
+          # no choice.
           select: {"other": filler, "*": keep}
           multiselect: {"other": filler, "*": keep}
           checkbox: {"other": filler, "*": keep}

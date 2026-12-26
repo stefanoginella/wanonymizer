@@ -110,7 +110,8 @@
 //     reads no definitions), the columns that the reader reads (form,
 //     entry, user, payment, field, input, and value, each a match
 //     column that needs no rule; a rule of one is keep, but an entries
-//     block's value column may rule the fields of its value), or, in a
+//     block's value column may rule the fields of its value, and a
+//     definitions block's too, with json: only, Q-022 D-05), or, in a
 //     table of keys, keys: the names of the keys whose values it reads;
 //     and post_types, the WordPress post types whose rows or keys a
 //     block on keys or with no value reads, by its post column (entry,
@@ -119,7 +120,8 @@
 //     address part country or state, or to a map from each input of a
 //     multi-input type to one, * for the others; a value of a type or
 //     input that it does not map has no known type (M-008 D-12). The
-//     run keeps a definition byte for byte, not swept. Two blocks that
+//     run keeps a definition byte for byte, not swept, but for the
+//     fields that the json: rules of its column name. Two blocks that
 //     read one value fail the load, but two entries blocks of different
 //     readers on keys, whose readers tell their keys apart; a forms
 //     block beside a keep or empty action, or locations, fails too.
@@ -268,6 +270,14 @@ const (
 	// bracketed name as any name.
 	SenderName Rule = "sender-name"
 
+	// FillerOrID keeps a value of digits only, as EmailOrID does, not
+	// swept, and gives any other value the filler rule's words (Q-022
+	// D-11): the ID of an item, which holds a field ID or a code that a
+	// person can have typed. In a field of a serialized or JSON value, a
+	// number written in digits only is an ID too and stays; any other
+	// number there makes the value unreadable.
+	FillerOrID Rule = "filler-or-id"
+
 	// EmailSlug gives a column the slug that WordPress's sanitize_title
 	// makes of the email rule's replacement of another column of its row,
 	// with its @ written as - (M-008 D-03): a Flamingo contact's
@@ -300,7 +310,7 @@ var rules = map[Rule]bool{
 	Phone: true, Street: true, Company: true, City: true, Postcode: true,
 	EmailOrID: true, IDEmail: true, EmailList: true, Hash: true,
 	FileURL: true, EmailsInText: true, NameOrEmail: true, EmailSlug: true,
-	NameAndEmail: true, SenderName: true,
+	NameAndEmail: true, SenderName: true, FillerOrID: true,
 }
 
 // Action is the whole-table choice of a pack table (M-006 D-01), or ""

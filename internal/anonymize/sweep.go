@@ -39,6 +39,15 @@ type place struct {
 	// unswept: the strings of a serialized or JSON value that no field's
 	// rule names keep their bytes, not swept (ruledValue; M-008 D-30).
 	unswept bool
+	// definition: the value is a form definition, so nothing in it is swept
+	// but the email addresses in the rest of each top-level property that
+	// a field's rule names a part of (ruledValue); a string that a rule
+	// names is not swept at all (keptFields; Q-022 D-05, D-13).
+	definition bool
+	// byteLengths: the value is serialized latin1 text with a non-ASCII
+	// byte whose s: lengths count its bytes as the dump holds them, so the
+	// one of a new name does too, not its UTF-8 bytes (M-010 D-22).
+	byteLengths bool
 }
 
 // sweepToken writes a row value that leaves the run without a rule, or
@@ -122,7 +131,9 @@ func sweepValue(sw *sweep.Sweeper, v []byte, p place) (out []byte, did swept, ok
 // cannot be read whole, each emptied alone (D-09), counted once each,
 // however many times a fit rewrites the value; never, what the never
 // list kept in each string (M-006 D-08), counted once per string too.
+// definition is place.definition: no kept field is swept.
 type keptFields struct {
+	definition bool
 	counts     sweep.Counts
 	unreadable map[string]bool
 	never      map[string]int
@@ -140,6 +151,9 @@ func (k *keptFields) total() sweep.Counts {
 // sweep returns old, a kept field's string, swept in limit characters
 // (0 for none), its names written in cs.
 func (k *keptFields) sweep(sw *sweep.Sweeper, old []byte, limit int, cs dump.Charset) []byte {
+	if k.definition {
+		return old
+	}
 	v, did, ok := sweepValue(sw, old, place{limit: limit, kept: true, cs: cs})
 	if !ok {
 		if k.unreadable == nil {
@@ -178,7 +192,10 @@ var errNoRoom = errors.New("the column declares too few characters for the repla
 //
 // It returns the new value, every byte that neither a rule nor a
 // detector changed as it is, and what the sweep did in it, as
-// sweepValue. err is the rewrite's error, of a value that cannot be read
+// sweepValue. In a form definition (place.definition), the other strings
+// and keys are only those inside the top-level elements that a rule's path
+// enters (rewrite.Visitor.Ruled), and only their email addresses are swept
+// (Q-022 D-13). err is the rewrite's error, of a value that cannot be read
 // with its rules, which comes before any rule's Replace, or errNoRoom.
 func ruledValue(sw *sweep.Sweeper, v []byte, fields []fieldRule, json bool, p place) (out []byte, did swept, err error) {
 	path := []string{p.name}
@@ -195,12 +212,16 @@ func ruledValue(sw *sweep.Sweeper, v []byte, fields []fieldRule, json bool, p pl
 			if s == nil {
 				return rewrite.RewriteJSON(v, rules)
 			}
-			return rewrite.RewriteJSONWith(v, rules, s.jsonVisitor(path, 0))
+			visitor := s.jsonVisitor(path, 0)
+			visitor.Ruled = p.definition
+			return rewrite.RewriteJSONWith(v, rules, visitor)
 		}
 		if s == nil {
 			return rewrite.Rewrite(v, rules)
 		}
-		return rewrite.RewriteWith(v, rules, s.visitor(path, 0, false))
+		visitor := s.visitor(path, 0, false)
+		visitor.Ruled = p.definition
+		return rewrite.RewriteWith(v, rules, visitor)
 	}
 	vn := writtenLen(v, p.cs)
 	over := func(out []byte) int {
@@ -366,6 +387,11 @@ type valueSweep struct {
 	// column is in a UNIQUE or PRIMARY KEY (D-29).
 	kept   bool
 	unique bool
+	// emails: the value is a form definition (place.definition), so only
+	// the email addresses are swept.
+	emails bool
+	// byteLengths is place.byteLengths.
+	byteLengths bool
 	// cs is the charset that the names of the sweep are written in
 	// (M-010 D-03).
 	cs dump.Charset
@@ -399,7 +425,7 @@ type valueSweep struct {
 
 // newValueSweep returns the sweep of a value at p, with fit or not.
 func newValueSweep(sw *sweep.Sweeper, p place, fit bool) *valueSweep {
-	return &valueSweep{sw: sw, kept: p.kept, unique: p.unique, cs: p.cs, fit: fit}
+	return &valueSweep{sw: sw, kept: p.kept, unique: p.unique, emails: p.definition, byteLengths: p.byteLengths, cs: p.cs, fit: fit}
 }
 
 // value sweeps v, a value or a string inside one at the depth whose
@@ -413,14 +439,17 @@ func (s *valueSweep) value(v []byte, path []string, limit, depth int, inJSON boo
 			switch {
 			case err == nil:
 				return out, true
+			case s.emails:
+				// Swept as text below, as nothing but an address changes.
 			case depth == 0:
 				s.unreadable = true
 				return v, true
+			default:
+				// A string inside a JSON value: only it is emptied, and
+				// the value keeps its structure (F-11).
+				s.leaves++
+				return []byte{}, false
 			}
-			// A string inside a JSON value: only it is emptied, and
-			// the value keeps its structure (F-11).
-			s.leaves++
-			return []byte{}, false
 		}
 		if looksJSON(v) {
 			// Text that is not JSON is swept as text below.
@@ -429,13 +458,21 @@ func (s *valueSweep) value(v []byte, path []string, limit, depth int, inJSON boo
 			}
 		}
 	}
-	nv, c := s.sw.Sweep(string(v), sweep.Field{Path: path, Limit: limit, Kept: s.kept, Unique: s.unique, Name: s.nameWriter(inJSON),
+	nv, c := s.sweep(string(v), sweep.Field{Path: path, Limit: limit, Kept: s.kept, Unique: s.unique, Name: s.nameWriter(inJSON),
 		Latin1: s.cs == dump.CharsetLatin1})
 	s.counts = either(s.counts, c)
 	if nv == string(v) {
 		return v, false
 	}
 	return []byte(nv), false
+}
+
+// sweep sweeps a string at f: with emails, only its email addresses.
+func (s *valueSweep) sweep(v string, f sweep.Field) (string, sweep.Counts) {
+	if s.emails {
+		return s.sw.Emails(v, f)
+	}
+	return s.sw.Sweep(v, f)
 }
 
 // nameWriter returns the writer of the names of the sweep in s.cs (see
@@ -649,7 +686,7 @@ func (s *valueSweep) serialLeaf(path, fields []string, old []byte, room, depth i
 		s.levels = s.levels[:len(s.levels)-1]
 	}
 	n := len(nv)
-	if s.cp1252 {
+	if s.cp1252 && !s.byteLengths {
 		n = cp1252Len(nv)
 	}
 	s.cp1252 = outer
@@ -692,7 +729,7 @@ func (s *valueSweep) leafLimit(old []byte) int {
 func (s *valueSweep) key(old []byte) []byte {
 	// A key is a name and data alike: the value detectors run on it,
 	// with no name hint and no known user (F-05).
-	nk, c := s.sw.Sweep(string(old), sweep.Field{Limit: s.leafLimit(old), Kept: true, Latin1: s.cs == dump.CharsetLatin1})
+	nk, c := s.sweep(string(old), sweep.Field{Limit: s.leafLimit(old), Kept: true, Latin1: s.cs == dump.CharsetLatin1})
 	s.counts = either(s.counts, c)
 	return []byte(nk)
 }

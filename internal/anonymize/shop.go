@@ -219,7 +219,7 @@ func (r *run) readValueUser(v []byte, kr packs.KeyRule) *customer {
 		default:
 			continue
 		}
-		rules = append(rules, rewrite.Rule{Path: f.Path, Replace: func(old []byte) []byte {
+		rules = append(rules, rewrite.Rule{Path: f.Path, Numbers: fieldNumbers(kr, f.Rule), Replace: func(old []byte) []byte {
 			if *to == "" {
 				*to = string(old)
 			}

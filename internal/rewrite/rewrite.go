@@ -23,6 +23,15 @@
 // its key: M-008 D-30). A path that ends at or meets N or b, or that the
 // value does not hold, changes nothing.
 //
+// A rule can ask that a number at the end of its path stays (Numbers),
+// where it knows that such a number holds nothing to replace: with
+// WholeNumber, one written in digits only, such as an ID (i:6; and 6);
+// with AnyNumber, each i: and d: token and each JSON number. The number
+// keeps its bytes, and Replace does not see it. Any other number at the
+// end of the path, an enum there, and a path that goes on through a number
+// still make the value unreadable, and so does the number when another
+// rule whose path ends at it does not ask for it (Q-022 AC-01, D-11).
+//
 // A rule with All takes every string under its path, whatever the
 // shape there (M-003 D-44): the string at the path, or each string of
 // the array or object at the path, at any depth and through r: and R:,
@@ -91,6 +100,11 @@ type Rule struct {
 	// keeps every other value; without it, the path must end at a
 	// string, or, for a recursive path, it matches a string only.
 	All bool
+	// Numbers tells which numbers stay when the path ends at them; by
+	// default none does, and such a value is unreadable. A rule with All,
+	// or with a recursive path, never makes a value unreadable for a
+	// number, so it does not read Numbers.
+	Numbers Numbers
 	// ASCII, in a JSON value (RewriteJSON), writes a string that Replace
 	// changed with \u for each character from U+0080, as PHP's
 	// json_encode() writes it by default, whatever the style of the old
@@ -105,6 +119,32 @@ type Rule struct {
 	// told from another element's (M-005 F-26). It must not keep or
 	// change keys.
 	Keys func(keys []string)
+}
+
+// Numbers are the numbers that stay at the end of a rule's path
+// (Rule.Numbers).
+type Numbers uint8
+
+const (
+	NoNumber    Numbers = iota // none: the value is unreadable
+	WholeNumber                // a number written in digits only: no sign, no decimal point, no exponent
+	AnyNumber                  // every number
+)
+
+// keep reports whether a number stays, whole telling that it is written
+// in digits only.
+func (n Numbers) keep(whole bool) bool {
+	return n == AnyNumber || n == WholeNumber && whole
+}
+
+// digitsOnly reports whether b is one or more ASCII digits.
+func digitsOnly(b []byte) bool {
+	for _, c := range b {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return len(b) > 0
 }
 
 // Rewrite reads value whole and returns it with the strings that the
@@ -136,8 +176,19 @@ func RewriteWith(value []byte, rules []Rule, v Visitor) ([]byte, error) {
 		if v.Leaf == nil && v.LeafCount == nil {
 			v.Leaf = func(_ []string, old []byte) []byte { return old }
 		}
-		expandLoose(d.root)
-		walkLeaves(d.root, nil, v)
+		if v.Ruled {
+			var paths [][]string
+			for _, r := range rules {
+				paths = append(paths, splitPath(r.Path))
+			}
+			for _, it := range ruledItems(d.root, paths) {
+				expandLoose(it.val)
+				walkLeaves(it.val, []string{string(it.name)}, v)
+			}
+		} else {
+			expandLoose(d.root)
+			walkLeaves(d.root, nil, v)
+		}
 	}
 	if !mark(d.root) {
 		return bytes.Clone(value), nil
@@ -260,12 +311,13 @@ func (w *walker) visit(n *node, states []state) error {
 	case kindScalar:
 		// A path that ends at, or goes on through, an integer, a float,
 		// or an enum finds its data in another shape than a string: the
-		// value is unreadable (D-05 fails closed). N and b hold no data.
+		// value is unreadable (D-05 fails closed), but for a number that
+		// the rule keeps at the end of its path. N and b hold no data.
 		// Under the path of an All rule, every value but a string stays,
 		// and a recursive rule meets no data here.
 		if n.tok != 'N' && n.tok != 'b' {
 			for _, st := range states {
-				if !w.loose(st) {
+				if !w.loose(st) && !w.keepsNumber(st, n) {
 					return unreadable("a ruled field that is not a string", n.start)
 				}
 			}
@@ -307,8 +359,7 @@ func (w *walker) visit(n *node, states []state) error {
 						return unreadable("a ruled list element with a string key", it.keyStart)
 					}
 					next = append(next, state{rule: st.rule, part: st.part + 1})
-				case parts[st.part] == string(it.name),
-					!it.intKey && namePattern(parts[st.part]) && nameMatch(parts[st.part], string(it.name)):
+				case partNames(parts[st.part], string(it.name), it.intKey):
 					next = append(next, state{rule: st.rule, part: st.part + 1})
 				}
 			}
@@ -327,6 +378,13 @@ func (w *walker) visit(n *node, states []state) error {
 		}
 	}
 	return nil
+}
+
+// partNames reports whether a part of a path that is not recursive names
+// the element name of its level: * names each one, a key-name pattern the
+// ones that fit, but no index, and any other part the one of its name.
+func partNames(part, name string, index bool) bool {
+	return part == "*" || part == name || !index && namePattern(part) && nameMatch(part, name)
 }
 
 // namePattern reports whether a part of a path is a key-name pattern
@@ -376,6 +434,12 @@ func (w *walker) searching(st state) bool {
 func (w *walker) loose(st state) bool {
 	parts := w.parts[st.rule]
 	return w.searching(st) || st.part == len(parts) && (w.rules[st.rule].All || isRecursive(parts))
+}
+
+// keepsNumber reports whether n is a number at the end of st's path that
+// its rule keeps (Rule.Numbers).
+func (w *walker) keepsNumber(st state, n *node) bool {
+	return st.part == len(w.parts[st.rule]) && (n.tok == 'i' || n.tok == 'd') && w.rules[st.rule].Numbers.keep(n.whole)
 }
 
 // visitString replaces a string at the end of a path (firstRule), or

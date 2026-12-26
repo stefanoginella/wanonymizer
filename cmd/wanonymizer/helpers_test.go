@@ -437,6 +437,9 @@ type jsonSweptColumn struct {
 // rule that replaces, empties, or rewrites inside the value, an empty
 // or NULL value included), removed by a remove rule (M-003 D-08), and
 // removed without a rule (--strict only, M-004 D-02).
+// keys_removed_by_rule names each key rule that removed rows of an
+// entry table of a form pack, with those rows, and is absent when there
+// is none (Q-022 D-10).
 // keys_without_rule names each key without a rule as D-12 shows it,
 // with its rows and what the sweep changed in them (default mode);
 // other_keys_without_rule counts the keys that D-12 does not name.
@@ -449,9 +452,15 @@ type jsonKeyTable struct {
 	RowsRewritten          int              `json:"rows_rewritten"`
 	RowsRemovedByRule      int              `json:"rows_removed_by_rule"`
 	RowsRemovedWithoutRule int              `json:"rows_removed_without_rule"`
+	KeysRemovedByRule      []jsonRuleRows   `json:"keys_removed_by_rule"`
 	KeysWithoutRule        []jsonKeyCount   `json:"keys_without_rule"`
 	OtherKeysWithoutRule   jsonOtherKeyRows `json:"other_keys_without_rule"`
 	ValuesChanged          jsonCounts       `json:"values_changed"`
+}
+
+type jsonRuleRows struct {
+	Name string `json:"name"`
+	Rows int    `json:"rows"`
 }
 
 type jsonKeyCount struct {

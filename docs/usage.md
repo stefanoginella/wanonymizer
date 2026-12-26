@@ -206,7 +206,8 @@ hash that the `hash` rule draws again, such as a rate-limit key or a
 long action's args, about 40 bytes each, so that equal hashes get equal
 replacements and no two get the same one. With the form packs, it
 grows with the form definitions, by form and field, not by entry; with
-each choice of the Gravity Forms and Contact Form 7 choice fields, about
+each choice of the Gravity Forms and Contact Form 7 choice fields, and
+each prefix in the list of a Gravity Forms name field, about
 140 bytes each, as the run compares the entries with them; and with
 about 25 to 75 bytes for each entry with a user (a Ninja Forms
 submission or a Flamingo message with an author among them, never

@@ -18,7 +18,9 @@ type FormRole string
 const (
 	// FormDefinitions: a plugin's form definitions, which give each
 	// field its type. The run reads them first, and keeps them byte for
-	// byte, not swept.
+	// byte, not swept, but for the fields that a json: rule of the
+	// block's value column names, and the email addresses in the rest of
+	// their top-level properties (Q-022 D-05, D-13).
 	FormDefinitions FormRole = "definitions"
 	// FormEntries: the values of a plugin's form entries, each ruled by
 	// its field's type; or, in a block that reads no value, the
@@ -65,8 +67,10 @@ const (
 // that the map does not name, and a value with no input.
 const anyInput = "*"
 
-// anyKey is the one key pattern of a definitions block (M-008 D-31): it
-// reads every key of its table, each row kept byte for byte, not swept.
+// anyKey is the key pattern that reads every key of a table: the one
+// pattern of a definitions block (M-008 D-31), each row kept byte for
+// byte, not swept; in an entries block, it makes an entry table
+// (EntryKeys).
 const anyKey = "*"
 
 // Forms is a forms block of a table (M-008 D-05): its role, its reader,
@@ -167,6 +171,24 @@ func (f *Forms) PostColumn() string {
 		return f.Form
 	}
 	return f.Entry
+}
+
+// displayMetas are the columns, by the suffix of their pack table, that
+// hold a Gravity Forms form definition, whose json: rules read more than
+// those of every other column: a PHP-serialized value too, as Gravity
+// Forms wrote display_meta that way before version 1.8, and still reads it
+// (R-021); and a value with a number at a field whose rule finds nothing
+// to replace in one (email-list, emails-in-text, sender-name, or keep),
+// which stays (Q-022 AC-01). Everywhere else, both are unreadable, but for
+// a whole number under filler-or-id.
+var displayMetas = map[string]string{"gf_form_meta": "display_meta", "gf_form_revisions": "display_meta"}
+
+// IsDisplayMeta reports whether a column, compared without case, is one of
+// displayMetas. For a table of a project's config with a longer suffix, ask
+// the pack table that it takes (Taken).
+func (t *Table) IsDisplayMeta(column string) bool {
+	c, ok := displayMetas[t.suffix]
+	return ok && c == strings.ToLower(column)
 }
 
 // ReadsPostType reports whether the block reads the rows or keys of a
@@ -523,6 +545,18 @@ func (t *Table) Forms() []Forms {
 	return out
 }
 
+// EntryKeys reports whether the table is an entry table: a table of
+// keys whose every row is part of a form entry, as an entries block
+// reads every key of it (keys: ["*"]), of any post (no post_types). A
+// table that holds the entries among other rows, such as postmeta, is
+// none. The report names the key rules that removed rows of an entry
+// table (Q-022 D-10).
+func (t *Table) EntryKeys() bool {
+	return slices.ContainsFunc(t.forms, func(f *Forms) bool {
+		return f.Role == FormEntries && len(f.PostTypes) == 0 && slices.Contains(f.Keys, anyKey)
+	})
+}
+
 // decodeForms decodes the forms blocks of a table, each on its own
 // (newForms); an error names the block by its number in the table's
 // list.
@@ -544,10 +578,11 @@ func decodeForms(suffix string, files []formsFile) ([]*Forms, error) {
 // that a block names a match column, whose column rule, if any, is
 // keep, but an entries block's value column, whose rule, if any, rules
 // the fields of its value (the strings that no field of the reader
-// takes); no when block or address names such a column; a key of a
-// definitions block has no key rule other than keep; and no two blocks
-// that read one value (conflicts). Each error names the block by its
-// number in the table's list.
+// takes), and a definitions block's, whose rule can also be json:, the
+// fields that do not stay (Q-022 D-05); no when block or address names
+// such a column; a key of a definitions block has no key rule other than
+// keep; and no two blocks that read one value (conflicts). Each error
+// names the block by its number in the table's list.
 func (t *Table) addForms(suffix string, blocks []*Forms) error {
 	for i, f := range blocks {
 		fail := func(err error) error { return fmt.Errorf("%s: %s: %w", suffix, formsNumber(f.cfg, i), err) }
@@ -570,6 +605,9 @@ func (t *Table) addForms(suffix string, blocks []*Forms) error {
 			case c[0] == "value" && f.Role == FormEntries && r.Fields != nil:
 			case c[0] == "value" && f.Role == FormEntries:
 				return fail(fmt.Errorf("value column %s: its column rule is none or the fields of its value (serialized: or json:), as the block rules it", c[1]))
+			case c[0] == "value" && r.Fields != nil && r.JSON:
+			case c[0] == "value":
+				return fail(fmt.Errorf("value column %s: its column rule is keep or the fields of its value (json:), as the block keeps its definitions", c[1]))
 			default:
 				return fail(fmt.Errorf("%s column %s: its column rule must be keep, as the block reads it", c[0], c[1]))
 			}

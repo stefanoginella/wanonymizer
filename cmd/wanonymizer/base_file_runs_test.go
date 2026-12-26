@@ -202,11 +202,57 @@ func baseWithoutOnePassJSON(t *testing.T, what string, base []byte) []byte {
 	return append(b, '\n')
 }
 
+// m011DisplayMetaTables are the tables of the forms fixture whose
+// display_meta the base lists as kept, as the base's reports list their
+// columns.
+var m011DisplayMetaTables = []jsonUsersTable{
+	{Name: "wp_2_gf_form_meta", Replaced: []string{"confirmations", "notifications"}, Kept: []string{"form_id", "display_meta", "entries_grid_meta"}},
+	{Name: "wp_gf_form_meta", Replaced: []string{"confirmations", "notifications"}, Kept: []string{"form_id", "display_meta", "entries_grid_meta"}},
+	{Name: "wp_gf_form_revisions", Kept: []string{"id", "form_id", "display_meta", "date_created"}},
+}
+
+// withDisplayMetaReplacedInTheBase returns a base report of the forms
+// fixture, the text report (text true) or the --report JSON, with
+// display_meta moved from the kept to the replaced columns of each table
+// of m011DisplayMetaTables, at its column's place, the first. Q-022 D-09
+// allows this one move: the run now replaces the addresses in the copies
+// of the notifications there (Q-022.AC-01). It fails the test unless the
+// base holds the lists of each table once, as they were recorded.
+func withDisplayMetaReplacedInTheBase(t *testing.T, what string, base []byte, text bool) []byte {
+	t.Helper()
+	// lists is the part of the report on a table of one row, from its name
+	// to its kept columns.
+	lists := func(name string, replaced, kept []string) []byte {
+		if text {
+			return []byte("ruled table " + name + ": 1 row\n  replaced: " + cmpOrNone(strings.Join(replaced, ", ")) +
+				"\n  emptied: none\n  kept: " + strings.Join(kept, ", ") + "\n")
+		}
+		b, err := json.MarshalIndent(jsonUsersTable{Name: name, Rows: 1, Replaced: append([]string{}, replaced...),
+			Emptied: []string{}, Kept: kept, Swept: []string{}}, "    ", "  ")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	for _, c := range m011DisplayMetaTables {
+		before := lists(c.Name, c.Replaced, c.Kept)
+		if n := bytes.Count(base, before); n != 1 {
+			t.Fatalf("%s: the base lists display_meta of %s as kept %d times, want 1: the move of Q-022 D-09 would not be exact", what, c.Name, n)
+		}
+		kept := slices.DeleteFunc(slices.Clone(c.Kept), func(col string) bool { return col == "display_meta" })
+		after := lists(c.Name, append([]string{"display_meta"}, c.Replaced...), kept)
+		base = bytes.Replace(base, before, after, 1)
+	}
+	return base
+}
+
 // assertM011Base compares what a run wrote with the base entries of its
 // case and mode: the dump byte for byte, and the text report and the
 // --report JSON byte for byte after the lines and keys of M-011.AC-04
-// are taken out of the base copy. It marks each entry it compared in
-// seen, when seen is not nil.
+// are taken out of the base copy and, for the forms fixture only,
+// display_meta is moved there from kept to replaced, as D-09 of Q-022
+// allows (withDisplayMetaReplacedInTheBase). It marks each entry it
+// compared in seen, when seen is not nil.
 func assertM011Base(t *testing.T, base map[string][]byte, folder string, got baseOutputs, seen map[string]bool) {
 	t.Helper()
 	for _, part := range []struct {
@@ -232,6 +278,9 @@ func assertM011Base(t *testing.T, base map[string][]byte, folder string, got bas
 		case "report.json":
 			w = baseWithoutOnePassJSON(t, entry, w)
 		}
+		if part.entry != "dump.sql" && strings.HasPrefix(folder, formsFixture+"/") {
+			w = withDisplayMetaReplacedInTheBase(t, entry, w, part.entry == "stderr.txt")
+		}
 		got := part.got
 		if part.entry == "dump.sql" && strings.HasPrefix(folder, "wp-single-7.1/") {
 			// Q-003 gives the fixture's wp_term_relationships core's key:
@@ -252,7 +301,9 @@ func assertM011Base(t *testing.T, base map[string][]byte, folder string, got bas
 // with --strict, writes the output dump of the tree before M-011 under
 // the same seeded run key byte for byte, and its text report and
 // --report JSON byte for byte but for the lines and keys of a one-pass
-// read, which M-011.AC-04 takes out. Edges, each a first-pass path whose
+// read, which M-011.AC-04 takes out, and, in the forms fixture's reports,
+// the move of display_meta from kept to replaced, which D-09 of Q-022
+// allows. Edges, each a first-pass path whose
 // one-pass twin goes: the forms fixture's definitions after their
 // entries, the WooCommerce addresses before their rules, and
 // wp-single-7.1's usermeta and comments before their users. Every entry
@@ -279,7 +330,9 @@ func TestAFileRunWritesTheOutputsOfTheRecordedBase(t *testing.T) {
 // fixtures, whose first pass serves the most rules, by default and with
 // --strict, write the same dump and reports as a gzip FILE and with -o
 // FILE in place of stdout as the base of the plain FILE run, with the
-// lines and keys of M-011.AC-04 taken out of the base copy.
+// lines and keys of M-011.AC-04 taken out of the base copy, and with the
+// move of display_meta from kept to replaced that D-09 of Q-022 allows in
+// the forms fixture's reports.
 func TestAGzipFileOrAnOutputFileWritesTheOutputsOfTheRecordedBase(t *testing.T) {
 	base := readM011Base(t)
 	for _, name := range []string{formsFixture, wooFixture, "wp-single-7.1"} {

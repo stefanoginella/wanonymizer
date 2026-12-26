@@ -54,27 +54,10 @@ const q008GFForm = `{"title":"Kcnry","id":1,"fields":[` +
 // display_meta is form.
 func q008GFFormRow(form string) string { return "(1," + sqlStr(form) + ",NULL,'{}','{}')" }
 
-// q008GFDump returns a dump in mysqldump order, the drafts and the
-// entries before the definition q008GFForm: the entry i+1 holds
-// entries[i], its values by meta key, and the draft i+1 submissions[i],
-// its submission JSON.
+// q008GFDump returns a dump (gfFormDump) of the form q008GFForm.
 func q008GFDump(t *testing.T, entries []map[string]string, submissions []string) []byte {
 	t.Helper()
-	var meta, drafts []string
-	for i, e := range entries {
-		for _, key := range sortedKeys(e) {
-			meta = append(meta, fmt.Sprintf("(%d,1,%d,'%s',%s,'')", len(meta)+1, i+1, key, sqlStr(e[key])))
-		}
-	}
-	for i, s := range submissions {
-		drafts = append(drafts, fmt.Sprintf("('rcnrydraft%022d','rcnry.ada@mail.test',1,'2026-11-30 09:00:00','192.0.2.10',"+
-			"'https://kcnry-forms.test/contact/',%s)", i+1, sqlStr(s)))
-	}
-	return formsDumpOf(t, [][2]string{
-		{"wp_gf_draft_submissions", strings.Join(drafts, ",")},
-		{"wp_gf_entry_meta", strings.Join(meta, ",")},
-		{"wp_gf_form_meta", q008GFFormRow(q008GFForm)},
-	})
+	return gfFormDump(t, q008GFForm, entries, submissions)
 }
 
 // q008GFSubmission is the submission JSON of a draft with the values
@@ -144,39 +127,12 @@ var q008GFCases = []q008GFCase{
 // value that is no choice reaches the output, stderr, or the --report
 // JSON.
 func TestAGravityFormsValueThatIsNoChoiceOfItsFieldBecomesFiller(t *testing.T) {
-	var entries []map[string]string
-	var submissions []string
-	for _, c := range q008GFCases {
-		entry := map[string]string{c.key: c.value}
-		var submitted any = c.value
-		if c.key != c.field {
-			// A field with inputs: an object of them, the others empty.
-			submitted = map[string]string{c.key: c.value, c.field + ".9": ""}
-		}
-		entries = append(entries, entry)
-		submissions = append(submissions, q008GFSubmission(t, map[string]any{c.field: submitted}, entry))
-	}
-	dump := q008GFDump(t, entries, submissions)
+	dump := gfCasesDump(t, q008GFForm, q008GFCases)
 	for _, mode := range q008Modes {
 		t.Run(mode.name, func(t *testing.T) {
 			r, raw := wooRun(t, dump, testutil.Realistic, testutil.FileInput, "q008 gf "+mode.name, mode.extra...)
 			mustExit(t, r, 0)
-			meta := gfMeta(t, r.stdout, "wp_gf_entry_meta")
-			drafts := wooRows(t, r.stdout, "wp_gf_draft_submissions")
-			if len(drafts) != len(q008GFCases) {
-				t.Fatalf("the output holds %d drafts, want %d", len(drafts), len(q008GFCases))
-			}
-			for i, c := range q008GFCases {
-				where := fmt.Sprintf("field %s of %q", c.key, c.value)
-				checkQ008Value(t, "gf_entry_meta "+where, meta[fmt.Sprint(i+1)][c.key], c.value, c.kept)
-				draft := jsonStrings(t, drafts[i][gfDraftSubmission])
-				submitted := "submitted_values/" + c.key
-				if c.key != c.field {
-					submitted = "submitted_values/" + c.field + "/" + c.key
-				}
-				checkQ008Value(t, "submitted_values "+where, draft[submitted], c.value, c.kept)
-				checkQ008Value(t, "partial_entry "+where, draft["partial_entry/"+c.key], c.value, c.kept)
-			}
+			checkGFCases(t, q008GFCases, gfCaseValues(t, r.stdout, q008GFCases))
 			assertNoQ008Canary(t, dump, r, raw)
 		})
 	}
