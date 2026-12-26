@@ -389,10 +389,10 @@ tables:
           # another inputType it keeps its values, but in a product field
           # whose inputType is price, the visitor enters the price, and a
           # value that is no plain amount has the input other. A plain
-          # amount is one number of at most 9 digits before the decimal
+          # amount is one number of at most 8 digits before the decimal
           # mark and at most 2 after it, alone or with one currency symbol
-          # or code; it is kept and not swept (Q-022 D-03, D-12). A choice
-          # field with no choices in the form has no value that is a
+          # or code; it is kept and not swept (Q-022 D-03, D-12, D-14). A
+          # choice field with no choices in the form has no value that is a
           # choice: each one is filler. A choice of a product, option, or
           # shipping field, not of a quantity field, can have a price after
           # it, a plain number (value|10.5, Q-008 D-03). A multiselect value joined by commas

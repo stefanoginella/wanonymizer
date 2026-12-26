@@ -56,27 +56,29 @@ const (
 // entry from the API can hold them (10.00).
 var gfPrice = regexp.MustCompile(`^-?(0|[1-9][0-9]*)(\.[0-9]+)?$`)
 
-// The parts of gfAmount. gfNumber is one number of at most 9 digits before
+// The parts of gfAmount. gfNumber is one number of at most 8 digits before
 // its decimal mark: with no thousands marks, or with one mark (a comma, a
 // point, a space, or ') before each 3 digits, and at most 2 decimals after
-// a decimal mark that is not the thousands mark. So a phone or card number
-// typed with one decimal mark (201.5550142) does not fit. gfCurrency is a
+// a decimal mark that is not the thousands mark. So a phone number of 9
+// digits (612 345 678), and a phone or card number typed with one decimal
+// mark (201.5550142), do not fit. With a thousands mark, 3 digits can stand
+// before one group of 3, but only 1 or 2 before two groups. gfCurrency is a
 // Unicode currency sign, or another symbol or a code of the currencies of Gravity Forms 3.2.3.1 (R-021,
 // currency.php), Fr. of its older versions included. The rouble's symbol
 // is a Latin p and y and a Cyrillic letter, as Gravity Forms writes it.
 const (
-	gfNumber = `(?:[0-9]{1,9}(?:[.,][0-9]{1,2})?` +
-		`|[0-9]{1,3}(?:,[0-9]{3}){1,2}(?:\.[0-9]{1,2})?` +
-		`|[0-9]{1,3}(?:\.[0-9]{3}){1,2}(?:,[0-9]{1,2})?` +
-		`|[0-9]{1,3}(?:[ ][0-9]{3}){1,2}(?:[.,][0-9]{1,2})?` +
-		`|[0-9]{1,3}(?:'[0-9]{3}){1,2}(?:[.,][0-9]{1,2})?)`
+	gfNumber = `(?:[0-9]{1,8}(?:[.,][0-9]{1,2})?` +
+		`|(?:[0-9]{3}|[0-9]{1,2}(?:,[0-9]{3})?),[0-9]{3}(?:\.[0-9]{1,2})?` +
+		`|(?:[0-9]{3}|[0-9]{1,2}(?:\.[0-9]{3})?)\.[0-9]{3}(?:,[0-9]{1,2})?` +
+		`|(?:[0-9]{3}|[0-9]{1,2}(?:[ ][0-9]{3})?)[ ][0-9]{3}(?:[.,][0-9]{1,2})?` +
+		`|(?:[0-9]{3}|[0-9]{1,2}(?:'[0-9]{3})?)'[0-9]{3}(?:[.,][0-9]{1,2})?)`
 	gfCurrency = `(?:\p{Sc}|HK\$|R\$|R|RM|Php|Kr|kr\.|Ft|K\x{10D}|z\x{142}|py\x{431}|Fr\.` +
 		`|AUD|BRL|CAD|CHF|CZK|DKK|EUR|GBP|HKD|HUF|ILS|JPY|MXN|MYR|NOK|NZD|PHP|PLN|RUB|SEK|SGD|THB|TWD|USD|ZAR)`
 )
 
-// gfAmount is a plain amount (Q-022 D-03, D-12): a number, alone or with one
-// currency before or after it. The Canadian dollar has both a symbol and a
-// code, as Gravity Forms writes it.
+// gfAmount is a plain amount (Q-022 D-03, D-12, D-14): a number, alone or
+// with one currency before or after it. The Canadian dollar has both a
+// symbol and a code, as Gravity Forms writes it.
 var gfAmount = regexp.MustCompile(`^(?:(?:` + gfCurrency + ` ?)?` + gfNumber +
 	`|` + gfNumber + ` ?` + gfCurrency +
 	`|\$ ?` + gfNumber + ` ?CAD)$`)
