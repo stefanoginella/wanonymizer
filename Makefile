@@ -1,7 +1,7 @@
 # The steps of check run in order, also under make -j.
 .NOTPARALLEL:
 
-.PHONY: check fmt vet lint tidy test build deps tools
+.PHONY: check fmt vet lint tidy test build deps snapshot tools
 
 # check runs every step and stops at the first one that fails. A step
 # only checks: it changes no file. All paths are relative, so that a
@@ -49,6 +49,22 @@ build:
 deps:
 	@echo '==> no-network check (scripts/check-deps.sh)'
 	@sh scripts/check-deps.sh
+
+# snapshot builds the files of a release into dist/ and checks them. It
+# publishes nothing. It hides each token that GoReleaser reads, so a pass
+# shows that the dry run needs none.
+snapshot:
+	@echo '==> release setup (goreleaser check)'
+	@[ -x bin/goreleaser ] || { \
+		echo 'bin/goreleaser is missing, run: make tools' >&2; \
+		exit 1; \
+	}
+	@bin/goreleaser check
+	@echo '==> release dry run (goreleaser release --snapshot)'
+	@env -u GITHUB_TOKEN -u GITLAB_TOKEN -u GITEA_TOKEN \
+		-u HOMEBREW_TAP_TOKEN bin/goreleaser release --snapshot --clean
+	@echo '==> release files (scripts/check-snapshot.sh)'
+	@sh scripts/check-snapshot.sh
 
 # tools installs the pinned check tools into bin/.
 tools:

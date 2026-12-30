@@ -1,0 +1,60 @@
+# The release files and where they go. "make snapshot" builds and checks
+# them without publishing.
+version: 2
+
+project_name: wanonymizer
+
+# A release without the token of the Homebrew tap stops here. Otherwise it
+# would stop only after the files are on GitHub. The dry run needs no
+# token.
+before:
+  hooks:
+    - >-
+      sh -c '{{ if not .IsSnapshot }}: "${HOMEBREW_TAP_TOKEN:?is not set}"{{ end }}'
+
+builds:
+  - main: ./cmd/wanonymizer
+    env:
+      - CGO_ENABLED=0
+    ldflags:
+      - -X main.version={{ .Version }}
+    # The same list as in scripts/check-deps.sh: the dry run compares them.
+    goos:
+      - darwin
+      - linux
+    goarch:
+      - amd64
+      - arm64
+
+archives:
+  - formats:
+      - tar.gz
+    files:
+      - LICENSE
+      - README.md
+
+checksum:
+  name_template: checksums.txt
+
+release:
+  github:
+    owner: stefanoginella
+    name: wanonymizer
+  # The GitHub release exists before this runs. Its notes stay.
+  mode: keep-existing
+
+homebrew_casks:
+  - homepage: https://github.com/stefanoginella/wanonymizer
+    description: Replaces or removes personal data and secrets in WordPress SQL dumps
+    repository:
+      owner: stefanoginella
+      name: homebrew-tap
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+    # The program is not signed, so macOS blocks it after a download. This
+    # step removes the block.
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/wanonymizer"]
+          end
