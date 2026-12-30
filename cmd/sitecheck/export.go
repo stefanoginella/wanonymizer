@@ -41,21 +41,33 @@ func (v valueSearch) in(path string) ([]bool, error) {
 	return s.found[:v.values], nil
 }
 
-// copyExport writes the text of an export, plain or gzip, to the search. It
-// reads up to the end, so it also finds a gzip file that is cut.
+// copyExport writes the text of an export to the search. It reads up to the
+// end, so it also finds a gzip file that is cut.
 func copyExport(to io.Writer, path string) error {
-	file, err := os.Open(path) //nolint:gosec // the user names the file
+	text, file, err := openExport(path)
 	if err != nil {
 		return err
 	}
 	defer file.Close() //nolint:errcheck // the file was only read
-	packed := bufio.NewReaderSize(file, 1<<16)
-	var text io.Reader = packed
-	if start, _ := packed.Peek(2); string(start) == "\x1f\x8b" {
-		if text, err = gzip.NewReader(packed); err != nil {
-			return err
-		}
-	}
-	_, err = io.Copy(to, text) //nolint:gosec // a search keeps no text
+	_, err = io.Copy(to, text)
 	return err
+}
+
+// openExport returns the text of an export, plain or gzip, and the file to
+// close after it.
+func openExport(path string) (io.Reader, io.Closer, error) {
+	file, err := os.Open(path) //nolint:gosec // the user names the file
+	if err != nil {
+		return nil, nil, err
+	}
+	packed := bufio.NewReaderSize(file, 1<<16)
+	if start, _ := packed.Peek(2); string(start) != "\x1f\x8b" {
+		return packed, file, nil
+	}
+	text, err := gzip.NewReader(packed)
+	if err != nil {
+		_ = file.Close()
+		return nil, nil, err
+	}
+	return text, file, nil
 }

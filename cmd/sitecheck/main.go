@@ -1,30 +1,35 @@
 // Command sitecheck measures a changed export of a test site: which of the
-// planted values are still in it. It shares no code with wanonymizer,
-// because a shared defect would hide itself.
+// planted values are still in it, and which checks fail on a copy of the
+// site. It shares no code with wanonymizer, because a shared defect would
+// hide itself.
 //
 // It never prints a planted value, only its name and its place.
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"slices"
+	"syscall"
 )
 
 const usage = `Usage: sitecheck [-only planted] -build <build> <site folder> <unchanged export> <changed export>
 
   -build <build>  the build of the site: mysql, mariadb, or latin1
-  -only planted   count only the unique planted values
+  -only planted   count only the unique planted values, without Docker
 
 An export is plain or gzip. Exit codes: 0 when no value stays that must be
-gone, 1 when one stays, 2 for a wrong call or something not measured.
+gone and no check fails, 1 when one stays or fails, 2 for a wrong call or
+something not measured.
 
-This version cannot read the common words or run the checks yet, so a run
-without -only planted ends with exit code 2.
+This version cannot start WordPress yet, so a run without -only planted
+ends with exit code 2.
 `
 
 // A call is what the command line asks for.
@@ -48,11 +53,15 @@ func start(args []string, stdout, stderr io.Writer) int {
 	s, err := measure(c)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "sitecheck:", err)
+	}
+	if s == nil {
 		return 2
 	}
-	code, err := s.write(stdout)
-	if err != nil {
-		_, _ = fmt.Fprintln(stderr, "sitecheck: cannot print the report:", err)
+	code, printErr := s.write(stdout)
+	if printErr != nil {
+		_, _ = fmt.Fprintln(stderr, "sitecheck: cannot print the report:", printErr)
+	}
+	if err != nil || printErr != nil {
 		return 2
 	}
 	return code
@@ -82,62 +91,125 @@ func parseCall(args []string, stderr io.Writer) (call, error) {
 	return c, nil
 }
 
-// measure makes the first count. The common words and the checks need the
-// database, so they stay not measured.
-func measure(c call) (*summary, error) {
+// measure makes both counts. An error together with a summary is one of the
+// removal of the containers: the counts are still good.
+func measure(c call) (s *summary, err error) {
 	entries, err := readEntries(c.site, c.build)
 	if err != nil {
 		return nil, err
 	}
-	commonReason := "sitecheck cannot read the database yet"
-	checksReason := "sitecheck cannot run them yet"
-	if c.onlyPlanted {
-		commonReason = "-only planted does not read the database"
-		checksReason = "-only planted does not run them"
+	var harmlessValues []harmlessValue
+	if !c.onlyPlanted {
+		if harmlessValues, err = readHarmless(c.site); err != nil {
+			return nil, err
+		}
 	}
 
-	s := &summary{export: filepath.Base(c.changed), onlyPlanted: c.onlyPlanted}
+	s = &summary{export: filepath.Base(c.changed), onlyPlanted: c.onlyPlanted, checks: map[string]outcome{}}
 	var texts []string
+	var places []spot // the cells to read from the databases
 	for _, e := range entries {
 		if e.Kind == unique {
 			texts = append(texts, e.Value)
+		} else if c.onlyPlanted {
+			continue
+		} else {
+			places = append(places, e.Places...)
 		}
-		if e.Kind == unique || !c.onlyPlanted {
-			s.values = append(s.values, e)
-		}
+		s.values = append(s.values, e)
+		s.places = append(s.places, e.Places[0])
+	}
+	for _, v := range harmlessValues {
+		places = append(places, v.Place)
 	}
 	if len(texts) == 0 {
 		return nil, fmt.Errorf("the lists in %s hold no unique value", c.site)
 	}
-	if len(texts) < len(entries) {
-		s.gaps = append(s.gaps, "common words: "+commonReason)
-	}
 
+	// Both files first, so that a missing or damaged one starts no container.
 	search := newValueSearch(texts)
 	held, err := search.in(c.unchanged)
 	if err != nil {
 		return nil, err
 	}
 	s.unchanged = uniqueAnswers(s.values, held)
-	s.changed = make([]answer, len(s.values))
-	for i, v := range s.values {
-		if s.unchanged[i] == gone {
-			s.gaps = append(s.gaps, "planted values that stay: the unchanged export does not hold "+v.label())
-		}
-	}
-	if slices.Contains(s.unchanged, gone) {
-		// Then the search or the export is wrong, and a zero means nothing.
-		const reason = "the unchanged export does not hold each planted value"
-		s.gaps = append(s.gaps, "open values that stay: "+reason, "failed checks: "+reason)
-		return s, nil
-	}
-
 	if held, err = search.in(c.changed); err != nil {
 		return nil, err
 	}
 	s.changed = uniqueAnswers(s.values, held)
-	s.gaps = append(s.gaps, "failed checks: "+checksReason)
+
+	skipCommonWords := func(reason string) {
+		if len(texts) < len(entries) {
+			s.gaps = append(s.gaps, "common words: "+reason)
+		}
+	}
+	if c.onlyPlanted {
+		skipCommonWords("-only planted does not read the database")
+		s.skipChecks("-only planted does not run them")
+		s.stopWithoutPlanted()
+		return s, nil
+	}
+
+	// These signals stop the work, but not the removal of the containers.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	defer stop()
+	docker := newContainers(c)
+	defer func() { err = errors.Join(err, docker.remove(ctx)) }()
+	unchanged, changed, err := docker.readExports(ctx, c, places)
+	if ctx.Err() != nil {
+		return nil, context.Cause(ctx)
+	}
+	reason := ""
+	switch {
+	case err != nil:
+		reason = err.Error()
+	case unchanged.broken != "":
+		reason = "the unchanged export does not import: " + unchanged.broken
+	}
+	if reason != "" {
+		skipCommonWords(reason)
+		s.skipChecks(reason)
+		s.stopWithoutPlanted()
+		return s, nil
+	}
+
+	s.readCommonWords(unchanged, changed)
+	if s.stopWithoutPlanted() {
+		return s, nil
+	}
+	s.checks["import"] = checkImport(unchanged, changed)
+	if changed.broken != "" {
+		const reason = "the changed export does not import"
+		skipCommonWords(reason)
+		s.skipChecks(reason)
+		return s, nil
+	}
+	s.checks["structure"] = checkStructure(unchanged.tables, changed.tables)
+	s.checks["duplicate users"] = checkUsers(changed)
+	s.checks["harmless values"] = checkHarmless(harmlessValues, unchanged, changed)
+	s.skipChecks("sitecheck cannot start WordPress yet")
 	return s, nil
+}
+
+// stopWithoutPlanted tells if the unchanged export lacks a planted value.
+// Then the lists, the search, or the export is wrong, and a zero means
+// nothing. So all other numbers become not measured.
+func (s *summary) stopWithoutPlanted() bool {
+	if !slices.Contains(s.unchanged, gone) {
+		return false
+	}
+	for i, v := range s.values {
+		if v.Kind == unique && s.unchanged[i] == gone {
+			s.gaps = append(s.gaps, "planted values that stay: the unchanged export does not hold "+label(v.Name, s.places[i]))
+		}
+	}
+	const reason = "the unchanged export does not hold each planted value"
+	s.gaps = append(s.gaps, "open values that stay: "+reason)
+	s.stopped = true
+	s.changed = make([]answer, len(s.values))
+	s.checks = map[string]outcome{}
+	s.skipChecks(reason)
+	return true
 }
 
 // uniqueAnswers gives each unique value its answer of a search. A common

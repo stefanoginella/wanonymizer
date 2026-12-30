@@ -20,9 +20,12 @@ const (
 type summary struct {
 	export             string // the file name of the changed export
 	onlyPlanted        bool   // the exit code follows only the first count
+	stopped            bool   // nothing is known about the changed export
 	values             []entry
 	unchanged, changed []answer // by value
-	gaps               []string // what is not measured, and why
+	places             []spot   // by value: the place that the output names
+	gaps               []string // which count is not measured, and why
+	checks             map[string]outcome
 }
 
 // write prints the four numbers and the details, and returns the exit code.
@@ -34,22 +37,26 @@ func (s *summary) write(to io.Writer) (int, error) {
 	found, foundKnown := s.count(s.unchanged, all)
 	stay, stayKnown := s.count(s.changed, unmarked)
 	open, openKnown := s.count(s.changed, marked)
+	if s.stopped { // also when no value is of this kind
+		stayKnown, openKnown = false, false
+	}
+	checks, checksFailed, checksNotRun := s.checkResults()
 	lines := []string{
 		s.export,
 		"planted values found in the unchanged export: " +
 			number(fmt.Sprintf("%d of %d", found, len(s.values)), foundKnown),
 		"planted values that stay: " + number(fmt.Sprint(stay), stayKnown),
 		"open values that stay: " + number(fmt.Sprint(open), openKnown),
-		"failed checks: " + number("", false),
+		"failed checks: " + checks,
 	}
 	for i, v := range s.values {
 		if s.changed[i] == stays && v.Open == nil {
-			lines = append(lines, "stays: "+v.label())
+			lines = append(lines, "stays: "+label(v.Name, s.places[i]))
 		}
 	}
 	for i, v := range s.values {
 		if s.changed[i] == stays && v.Open != nil {
-			lines = append(lines, "open: "+v.label()+", until "+*v.Open)
+			lines = append(lines, "open: "+label(v.Name, s.places[i])+", until "+*v.Open)
 		}
 	}
 	for i, v := range s.values {
@@ -57,20 +64,62 @@ func (s *summary) write(to io.Writer) (int, error) {
 			lines = append(lines, "open mark can be removed: "+v.Name)
 		}
 	}
+	lines = append(lines, s.checkLines("failed", failed)...)
 	for _, gap := range s.gaps {
 		lines = append(lines, "not measured: "+gap)
 	}
+	lines = append(lines, s.checkLines("not measured", notRun)...)
 	if _, err := io.WriteString(to, strings.Join(lines, "\n")+"\n"); err != nil {
 		return 2, err
 	}
 
 	switch {
-	case !foundKnown || !stayKnown || !openKnown || !s.onlyPlanted:
+	case !foundKnown || !stayKnown || !openKnown || checksNotRun > 0 && !s.onlyPlanted:
 		return 2, nil
-	case stay > 0:
+	case stay > 0 || checksFailed > 0:
 		return 1, nil
 	}
 	return 0, nil
+}
+
+// checkResults returns the number of the failed checks as it is printed,
+// and how many checks failed and did not run.
+func (s *summary) checkResults() (text string, failures, gaps int) {
+	for _, name := range checkNames {
+		switch s.checks[name].state {
+		case failed:
+			failures++
+		case notRun:
+			gaps++
+		}
+	}
+	text = number(fmt.Sprint(failures), failures > 0 || gaps == 0)
+	if failures > 0 && gaps > 0 {
+		text += fmt.Sprintf(", not measured: %d", gaps)
+	}
+	return text, failures, gaps
+}
+
+// checkLines returns the details of all checks in this state. When no check
+// ran for the same reason, one line says so.
+func (s *summary) checkLines(kind string, in state) []string {
+	var lines []string
+	reasons := map[string]int{}
+	for _, name := range checkNames {
+		if s.checks[name].state != in {
+			continue
+		}
+		for _, reason := range s.checks[name].reasons {
+			lines = append(lines, kind+": "+name+": "+reason)
+			reasons[reason]++
+		}
+	}
+	for reason, checks := range reasons {
+		if checks == len(checkNames) {
+			return []string{kind + ": failed checks: " + reason}
+		}
+	}
+	return lines
 }
 
 // count returns how many of these values an export holds, and if that is

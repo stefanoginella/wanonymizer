@@ -35,9 +35,22 @@ const (
 	common = "common" // read from its places in the database
 )
 
-// label names an entry in the output. The value itself is never shown.
-func (e entry) label() string {
-	return fmt.Sprintf("%s (%s.%s)", e.Name, e.Places[0].Table, e.Places[0].Column)
+// A harmlessValue is one value of harmless.json. Its cell must keep it.
+type harmlessValue struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+	Place spot   `json:"place"`
+}
+
+// label names a value and one of its places in the output. The value itself
+// is never shown.
+func label(name string, p spot) string {
+	return fmt.Sprintf("%s (%s.%s)", name, p.Table, p.Column)
+}
+
+// key is the same text for the same cell.
+func (p spot) key() string {
+	return fmt.Sprintf("%s.%s %q", p.Table, p.Column, p.Where)
 }
 
 // readEntries reads both lists of planted values. It accepts no mistake,
@@ -50,6 +63,9 @@ func readEntries(site, build string) ([]entry, error) {
 		entries, err := readList[entry](path)
 		if err != nil {
 			return nil, err
+		}
+		if len(entries) == 0 {
+			return nil, fmt.Errorf("%s: the list holds no value", path)
 		}
 		for i, e := range entries {
 			mistake := e.mistake()
@@ -64,6 +80,28 @@ func readEntries(site, build string) ([]entry, error) {
 		all = append(all, entries...)
 	}
 	return all, nil
+}
+
+// readHarmless reads the list of the harmless values. It can be empty.
+func readHarmless(site string) ([]harmlessValue, error) {
+	path := filepath.Join(site, "harmless.json")
+	values, err := readList[harmlessValue](path)
+	if err != nil {
+		return nil, err
+	}
+	for i, v := range values {
+		mistake := v.Place.mistake()
+		switch {
+		case !validName.MatchString(v.Name):
+			mistake = "the name is missing or not valid"
+		case v.Value == "":
+			mistake = "the value is missing or empty"
+		}
+		if mistake != "" {
+			return nil, fmt.Errorf("%s: value %d: %s", path, i+1, mistake)
+		}
+	}
+	return values, nil
 }
 
 var (
@@ -140,9 +178,6 @@ func readList[T any](path string) ([]T, error) {
 		}
 		line := 1 + bytes.Count(text[:min(offset, int64(len(text)))], []byte("\n"))
 		return nil, fmt.Errorf("%s: near line %d: %s", path, line, reason)
-	}
-	if len(list.Values) == 0 {
-		return nil, fmt.Errorf("%s: the list holds no value", path)
 	}
 	return list.Values, nil
 }
