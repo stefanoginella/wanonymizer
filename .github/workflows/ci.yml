@@ -27,7 +27,7 @@ jobs:
     steps:
       # The checkout of a pull request is its merge into the base branch.
       # The script also needs the two parents of that merge.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 2
           persist-credentials: false
