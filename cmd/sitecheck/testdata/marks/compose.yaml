@@ -1,0 +1,12 @@
+# No test starts this. It is here so that a run without Docker fails
+# because of Docker, and not because of a missing file.
+services:
+  mysql:
+    image: mysql:8.4.13
+    networks: [copy]
+  wordpress:
+    image: wordpress:7.2.0-php8.3-apache
+    networks: [copy]
+networks:
+  copy:
+    internal: true
