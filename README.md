@@ -23,9 +23,10 @@ You need Go and `make`, and on Linux also a C compiler such as `gcc`. An
 older Go downloads the version that `go.mod` names by itself.
 
 ```sh
-make tools     # install the check tools into bin/, once
-make check     # format, vet, lint, tests, build, and the no-network check
-make snapshot  # test the release build, without publishing anything
+make tools      # install the check tools into bin/, once
+make check      # format, vet, lint, tests, build, and the no-network check
+make workflows  # check the GitHub Actions files
+make snapshot   # test the release build, without publishing anything
 ```
 
 ## License
