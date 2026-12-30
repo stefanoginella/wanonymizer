@@ -1,0 +1,24 @@
+# Weekly pull requests for new versions that are at least 7 days old. The
+# tools of scripts/install-tools.sh change by hand.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    # The commit messages start with "ci(deps): ".
+    commit-message:
+      prefix: ci
+      include: scope
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    # The commit messages start with "build(deps): ".
+    commit-message:
+      prefix: build
+      include: scope
