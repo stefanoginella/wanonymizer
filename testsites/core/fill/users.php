@@ -6,7 +6,7 @@
 
 require __DIR__ . '/common.php';
 
-foreach ( array( 'admin', 'zoe', 'rose', 'rose2', 'mail', 'japan', 'reset' ) as $person ) {
+foreach ( PERSONS as $person ) {
 	$first = planted( "user.$person.first_name" );
 	$last  = planted( "user.$person.last_name" );
 	$role  = unserialize( harmless( "role.$person" ), array( 'allowed_classes' => false ) );

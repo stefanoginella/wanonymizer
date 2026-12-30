@@ -2,7 +2,7 @@
 # Builds the core test site from nothing, three times: on MySQL, on
 # MariaDB, and on MariaDB with latin1 tables. It needs Docker, and the
 # network for the images. At the end, also after an error, it removes its
-# containers, networks, and volumes.
+# containers, networks, volumes, and temporary files.
 # Usage: testsites/core/build.sh
 set -eu
 
@@ -67,6 +67,18 @@ fill_site() {
 	wp eval-file /site/fill/forms.php "$admin_password"
 }
 
+# Writes the secrets that WordPress made itself, and the names of all that
+# the site stores. Each build has other secrets, but the same names.
+record_site() {
+	wp eval-file /site/record/secrets.php >"$new/secrets-$1.json"
+	if [ ! -e "$new/names.txt" ]; then
+		wp eval-file /site/record/names.php >"$new/names.txt"
+		return
+	fi
+	wp eval-file /site/record/names.php | diff "$new/names.txt" - >&2 ||
+		fail "the database of $1 has other names than the first build"
+}
+
 print_versions() {
 	wordpress=$(wp core version)
 	database=$(wp db query --skip-column-names "
@@ -83,6 +95,7 @@ build_site() {
 	start_containers
 	install_wordpress
 	fill_site
+	record_site "$1"
 	print_versions "$1"
 }
 
@@ -91,6 +104,7 @@ build_site() {
 clean_up() {
 	status=$?
 	trap '' HUP INT TERM
+	rm -rf "$new"
 	remove_containers || remove_containers || {
 		echo "build: cannot remove the containers of $project" >&2
 		status=1
@@ -104,6 +118,9 @@ CDPATH='' cd -- "$(dirname -- "$0")"
 # starts no container.
 use_build mysql
 compose pull --policy missing --ignore-buildable
+
+# The new files, with the names that they have in the folder of the site.
+new=$(mktemp -d "${TMPDIR:-/tmp}/core-site.XXXXXX")
 
 trap clean_up EXIT
 trap 'exit 129' HUP

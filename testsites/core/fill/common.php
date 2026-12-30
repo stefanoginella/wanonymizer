@@ -5,6 +5,9 @@
  * its value from there.
  */
 
+/** The users, by the ID that WordPress gives them. */
+const PERSONS = array( 1 => 'admin', 'zoe', 'rose', 'rose2', 'mail', 'japan', 'reset' );
+
 // The site has no mail server.
 add_filter( 'pre_wp_mail', '__return_true' );
 
