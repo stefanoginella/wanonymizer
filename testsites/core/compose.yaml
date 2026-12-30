@@ -1,0 +1,80 @@
+# The containers of the core test site. build.sh starts them to build the
+# site, and sitecheck starts them to run a copy. Each caller gives its own
+# project name and these two variables:
+#   SITE_SERVER   mysql or mariadb: the database that WordPress uses
+#   SITE_CHARSET  utf8mb4 or latin1: the character set of the site
+# All passwords here are made up.
+
+x-database: &database
+  MYSQL_DATABASE: wordpress
+  MYSQL_USER: wordpress
+  MYSQL_PASSWORD: local-site-word
+  MYSQL_ROOT_PASSWORD: local-root-word
+
+x-site: &site
+  SITE_SERVER: ${SITE_SERVER:?set it to mysql or mariadb}
+  SITE_CHARSET: ${SITE_CHARSET:?set it to utf8mb4 or latin1}
+
+services:
+  mysql:
+    image: mysql:8.4.13
+    environment: *database
+    networks: [copy]
+    healthcheck:
+      # Over TCP, because the server of the first setup has only a socket.
+      test: [CMD, mysqladmin, ping, --host=127.0.0.1, --silent]
+      interval: 2s
+      retries: 60
+
+  mariadb:
+    image: mariadb:11.8.10
+    environment: *database
+    networks: [copy]
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+      interval: 2s
+      retries: 60
+
+  wordpress:
+    image: wordpress:7.2.0-php8.3-apache
+    environment: *site
+    volumes:
+      - ./wp-config.php:/var/www/html/wp-config.php:ro
+    networks:
+      copy:
+        # The host name in the address of the site.
+        aliases: [core-site.test]
+    healthcheck:
+      # A plain file, because a page of WordPress can start its tasks.
+      test: [CMD, curl, --fail, --silent, --output, /dev/null, http://localhost/license.txt]
+      interval: 2s
+      retries: 60
+
+  # It only waits, and each wp command runs in it with "exec". Why: that is
+  # faster than a new container for each command.
+  wp-cli:
+    build: .
+    environment: *site
+    entrypoint: [sleep, infinity]
+    init: true
+    volumes_from: [wordpress]
+    networks: [copy]
+    depends_on:
+      wordpress:
+        condition: service_healthy
+
+  phpmyadmin:
+    image: phpmyadmin:5.2.3
+    environment:
+      PMA_HOST: ${SITE_SERVER}
+    networks: [copy]
+
+  adminer:
+    image: adminer:6.3.4
+    networks: [copy]
+
+networks:
+  # No way out to the internet, also for the build. Why: then no answer of
+  # wordpress.org, which changes each day, gets into the exports.
+  copy:
+    internal: true
