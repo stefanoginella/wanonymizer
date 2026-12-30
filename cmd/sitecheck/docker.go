@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -150,8 +151,11 @@ func explain(err error) error {
 		return errors.New("there is no docker command")
 	}
 	if exit := (*exec.ExitError)(nil); errors.As(err, &exit) {
-		text := strings.Join(strings.Fields(string(exit.Stderr)), " ")
-		return fmt.Errorf("docker ended with %s: %.300s", exit.ProcessState, cmp.Or(text, "no error text"))
+		text := []rune(strings.Join(strings.Fields(string(exit.Stderr)), " "))
+		if len(text) > 300 { // the cause is at the end
+			text = append([]rune("..."), text[len(text)-300:]...)
+		}
+		return fmt.Errorf("docker ended with %s: %s", exit.ProcessState, cmp.Or(string(text), "no error text"))
 	}
 	return err
 }
@@ -166,17 +170,24 @@ func (b brokenText) Error() string { return string(b) }
 // can hold a value, and MariaDB also prints the whole statement before it.
 var clientError = regexp.MustCompile(`(?m)^ERROR(?: (\d+) \(\w+\))?(?: at line (\d+))?:`)
 
+// commandsOff is the option that turns the commands of a client off. Why: a
+// line of an export, such as "\! <command>", could else run a program in the
+// container.
+var commandsOff = map[string]string{"mysql": "--skip-commands", "mariadb": "--sandbox"}
+
 // client gives SQL, such as an export, to the client of the database
-// server, and returns what it prints. The client runs in the container of
-// the server, with its default options.
-func (d *containers) client(ctx context.Context, database string, sql io.Reader) (string, error) {
+// server, and returns what it prints, also after an error in the SQL. The
+// client runs in the container of the server.
+func (d *containers) client(ctx context.Context, database string, sql io.Reader, options ...string) (string, error) {
 	// Without this last line, the client did not get or not run all of the
 	// text. A text that ends inside a statement gives an error here.
 	const end = "all statements ran"
 	input := io.MultiReader(sql, strings.NewReader("\nSELECT '"+end+"';\n"))
-	out, err := d.compose(ctx, input, "exec", "-T", d.server, "sh", "-c",
-		`MYSQL_PWD=$MYSQL_PASSWORD exec "$1" --user="$MYSQL_USER" --batch --skip-column-names "$2"`,
-		"sh", d.server, database)
+	out, err := d.compose(ctx, input, slices.Concat([]string{
+		"exec", "-T", d.server, "sh", "-c",
+		`MYSQL_PWD=$MYSQL_PASSWORD exec "$0" --user="$MYSQL_USER" --batch --skip-column-names "$@"`,
+		d.server, commandsOff[d.server],
+	}, options, []string{database})...)
 
 	if exit := (*exec.ExitError)(nil); errors.As(err, &exit) {
 		code, line := "", ""
@@ -189,16 +200,16 @@ func (d *containers) client(ctx context.Context, database string, sql io.Reader)
 			return "", fmt.Errorf("the database client in docker ended with %s, error %s",
 				exit.ProcessState, cmp.Or(code, "unknown"))
 		case code == "":
-			return "", brokenText("the client cannot read the text at line " + line)
+			return out, brokenText("the client cannot read the text at line " + line)
 		}
-		return "", brokenText("the statement at line " + line + " gives the error " + code)
+		return out, brokenText("the statement at line " + line + " gives the error " + code)
 	}
 	if err != nil {
 		return "", err
 	}
 	out, complete := strings.CutSuffix(out, end+"\n")
 	if !complete {
-		return "", brokenText("the client stopped before the end")
+		return out, brokenText("the client stopped before the end")
 	}
 	return out, nil
 }

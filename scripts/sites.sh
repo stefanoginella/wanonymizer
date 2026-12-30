@@ -2,8 +2,8 @@
 # Prints both counts of sitecheck for each export of a test site: the
 # planted values that stay, and the checks that fail in a WordPress copy.
 # It goes on after a red export, and fails at the end when one was red. It
-# needs Docker, and for the first run also the network. sitecheck removes
-# its containers itself, also after Ctrl-C.
+# needs Docker, and also the network when an image is not on this computer
+# yet. sitecheck removes its containers itself, also after Ctrl-C.
 # Usage: scripts/sites.sh <site folder>
 set -eu
 
@@ -37,11 +37,18 @@ trap 'exit 143' TERM
 go -C "$root" build -o "$work/sitecheck" ./cmd/sitecheck
 
 # All images first, so that a missing one stops the run at once. sitecheck
-# stops a download after some minutes, and this one has no limit. The two
-# variables change no image, but compose.yaml asks for them.
+# stops a download after some minutes, and this one has no limit. It starts
+# only these services, and wp-cli, which it builds. The two variables change
+# no image, but compose.yaml asks for them.
 SITE_SERVER=mysql SITE_CHARSET=utf8mb4 docker compose --progress quiet \
 	--project-name wanonymizer-sites --file "$site/compose.yaml" \
-	pull --policy missing --ignore-buildable
+	pull --policy missing mysql mariadb wordpress
+
+# The image that wp-cli is made from. Without it on this computer, each run
+# of sitecheck asks Docker Hub for it, and one refused request is enough for
+# a red run.
+base=$(sed -n 's/^FROM //p' "$site/Dockerfile")
+docker image inspect "$base" >/dev/null 2>&1 || docker pull --quiet "$base" >/dev/null
 
 red=
 for export in "$@"; do

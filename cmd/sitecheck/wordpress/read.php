@@ -5,6 +5,8 @@
  * person.
  */
 
+hide_own_fatal_errors();
+
 // The start of a table name in each of the two databases.
 define( 'UNCHANGED', $args[0] . '.' . $GLOBALS['wpdb']->prefix );
 define( 'CHANGED', DB_NAME . '.' . $GLOBALS['wpdb']->prefix );
@@ -32,16 +34,29 @@ function block_names( array $blocks, string $around = '' ): array {
 	return $names;
 }
 
-function check_blocks(): Finding {
-	$finding = new Finding();
-	foreach ( rows( 'SELECT ID, old.post_content old_content, new.post_content new_content FROM ' . UNCHANGED . 'posts old JOIN ' . CHANGED . 'posts new USING (ID) ORDER BY ID' ) as list( $id, $old, $new ) ) {
-		$names            = block_names( parse_blocks( $old ) );
-		$finding->looked += count( $names );
+/** Returns how many addresses in a text have this host, also as JSON. */
+function count_addresses( string $text, string $host ): int {
+	return preg_match_all( '~/\\\\?/' . preg_quote( $host, '~' ) . '(?!-|\.?\w)~i', $text );
+}
+
+/**
+ * Compares the texts of all posts, also of the menus and of the parts of the
+ * theme. The blocks are the first finding. The second one gets the addresses
+ * of the site: check_links opens only those that still have its host. An
+ * address of a person can change, but only its path when it is on the site.
+ */
+function check_texts( Finding $blocks, Finding $links ): void {
+	$host = wp_parse_url( home_url(), PHP_URL_HOST );
+	foreach ( each_row( 'SELECT ID, old.post_content, new.post_content FROM ' . UNCHANGED . 'posts old JOIN ' . CHANGED . 'posts new USING (ID) ORDER BY ID' ) as list( $id, $old, $new ) ) {
+		$names           = block_names( parse_blocks( $old ) );
+		$blocks->looked += count( $names );
 		if ( block_names( parse_blocks( $new ) ) !== $names ) {
-			$finding->problems[] = "posts $id: the names or the order of the blocks changed, or PHP cannot read their settings";
+			$blocks->problems[] = "posts $id: the names or the order of the blocks changed, or PHP cannot read their settings";
+		}
+		if ( count_addresses( $new, $host ) < count_addresses( $old, $host ) ) {
+			$links->problems[] = "posts $id: an address of the site is missing, or has another host";
 		}
 	}
-	return $finding;
 }
 
 /** Returns the title that WordPress makes from these parts. */
@@ -208,12 +223,15 @@ unlink( ABSPATH . $test );
 
 $pages   = visitor_pages();
 $answers = open_pages( array_map( fn( $page ) => $page[0], $pages ) );
+$blocks  = new Finding();
+$links   = check_links( $answers, array_slice( $args, 1 ) );
+check_texts( $blocks, $links );
 print_findings(
 	array(
 		'start'            => check_update(),
-		'blocks'           => check_blocks(),
+		'blocks'           => $blocks,
 		'pages'            => check_pages( $pages, $answers ),
-		'links and images' => check_links( $answers, array_slice( $args, 1 ) ),
+		'links and images' => $links,
 		'rest api'         => check_rest_api(),
 	)
 );

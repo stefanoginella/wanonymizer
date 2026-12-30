@@ -26,29 +26,42 @@ a dump yet. So `make sites` gives `sitecheck` the same file as the
 unchanged and as the changed export. Each planted value stays, and each
 one has an open mark, which is described below.
 
+In this file, each path with a folder starts in the main folder of the
+repository, and a file name without a folder is in `testsites/core/`. Where
+a path starts in another folder, the text says so.
+
 ## Commands
 
 Run these commands in the main folder of the repository. They need Docker
 with Compose 2.23.1 or newer.
 
-- `make sites` makes both counts for each file in `core/exports/`. An
-  export is red when one of its counts is not zero or has no result. The
-  command goes on after a red export, and fails at the end. It takes about
-  1 minute. `make sites SITE=<folder>` uses another site folder.
+- `make sites` makes both counts for each file in
+  `testsites/core/exports/`. An export is red when one of its counts is not
+  zero or has no result. The command goes on after a red export, and fails
+  at the end. It takes about 1 minute. `make sites SITE=<folder>` uses
+  another site folder. See [What a site folder
+  needs](#what-a-site-folder-needs).
 - `make sites-test` runs all tests of `sitecheck`, also those that need
-  Docker. It takes about 2 minutes.
+  Docker. It takes about 3 minutes.
 - `make sites-build` builds the site again and replaces the exports. It
   takes about 1 minute. See [Build the site again](#build-the-site-again).
 
 GitHub runs `make sites` and `make sites-test` in the check `test sites`.
 
 On a new computer, run `make sites` first. It downloads the Docker images
-one time. The tests start several copies at the same time, and each one
-would try to download them.
+that `sitecheck` starts. The tests start several copies at the same time,
+and each one would try to download them.
 
-The first run also needs the network to add a package to the image of
-WP-CLI, the command-line tool of WordPress. The WordPress sites
-themselves never have a way out to the internet.
+These commands need the internet:
+
+- `make sites` and `make sites-build`: only when an image is not on this
+  computer yet. The first run also adds a package to the image of WP-CLI,
+  the command-line tool of WordPress.
+- `make sites-test`: at each run, because two tests ask Docker Hub for an
+  image that does not exist. The first run also downloads the images of
+  phpMyAdmin and Adminer, which `make sites` does not need.
+
+The WordPress sites themselves never have a way out to the internet.
 
 After a change of `scripts/sites.sh`, run `make sites-test`. `make check`
 is not enough: `go test` does not see that this script changed, and can
@@ -64,7 +77,7 @@ planted values found in the unchanged export: 158 of 158
 planted values that stay: 1
 open values that stay: 156
 failed checks: 1
-stays: setting.delivery_email (options.option_value)
+stays: setting.shop_owner (options.option_value)
 open: user.admin.email (users.user_email), until M-005
 open mark can be removed: user.rose2.nickname
 failed: harmless values: report.amount (options.option_value) is changed or missing
@@ -75,7 +88,8 @@ file name of the changed export. Then come four numbers:
 
 1. **Planted values found in the unchanged export.** Both numbers must be
    the same. If not, a list or the search is wrong, and a zero below would
-   mean nothing. So the other three numbers are then `not measured`.
+   mean nothing. So the other three numbers are then `not measured`. They
+   are also `not measured` when this one is, for example without Docker.
 2. **Planted values that stay.** This is the first count. It has only the
    values without an open mark.
 3. **Open values that stay.** No finished part of wanonymizer removes
@@ -84,37 +98,76 @@ file name of the changed export. Then come four numbers:
 
 A number that is not known is `not measured`, never 0. When some checks
 failed and others have no result, the fourth line gives both numbers, such
-as `failed checks: 2, not measured: 3`.
+as `failed checks: 2, not measured: 3`. A check can be in both: it found a
+problem, and it could not look at everything.
 
 The lines after the numbers give the details. They show the name of a
 value and one of its places, as `table.column` without the prefix `wp_`,
 but never the value itself.
+
+The place does not always say where the value stays. For a common word, it
+is a place that still holds the word. For a unique value, it is only the
+first place of the list: the search reads the file and does not know in
+which table it is. So this place can be clean, and the value stays in
+another one. Then look at the other places in the list, or search the
+value in the export. Both kinds are described in
+[Planted values](#planted-values).
 
 - `stays`: this value must be gone, but the export still holds it.
 - `open`: this value stays too, and the named milestone will remove it.
 - `open mark can be removed`: this value is gone, so its mark is no longer
   needed.
 - `failed`: this check failed, with the reason.
-- `not measured`: this count or check has no result, with the reason.
+- `not measured`: this count or check has no result, or only a part of
+  it, with the reason.
 
 The `open:` lines make the output long. `make sites | grep -v '^open: '`
-leaves them out. The exit code is then that of `grep`, so read the last
-line. It says that both counts are zero, or it names each red export.
+leaves them out. The exit code is then that of `grep`, so read the line at
+the end that starts with `sites:`. It says that both counts are zero, or it
+names each red export. After a red run, `make` prints one more line, with
+its own error.
 
 ### Exit codes
 
 - 0: no value without an open mark stays, and no check failed.
 - 1: a value without an open mark stays, or a check failed.
-- 2: the call is wrong, or something is not measured. This is also the
-  exit code when another check failed.
+- 2: something is not measured. This is also the exit code when another
+  check failed. Two more cases have this exit code, and an error text:
+  - The call is wrong, or `sitecheck` cannot read a list or an export. Then
+    it prints no report.
+  - `sitecheck` could not remove its containers. Then the report is
+    complete, and its counts are right.
 
 `make sites` ends with an error when one export does not have the exit
 code 0, or when the folder holds no export.
 
+### Containers that are left
+
+`sitecheck` and `make sites-build` remove their containers at the end, also
+after an error or Ctrl-C. They cannot do that when the system kills them,
+for example with `kill -9`. The containers of `sitecheck` then keep
+running, with both exports in their database. This command lists them:
+
+```sh
+docker compose ls --all --filter name=wanonymizer-
+```
+
+A name that starts with `wanonymizer-check-` belongs to `sitecheck`, and
+one with `wanonymizer-core-build-` to the build. When no such command runs
+any more, remove each of them with its data:
+
+```sh
+docker compose --project-name <name> down --volumes --rmi local
+```
+
 ### The checks
 
 - `import`: the database server reads the export without an error, up to
-  the end.
+  the end, and stores each value as it is. When a value is too long for its
+  column or wrong for it, the server stores only a part of it or another
+  value, and gives only a warning. `sitecheck` turns off the commands of
+  the database client, such as `\!` for a shell command. An export that
+  holds one does not import.
 - `structure`: each table has the same columns, keys, engine, and
   character set as before.
 - `duplicate users`: no two users have the same login, email, or
@@ -124,10 +177,10 @@ code 0, or when the folder holds no export.
   page, the search, and the feed are complete, and have the expected title
   and no PHP error.
 - `links and images`: the links and images of the site on these pages
-  open. An image that is named after a person is left out: wanonymizer
-  changes a dump and no files, so the new name has no file. `sitecheck`
-  knows such an image by a place in `planted.json` with the meta key
-  `_wp_attached_file`.
+  open, and the text of each post still has all addresses of the site. An
+  image that is named after a person is left out: wanonymizer changes a
+  dump and no files, so the new name has no file. `sitecheck` knows such an
+  image by a place in `planted.json` with the meta key `_wp_attached_file`.
 - `login`: the administrator can sign in with a new password that WP-CLI
   has set.
 - `admin pages`: seven admin pages open, such as the dashboard and the
@@ -135,10 +188,14 @@ code 0, or when the folder holds no export.
 - `rest api`: the REST API returns each published post.
 - `writing`: WordPress can create a post, a user, and a comment.
 - `readable values`: PHP can read each serialized and each JSON value that
-  it could read before.
+  it could read before. In a table without a primary key, nothing tells
+  which rows belong together. So such a table is not measured when it still
+  has rows.
 - `blocks`: each post has the same blocks in the same order.
 - `php log`: PHP has written no error and no warning. Only the messages
-  about the missing network are left out.
+  about the missing network are left out. When `sitecheck` itself cannot
+  read the data, for example because one value is larger than the memory of
+  PHP, the check that needs them is `not measured`.
 - `harmless values`: each value of `harmless.json` is still in its place.
 
 ### Check a single export
@@ -164,7 +221,8 @@ follows only the first count.
 
 ## The files of the core site
 
-These files are written by hand:
+All paths in this section start in `testsites/core/`. These files are
+written by hand:
 
 - `planted.json`: the planted values.
 - `harmless.json`: the harmless values, which must stay.
@@ -174,19 +232,46 @@ These files are written by hand:
 - `build.sh`: the script of `make sites-build`.
 - `fill/`: PHP files that put the values of both lists into the site.
 - `record/`: PHP files that write `secrets-<build>.json` and `names.txt`.
-- `web-export.php` and `form.php`: they use the export forms of phpMyAdmin
-  and Adminer as a person with a browser does.
+- `web-export.php`: uses the export forms of phpMyAdmin and Adminer as a
+  person with a browser does.
+- `form.php`: reads the forms of WordPress, phpMyAdmin, and Adminer.
 
 `make sites-build` writes these files. Do not edit them:
 
-- `exports/<build>-<tool>.sql.gz`: the eight exports. The tools are
-  mysqldump, mariadb-dump, `wp db export`, phpMyAdmin, and Adminer.
+- `exports/<build>-<tool>.sql.gz`: the eight exports. In a file name,
+  `wp-cli` stands for the command `wp db export`. These tools export each
+  build:
+  - `mysql`: mysqldump, phpMyAdmin, and Adminer
+  - `mariadb`: mariadb-dump, `wp db export`, phpMyAdmin, and Adminer
+  - `latin1`: phpMyAdmin
 - `secrets-<build>.json`: the planted values that WordPress makes itself,
   such as password hashes and keys. Each build has other ones. They belong
   to sites that no longer exist, so they are no real secrets.
 - `names.txt`: the names of all tables, columns, options, meta keys,
   comment types, and post types of the site.
 - `uploads/`: the images of the site.
+
+### What a site folder needs
+
+`make sites SITE=<folder>` and `sitecheck` also work with another folder.
+Without one of these, a run stops, or some checks are not measured:
+
+- The files that this section names. `sitecheck` does not use `build.sh`,
+  `fill/`, `record/`, `web-export.php`, `form.php`, and `names.txt`.
+- In `compose.yaml`, the services `mysql`, `mariadb`, `wordpress`, and
+  `wp-cli`. The last one is built from the `Dockerfile` and shares the
+  folder of WordPress. `sitecheck` sets the variables `SITE_SERVER` and
+  `SITE_CHARSET`.
+- The database has the name `wordpress`. The database servers have the
+  variables `MYSQL_USER`, `MYSQL_PASSWORD`, and `MYSQL_ROOT_PASSWORD`. The
+  table prefix is `wp_`.
+- `wordpress` and `wp-cli` have only one network, and it has the line
+  `internal: true`. Why: `sitecheck` looks for a way out to the internet
+  only from `wordpress`. In this network, `wordpress` has the host name of
+  the site.
+- In the unchanged export, a published post with an approved comment, and a
+  published page. Without them, five checks are not measured: `start`,
+  `pages`, `links and images`, `rest api`, and `blocks`.
 
 ## The lists
 
@@ -211,7 +296,9 @@ An entry of `planted.json` looks like this. The files
 - `name`: the output shows this name. It has lowercase letters, digits,
   `_`, and `-`, in parts with a dot between them. Each name is used only
   once.
-- `value`: the text as a person reads it, without any escapes.
+- `value`: the text as a person reads it, without any escapes of HTML,
+  SQL, or URLs. Only JSON itself still needs its escapes, such as `\"` for
+  a double quote and `\\` for a backslash.
 - `product`: `wordpress`, or later the plugin that stores the value.
 - `kind`: `unique` or `common`, see below.
 - `open`: the milestone that will remove the value. Leave this field out
@@ -232,6 +319,30 @@ in hex or base64, or with accents that are stored as separate characters.
 `sitecheck` does not compare the places of a unique value with the
 database. A wrong place only gives a wrong place in the output.
 
+`sitecheck` also does not know that a hash belongs to a value. WordPress
+puts the MD5 of some values into names and keys, and one guess is enough to
+confirm an email. So such a hash is a planted value of its own:
+
+- `setting.cron_hash` is the key of the scheduled task with the email
+  `setting.cron_email`. WordPress makes it from the serialized settings of
+  the task. When the email changes, put the result of this command into the
+  list:
+
+  ```sh
+  email=weekly.report@example.net
+  printf 'a:1:{i:0;s:%d:"%s";}' "${#email}" "$email" | openssl md5
+  ```
+
+- `user.admin.location.ip_hash` is a part of two option names. When
+  `user.admin.location.ip` changes, put the result of this command into the
+  list, also into the places that name these options:
+
+  ```sh
+  printf '%s' 192.0.2.0 | openssl md5
+  ```
+
+A test compares both hashes with their values.
+
 A `common` value is a word that harmless texts can hold too, such as a
 first name that is also the name of a flower. `sitecheck` reads it only in
 its places, after the import, as a whole word in any letter case. So each
@@ -250,7 +361,14 @@ use the last milestone that one of the places needs:
   number in a text, or an email in a setting of an unknown plugin.
 
 The milestone that removes a value also removes its mark. From then on,
-the run is red when the value stays.
+the run is red when the value stays. The mark is in one of two files:
+
+- For a value of `planted.json`, delete the line `open` there.
+- The marks of the recorded secrets come from
+  `testsites/core/record/secrets.php`. Write `null` there in place of the
+  milestone, such as `'M-003'`, and run `make sites-build`. When you only
+  delete the line in `secrets-<build>.json`, the next build writes it
+  again, and a secret that stays is no longer red.
 
 ### Harmless values
 
@@ -269,6 +387,12 @@ stay: amounts, image names, roles, and settings. An entry of
 The cell must hold the value, byte for byte. When the unchanged cell holds
 nothing else, the changed cell must not hold anything else either.
 
+WordPress stores some of these values in several places, such as the name
+of the theme or of an image. Each place needs its own entry: a tool can
+change one of them and not the others. A value that is different after each
+build cannot be in this list, such as the time of the last login. When the
+list holds no value, the check is `not measured`.
+
 ## Add a planted value
 
 1. Make up a value. Never use data of a real person or a real secret.
@@ -279,12 +403,12 @@ nothing else, the changed cell must not hold anything else either.
      numbers that are reserved for fiction.
    - A made-up key must not have the exact form of a real one. GitHub can
      refuse a push that holds such a key.
-2. Add an entry to `core/planted.json`, such as the one above.
-3. Put the value into the site in one of the files in `core/fill/`, with a
-   function of WordPress and never as an SQL row. Why: WordPress then
-   stores it as on a real site. `planted()` reads the value from the list
-   by its name. For the entry above, this line goes into
-   `core/fill/settings.php`:
+2. Add an entry to `testsites/core/planted.json`, such as the one above.
+3. Put the value into the site in one of the files in
+   `testsites/core/fill/`, with a function of WordPress and never as an SQL
+   row. Why: WordPress then stores it as on a real site. `planted()` reads
+   the value from the list by its name. For the entry above, this line goes
+   into `testsites/core/fill/settings.php`:
 
    ```php
    update_option( 'delivery_contact', planted( 'setting.delivery_email' ) );
@@ -293,19 +417,22 @@ nothing else, the changed cell must not hold anything else either.
 4. Run `make sites-build`, and then `git diff testsites/core/names.txt`.
    For this example, the only new line is `option: delivery_contact`.
 5. Run `make sites`. Each export must hold one planted value more than
-   before, and both counts must be zero. Before the build, this command is
-   red, because the old exports do not hold the new value.
+   before, and both counts must be zero. The number of open values also
+   grows by one, because the entry has an open mark. Before the build, this
+   command is red, because the old exports do not hold the new value.
 6. Run `make sites-test` and `make check`.
-7. Commit the list, the file in `fill/`, and all files that the build
-   replaced, in one commit.
+7. Commit the list, the file in `testsites/core/fill/`, all files that the
+   build replaced, and each test in `cmd/sitecheck/` that needed a change,
+   in one commit.
 
-The lists name users, posts, and comments by their IDs, so the IDs of the
-old ones must stay the same. Add a new user or a new comment after the
-others. Give a new post a free ID below 10: 5 to 9 are free now. Why: after
-a higher ID, WordPress would give other IDs to the posts that follow.
+The lists name users, posts, comments, terms, and one link by their IDs,
+so the IDs of the old ones must stay the same. Add a new user, comment,
+term, or link after the others. Give a new post a free ID below 10: 5 to 9
+are free now. Why: after a higher ID, WordPress would give other IDs to the
+posts that follow.
 
 A harmless value needs the same steps. Its entry goes into
-`core/harmless.json`, and `harmless()` reads it:
+`testsites/core/harmless.json`, and `harmless()` reads it:
 
 ```php
 update_option( 'delivery_days', harmless( 'setting.delivery_days' ) );
@@ -313,9 +440,12 @@ update_option( 'delivery_days', harmless( 'setting.delivery_days' ) );
 
 ## Build the site again
 
-Run `make sites-build` after a change of a list, of a file in `fill/` or
-`record/`, of `build.sh`, or of a version in `compose.yaml` or
-`Dockerfile`. Commit the result together with that change.
+Run `make sites-build` after a change of any file of the core site that is
+written by hand: a list, a file in `testsites/core/fill/` or
+`testsites/core/record/`, `build.sh`, `wp-config.php`, `web-export.php`,
+`form.php`, `compose.yaml`, or `Dockerfile`. Commit the result together
+with that change. A new entry in `harmless.json` for a value that the site
+already has needs no build.
 
 The script builds all three sites from nothing. It replaces the eight
 exports, the three files `secrets-<build>.json`, `names.txt`, and
@@ -333,22 +463,27 @@ version can store personal data in a new place. The aim is to find each
 new place and to plant a value there.
 
 Dependabot looks each week for new versions of the images in
-`core/compose.yaml`: WordPress, MySQL, MariaDB, phpMyAdmin, and Adminer.
-It proposes a version when it is at least 7 days old. MySQL stays on 8.4,
-MariaDB on 11.8, and WordPress on PHP 8.3.
+`testsites/core/compose.yaml`: WordPress, MySQL, MariaDB, phpMyAdmin, and
+Adminer. It proposes a version when it is at least 7 days old, and puts all
+of them into one pull request. MySQL stays on 8.4, MariaDB on 11.8, and
+WordPress on PHP 8.3.
 
-A pull request of Dependabot changes only the version. The exports still
-come from the old version until someone runs `make sites-build`. Until
+**Work on the branch of that pull request**, and add your commit there.
+Without a pull request of Dependabot, make a new branch.
+
+A pull request of Dependabot changes only the versions. The exports still
+come from the old versions until someone runs `make sites-build`. Until
 then:
 
 - The check `test sites` can be red, for example because WordPress asks
   for a database update.
-- A green check is not enough. `make sites` does not start phpMyAdmin and
-  Adminer, so it does not test their new versions.
+- A green check is not enough, because it measures the old exports. One
+  test builds the site with the new versions, but nothing measures the
+  exports of that build.
 
-Dependabot does not propose the image of WP-CLI in `core/Dockerfile`: it
-cannot compare version names such as `cli-3.0.1-php8.3`. This image is
-updated by hand, in step 3.
+Dependabot does not propose the image of WP-CLI in
+`testsites/core/Dockerfile`: it cannot compare version names such as
+`cli-3.0.1-php8.3`. This image is updated by hand, in step 3.
 
 1. **Find the two versions.** The new one is in the pull request of
    Dependabot. The old one is the version that made the committed exports.
@@ -384,22 +519,61 @@ updated by hand, in step 3.
    comments, posts, users, or terms is new, changed, or gone:
 
    ```sh
-   writes='(add|update|set|insert|new|create|register)_[a-z_]*(option|transient|meta|metadata|post|comment|user|term|attachment|link|theme_mod|post_type|setting)\(|schedule_[a-z_]*event\(|wpdb->(insert|update|replace|query)\('
+   writes='(add|update|set|insert|new|create|register)_[a-z_]*(option|transient|meta|metadata|metadata_by_mid|post|comment|user|terms?|attachment|link|menu_item|password|theme_mod|post_type|setting)\(|schedule_[a-z_]*event\(|wpdb->(insert|update|replace|query)\('
    git -C .specstral/.local/tmp/wordpress diff -G"$writes" --name-only \
      7.1.0 7.2.0 -- 'src/*.php'
    ```
 
    Read the changes of each of these files, and write down each new place
-   in the database that can hold personal data or a secret. The search
-   does not find a new field in a value that WordPress already stored
-   before, such as a login session, when the call itself did not change.
-   So also look at the changes of the code that makes the values of
-   `planted.json`. Delete the folder `.specstral/.local/tmp/wordpress` at
-   the end.
+   in the database that can hold personal data or a secret.
+
+   The search does not find a new field in a value that WordPress already
+   stored before, when the call itself did not change. No other step shows
+   such a field. These values of `planted.json` and `secrets-<build>.json`
+   have fields, and these files of WordPress make them:
+
+   | Value in the database | File in the folder `src/` of WordPress |
+   |---|---|
+   | `session_tokens` | `wp-includes/class-wp-session-tokens.php` |
+   | `_application_passwords` | `wp-includes/class-wp-application-passwords.php` |
+   | `recovery_keys` | `wp-includes/class-wp-recovery-mode-key-service.php` |
+   | `_new_email` | `wp-includes/user.php` |
+   | `adminhash` | `wp-admin/includes/misc.php` |
+   | `community-events-location`, and the stored events | `wp-admin/includes/class-wp-community-events.php` |
+   | `_wp_attachment_metadata` | `wp-admin/includes/image.php`, `wp-includes/media.php` |
+   | `_export_data_raw` | `wp-admin/includes/privacy-tools.php`, and `user.php`, `comment.php`, and `media.php` in `wp-includes/` |
+   | `ftp_credentials` | `wp-admin/includes/file.php` |
+   | `widget_text`, `widget_block`, `widget_rss` | `wp-includes/class-wp-widget.php`, `wp-includes/widgets/` |
+   | `cron` | `wp-includes/cron.php` |
+   | `footnotes` | `wp-includes/blocks.php` |
+   | the menu as blocks | `wp-includes/class-wp-classic-to-block-menu-converter.php` |
+
+   Read the changes of all these files, and look for a new field in a list
+   that WordPress stores:
+
+   ```sh
+   git -C .specstral/.local/tmp/wordpress diff 7.1.0 7.2.0 -- \
+     src/wp-includes/class-wp-session-tokens.php \
+     src/wp-includes/class-wp-application-passwords.php \
+     src/wp-includes/class-wp-recovery-mode-key-service.php \
+     src/wp-includes/class-wp-classic-to-block-menu-converter.php \
+     src/wp-includes/class-wp-widget.php src/wp-includes/widgets \
+     src/wp-includes/user.php src/wp-includes/comment.php \
+     src/wp-includes/media.php src/wp-includes/cron.php \
+     src/wp-includes/blocks.php src/wp-admin/includes/image.php \
+     src/wp-admin/includes/misc.php src/wp-admin/includes/file.php \
+     src/wp-admin/includes/privacy-tools.php \
+     src/wp-admin/includes/class-wp-community-events.php
+   ```
+
+   When `testsites/core/record/secrets.php` or a file in
+   `testsites/core/fill/` stores a new value with fields, add its file to
+   this step. Delete the folder `.specstral/.local/tmp/wordpress` at the
+   end.
 
 3. **Change the versions.** Put the new version of WordPress into
-   `core/compose.yaml`, if Dependabot has not done it. Then look for a new
-   image of WP-CLI, in the
+   `testsites/core/compose.yaml`, if Dependabot has not done it. Then look
+   for a new image of WP-CLI, in the
    [tags on Docker Hub](https://hub.docker.com/_/wordpress/tags?name=cli-)
    or with this command:
 
@@ -410,7 +584,7 @@ updated by hand, in step 3.
 
    Take the highest version with all three numbers and with the PHP
    version of the WordPress image, such as `cli-3.0.1-php8.3`. Put it into
-   the line `FROM` of `core/Dockerfile`.
+   the line `FROM` of `testsites/core/Dockerfile`.
 
 4. **Build the site again**, and read the new names:
 
@@ -428,21 +602,22 @@ updated by hand, in step 3.
    features that the site does not use.
    - It can hold personal data or a secret: plant a value there, as in
      [Add a planted value](#add-a-planted-value). When the site does not
-     use the feature yet, a file in `fill/` must use it. Add a rule for the
-     place too, as soon as wanonymizer has rules (M-004).
+     use the feature yet, a file in `testsites/core/fill/` must use it. Add
+     a rule for the place too, as soon as wanonymizer has rules (M-004).
    - It holds a harmless value that looks like personal data: add a
      harmless value.
    - Else: do nothing. Name the place in the commit message, and say why
      it needs no value.
 
 6. **Check the result.** Run `make sites-build` again when a list or a
-   file in `fill/` has changed. Then run `make sites`, `make sites-test`,
-   and `make check`.
+   file in `testsites/core/fill/` has changed. Then run `make sites`,
+   `make sites-test`, and `make check`.
 
-7. **Commit** the versions, the lists, the files in `fill/`, and all files
-   that the build replaced, in one commit.
+7. **Commit** the versions, the lists, the files in `testsites/core/fill/`,
+   all files that the build replaced, and what you had to change in
+   `cmd/sitecheck/`, in one commit on the same branch.
 
-For a new version of a database server, phpMyAdmin, or Adminer, run
+For a new version of a database server, phpMyAdmin, or Adminer alone, run
 `make sites-build`, `make sites`, and `make sites-test`, and commit the
 new files. `names.txt` should not change.
 
@@ -452,22 +627,41 @@ new files. `names.txt` should not change.
   the first IDs, for its first post and pages. When a new version takes
   more of them, the build stops with `a new row has the ID ... and not
   ...`, or `make sites` says that the unchanged export has no row for a
-  value or does not hold it. Change the IDs in `fill/` and in both lists.
+  value or does not hold it. Change the IDs in `testsites/core/fill/`, in
+  both lists, and in the tests in `cmd/sitecheck/` that name a row by its
+  ID.
+- **The roles.** The entry `role.definitions` of `harmless.json` holds the
+  whole option `wp_user_roles`. When a new version adds a right to a role,
+  `make sites` says that this value is changed or missing, also in the
+  unchanged export. Then put the new text of the option into the entry.
 - **The default theme.** The site uses the default theme of its WordPress
-  version. `fill/design.php` and the entry `setting.theme` of
-  `harmless.json` hold its name. With another default theme, the build
-  stops with `the header of the theme has no menu, or more than one`.
-- **Texts and pages of WordPress that `sitecheck` knows.** These are the
-  messages about the missing network (`wordpress.go`), the title of the
-  search page (`wordpress/read.php`), and the addresses of the admin pages
-  (`wordpress/admin.php`), all in `cmd/sitecheck/`. When WordPress changes
-  one of them, a check fails on a good export. Then correct `sitecheck`.
+  version. `testsites/core/fill/design.php` and the entries of
+  `harmless.json` that start with `setting.theme` and `theme.` hold its
+  name. With another default theme, the build stops with `the header of the
+  theme has no menu, or more than one`.
+- **Texts and pages of WordPress that `sitecheck` knows.** When WordPress
+  changes one of them, a check fails on a good export. Then correct
+  `sitecheck`. They are in these files:
+  - `cmd/sitecheck/wordpress.go`: the messages about the missing network
+  - `cmd/sitecheck/wordpress/read.php`: the title of the search page, and
+    the HTML ID of a comment, such as `comment-2`
+  - `cmd/sitecheck/wordpress/common.php`: the class `wp-die-message` of the
+    error page
+  - `cmd/sitecheck/wordpress/admin.php`: the addresses of the admin pages,
+    and the classes of their `body`
+- **Forms and texts of the export tools.** `web-export.php` finds the forms
+  of phpMyAdmin and Adminer by the names of their fields, such as
+  `pma_username`. `build.sh` knows the last line of each export, and how an
+  error in an export looks. When a new version changes one of them, the
+  build stops, and the old files stay. `sitecheck` also compares the last
+  lines of the two exports.
 - **Tests that change an export.** Some tests in `cmd/sitecheck/` look for
   an exact text in an export, such as the definition of a column or a key.
   When it is no longer there, the test stops and names the text.
 - **Versions in the tests.** No test expects a version of WordPress,
-  WP-CLI, phpMyAdmin, or Adminer. `exports_test.go` expects MySQL 8.4 and
-  MariaDB 11.8 at the start of the exports, with any last number. So a
-  step to another series of MySQL or MariaDB needs a change there. The
-  versions in `cmd/sitecheck/testdata/` belong to small made-up dumps and
+  WP-CLI, phpMyAdmin, or Adminer. `cmd/sitecheck/exports_test.go` expects
+  MySQL 8.4 and MariaDB 11.8 at the start of the exports, with any last
+  number. So a step to another series of MySQL or MariaDB needs a change
+  there. The versions in `cmd/sitecheck/testdata/` and in
+  `cmd/sitecheck/written_forms_test.go` belong to small made-up dumps and
   to a `compose.yaml` that no test starts. They can stay as they are.

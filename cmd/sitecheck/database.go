@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,8 +21,9 @@ const prefix = "wp_"
 
 // An imported is what a database holds after the import of an export.
 type imported struct {
-	broken   string // why the export does not import; then the rest is empty
-	lastLine string // of the export
+	broken   string   // why the export does not import; then only cut has a value
+	cut      []string // the values that the server did not store as they are
+	lastLine string   // of the export
 	tables   structure
 	cells    map[string][]string // by spot.key; a place without a row has none
 	users    int
@@ -61,14 +63,18 @@ func (d *containers) readExport(ctx context.Context, database, path string, plac
 	}
 	defer file.Close() //nolint:errcheck // the file was only read
 	var end tail
-	if _, err := d.client(ctx, database, io.TeeReader(text, &end)); err != nil {
-		if broken := brokenText(""); errors.As(err, &broken) {
-			return imported{broken: broken.Error()}, nil
+	out, err := d.client(ctx, database, io.TeeReader(text, &end), "--show-warnings")
+	i := imported{cut: cutValues(out)}
+	if err != nil {
+		broken := brokenText("")
+		if !errors.As(err, &broken) {
+			return imported{}, err
 		}
-		return imported{}, err
+		i.broken = broken.Error()
+		return i, nil
 	}
 
-	i := imported{lastLine: end.lastLine()}
+	i.lastLine = end.lastLine()
 	if i.tables, err = d.readStructure(ctx, database); err != nil {
 		return imported{}, err
 	}
@@ -76,6 +82,29 @@ func (d *containers) readExport(ctx context.Context, database, path string, plac
 		return imported{broken: "it makes no table"}, nil
 	}
 	return i, d.readRows(ctx, database, places, &i)
+}
+
+// cutWarning is a warning about a value that does not fit into its column,
+// or that is wrong for it: a NULL, a number out of range, a value that is
+// too long, or a text with a wrong character. The exports turn the strict
+// SQL mode off, so the server then stores a part of the value, or another
+// one. The text of a warning can repeat the value, so only its number and
+// the column are used. MariaDB also names the table in some of them.
+var cutWarning = regexp.MustCompile(
+	"(?m)^Warning \\(Code (1048|1264|1265|1366)\\): .*?" +
+		"(?:[Cc]olumn ['`](?:\\w+`\\.`\\w+`\\.`)?(\\w+)['`] (?:at row \\d+|cannot be null))?$")
+
+// cutValues reads the warnings of the client.
+func cutValues(output string) []string {
+	counts := map[string]int{}
+	for _, warning := range cutWarning.FindAllStringSubmatch(output, -1) {
+		place := "a column"
+		if warning[2] != "" {
+			place = "the column " + warning[2]
+		}
+		counts["the server cuts or changes a value of "+place+", with the warning "+warning[1]]++
+	}
+	return counted(counts)
 }
 
 // A tail keeps the end of a text.

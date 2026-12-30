@@ -28,6 +28,13 @@ type summary struct {
 	checks             map[string]outcome
 }
 
+// The names of the counts in the output.
+const (
+	foundCount = "planted values found in the unchanged export"
+	stayCount  = "planted values that stay"
+	openCount  = "open values that stay"
+)
+
 // write prints the four numbers and the details, and returns the exit code.
 func (s *summary) write(to io.Writer) (int, error) {
 	all := func(entry) bool { return true }
@@ -37,16 +44,17 @@ func (s *summary) write(to io.Writer) (int, error) {
 	found, foundKnown := s.count(s.unchanged, all)
 	stay, stayKnown := s.count(s.changed, unmarked)
 	open, openKnown := s.count(s.changed, marked)
-	if s.stopped { // also when no value is of this kind
+	// Only a complete unchanged export gives the next two numbers a meaning,
+	// also when no value is of this kind.
+	if s.stopped || !foundKnown {
 		stayKnown, openKnown = false, false
 	}
 	checks, checksFailed, checksNotRun := s.checkResults()
 	lines := []string{
 		s.export,
-		"planted values found in the unchanged export: " +
-			number(fmt.Sprintf("%d of %d", found, len(s.values)), foundKnown),
-		"planted values that stay: " + number(fmt.Sprint(stay), stayKnown),
-		"open values that stay: " + number(fmt.Sprint(open), openKnown),
+		foundCount + ": " + number(fmt.Sprintf("%d of %d", found, len(s.values)), foundKnown),
+		stayCount + ": " + number(fmt.Sprint(stay), stayKnown),
+		openCount + ": " + number(fmt.Sprint(open), openKnown),
 		"failed checks: " + checks,
 	}
 	for i, v := range s.values {
@@ -83,13 +91,14 @@ func (s *summary) write(to io.Writer) (int, error) {
 }
 
 // checkResults returns the number of the failed checks as it is printed,
-// and how many checks failed and did not run.
+// how many checks failed, and how many have no complete result.
 func (s *summary) checkResults() (text string, failures, gaps int) {
 	for _, name := range checkNames {
-		switch s.checks[name].state {
-		case failed:
+		result := s.checks[name]
+		if result.state == failed {
 			failures++
-		case notRun:
+		}
+		if result.state == notRun || result.gap != "" {
 			gaps++
 		}
 	}
@@ -106,10 +115,14 @@ func (s *summary) checkLines(kind string, in state) []string {
 	var lines []string
 	reasons := map[string]int{}
 	for _, name := range checkNames {
-		if s.checks[name].state != in {
+		result := s.checks[name]
+		if in == notRun && result.gap != "" {
+			lines = append(lines, kind+": "+name+": "+result.gap)
+		}
+		if result.state != in {
 			continue
 		}
-		for _, reason := range s.checks[name].reasons {
+		for _, reason := range result.reasons {
 			lines = append(lines, kind+": "+name+": "+reason)
 			reasons[reason]++
 		}

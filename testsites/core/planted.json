@@ -128,6 +128,17 @@
       ]
     },
     {
+      "name": "user.admin.location.ip_hash",
+      "value": "57cf3e05d1f6931f4c16f910aeab601d",
+      "product": "wordpress",
+      "kind": "unique",
+      "open": "M-004",
+      "places": [
+        { "table": "options", "column": "option_name", "where": { "option_name": "_site_transient_community-events-57cf3e05d1f6931f4c16f910aeab601d" } },
+        { "table": "options", "column": "option_name", "where": { "option_name": "_site_transient_timeout_community-events-57cf3e05d1f6931f4c16f910aeab601d" } }
+      ]
+    },
+    {
       "name": "user.admin.session_ip",
       "value": "203.0.113.61",
       "product": "wordpress",
@@ -614,7 +625,6 @@
       "open": "M-005",
       "places": [
         { "table": "usermeta", "column": "meta_value", "where": { "user_id": "7", "meta_key": "first_name" } },
-        { "table": "users", "column": "display_name", "where": { "ID": "7" } },
         { "table": "posts", "column": "post_content", "where": { "ID": "21" } },
         { "table": "posts", "column": "post_title", "where": { "ID": "13" } },
         { "table": "posts", "column": "post_excerpt", "where": { "ID": "13" } },
@@ -633,10 +643,19 @@
       "open": "M-005",
       "places": [
         { "table": "usermeta", "column": "meta_value", "where": { "user_id": "7", "meta_key": "last_name" } },
-        { "table": "users", "column": "display_name", "where": { "ID": "7" } },
         { "table": "posts", "column": "post_content", "where": { "ID": "21" } },
         { "table": "posts", "column": "post_title", "where": { "ID": "13" } },
         { "table": "postmeta", "column": "meta_value", "where": { "post_id": "13", "meta_key": "_wp_attachment_metadata" } }
+      ]
+    },
+    {
+      "name": "user.reset.display_name",
+      "value": "Kapitan Szprycha",
+      "product": "wordpress",
+      "kind": "unique",
+      "open": "M-003",
+      "places": [
+        { "table": "users", "column": "display_name", "where": { "ID": "7" } }
       ]
     },
     {
@@ -681,6 +700,33 @@
         { "table": "posts", "column": "post_title", "where": { "ID": "24" } },
         { "table": "links", "column": "link_name", "where": { "link_id": "1" } },
         { "table": "links", "column": "link_description", "where": { "link_id": "1" } }
+      ]
+    },
+    {
+      "name": "comment.approved.surname",
+      "value": "Brekkestø",
+      "product": "wordpress",
+      "kind": "unique",
+      "open": "M-005",
+      "places": [
+        { "table": "comments", "column": "comment_author", "where": { "comment_ID": "2" } },
+        { "table": "comments", "column": "comment_author", "where": { "comment_ID": "5" } },
+        { "table": "posts", "column": "post_content", "where": { "ID": "15" } },
+        { "table": "posts", "column": "post_title", "where": { "ID": "24" } },
+        { "table": "links", "column": "link_name", "where": { "link_id": "1" } },
+        { "table": "links", "column": "link_description", "where": { "link_id": "1" } }
+      ]
+    },
+    {
+      "name": "comment.approved.surname_plain",
+      "value": "Brekkesto",
+      "product": "wordpress",
+      "kind": "unique",
+      "open": "M-005",
+      "places": [
+        { "table": "postmeta", "column": "meta_value", "where": { "post_id": "13", "meta_key": "_wp_attachment_metadata" } },
+        { "table": "postmeta", "column": "meta_value", "where": { "post_id": "23", "meta_key": "_wp_old_slug" } },
+        { "table": "posts", "column": "guid", "where": { "ID": "23" } }
       ]
     },
     {
@@ -736,6 +782,20 @@
       ]
     },
     {
+      "name": "comment.waiting.surname",
+      "value": "Bhriain-Doyle",
+      "product": "wordpress",
+      "kind": "unique",
+      "open": "M-005",
+      "places": [
+        { "table": "comments", "column": "comment_author", "where": { "comment_ID": "3" } },
+        { "table": "posts", "column": "post_title", "where": { "ID": "22" } },
+        { "table": "posts", "column": "post_name", "where": { "ID": "22" } },
+        { "table": "posts", "column": "guid", "where": { "ID": "22" } },
+        { "table": "postmeta", "column": "meta_value", "where": { "post_id": "13", "meta_key": "_wp_attachment_metadata" } }
+      ]
+    },
+    {
       "name": "comment.waiting.email",
       "value": "siobhan.nbd@example.net",
       "product": "wordpress",
@@ -779,6 +839,16 @@
     {
       "name": "comment.spam.name",
       "value": "Cornelius Q. Pfefferkorn",
+      "product": "wordpress",
+      "kind": "unique",
+      "open": "M-004",
+      "places": [
+        { "table": "comments", "column": "comment_author", "where": { "comment_ID": "4" } }
+      ]
+    },
+    {
+      "name": "comment.spam.surname",
+      "value": "Pfefferkorn",
       "product": "wordpress",
       "kind": "unique",
       "open": "M-004",
@@ -1209,6 +1279,26 @@
       ]
     },
     {
+      "name": "link.name",
+      "value": "Fotostudio Nordlysbua",
+      "product": "wordpress",
+      "kind": "unique",
+      "open": "M-004",
+      "places": [
+        { "table": "links", "column": "link_name", "where": { "link_id": "1" } }
+      ]
+    },
+    {
+      "name": "link.description",
+      "value": "Strandgata 14, 3. etasje",
+      "product": "wordpress",
+      "kind": "unique",
+      "open": "M-004",
+      "places": [
+        { "table": "links", "column": "link_description", "where": { "link_id": "1" } }
+      ]
+    },
+    {
       "name": "link.url",
       "value": "https://fjordbilder.test/halvard",
       "product": "wordpress",
@@ -1382,6 +1472,16 @@
     {
       "name": "setting.cron_email",
       "value": "wochenbericht@example.net",
+      "product": "wordpress",
+      "kind": "unique",
+      "open": "M-008",
+      "places": [
+        { "table": "options", "column": "option_value", "where": { "option_name": "cron" } }
+      ]
+    },
+    {
+      "name": "setting.cron_hash",
+      "value": "33f6a85fa48284f8563bb127e4069d59",
       "product": "wordpress",
       "kind": "unique",
       "open": "M-008",

@@ -27,8 +27,10 @@ const usage = `Usage: sitecheck [-only planted] -build <build> <site folder> <un
   -only planted   count only the unique planted values, without Docker
 
 An export is plain or gzip. Exit codes: 0 when no value stays that must be
-gone and no check fails, 1 when one stays or fails, 2 for a wrong call or
-something not measured.
+gone and no check fails, 1 when one stays or fails, 2 for a wrong call, a
+file that sitecheck cannot read, something not measured, or containers that
+cannot be removed. With -only planted, no check is measured, and the exit
+code follows only the values.
 `
 
 // A call is what the command line asks for.
@@ -138,13 +140,20 @@ func measure(c call) (s *summary, err error) {
 	}
 	s.changed = uniqueAnswers(s.values, held)
 
-	skipCommonWords := func(reason string) {
-		if len(texts) < len(entries) {
-			s.gaps = append(s.gaps, "common words: "+reason)
+	// skipCommonWords gives the reason to these counts, when they need the
+	// common words.
+	skipCommonWords := func(reason string, counts ...string) {
+		for _, count := range counts {
+			needs := func(e entry) bool {
+				return e.Kind == common && (count == foundCount || (count == openCount) == (e.Open != nil))
+			}
+			if slices.ContainsFunc(entries, needs) {
+				s.gaps = append(s.gaps, count+": common words: "+reason)
+			}
 		}
 	}
 	if c.onlyPlanted {
-		skipCommonWords("-only planted does not read the database")
+		skipCommonWords("-only planted does not read the database", stayCount, openCount)
 		s.skipChecks("-only planted does not run them")
 		s.stopWithoutPlanted()
 		return s, nil
@@ -177,7 +186,7 @@ func measure(c call) (s *summary, err error) {
 		reason = "the unchanged export does not import: " + unchanged.broken
 	}
 	if reason != "" {
-		skipCommonWords(reason)
+		skipCommonWords(reason, foundCount, stayCount, openCount)
 		s.skipChecks(reason)
 		s.stopWithoutPlanted()
 		return s, nil
@@ -190,7 +199,7 @@ func measure(c call) (s *summary, err error) {
 	s.checks["import"] = checkImport(unchanged, changed)
 	if changed.broken != "" {
 		const reason = "the changed export does not import"
-		skipCommonWords(reason)
+		skipCommonWords(reason, stayCount, openCount)
 		s.skipChecks(reason)
 		return s, nil
 	}
@@ -199,7 +208,7 @@ func measure(c call) (s *summary, err error) {
 	s.checks["harmless values"] = checkHarmless(harmlessValues, unchanged, changed)
 	switch {
 	case s.checks["import"].state != passed:
-		s.skipChecks("the changed export did not import")
+		s.skipChecks("the import failed")
 	case copyErr != nil:
 		s.skipChecks(copyErr.Error())
 	default:
@@ -221,11 +230,11 @@ func (s *summary) stopWithoutPlanted() bool {
 	}
 	for i, v := range s.values {
 		if v.Kind == unique && s.unchanged[i] == gone {
-			s.gaps = append(s.gaps, "planted values that stay: the unchanged export does not hold "+label(v.Name, s.places[i]))
+			s.gaps = append(s.gaps, stayCount+": the unchanged export does not hold "+label(v.Name, s.places[i]))
 		}
 	}
 	const reason = "the unchanged export does not hold each planted value"
-	s.gaps = append(s.gaps, "open values that stay: "+reason)
+	s.gaps = append(s.gaps, openCount+": "+reason)
 	s.stopped = true
 	s.changed = make([]answer, len(s.values))
 	s.checks = map[string]outcome{}

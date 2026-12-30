@@ -86,10 +86,10 @@ func TestUnchangedExportThatDoesNotImportIsNotMeasured(t *testing.T) {
 	got := parseReport(t, export+".sql.gz", r)
 	checkCode(t, r, 2)
 	checkFailed(t, got, r)
-	if got.found != "not measured" || got.open != "not measured" || got.failed != "not measured" {
-		t.Errorf("found %q, open %q, failed %q; want not measured", got.found, got.open, got.failed)
+	if got.found != "not measured" || got.stay != "not measured" || got.open != "not measured" || got.failed != "not measured" {
+		t.Errorf("found %q, stay %q, open %q, failed %q; want not measured", got.found, got.stay, got.open, got.failed)
 	}
-	checkLine(t, r, `^not measured: common words: .*unchanged export`)
+	checkLine(t, r, `^not measured: planted values found in the unchanged export: common words: .*unchanged export`)
 }
 
 // A place that is not in the unchanged export is a mistake of the list. In
@@ -135,7 +135,7 @@ func TestPlaceThatTheUnchangedExportLacksIsNotMeasured(t *testing.T) {
 
 // One run for all cases, because a run is expensive.
 //
-// M-002.AC-05, M-002.AC-09
+// M-002.AC-05, M-002.AC-09 (F-15)
 func TestDatabaseChecksNameEachDifference(t *testing.T) {
 	t.Parallel()
 	const export = "mariadb-adminer"
@@ -165,7 +165,11 @@ func TestDatabaseChecksNameEachDifference(t *testing.T) {
 	}
 	table("wp_termmeta", "ENGINE=InnoDB", "ENGINE=MyISAM")
 	table("wp_commentmeta", "COLLATE=utf8mb4_unicode_520_ci", "COLLATE=utf8mb4_general_ci")
-	// The same email for the database, and so for WordPress.
+	// The same email for the database, and so for WordPress, and the same
+	// address of the page of the author.
+	other := changed.find("users", map[string]string{"user_email": values["user.rose2.email"].Value})[0]
+	changed.change("users", map[string]string{"user_email": values["user.japan.email"].Value}, "user_nicename",
+		func(string) string { return other.cells["user_nicename"].value })
 	changed.change("users", map[string]string{"user_email": values["user.japan.email"].Value}, "user_email",
 		func(string) string { return strings.ToUpper(values["user.rose2.email"].Value) })
 	// The cell still holds the letters of the value.
@@ -189,6 +193,7 @@ func TestDatabaseChecksNameEachDifference(t *testing.T) {
 		`^failed: structure: wp_termmeta: .*\bengine\b`,
 		`^failed: structure: wp_commentmeta: .*\bcharacter set\b`,
 		`^failed: duplicate users: .*\buser_email\b.*\b4\b.*\b6\b`,
+		`^failed: duplicate users: .*\buser_nicename\b.*\b4\b.*\b6\b`,
 		`^failed: harmless values: setting\.email \(options\.option_value\)`,
 		`^(stays|open): user\.zoe\.first_name \(postmeta\.meta_value\)`,
 	} {

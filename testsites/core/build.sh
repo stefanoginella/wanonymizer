@@ -3,8 +3,8 @@
 # MariaDB, and on MariaDB with latin1 tables. When all three are complete,
 # it replaces these files of its folder: the exports, the images, the
 # secrets of each build, and the names. It needs Docker, and the network
-# for the Docker images. At the end, also after an error, it removes its
-# containers, networks, volumes, and temporary files.
+# only when an image is not on this computer yet. At the end, also after an
+# error, it removes its containers, networks, volumes, and temporary files.
 # Usage: make sites-build
 set -eu
 export LC_ALL=C
@@ -216,9 +216,12 @@ clean_up() {
 CDPATH='' cd -- "$(dirname -- "$0")"
 
 # All images first, so that a missing one stops the run at once. This
-# starts no container.
+# starts no container. When the image that ours is made from is here too,
+# the builds do not ask Docker Hub for it again.
 use_build mysql
 compose pull --policy missing --ignore-buildable
+base=$(sed -n 's/^FROM //p' Dockerfile)
+docker image inspect "$base" >/dev/null 2>&1 || docker pull --quiet "$base" >/dev/null
 
 # The new files have the names that they get in the folder of the site.
 work=$(mktemp -d .build.XXXXXX)

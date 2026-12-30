@@ -7,14 +7,17 @@
 
 require dirname( __DIR__ ) . '/fill/common.php';
 
-/** Returns an entry of the list. Each secret is in one place only. */
+/**
+ * Returns an entry of the list. Each secret is in one place only. The open
+ * mark is the milestone that will remove the secret, or null after that.
+ */
 function secret( $name, $value, $open, $table, $column, $where ) {
 	return array(
 		'name'    => "secret.$name",
 		'value'   => must( $value ),
 		'product' => 'wordpress',
 		'kind'    => 'unique',
-		'open'    => $open,
+		...( $open ? array( 'open' => $open ) : array() ),
 		'places'  => array(
 			array(
 				'table'  => $table,

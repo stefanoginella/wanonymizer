@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -27,18 +28,31 @@ const (
 type outcome struct {
 	state   state
 	reasons []string
+	gap     string // what a failed check could not look at, or nothing
 }
 
 // failedIf returns a failed check when there is a reason, else a passed one.
 func failedIf(reasons []string) outcome {
 	if len(reasons) > 0 {
-		return outcome{failed, reasons}
+		return outcome{state: failed, reasons: reasons}
 	}
 	return outcome{state: passed}
 }
 
-func without(reason string) outcome {
-	return outcome{notRun, []string{reason}}
+func without(reasons ...string) outcome {
+	return outcome{state: notRun, reasons: reasons}
+}
+
+// counted returns the reasons, sorted, each with its number.
+func counted(reasons map[string]int) []string {
+	var all []string
+	for _, reason := range slices.Sorted(maps.Keys(reasons)) {
+		if n := reasons[reason]; n > 1 {
+			reason += fmt.Sprintf(" (%d times)", n)
+		}
+		all = append(all, reason)
+	}
+	return all
 }
 
 // skipChecks gives a reason to each check that has no outcome yet.
@@ -53,13 +67,14 @@ func (s *summary) skipChecks(reason string) {
 // checkImport also finds an export that is cut after a complete statement:
 // all five tools end with a line that holds no data of the site.
 func checkImport(unchanged, changed imported) outcome {
+	reasons := changed.cut
 	switch {
 	case changed.broken != "":
-		return outcome{failed, []string{changed.broken}}
+		reasons = append(reasons, changed.broken)
 	case changed.lastLine != unchanged.lastLine:
-		return outcome{failed, []string{"the last line is not that of the unchanged export, so the end can be missing"}}
+		reasons = append(reasons, "the last line is not that of the unchanged export, so the end can be missing")
 	}
-	return outcome{state: passed}
+	return failedIf(reasons)
 }
 
 func checkStructure(unchanged, changed structure) outcome {
@@ -143,7 +158,7 @@ func checkHarmless(values []harmlessValue, unchanged, changed imported) outcome 
 		}
 	}
 	if len(mistakes) > 0 {
-		return outcome{notRun, mistakes}
+		return without(mistakes...)
 	}
 	return failedIf(reasons)
 }
@@ -176,7 +191,7 @@ func (s *summary) readCommonWords(unchanged, changed imported) {
 		for _, p := range v.Places {
 			if mistake := unchanged.mistakeAt(p, holds); mistake != "" {
 				s.unchanged[i] = gone
-				s.gaps = append(s.gaps, "planted values that stay: the unchanged export "+mistake+" "+label(v.Name, p))
+				s.gaps = append(s.gaps, stayCount+": the unchanged export "+mistake+" "+label(v.Name, p))
 			}
 		}
 		if changed.broken != "" {

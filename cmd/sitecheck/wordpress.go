@@ -6,7 +6,6 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -54,13 +53,16 @@ type finding struct {
 }
 
 func (f finding) outcome() outcome {
+	result := failedIf(f.Problems)
 	switch {
+	case result.state == failed:
+		result.gap = f.Skipped
 	case f.Skipped != "":
 		return without(f.Skipped)
-	case len(f.Problems) == 0 && f.Looked == 0:
+	case f.Looked == 0:
 		return without("there is nothing to look at")
 	}
-	return failedIf(f.Problems)
+	return result
 }
 
 // readFindings reads the answer of a PHP file. It accepts no answer that is
@@ -167,8 +169,9 @@ var (
 	logEntry = regexp.MustCompile(`(?m)^\[\d\d-[A-Z][a-z]{2}-\d{4} \d\d:\d\d:\d\d [\w/+:-]+\] `)
 
 	// The message can have several lines and can hold data, so only its kind
-	// and the place in the code are printed.
-	phpMessage = regexp.MustCompile(`(?s)^PHP ([A-Z][a-z]+(?: [a-z]+)*):  .* in ([\w./:-]+)(?:\(\d+\) : eval\(\)'d code)? on line (\d+)\s*$`)
+	// and the place in the code are printed. PHP has a name of its own for
+	// code from its standard input, such as values.php.
+	phpMessage = regexp.MustCompile(`(?s)^PHP ([A-Z][a-z]+(?: [a-z]+)*):  .* in ([\w./:-]+|Standard input code)(?:\(\d+\) : eval\(\)'d code)? on line (\d+)\s*$`)
 
 	// read.php causes this warning.
 	testMessage = regexp.MustCompile(`^PHP Warning:  sitecheck tests the log in \S+/sitecheck-log-test\.php on line \d+\s*$`)
@@ -213,13 +216,7 @@ func (d *containers) checkLog(ctx context.Context) outcome {
 			counts["a message that is not from PHP itself"]++
 		}
 	}
-	var reasons []string
-	for _, reason := range slices.Sorted(maps.Keys(counts)) {
-		if n := counts[reason]; n > 1 {
-			reason += fmt.Sprintf(" (%d times)", n)
-		}
-		reasons = append(reasons, reason)
-	}
+	reasons := counted(counts)
 	if len(reasons) == 0 && !tested {
 		return without("the log does not hold the warning that sitecheck caused")
 	}

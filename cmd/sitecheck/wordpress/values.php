@@ -9,6 +9,7 @@
 
 define( 'SHORTINIT', true );
 require '/var/www/html/wp-load.php';
+hide_own_fatal_errors();
 
 /**
  * Returns the form of a text and what PHP reads from it, or null when it is
@@ -71,12 +72,13 @@ function value_problem( $old, $new, int &$looked ): string {
 
 /**
  * Compares each cell that can hold a text, by the primary key of its row. A
- * row that is gone is no problem.
+ * row that is gone is no problem. Without a primary key, nothing tells which
+ * rows belong together.
  */
 function check_values( string $unchanged ): Finding {
 	$finding = new Finding();
 	$columns = rows(
-		"SELECT TABLE_NAME, COLUMN_NAME, old.COLUMN_KEY
+		"SELECT TABLE_NAME, COLUMN_NAME, old.COLUMN_KEY, old.DATA_TYPE
 		FROM information_schema.COLUMNS old JOIN information_schema.COLUMNS new USING (TABLE_NAME, COLUMN_NAME)
 		WHERE old.TABLE_SCHEMA = %s AND new.TABLE_SCHEMA = %s
 			AND (old.COLUMN_KEY = 'PRI' OR old.DATA_TYPE REGEXP 'char|text|blob|binary|json')
@@ -85,29 +87,43 @@ function check_values( string $unchanged ): Finding {
 		DB_NAME
 	);
 	$tables  = array();
-	foreach ( $columns as list( $table, $column, $key ) ) {
+	$text_id = array(); // the tables with a text in the primary key
+	foreach ( $columns as list( $table, $column, $key, $type ) ) {
 		$tables[ $table ][ 'PRI' === $key ? 'keys' : 'texts' ][] = $column;
+		if ( 'PRI' === $key && ! preg_match( '/^(tiny|small|medium|big)?int$/', $type ) ) {
+			$text_id[ $table ] = true;
+		}
 	}
+	$no_key = array(); // the tables with rows that nothing can compare
 	foreach ( $tables as $table => $columns ) {
-		$name = substr( $table, strlen( $GLOBALS['wpdb']->prefix ) );
+		$name = preg_replace( "/^{$GLOBALS['wpdb']->prefix}/", '', $table );
+		$new  = quoted( $table );
 		if ( empty( $columns['texts'] ) ) {
 			continue;
 		}
 		if ( empty( $columns['keys'] ) ) {
-			$finding->problems[] = "$name: sitecheck cannot compare the rows, because the table has no primary key";
+			if ( rows( "SELECT 1 FROM $new LIMIT 1" ) ) {
+				$no_key[] = $name;
+			}
 			continue;
 		}
-		$keys  = '`' . implode( '`, `', $columns['keys'] ) . '`';
-		$texts = implode( ', ', array_map( fn( $i, $column ) => "old.`$column` old$i, new.`$column` new$i", array_keys( $columns['texts'] ), $columns['texts'] ) );
-		foreach ( rows( "SELECT CONCAT_WS(' ', $keys), $texts FROM $unchanged.$table old JOIN $table new USING ($keys)" ) as $row ) {
-			$id = array_shift( $row );
-			foreach ( array_chunk( $row, 2 ) as $i => list( $old, $new ) ) {
-				$problem = value_problem( $old, $new, $finding->looked );
+		$keys = implode( ', ', array_map( 'quoted', $columns['keys'] ) );
+		// A text in the key can be personal data, such as an email.
+		$id    = isset( $text_id[ $table ] ) ? "''" : "CONCAT(' ', CONCAT_WS(' ', $keys))";
+		$texts = implode( ', ', array_map( fn( $column ) => 'old.' . quoted( $column ) . ', new.' . quoted( $column ), $columns['texts'] ) );
+		foreach ( each_row( "SELECT $id, $texts FROM " . quoted( $unchanged ) . ".$new old JOIN $new new USING ($keys)" ) as $row ) {
+			$row_id = array_shift( $row );
+			foreach ( array_chunk( $row, 2 ) as $i => list( $old_text, $new_text ) ) {
+				$problem = value_problem( $old_text, $new_text, $finding->looked );
 				if ( $problem ) {
-					$finding->problems[] = "$name $id ({$columns['texts'][ $i ]}): $problem";
+					$finding->problems[] = "$name$row_id ({$columns['texts'][ $i ]}): $problem";
 				}
 			}
 		}
+	}
+	$finding->problems = array_values( array_unique( $finding->problems ) );
+	if ( $no_key ) {
+		$finding->skipped = 'sitecheck cannot compare the rows of these tables, because they have no primary key: ' . implode( ', ', $no_key );
 	}
 	return $finding;
 }

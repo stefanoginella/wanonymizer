@@ -102,8 +102,9 @@ jobs:
       - run: make tools
       - run: make workflows
 
-  # "make sites" is first, because it downloads the Docker images. The tests
-  # then find them, also those that start at the same time.
+  # "make sites" is first, because it downloads the Docker images that
+  # sitecheck starts. The tests then find them, also those that start at the
+  # same time.
   sites:
     name: test sites
     needs: changes

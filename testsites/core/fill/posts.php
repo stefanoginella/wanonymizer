@@ -233,9 +233,9 @@ with_id(
 	wp_insert_link(
 		wp_slash(
 			array(
-				'link_name'        => $commenter,
+				'link_name'        => "$commenter, " . planted( 'link.name' ),
 				'link_url'         => planted( 'link.url' ),
-				'link_description' => "Photos by $commenter",
+				'link_description' => "Photos by $commenter, " . planted( 'link.description' ),
 				'link_notes'       => 'Phone: ' . planted( 'link.phone' ),
 				'link_image'       => planted( 'link.image' ),
 				'link_rss'         => planted( 'link.rss' ),

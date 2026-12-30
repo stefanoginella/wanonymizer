@@ -7,8 +7,9 @@ import (
 	"testing"
 )
 
-// No case of the acceptance criteria has these forms. WordPress writes some
-// of them. The first version of the search did not find the others.
+// More forms that a dump can hold: only some of the characters have an
+// escape, an escape has one or two others around it, or a line break has
+// another form.
 func TestValueWithMixedOrNestedEscapesIsFound(t *testing.T) {
 	cases := []struct {
 		form string
@@ -39,8 +40,10 @@ func TestValueWithMixedOrNestedEscapesIsFound(t *testing.T) {
 	}
 }
 
-// The search has a limit for its memory, and drops what it has learned when
-// it reaches the limit. These values need several times more than that.
+// The search keeps what it has learned about the text, up to a limit
+// (maxBytes). At the limit, it forgets all of it and learns again. With so
+// many values, that happens about five times in this text, and no value may
+// get lost.
 func TestEachOfVeryManyValuesIsFound(t *testing.T) {
 	var values []planted
 	var want []string

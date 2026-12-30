@@ -82,7 +82,8 @@ func readEntries(site, build string) ([]entry, error) {
 	return all, nil
 }
 
-// readHarmless reads the list of the harmless values. It can be empty.
+// readHarmless reads the list of the harmless values. An empty list is no
+// mistake here: the check of these values is then not measured.
 func readHarmless(site string) ([]harmlessValue, error) {
 	path := filepath.Join(site, "harmless.json")
 	values, err := readList[harmlessValue](path)
@@ -137,8 +138,8 @@ func (e entry) mistake() string {
 
 func (p spot) mistake() string {
 	switch {
-	case !validSQL.MatchString(p.Table) || strings.HasPrefix(p.Table, "wp_"):
-		return "a table is missing, not valid, or has the prefix wp_"
+	case !validSQL.MatchString(p.Table) || strings.HasPrefix(p.Table, prefix):
+		return "a table is missing, not valid, or has the prefix " + prefix
 	case !validSQL.MatchString(p.Column):
 		return "a column is missing or not valid"
 	case len(p.Where) == 0:

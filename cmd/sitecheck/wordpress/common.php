@@ -15,7 +15,7 @@ use WpOrg\Requests\Response;
  * data of the site, and no address, because an address can hold a name.
  */
 final class Finding {
-	/** The last argument says why a check could not look at anything. */
+	/** The last argument says what a check could not look at, and why. */
 	public function __construct( public int $looked = 0, public array $problems = array(), public string $skipped = '' ) {}
 }
 
@@ -27,6 +27,37 @@ function rows( string $sql, ...$values ): array {
 	global $wpdb;
 	$rows = $wpdb->get_results( $values ? $wpdb->prepare( $sql, ...$values ) : $sql, ARRAY_N );
 	return '' === $wpdb->last_error ? $rows : throw new RuntimeException( 'the database cannot answer a query' );
+}
+
+/**
+ * Returns the rows of a query one after the other. Why: all rows of a large
+ * table do not fit into the memory of PHP. Until the last row, the database
+ * answers no other query on the same connection, so this one has its own.
+ */
+function each_row( string $sql ): Generator {
+	$connection = ( new wpdb( DB_USER, DB_PASSWORD, DB_NAME, DB_HOST ) )->dbh;
+	$rows       = mysqli_query( $connection, $sql, MYSQLI_USE_RESULT );
+	while ( $rows && $row = mysqli_fetch_row( $rows ) ) {
+		yield $row;
+	}
+	if ( mysqli_errno( $connection ) ) { // also when only a part of the rows came
+		throw new RuntimeException( 'the database cannot answer a query' );
+	}
+}
+
+/** Returns the name of a table or a column as SQL needs it. */
+function quoted( string $name ): string {
+	return '`' . str_replace( '`', '``', $name ) . '`';
+}
+
+/**
+ * Keeps a fatal error of this program out of the PHP log, such as a query
+ * that the database cannot answer. Why: the log is for the errors of the
+ * copy. sitecheck sees that the program did not end well, and its checks are
+ * not measured.
+ */
+function hide_own_fatal_errors(): void {
+	error_reporting( error_reporting() & ~E_ERROR );
 }
 
 /** Returns the rows, and stops when there is none. */

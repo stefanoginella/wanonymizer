@@ -20,6 +20,7 @@ foreach ( PERSONS as $person ) {
 		'display_name' => match ( $person ) {
 			'japan' => "$last $first",
 			'mail'  => planted( 'user.mail.login' ),
+			'reset' => planted( 'user.reset.display_name' ),
 			default => "$first $last",
 		},
 		'role'         => array_key_first( $role ),

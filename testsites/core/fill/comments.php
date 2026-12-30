@@ -48,6 +48,10 @@ foreach ( $texts as $status => $text ) {
 		'spam'     => must( wp_spam_comment( $id ) ),
 		'trash'    => must( wp_trash_comment( $id ) ),
 	};
+	$state = wp_get_comment_status( $id );
+	if ( $state !== ( 'waiting' === $status ? 'unapproved' : $status ) ) {
+		throw new Exception( "the $status comment has the state $state" );
+	}
 }
 
 // A note of the block editor, which mentions the author of the post, and
