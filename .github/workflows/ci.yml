@@ -56,13 +56,14 @@ jobs:
       - run: make tools
       - run: make check
 
-  # GitHub has few macOS machines, so this job is short. The Linux job runs
-  # the race detector.
+  # An Intel Mac, because GitHub has few free Macs with an Apple chip. The
+  # owner's Mac tests that chip. This job is short: the Linux job runs the
+  # race detector.
   test-macos:
     name: test (macOS)
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.markdown_only != 'true' }}
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
