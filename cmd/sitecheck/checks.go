@@ -123,18 +123,23 @@ func checkHarmless(values []harmlessValue, unchanged, changed imported) outcome 
 	var mistakes, reasons []string
 	for _, v := range values {
 		holds := func(cell string) bool { return strings.Contains(cell, v.Value) }
-		if mistake := unchanged.mistakeAt(v.Place, holds); mistake != "" {
-			mistakes = append(mistakes, "the unchanged export "+mistake+" "+label(v.Name, v.Place))
-			continue
-		}
+		old, now := unchanged.cells[v.Place.key()], changed.cells[v.Place.key()]
 		// A setting "email" with the value "no" is changed when it becomes
 		// "nobody@example.com".
-		whole := unchanged.cells[v.Place.key()][0] == v.Value
-		cells := changed.cells[v.Place.key()]
-		if len(cells) == 0 || slices.ContainsFunc(cells, func(cell string) bool {
+		whole := len(old) == 1 && old[0] == v.Value
+		lost := len(now) == 0 || slices.ContainsFunc(now, func(cell string) bool {
 			return !holds(cell) || whole && cell != v.Value
-		}) {
-			reasons = append(reasons, label(v.Name, v.Place)+" is changed or missing")
+		})
+		mistake := unchanged.mistakeAt(v.Place, holds)
+		switch {
+		case lost && len(old) == 1:
+			reason := label(v.Name, v.Place) + " is changed or missing"
+			if mistake != "" { // then the list or the unchanged export is wrong
+				reason += ", also in the unchanged export"
+			}
+			reasons = append(reasons, reason)
+		case mistake != "":
+			mistakes = append(mistakes, "the unchanged export "+mistake+" "+label(v.Name, v.Place))
 		}
 	}
 	if len(mistakes) > 0 {

@@ -1,5 +1,10 @@
 version: "2"
 
+run:
+  # The tests that need Docker.
+  build-tags:
+    - sites
+
 linters:
   # standard: errcheck, govet, ineffassign, staticcheck, unused.
   default: standard

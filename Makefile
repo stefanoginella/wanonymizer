@@ -2,7 +2,7 @@
 .NOTPARALLEL:
 
 .PHONY: check fmt vet lint tidy test build deps test-short workflows \
-	snapshot sites-build tools
+	snapshot sites sites-test sites-build tools
 
 # check runs every step and stops at the first one that fails. A step
 # only checks: it changes no file. All paths are relative, so that a
@@ -21,9 +21,11 @@ fmt:
 		exit 1; \
 	fi
 
+# vet and lint also read the tests that need Docker. These have the build
+# tag sites, and .golangci.yml names it for lint.
 vet:
 	@echo '==> vet (go vet)'
-	@go vet ./...
+	@go vet -tags sites ./...
 
 # lint never uses a golangci-lint from the PATH: it can be another
 # version.
@@ -84,6 +86,22 @@ snapshot:
 		-u HOMEBREW_TAP_TOKEN bin/goreleaser release --snapshot --clean
 	@echo '==> release files (scripts/check-snapshot.sh)'
 	@sh scripts/check-snapshot.sh
+
+# sites prints both counts for each export of a test site, and fails when
+# one is not zero. It needs Docker. SITE=<folder> names another site.
+SITE = testsites/core
+sites:
+	@echo '==> exports of the test site (scripts/sites.sh)'
+	@sh scripts/sites.sh "$(SITE)"
+
+# sites-test runs the tests of sitecheck, also those that need Docker and
+# the network. On a new computer, run "make sites" first: it downloads the
+# images one time, and several tests start together. No result comes from
+# the cache, because the images can change without a change of the code.
+# Without a limit of its own, go test stops after 10 minutes.
+sites-test:
+	@echo '==> tests with Docker (go test -tags sites)'
+	@go test -tags sites -count=1 -timeout 15m ./cmd/sitecheck
 
 # sites-build builds the test site from nothing and replaces its files:
 # the exports, the images, the secrets of each build, and the names. It

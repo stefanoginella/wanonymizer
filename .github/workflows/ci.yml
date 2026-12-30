@@ -102,6 +102,24 @@ jobs:
       - run: make tools
       - run: make workflows
 
+  # "make sites" is first, because it downloads the Docker images. The tests
+  # then find them, also those that start at the same time.
+  sites:
+    name: test sites
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.markdown_only != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: make sites
+      - run: make sites-test
+
   release-dry-run:
     name: release dry run
     needs: changes
