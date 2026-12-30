@@ -38,6 +38,20 @@ make workflows  # check the GitHub Actions files
 make snapshot   # test the release build, without publishing anything
 ```
 
+Three more commands work with a WordPress test site that has made-up
+personal data. They need Docker with Compose 2.23.1 or newer:
+
+```sh
+make sites        # look for personal data that stays, and for broken copies
+make sites-test   # test the program that "make sites" uses
+make sites-build  # build the test site again and replace its exports
+```
+
+On a new computer, run `make sites` before `make sites-test`: it downloads
+the Docker images. [testsites/README.md](testsites/README.md) describes
+the test site, the output of `make sites`, and the steps for a new version
+of WordPress.
+
 ## License
 
 [MIT](LICENSE)
