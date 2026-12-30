@@ -32,13 +32,10 @@ type imported struct {
 // part is described by a text that is only good for a compare.
 type structure map[string]map[string]string
 
-// readExports starts the database server, imports both exports at the same
-// time, and reads all that the checks need. An error is one of Docker or of
-// this program. A mistake in an export is in its result.
+// readExports imports both exports at the same time, and reads all that the
+// checks need. An error is one of Docker or of this program. A mistake in an
+// export is in its result.
 func (d *containers) readExports(ctx context.Context, c call, places []spot) (unchanged, changed imported, err error) {
-	if err := d.start(ctx); err != nil {
-		return unchanged, changed, err
-	}
 	ctx, cancel := limited(ctx)
 	defer cancel()
 	if err := d.makeDatabase(ctx); err != nil {

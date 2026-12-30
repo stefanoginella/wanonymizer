@@ -16,6 +16,8 @@ import (
 	"os/signal"
 	"path/filepath"
 	"slices"
+	"strings"
+	"sync"
 	"syscall"
 )
 
@@ -27,9 +29,6 @@ const usage = `Usage: sitecheck [-only planted] -build <build> <site folder> <un
 An export is plain or gzip. Exit codes: 0 when no value stays that must be
 gone and no check fails, 1 when one stays or fails, 2 for a wrong call or
 something not measured.
-
-This version cannot start WordPress yet, so a run without -only planted
-ends with exit code 2.
 `
 
 // A call is what the command line asks for.
@@ -122,6 +121,7 @@ func measure(c call) (s *summary, err error) {
 	for _, v := range harmlessValues {
 		places = append(places, v.Place)
 	}
+	places = append(places, homeSpot)
 	if len(texts) == 0 {
 		return nil, fmt.Errorf("the lists in %s hold no unique value", c.site)
 	}
@@ -155,12 +155,22 @@ func measure(c call) (s *summary, err error) {
 	defer stop()
 	docker := newContainers(c)
 	defer func() { err = errors.Join(err, docker.remove(ctx)) }()
-	unchanged, changed, err := docker.readExports(ctx, c, places)
+	var unchanged, changed imported
+	var wayOut string
+	var copyErr error
+	if err = docker.start(ctx); err == nil {
+		var both sync.WaitGroup
+		both.Go(func() { unchanged, changed, err = docker.readExports(ctx, c, places) })
+		both.Go(func() { wayOut, copyErr = docker.startCopy(ctx) })
+		both.Wait()
+	}
 	if ctx.Err() != nil {
 		return nil, context.Cause(ctx)
 	}
 	reason := ""
 	switch {
+	case wayOut != "": // before any check
+		reason = wayOut
 	case err != nil:
 		reason = err.Error()
 	case unchanged.broken != "":
@@ -187,7 +197,18 @@ func measure(c call) (s *summary, err error) {
 	s.checks["structure"] = checkStructure(unchanged.tables, changed.tables)
 	s.checks["duplicate users"] = checkUsers(changed)
 	s.checks["harmless values"] = checkHarmless(harmlessValues, unchanged, changed)
-	s.skipChecks("sitecheck cannot start WordPress yet")
+	switch {
+	case s.checks["import"].state != passed:
+		s.skipChecks("the changed export did not import")
+	case copyErr != nil:
+		s.skipChecks(copyErr.Error())
+	default:
+		home := strings.Join(unchanged.cells[homeSpot.key()], " ")
+		s.checkWordPress(ctx, docker, home, personImages(entries))
+	}
+	if ctx.Err() != nil {
+		return nil, context.Cause(ctx)
+	}
 	return s, nil
 }
 

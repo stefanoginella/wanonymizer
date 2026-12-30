@@ -17,8 +17,8 @@ import (
 )
 
 // limit is the longest time for each part of a run: the download of the
-// images, the start, the work in the databases, and the removal. A whole run
-// of the core site needs some seconds.
+// images, the start, the work in the databases, the checks in WordPress, and
+// the removal. A whole run of the core site needs some seconds.
 const limit = 5 * time.Minute
 
 var errTooLong = fmt.Errorf("the docker command did not end within %s", limit)
@@ -78,21 +78,37 @@ func (d *containers) compose(ctx context.Context, input io.Reader, args ...strin
 	return string(out), err
 }
 
-// start starts the database server. It does not wait until it is ready.
+// start starts the database server and the web server. It does not wait
+// until they are ready.
 func (d *containers) start(ctx context.Context) error {
 	download, cancel := limited(ctx)
 	defer cancel()
-	if _, err := d.compose(download, nil, "pull", "--policy", "missing", d.server); err != nil {
+	if _, err := d.compose(download, nil, "pull", "--policy", "missing", d.server, "wordpress"); err != nil {
 		return explain(err)
 	}
-
-	// A signal does not stop this call. Why: a container that docker is
-	// making just then could stay.
-	up, cancel := limited(context.WithoutCancel(ctx))
-	defer cancel()
 	d.started = true
-	_, err := d.compose(up, nil, "up", "--detach", d.server)
+	return d.up(ctx, d.server, "wordpress")
+}
+
+// up starts containers, and waits only for those that they depend on. A
+// signal does not stop it. Why: a container that docker is making just then
+// could stay.
+func (d *containers) up(ctx context.Context, services ...string) error {
+	ctx, cancel := limited(context.WithoutCancel(ctx))
+	defer cancel()
+	_, err := d.compose(ctx, strings.NewReader(wordpressFile("copy.yaml")),
+		append([]string{"--file", "-", "up", "--detach"}, services...)...)
 	return explain(err)
+}
+
+// run runs a command in a container and returns what it prints. An error
+// has no text of the command, because that can hold data of the dump.
+func (d *containers) run(ctx context.Context, service, input string, command ...string) (string, error) {
+	out, err := d.compose(ctx, strings.NewReader(input), append([]string{"exec", "-T", service}, command...)...)
+	if exit := (*exec.ExitError)(nil); errors.As(err, &exit) {
+		return "", fmt.Errorf("%s in the container %s ended with %s", command[0], service, exit.ProcessState)
+	}
+	return out, err
 }
 
 // makeDatabase waits for the server and makes the second database.
@@ -110,8 +126,8 @@ func (d *containers) makeDatabase(ctx context.Context) error {
 	return explain(err)
 }
 
-// remove removes the containers with their networks and volumes. A signal
-// does not stop it.
+// remove removes the containers with their networks and volumes, and the
+// image that this run built. A signal does not stop it.
 func (d *containers) remove(ctx context.Context) error {
 	if !d.started {
 		return nil
@@ -120,7 +136,7 @@ func (d *containers) remove(ctx context.Context) error {
 	defer cancel()
 	var err error
 	for range 2 { // the first try can fail on a container that just stops
-		if _, err = d.compose(ctx, nil, "down", "--volumes", "--timeout", "0"); err == nil {
+		if _, err = d.compose(ctx, nil, "down", "--volumes", "--rmi", "local", "--timeout", "0"); err == nil {
 			return nil
 		}
 	}
