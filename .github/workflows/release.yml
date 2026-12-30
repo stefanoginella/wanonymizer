@@ -1,6 +1,7 @@
 # A pushed v* tag publishes the release files, a build proof for each of
 # them, and the Homebrew recipe. A pre-release tag such as v1.0.0-rc.1
-# does not change the recipe.
+# does not change the recipe, and neither does a version that is older
+# than the one in the recipe.
 name: Release
 
 on:
@@ -36,8 +37,17 @@ jobs:
           go-version-file: go.mod
           cache: false
       - run: make tools
+      # GoReleaser does not compare versions. Without this step, a late or
+      # second run of an older release would replace the newer recipe.
+      - name: Does the Homebrew tap hold a newer version?
+        id: tap
+        run: |
+          answer=$(sh scripts/tap-is-newer.sh "$GITHUB_REF_NAME" \
+            https://github.com/stefanoginella/homebrew-tap)
+          echo "is_newer=$answer" | tee -a "$GITHUB_OUTPUT"
       - run: bin/goreleaser release --clean
         env:
+          TAP_IS_NEWER: ${{ steps.tap.outputs.is_newer }}
           # The tag that started this run. Without this line, GoReleaser
           # takes the highest tag of the commit.
           GORELEASER_CURRENT_TAG: ${{ github.ref_name }}

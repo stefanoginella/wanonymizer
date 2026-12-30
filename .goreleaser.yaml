@@ -56,8 +56,10 @@ homebrew_casks:
       name: homebrew-tap
       token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
     # The tap has one recipe, for the stable version. So a pre-release
-    # writes its recipe only into dist/.
-    skip_upload: auto
+    # writes its recipe only into dist/, and so does a release that is
+    # older than the version in the tap. The release workflow sets
+    # TAP_IS_NEWER; the dry run does not.
+    skip_upload: '{{ if eq (envOrDefault "TAP_IS_NEWER" "") "true" }}true{{ else }}auto{{ end }}'
     # The program is not signed, so macOS blocks it after a download. This
     # step removes the block.
     hooks:
