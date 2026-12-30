@@ -5,8 +5,12 @@ agencies, and support teams who need to share a copy of a site's
 database. It will read a SQL dump of the site and write a new dump, in
 which personal data and secrets, such as names, emails, password hashes,
 and API keys, are replaced or removed. The new dump can be imported into
-a blank site. A report will list what was replaced, what was emptied,
-and what was kept, so that you can check the copy before you share it.
+a blank site.
+
+The tool will not find everything. Some personal data can stay in the
+new dump, for example in an option that no rule covers. A report will
+list what was replaced, what was emptied, and what was kept, so that you
+can check the copy before you share it.
 
 The tool will work offline. It will never write to a database or to its
 input file.
@@ -19,12 +23,17 @@ go run ./cmd/wanonymizer --version
 
 ## Run the checks
 
-You need Go and `make`, and on Linux also a C compiler such as `gcc`. An
-older Go downloads the version that `go.mod` names by itself.
+You need a Git checkout of this repository (a source ZIP file is not
+enough), Go 1.21 or newer, `make`, and `curl`, and on Linux also a C
+compiler such as `gcc`. If your Go is older than the version that
+`go.mod` names, it downloads that version by itself.
+
+Run `make tools` first, and again after a version in
+`scripts/install-tools.sh` changes.
 
 ```sh
-make tools      # install the check tools into bin/, once
-make check      # format, vet, lint, tests, build, and the no-network check
+make tools      # install the check tools into bin/
+make check      # format, vet, lint, go.mod, tests, build, no-network check
 make workflows  # check the GitHub Actions files
 make snapshot   # test the release build, without publishing anything
 ```

@@ -1,6 +1,8 @@
 #!/bin/sh
-# Fails when the tool, with all libraries in it, contains a package that
-# can open a connection or a database, load a plugin, or start a program.
+# Fails when the tool, with all libraries in it, contains a package of a
+# fixed list. These packages can open a connection or a database, load a
+# plugin, or start a program. The script does not find code that does
+# this in another way, such as through syscall or os.StartProcess.
 # Usage: scripts/check-deps.sh            checks the tool on each target
 #        scripts/check-deps.sh --targets  prints the targets, one per line
 set -eu
@@ -29,10 +31,12 @@ esac
 
 CDPATH='' cd -- "$(dirname -- "$0")/.."
 
-# imports_on <target> prints each package of the tool, followed by the
-# packages that it imports. The release builds use no cgo.
+# imports_on <target> <cgo> prints each package of the tool, followed by
+# the packages that it imports. <cgo> is 0 or 1. The release builds have
+# cgo off, but "go install" can have it on, and a file can belong to
+# only one of the two.
 imports_on() {
-	GOOS=${1%/*} GOARCH=${1#*/} CGO_ENABLED=0 go list -deps \
+	GOOS=${1%/*} GOARCH=${1#*/} CGO_ENABLED=$2 go list -deps \
 		-f '{{.ImportPath}} {{join .Imports " "}}' ./cmd/wanonymizer
 }
 
@@ -59,12 +63,15 @@ find_forbidden() {
 
 status=0
 for target in $targets; do
-	imports=$(imports_on "$target") ||
-		fail "cannot list the packages of the tool on $target"
-	found=$(printf '%s\n' "$imports" | find_forbidden)
-	if [ -n "$found" ]; then
-		printf 'forbidden on %s:\n%s\n' "$target" "$found" >&2
-		status=1
-	fi
+	for cgo in 0 1; do
+		build="$target with CGO_ENABLED=$cgo"
+		imports=$(imports_on "$target" "$cgo") ||
+			fail "cannot list the packages of the tool on $build"
+		found=$(printf '%s\n' "$imports" | find_forbidden)
+		if [ -n "$found" ]; then
+			printf 'forbidden on %s:\n%s\n' "$build" "$found" >&2
+			status=1
+		fi
+	done
 done
 exit "$status"

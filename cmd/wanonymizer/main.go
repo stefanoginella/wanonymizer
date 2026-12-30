@@ -1,5 +1,5 @@
-// Command wanonymizer will replace the personal data in a WordPress
-// database dump. For now, it only prints its version.
+// Command wanonymizer will replace personal data in a WordPress database
+// dump. For now, it only prints its version.
 package main
 
 import (

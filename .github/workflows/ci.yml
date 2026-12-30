@@ -4,6 +4,12 @@ name: CI
 
 on:
   pull_request:
+    # A new base branch is an "edited" event. It needs a new run,
+    # because a pull request can have only Markdown changes against one
+    # branch and code changes against another. An edit of the title or
+    # the text starts a run too. Do not skip it with a condition on the
+    # jobs: a skipped job counts as passed and could hide a red result.
+    types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
 

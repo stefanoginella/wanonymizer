@@ -1,5 +1,6 @@
 # A pushed v* tag publishes the release files, a build proof for each of
-# them, and the Homebrew recipe.
+# them, and the Homebrew recipe. A pre-release tag such as v1.0.0-rc.1
+# does not change the recipe.
 name: Release
 
 on:
@@ -37,6 +38,9 @@ jobs:
       - run: make tools
       - run: bin/goreleaser release --clean
         env:
+          # The tag that started this run. Without this line, GoReleaser
+          # takes the highest tag of the commit.
+          GORELEASER_CURRENT_TAG: ${{ github.ref_name }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
       # The input subject-checksums would leave out checksums.txt itself.

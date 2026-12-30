@@ -42,6 +42,11 @@ release:
     name: wanonymizer
   # The GitHub release exists before this runs. Its notes stay.
   mode: keep-existing
+  # A second run of a failed release replaces the files that the first
+  # run uploaded. Without this line, it stops at the first of them.
+  replace_existing_artifacts: true
+  # GitHub shows a version such as 1.0.0-rc.1 as a pre-release.
+  prerelease: auto
 
 homebrew_casks:
   - homepage: https://github.com/stefanoginella/wanonymizer
@@ -50,6 +55,9 @@ homebrew_casks:
       owner: stefanoginella
       name: homebrew-tap
       token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+    # The tap has one recipe, for the stable version. So a pre-release
+    # writes its recipe only into dist/.
+    skip_upload: auto
     # The program is not signed, so macOS blocks it after a download. This
     # step removes the block.
     hooks:
