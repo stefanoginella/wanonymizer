@@ -15,7 +15,9 @@
 - A script builds each site from nothing. The data goes in through WordPress or the plugin itself (WP-CLI, HTTP requests, forms), never as SQL rows. Why: then WordPress writes the odd values itself.
 - A new pack extends an existing site when it can. It gets a new site only when its plugin conflicts with a plugin there or needs another setup. Why: the number of sites stays small (about 5 are planned).
 - Each site has a list of its planted values, and each value names the plugin it belongs to. Most are unique, so a search is exact. Some are common words and repeated names on purpose, such as a login `info` or a person named `Rose Paris`.
-- The exports come from mysqldump, mariadb-dump, `wp db export`, phpMyAdmin, and Adminer.
+- Each site also has a list of harmless values that must stay.
+- The exports come from mysqldump, mariadb-dump, `wp db export`, phpMyAdmin, and Adminer. Which tool exports which server is in D-08 of M-002.
+- A planted value that no built part covers yet has an open mark with its milestone. The milestone that covers it removes the mark.
 
 ## Not tested
 
@@ -30,7 +32,9 @@
 - `make test-short`: the tests of the macOS job on GitHub, without the race detector.
 - `make workflows`: checks the files of GitHub Actions with actionlint and zizmor.
 - `make snapshot`: the release dry run. It builds the release files into `dist/`, checks them, and publishes nothing.
-- `make sites` (M-002 creates it): builds the test sites, exports them, runs the tool, and prints both counts for each site. Needs Docker.
+- `make sites` (M-002 creates it): prints both counts for each committed export of the test sites. M-003 adds the run of the tool. Needs Docker.
+- `make sites-build` (M-002 creates it): builds the test sites from nothing and replaces their committed exports. Run it when the script or a version changes. Needs Docker and the network.
+- `make sites-test` (M-002 creates it): the tests of `cmd/sitecheck` that need Docker.
 
 ## Test paths
 

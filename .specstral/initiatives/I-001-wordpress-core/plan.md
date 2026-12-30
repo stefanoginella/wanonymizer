@@ -43,7 +43,7 @@ Out:
 | ID | Slug | Type | Rigor | Goal | Scope sketch |
 |---|---|---|---|---|---|
 | M-001 | guardrails | | | → spec.md | |
-| M-002 | core-site | feature | strict | The project can measure a copy: a real WordPress core site with known planted values, and a program that gives the two counts. | The script of the single core site, its list of planted values (unique ones and common words), its committed exports from the five tools; `cmd/sitecheck` and `make sites`: count the planted values, import, start WordPress without network access, check a login and pages. On an unchanged export it finds every planted value. Out: multisite, plugins, the cell-by-cell compare. |
+| M-002 | core-site | | | → spec.md | |
 | M-003 | first-copy | feature | strict | A user runs one command on a dump and gets a dump with an anonymized users table that imports. | The stream reader and writer (plain and gzip, charsets, unique keys in `CREATE TABLE` and `ALTER TABLE`, column lengths, a stop on an unknown statement), the run key, the replacements of D-07, rules for the users table. With no rule, the output equals the input, for the site exports and the dump fixtures of the old project. Out: the other tables, UpdraftPlus. |
 | M-004 | core-pack | feature | strict | A single core site is covered by rules, and the user sees in a report what happened to all other data. | The pack format and its loader, the pack for all core tables of a single site, values inside serialized and JSON data, the report as text and JSON, emptied tables without a rule, a cell-by-cell compare in `cmd/sitecheck`. Out: network tables, known values in other places, the project config. |
 | M-005 | known-values | feature | strict | A person that the rules found is replaced everywhere in the dump, also in texts, options, and keys. | The first pass that collects the values, whole-word matching, the rules for short and common words, one replacement per value, memory and time measured on a dump with very many users. Out: the fallback sweep, values that only a table without a rule holds. |
@@ -55,8 +55,6 @@ Out:
 
 ## Open questions
 
-- M-002: Which versions of WordPress, MySQL, and MariaDB does the core site use, and which of them does each export tool export?
-- M-002: Which people, comments, posts, and secrets does the script plant, and is there a case with latin1 tables?
 - M-005: Does a known value also match in other letter case, and from which length is a login long enough to be replaced everywhere?
 - M-008: Which formats and name hints are on the fixed list?
 - M-009: Where do the real exports live on the computer, and how does the check program get their path?

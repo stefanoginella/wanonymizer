@@ -1,6 +1,7 @@
 # Glossary
 
 **Fallback sweep**: the last pass over a value. It replaces only a fixed list of formats (such as emails and phone numbers) and values under a fixed list of field names. _Avoid_: sweep alone, detector, scan.
+**Harmless value**: a made-up value of a test site that looks like personal data but is not, such as an amount or an image name, and that must stay in the output. _Avoid_: decoy, false positive.
 **Known value**: a login, email, name, or other personal value that the first pass collected from a place that a rule names. The tool replaces it everywhere in the dump. _Avoid_: known user, match.
 **Name hint**: a word in a column, option, or key name, such as `email` or `last_name`, that tells the fallback sweep what kind of value the field holds. _Avoid_: secret name.
 **Pack**: a YAML file with the rules for one product, such as WordPress core or one plugin. _Avoid_: provider, template.

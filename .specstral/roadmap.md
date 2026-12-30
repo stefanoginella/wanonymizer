@@ -11,6 +11,11 @@
 - Reversible pseudonymization: a mode that can turn the replacements back. It needs a decision to change the "Irreversible" rule of `constitution.md`.
 - Other files: logs of WordPress, WooCommerce, servers, and hosts, then Markdown, text, and CSV files, with the same list of known values.
 
+## Backlog
+
+- B-001: Follow new versions of plugins and themes that change the database, as M-002 D-14 does for WordPress: read the code changes between two versions, rebuild the test site, and compare the list of names. Each pack can name the plugin versions that it was tested with, and the report can warn about a newer one. A premium plugin needs a person with a license. Source: user. (added 2026-12-30)
+- B-002: Decide what the tool does with a column without a rule in a table that has rules, such as a new column of a WordPress update. The "Never silent" rule of `constitution.md` names tables, options, and keys, but not columns, so such a column could stay with no notice (M-002, out of scope). (due M-004) (added 2026-12-30)
+
 ## Manual actions
 
 - I-001: At the confirmation question of `/specstral:release I-001`, change the version from 0.1.0 to 0.9.0 (I-001 D-04). Specstral proposes 0.1.0 because the repository has no tag.
