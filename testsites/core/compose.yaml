@@ -58,6 +58,9 @@ services:
     entrypoint: [sleep, infinity]
     init: true
     volumes_from: [wordpress]
+    # The lists of values, and the PHP files of build.sh that read them.
+    volumes:
+      - .:/site:ro
     networks: [copy]
     depends_on:
       wordpress:

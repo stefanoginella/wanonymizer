@@ -9,6 +9,9 @@ set -eu
 # compose.yaml gives the web server this name.
 site_url=http://core-site.test
 
+# Made up, as all passwords of this site.
+admin_password=local-admin-word
+
 # Two runs at the same time do not share a container.
 project=wanonymizer-core-build-$$
 
@@ -51,8 +54,17 @@ start_containers() {
 install_wordpress() {
 	wp db reset --yes
 	wp core install --url="$site_url" --title='Core test site' \
-		--admin_user=admin --admin_password=local-admin-word \
+		--admin_user=admin --admin_password="$admin_password" \
 		--admin_email=admin@example.net --skip-email
+}
+
+# Puts the values of planted.json and harmless.json into the site. A later
+# part uses what an earlier one made.
+fill_site() {
+	for part in settings users posts comments; do
+		wp eval-file "/site/fill/$part.php"
+	done
+	wp eval-file /site/fill/forms.php "$admin_password"
 }
 
 print_versions() {
@@ -70,6 +82,7 @@ build_site() {
 	remove_containers
 	start_containers
 	install_wordpress
+	fill_site
 	print_versions "$1"
 }
 

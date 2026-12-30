@@ -1,0 +1,104 @@
+{
+  "values": [
+    {
+      "name": "role.admin",
+      "value": "a:1:{s:13:\"administrator\";b:1;}",
+      "place": { "table": "usermeta", "column": "meta_value", "where": { "user_id": "1", "meta_key": "wp_capabilities" } }
+    },
+    {
+      "name": "role.zoe",
+      "value": "a:1:{s:6:\"editor\";b:1;}",
+      "place": { "table": "usermeta", "column": "meta_value", "where": { "user_id": "2", "meta_key": "wp_capabilities" } }
+    },
+    {
+      "name": "role.rose",
+      "value": "a:1:{s:6:\"author\";b:1;}",
+      "place": { "table": "usermeta", "column": "meta_value", "where": { "user_id": "3", "meta_key": "wp_capabilities" } }
+    },
+    {
+      "name": "role.rose2",
+      "value": "a:1:{s:11:\"contributor\";b:1;}",
+      "place": { "table": "usermeta", "column": "meta_value", "where": { "user_id": "4", "meta_key": "wp_capabilities" } }
+    },
+    {
+      "name": "role.mail",
+      "value": "a:1:{s:10:\"subscriber\";b:1;}",
+      "place": { "table": "usermeta", "column": "meta_value", "where": { "user_id": "5", "meta_key": "wp_capabilities" } }
+    },
+    {
+      "name": "role.japan",
+      "value": "a:1:{s:10:\"subscriber\";b:1;}",
+      "place": { "table": "usermeta", "column": "meta_value", "where": { "user_id": "6", "meta_key": "wp_capabilities" } }
+    },
+    {
+      "name": "role.reset",
+      "value": "a:1:{s:10:\"subscriber\";b:1;}",
+      "place": { "table": "usermeta", "column": "meta_value", "where": { "user_id": "7", "meta_key": "wp_capabilities" } }
+    },
+    {
+      "name": "setting.site_address",
+      "value": "http://core-site.test",
+      "place": { "table": "options", "column": "option_value", "where": { "option_name": "siteurl" } }
+    },
+    {
+      "name": "setting.site_title",
+      "value": "Core test site",
+      "place": { "table": "options", "column": "option_value", "where": { "option_name": "blogname" } }
+    },
+    {
+      "name": "setting.theme",
+      "value": "ipsum",
+      "place": { "table": "options", "column": "option_value", "where": { "option_name": "stylesheet" } }
+    },
+    {
+      "name": "setting.time_zone",
+      "value": "Europe/Paris",
+      "place": { "table": "options", "column": "option_value", "where": { "option_name": "timezone_string" } }
+    },
+    {
+      "name": "setting.permalinks",
+      "value": "/%year%/%postname%/",
+      "place": { "table": "options", "column": "option_value", "where": { "option_name": "permalink_structure" } }
+    },
+    {
+      "name": "setting.email",
+      "value": "no",
+      "place": { "table": "options", "column": "option_value", "where": { "option_name": "email" } }
+    },
+    {
+      "name": "setting.phone_format",
+      "value": "international",
+      "place": { "table": "options", "column": "option_value", "where": { "option_name": "phone_format" } }
+    },
+    {
+      "name": "report.amount",
+      "value": "1234567.89",
+      "place": { "table": "options", "column": "option_value", "where": { "option_name": "sales_report" } }
+    },
+    {
+      "name": "report.map_position",
+      "value": "45.4642035, 9.1899820",
+      "place": { "table": "options", "column": "option_value", "where": { "option_name": "sales_report" } }
+    },
+    {
+      "name": "report.order",
+      "value": "order-2026-12-24-0815",
+      "place": { "table": "options", "column": "option_value", "where": { "option_name": "sales_report" } }
+    },
+    {
+      "name": "report.version",
+      "value": "10.4.12.1",
+      "place": { "table": "options", "column": "option_value", "where": { "option_name": "sales_report" } }
+    },
+    {
+      "name": "report.time",
+      "value": "1798000000",
+      "place": { "table": "options", "column": "option_value", "where": { "option_name": "sales_report" } }
+    },
+    {
+      "name": "task.time",
+      "value": "1893456000",
+      "place": { "table": "options", "column": "option_value", "where": { "option_name": "cron" } }
+    }
+  ]
+}
