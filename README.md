@@ -41,3 +41,5 @@ make snapshot   # test the release build, without publishing anything
 ## License
 
 [MIT](LICENSE)
+
+A temporary line for a test of the checks.
