@@ -19,8 +19,8 @@ go run ./cmd/wanonymizer --version
 
 ## Run the checks
 
-You need Go and `make`. An older Go downloads the version that `go.mod`
-names by itself.
+You need Go and `make`, and on Linux also a C compiler such as `gcc`. An
+older Go downloads the version that `go.mod` names by itself.
 
 ```sh
 make tools     # install the check tools into bin/, once
