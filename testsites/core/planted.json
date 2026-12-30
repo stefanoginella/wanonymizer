@@ -5,9 +5,10 @@
       "value": "leitung@moosgrund.test",
       "product": "wordpress",
       "kind": "unique",
-      "open": "M-003",
+      "open": "M-005",
       "places": [
-        { "table": "users", "column": "user_email", "where": { "ID": "1" } }
+        { "table": "users", "column": "user_email", "where": { "ID": "1" } },
+        { "table": "posts", "column": "post_content", "where": { "ID": "15" } }
       ]
     },
     {
@@ -15,10 +16,15 @@
       "value": "Annelore",
       "product": "wordpress",
       "kind": "unique",
-      "open": "M-004",
+      "open": "M-005",
       "places": [
         { "table": "usermeta", "column": "meta_value", "where": { "user_id": "1", "meta_key": "first_name" } },
-        { "table": "users", "column": "display_name", "where": { "ID": "1" } }
+        { "table": "users", "column": "display_name", "where": { "ID": "1" } },
+        { "table": "posts", "column": "post_content", "where": { "ID": "15" } },
+        { "table": "posts", "column": "post_title", "where": { "ID": "27" } },
+        { "table": "posts", "column": "post_name", "where": { "ID": "27" } },
+        { "table": "posts", "column": "guid", "where": { "ID": "27" } },
+        { "table": "posts", "column": "post_content", "where": { "ID": "30" } }
       ]
     },
     {
@@ -26,10 +32,15 @@
       "value": "Birkenfeldt",
       "product": "wordpress",
       "kind": "unique",
-      "open": "M-004",
+      "open": "M-005",
       "places": [
         { "table": "usermeta", "column": "meta_value", "where": { "user_id": "1", "meta_key": "last_name" } },
-        { "table": "users", "column": "display_name", "where": { "ID": "1" } }
+        { "table": "users", "column": "display_name", "where": { "ID": "1" } },
+        { "table": "posts", "column": "post_content", "where": { "ID": "15" } },
+        { "table": "posts", "column": "post_title", "where": { "ID": "27" } },
+        { "table": "posts", "column": "post_name", "where": { "ID": "27" } },
+        { "table": "posts", "column": "guid", "where": { "ID": "27" } },
+        { "table": "posts", "column": "post_content", "where": { "ID": "30" } }
       ]
     },
     {
@@ -173,11 +184,16 @@
       "value": "Zoë",
       "product": "wordpress",
       "kind": "common",
-      "open": "M-004",
+      "open": "M-005",
       "places": [
         { "table": "usermeta", "column": "meta_value", "where": { "user_id": "2", "meta_key": "first_name" } },
         { "table": "users", "column": "display_name", "where": { "ID": "2" } },
-        { "table": "comments", "column": "comment_author", "where": { "comment_ID": "6" } }
+        { "table": "comments", "column": "comment_author", "where": { "comment_ID": "6" } },
+        { "table": "posts", "column": "post_content", "where": { "ID": "15" } },
+        { "table": "postmeta", "column": "meta_value", "where": { "post_id": "14", "meta_key": "contact_serialized" } },
+        { "table": "postmeta", "column": "meta_value", "where": { "post_id": "14", "meta_key": "contact_json" } },
+        { "table": "postmeta", "column": "meta_value", "where": { "post_id": "18", "meta_key": "footnotes" } },
+        { "table": "term_taxonomy", "column": "description", "where": { "term_id": "2" } }
       ]
     },
     {
@@ -185,11 +201,19 @@
       "value": "Müller-O'Connor",
       "product": "wordpress",
       "kind": "unique",
-      "open": "M-004",
+      "open": "M-005",
       "places": [
         { "table": "usermeta", "column": "meta_value", "where": { "user_id": "2", "meta_key": "last_name" } },
         { "table": "users", "column": "display_name", "where": { "ID": "2" } },
-        { "table": "comments", "column": "comment_author", "where": { "comment_ID": "6" } }
+        { "table": "comments", "column": "comment_author", "where": { "comment_ID": "6" } },
+        { "table": "posts", "column": "post_content", "where": { "ID": "15" } },
+        { "table": "postmeta", "column": "meta_value", "where": { "post_id": "14", "meta_key": "contact_serialized" } },
+        { "table": "postmeta", "column": "meta_value", "where": { "post_id": "14", "meta_key": "contact_json" } },
+        { "table": "postmeta", "column": "meta_value", "where": { "post_id": "18", "meta_key": "footnotes" } },
+        { "table": "term_taxonomy", "column": "description", "where": { "term_id": "2" } },
+        { "table": "terms", "column": "name", "where": { "term_id": "2" } },
+        { "table": "posts", "column": "post_title", "where": { "ID": "13" } },
+        { "table": "postmeta", "column": "meta_value", "where": { "post_id": "13", "meta_key": "_wp_attachment_metadata" } }
       ]
     },
     {
@@ -217,10 +241,13 @@
       "value": "https://zoe-schreibt.test/start?von=blog&sprache=de",
       "product": "wordpress",
       "kind": "unique",
-      "open": "M-004",
+      "open": "M-005",
       "places": [
         { "table": "users", "column": "user_url", "where": { "ID": "2" } },
-        { "table": "comments", "column": "comment_author_url", "where": { "comment_ID": "6" } }
+        { "table": "comments", "column": "comment_author_url", "where": { "comment_ID": "6" } },
+        { "table": "posts", "column": "post_content", "where": { "ID": "15" } },
+        { "table": "postmeta", "column": "meta_value", "where": { "post_id": "14", "meta_key": "contact_json" } },
+        { "table": "posts", "column": "post_content", "where": { "ID": "16" } }
       ]
     },
     {
@@ -255,7 +282,9 @@
         { "table": "usermeta", "column": "meta_value", "where": { "user_id": "3", "meta_key": "first_name" } },
         { "table": "users", "column": "display_name", "where": { "ID": "3" } },
         { "table": "comments", "column": "comment_author", "where": { "comment_ID": "7" } },
-        { "table": "comments", "column": "comment_content", "where": { "comment_ID": "6" } }
+        { "table": "comments", "column": "comment_content", "where": { "comment_ID": "6" } },
+        { "table": "postmeta", "column": "meta_value", "where": { "post_id": "13", "meta_key": "_wp_attachment_image_alt" } },
+        { "table": "posts", "column": "post_content", "where": { "ID": "15" } }
       ]
     },
     {
@@ -339,10 +368,12 @@
       "value": "van Vlinderen",
       "product": "wordpress",
       "kind": "unique",
-      "open": "M-004",
+      "open": "M-005",
       "places": [
         { "table": "usermeta", "column": "meta_value", "where": { "user_id": "4", "meta_key": "last_name" } },
-        { "table": "users", "column": "display_name", "where": { "ID": "4" } }
+        { "table": "users", "column": "display_name", "where": { "ID": "4" } },
+        { "table": "posts", "column": "post_excerpt", "where": { "ID": "13" } },
+        { "table": "postmeta", "column": "meta_value", "where": { "post_id": "13", "meta_key": "_wp_attachment_metadata" } }
       ]
     },
     {
@@ -380,10 +411,11 @@
       "value": "fridas.brev@gammal-post.test",
       "product": "wordpress",
       "kind": "unique",
-      "open": "M-003",
+      "open": "M-004",
       "places": [
         { "table": "users", "column": "user_login", "where": { "ID": "5" } },
-        { "table": "users", "column": "display_name", "where": { "ID": "5" } }
+        { "table": "users", "column": "display_name", "where": { "ID": "5" } },
+        { "table": "postmeta", "column": "meta_value", "where": { "meta_key": "_export_data_raw" } }
       ]
     },
     {
@@ -391,9 +423,10 @@
       "value": "fridas-brevgammal-post-test",
       "product": "wordpress",
       "kind": "unique",
-      "open": "M-003",
+      "open": "M-004",
       "places": [
-        { "table": "users", "column": "user_nicename", "where": { "ID": "5" } }
+        { "table": "users", "column": "user_nicename", "where": { "ID": "5" } },
+        { "table": "postmeta", "column": "meta_value", "where": { "meta_key": "_export_data_raw" } }
       ]
     },
     {
@@ -401,9 +434,11 @@
       "value": "f.hellq@example.net",
       "product": "wordpress",
       "kind": "unique",
-      "open": "M-003",
+      "open": "M-004",
       "places": [
-        { "table": "users", "column": "user_email", "where": { "ID": "5" } }
+        { "table": "users", "column": "user_email", "where": { "ID": "5" } },
+        { "table": "posts", "column": "post_title", "where": { "post_type": "user_request", "post_name": "export_personal_data" } },
+        { "table": "postmeta", "column": "meta_value", "where": { "meta_key": "_export_data_raw" } }
       ]
     },
     {
@@ -423,7 +458,8 @@
       "kind": "unique",
       "open": "M-004",
       "places": [
-        { "table": "usermeta", "column": "meta_value", "where": { "user_id": "5", "meta_key": "last_name" } }
+        { "table": "usermeta", "column": "meta_value", "where": { "user_id": "5", "meta_key": "last_name" } },
+        { "table": "postmeta", "column": "meta_value", "where": { "meta_key": "_export_data_raw" } }
       ]
     },
     {
@@ -433,7 +469,8 @@
       "kind": "unique",
       "open": "M-004",
       "places": [
-        { "table": "usermeta", "column": "meta_value", "where": { "user_id": "5", "meta_key": "nickname" } }
+        { "table": "usermeta", "column": "meta_value", "where": { "user_id": "5", "meta_key": "nickname" } },
+        { "table": "postmeta", "column": "meta_value", "where": { "meta_key": "_export_data_raw" } }
       ]
     },
     {
@@ -443,7 +480,8 @@
       "kind": "unique",
       "open": "M-004",
       "places": [
-        { "table": "usermeta", "column": "meta_value", "where": { "user_id": "5", "meta_key": "description" } }
+        { "table": "usermeta", "column": "meta_value", "where": { "user_id": "5", "meta_key": "description" } },
+        { "table": "postmeta", "column": "meta_value", "where": { "meta_key": "_export_data_raw" } }
       ]
     },
     {
@@ -451,9 +489,10 @@
       "value": "https://gammal-post.test/samling",
       "product": "wordpress",
       "kind": "unique",
-      "open": "M-003",
+      "open": "M-004",
       "places": [
-        { "table": "users", "column": "user_url", "where": { "ID": "5" } }
+        { "table": "users", "column": "user_url", "where": { "ID": "5" } },
+        { "table": "postmeta", "column": "meta_value", "where": { "meta_key": "_export_data_raw" } }
       ]
     },
     {
@@ -482,10 +521,18 @@
       "value": "ひなげし",
       "product": "wordpress",
       "kind": "unique",
-      "open": "M-004",
+      "open": "M-005",
       "places": [
         { "table": "usermeta", "column": "meta_value", "where": { "user_id": "6", "meta_key": "first_name" } },
-        { "table": "users", "column": "display_name", "where": { "ID": "6" } }
+        { "table": "users", "column": "display_name", "where": { "ID": "6" } },
+        { "table": "posts", "column": "post_title", "where": { "ID": "14" } },
+        { "table": "posts", "column": "post_content", "where": { "ID": "14" } },
+        { "table": "posts", "column": "post_name", "where": { "ID": "14" } },
+        { "table": "posts", "column": "guid", "where": { "ID": "14" } },
+        { "table": "posts", "column": "post_content", "where": { "ID": "15" } },
+        { "table": "postmeta", "column": "meta_value", "where": { "post_id": "14", "meta_key": "contact_double" } },
+        { "table": "terms", "column": "name", "where": { "term_id": "3" } },
+        { "table": "terms", "column": "slug", "where": { "term_id": "3" } }
       ]
     },
     {
@@ -493,10 +540,18 @@
       "value": "小鳥遊",
       "product": "wordpress",
       "kind": "unique",
-      "open": "M-004",
+      "open": "M-005",
       "places": [
         { "table": "usermeta", "column": "meta_value", "where": { "user_id": "6", "meta_key": "last_name" } },
-        { "table": "users", "column": "display_name", "where": { "ID": "6" } }
+        { "table": "users", "column": "display_name", "where": { "ID": "6" } },
+        { "table": "posts", "column": "post_title", "where": { "ID": "14" } },
+        { "table": "posts", "column": "post_content", "where": { "ID": "14" } },
+        { "table": "posts", "column": "post_name", "where": { "ID": "14" } },
+        { "table": "posts", "column": "guid", "where": { "ID": "14" } },
+        { "table": "posts", "column": "post_content", "where": { "ID": "15" } },
+        { "table": "postmeta", "column": "meta_value", "where": { "post_id": "14", "meta_key": "contact_double" } },
+        { "table": "terms", "column": "name", "where": { "term_id": "3" } },
+        { "table": "terms", "column": "slug", "where": { "term_id": "3" } }
       ]
     },
     {
@@ -545,9 +600,10 @@
       "value": "tobi.w@example.net",
       "product": "wordpress",
       "kind": "unique",
-      "open": "M-003",
+      "open": "M-005",
       "places": [
-        { "table": "users", "column": "user_email", "where": { "ID": "7" } }
+        { "table": "users", "column": "user_email", "where": { "ID": "7" } },
+        { "table": "posts", "column": "post_content", "where": { "ID": "21" } }
       ]
     },
     {
@@ -555,10 +611,18 @@
       "value": "Tobiasz",
       "product": "wordpress",
       "kind": "unique",
-      "open": "M-004",
+      "open": "M-005",
       "places": [
         { "table": "usermeta", "column": "meta_value", "where": { "user_id": "7", "meta_key": "first_name" } },
-        { "table": "users", "column": "display_name", "where": { "ID": "7" } }
+        { "table": "users", "column": "display_name", "where": { "ID": "7" } },
+        { "table": "posts", "column": "post_content", "where": { "ID": "21" } },
+        { "table": "posts", "column": "post_title", "where": { "ID": "13" } },
+        { "table": "posts", "column": "post_excerpt", "where": { "ID": "13" } },
+        { "table": "posts", "column": "post_name", "where": { "ID": "13" } },
+        { "table": "posts", "column": "guid", "where": { "ID": "13" } },
+        { "table": "postmeta", "column": "meta_value", "where": { "post_id": "13", "meta_key": "_wp_attachment_metadata" } },
+        { "table": "postmeta", "column": "meta_value", "where": { "post_id": "13", "meta_key": "_wp_attached_file" } },
+        { "table": "posts", "column": "post_content", "where": { "ID": "15" } }
       ]
     },
     {
@@ -566,10 +630,13 @@
       "value": "Wróbłowicz",
       "product": "wordpress",
       "kind": "unique",
-      "open": "M-004",
+      "open": "M-005",
       "places": [
         { "table": "usermeta", "column": "meta_value", "where": { "user_id": "7", "meta_key": "last_name" } },
-        { "table": "users", "column": "display_name", "where": { "ID": "7" } }
+        { "table": "users", "column": "display_name", "where": { "ID": "7" } },
+        { "table": "posts", "column": "post_content", "where": { "ID": "21" } },
+        { "table": "posts", "column": "post_title", "where": { "ID": "13" } },
+        { "table": "postmeta", "column": "meta_value", "where": { "post_id": "13", "meta_key": "_wp_attachment_metadata" } }
       ]
     },
     {
@@ -607,9 +674,13 @@
       "value": "Halvard Brekkestø",
       "product": "wordpress",
       "kind": "unique",
-      "open": "M-004",
+      "open": "M-005",
       "places": [
-        { "table": "comments", "column": "comment_author", "where": { "comment_ID": "2" } }
+        { "table": "comments", "column": "comment_author", "where": { "comment_ID": "2" } },
+        { "table": "posts", "column": "post_content", "where": { "ID": "15" } },
+        { "table": "posts", "column": "post_title", "where": { "ID": "24" } },
+        { "table": "links", "column": "link_name", "where": { "link_id": "1" } },
+        { "table": "links", "column": "link_description", "where": { "link_id": "1" } }
       ]
     },
     {
@@ -617,9 +688,10 @@
       "value": "halvard@fjellpost.test",
       "product": "wordpress",
       "kind": "unique",
-      "open": "M-004",
+      "open": "M-005",
       "places": [
-        { "table": "comments", "column": "comment_author_email", "where": { "comment_ID": "2" } }
+        { "table": "comments", "column": "comment_author_email", "where": { "comment_ID": "2" } },
+        { "table": "posts", "column": "post_content", "where": { "ID": "15" } }
       ]
     },
     {
@@ -657,9 +729,10 @@
       "value": "Siobhán Ní Bhriain-Doyle",
       "product": "wordpress",
       "kind": "unique",
-      "open": "M-004",
+      "open": "M-005",
       "places": [
-        { "table": "comments", "column": "comment_author", "where": { "comment_ID": "3" } }
+        { "table": "comments", "column": "comment_author", "where": { "comment_ID": "3" } },
+        { "table": "posts", "column": "post_title", "where": { "ID": "22" } }
       ]
     },
     {
@@ -667,9 +740,10 @@
       "value": "siobhan.nbd@example.net",
       "product": "wordpress",
       "kind": "unique",
-      "open": "M-004",
+      "open": "M-005",
       "places": [
-        { "table": "comments", "column": "comment_author_email", "where": { "comment_ID": "3" } }
+        { "table": "comments", "column": "comment_author_email", "where": { "comment_ID": "3" } },
+        { "table": "posts", "column": "post_content", "where": { "ID": "22" } }
       ]
     },
     {
@@ -860,6 +934,338 @@
       "open": "M-004",
       "places": [
         { "table": "comments", "column": "comment_author_IP", "where": { "comment_ID": "8" } }
+      ]
+    },
+    {
+      "name": "post.text.user_phone",
+      "value": "+49 30 23125 117",
+      "product": "wordpress",
+      "kind": "unique",
+      "open": "M-008",
+      "places": [
+        { "table": "posts", "column": "post_content", "where": { "ID": "15" } }
+      ]
+    },
+    {
+      "name": "post.text.commenter_phone",
+      "value": "(312) 555-0187",
+      "product": "wordpress",
+      "kind": "unique",
+      "open": "M-008",
+      "places": [
+        { "table": "posts", "column": "post_content", "where": { "ID": "15" } }
+      ]
+    },
+    {
+      "name": "post.revision.email",
+      "value": "leuchtturm@example.net",
+      "product": "wordpress",
+      "kind": "unique",
+      "open": "M-008",
+      "places": [
+        { "table": "posts", "column": "post_content", "where": { "ID": "24" } }
+      ]
+    },
+    {
+      "name": "post.password",
+      "value": "Kirschbaum-Tor-58",
+      "product": "wordpress",
+      "kind": "unique",
+      "open": "M-004",
+      "places": [
+        { "table": "posts", "column": "post_password", "where": { "ID": "20" } }
+      ]
+    },
+    {
+      "name": "post.draft.phone",
+      "value": "+44 151 496 0733",
+      "product": "wordpress",
+      "kind": "unique",
+      "open": "M-008",
+      "places": [
+        { "table": "posts", "column": "post_content", "where": { "ID": "21" } }
+      ]
+    },
+    {
+      "name": "post.private.phone",
+      "value": "+44 7700 900862",
+      "product": "wordpress",
+      "kind": "unique",
+      "open": "M-008",
+      "places": [
+        { "table": "posts", "column": "post_content", "where": { "ID": "22" } }
+      ]
+    },
+    {
+      "name": "post.private.slug",
+      "value": "siobhan-ni-bhriain-doyle",
+      "product": "wordpress",
+      "kind": "unique",
+      "open": "M-005",
+      "places": [
+        { "table": "posts", "column": "post_name", "where": { "ID": "22" } },
+        { "table": "posts", "column": "guid", "where": { "ID": "22" } }
+      ]
+    },
+    {
+      "name": "post.footnote.email",
+      "value": "muehle.archiv@example.net",
+      "product": "wordpress",
+      "kind": "unique",
+      "open": "M-008",
+      "places": [
+        { "table": "postmeta", "column": "meta_value", "where": { "post_id": "18", "meta_key": "footnotes" } }
+      ]
+    },
+    {
+      "name": "post.old_slug.name",
+      "value": "halvard-brekkesto",
+      "product": "wordpress",
+      "kind": "unique",
+      "open": "M-005",
+      "places": [
+        { "table": "postmeta", "column": "meta_value", "where": { "post_id": "23", "meta_key": "_wp_old_slug" } },
+        { "table": "posts", "column": "guid", "where": { "ID": "23" } }
+      ]
+    },
+    {
+      "name": "post.social_link.email",
+      "value": "hallo@kunstverein-nord.test",
+      "product": "wordpress",
+      "kind": "unique",
+      "open": "M-008",
+      "places": [
+        { "table": "posts", "column": "post_content", "where": { "ID": "16" } }
+      ]
+    },
+    {
+      "name": "field.plain",
+      "value": "+44 7700 900417",
+      "product": "wordpress",
+      "kind": "unique",
+      "open": "M-008",
+      "places": [
+        { "table": "postmeta", "column": "meta_value", "where": { "post_id": "14", "meta_key": "contact_plain" } }
+      ]
+    },
+    {
+      "name": "field.serialized",
+      "value": "zoe.unterwegs@example.net",
+      "product": "wordpress",
+      "kind": "unique",
+      "open": "M-008",
+      "places": [
+        { "table": "postmeta", "column": "meta_value", "where": { "post_id": "14", "meta_key": "contact_serialized" } }
+      ]
+    },
+    {
+      "name": "field.double",
+      "value": "kranich@kotori-mail.test",
+      "product": "wordpress",
+      "kind": "unique",
+      "open": "M-008",
+      "places": [
+        { "table": "postmeta", "column": "meta_value", "where": { "post_id": "14", "meta_key": "contact_double" } }
+      ]
+    },
+    {
+      "name": "field.json",
+      "value": "+1 646 555 0129",
+      "product": "wordpress",
+      "kind": "unique",
+      "open": "M-008",
+      "places": [
+        { "table": "postmeta", "column": "meta_value", "where": { "post_id": "14", "meta_key": "contact_json" } }
+      ]
+    },
+    {
+      "name": "media.title",
+      "value": "Zoë",
+      "product": "wordpress",
+      "kind": "common",
+      "open": "M-005",
+      "places": [
+        { "table": "posts", "column": "post_title", "where": { "ID": "13" } },
+        { "table": "postmeta", "column": "meta_value", "where": { "post_id": "13", "meta_key": "_wp_attachment_metadata" } }
+      ]
+    },
+    {
+      "name": "media.caption",
+      "value": "Rose",
+      "product": "wordpress",
+      "kind": "common",
+      "open": "M-005",
+      "places": [
+        { "table": "posts", "column": "post_excerpt", "where": { "ID": "13" } },
+        { "table": "postmeta", "column": "meta_value", "where": { "post_id": "13", "meta_key": "_wp_attachment_metadata" } }
+      ]
+    },
+    {
+      "name": "media.alt",
+      "value": "Paris",
+      "product": "wordpress",
+      "kind": "common",
+      "open": "M-005",
+      "places": [
+        { "table": "postmeta", "column": "meta_value", "where": { "post_id": "13", "meta_key": "_wp_attachment_image_alt" } },
+        { "table": "posts", "column": "post_content", "where": { "ID": "15" } }
+      ]
+    },
+    {
+      "name": "media.credit",
+      "value": "Ní Bhriain-Doyle, Siobhán",
+      "product": "wordpress",
+      "kind": "unique",
+      "open": "M-004",
+      "places": [
+        { "table": "postmeta", "column": "meta_value", "where": { "post_id": "13", "meta_key": "_wp_attachment_metadata" } }
+      ]
+    },
+    {
+      "name": "media.copyright",
+      "value": "Siobhan Ni Bhriain-Doyle",
+      "product": "wordpress",
+      "kind": "unique",
+      "open": "M-004",
+      "places": [
+        { "table": "postmeta", "column": "meta_value", "where": { "post_id": "13", "meta_key": "_wp_attachment_metadata" } }
+      ]
+    },
+    {
+      "name": "media.keywords",
+      "value": "Halvard Brekkesto",
+      "product": "wordpress",
+      "kind": "unique",
+      "open": "M-004",
+      "places": [
+        { "table": "postmeta", "column": "meta_value", "where": { "post_id": "13", "meta_key": "_wp_attachment_metadata" } }
+      ]
+    },
+    {
+      "name": "media.file_name",
+      "value": "Wroblowicz",
+      "product": "wordpress",
+      "kind": "unique",
+      "open": "M-005",
+      "places": [
+        { "table": "postmeta", "column": "meta_value", "where": { "post_id": "13", "meta_key": "_wp_attached_file" } },
+        { "table": "postmeta", "column": "meta_value", "where": { "post_id": "13", "meta_key": "_wp_attachment_metadata" } },
+        { "table": "posts", "column": "guid", "where": { "ID": "13" } },
+        { "table": "posts", "column": "post_name", "where": { "ID": "13" } },
+        { "table": "posts", "column": "post_content", "where": { "ID": "15" } }
+      ]
+    },
+    {
+      "name": "term.name",
+      "value": "Zoë",
+      "product": "wordpress",
+      "kind": "common",
+      "open": "M-005",
+      "places": [
+        { "table": "terms", "column": "name", "where": { "term_id": "2" } }
+      ]
+    },
+    {
+      "name": "term.slug",
+      "value": "zoe-muller-oconnor",
+      "product": "wordpress",
+      "kind": "unique",
+      "open": "M-005",
+      "places": [
+        { "table": "terms", "column": "slug", "where": { "term_id": "2" } },
+        { "table": "posts", "column": "post_name", "where": { "ID": "13" } }
+      ]
+    },
+    {
+      "name": "term.description",
+      "value": "zoe.lesung@example.net",
+      "product": "wordpress",
+      "kind": "unique",
+      "open": "M-008",
+      "places": [
+        { "table": "term_taxonomy", "column": "description", "where": { "term_id": "2" } }
+      ]
+    },
+    {
+      "name": "menu.email",
+      "value": "anmeldung@kunstverein-nord.test",
+      "product": "wordpress",
+      "kind": "unique",
+      "open": "M-008",
+      "places": [
+        { "table": "postmeta", "column": "meta_value", "where": { "post_id": "27", "meta_key": "_menu_item_url" } },
+        { "table": "posts", "column": "post_content", "where": { "ID": "30" } }
+      ]
+    },
+    {
+      "name": "menu.phone",
+      "value": "+442079460958",
+      "product": "wordpress",
+      "kind": "unique",
+      "open": "M-008",
+      "places": [
+        { "table": "postmeta", "column": "meta_value", "where": { "post_id": "28", "meta_key": "_menu_item_url" } },
+        { "table": "posts", "column": "post_content", "where": { "ID": "30" } }
+      ]
+    },
+    {
+      "name": "link.url",
+      "value": "https://fjordbilder.test/halvard",
+      "product": "wordpress",
+      "kind": "unique",
+      "open": "M-004",
+      "places": [
+        { "table": "links", "column": "link_url", "where": { "link_id": "1" } }
+      ]
+    },
+    {
+      "name": "link.image",
+      "value": "https://fjordbilder.test/portrett.jpg",
+      "product": "wordpress",
+      "kind": "unique",
+      "open": "M-004",
+      "places": [
+        { "table": "links", "column": "link_image", "where": { "link_id": "1" } }
+      ]
+    },
+    {
+      "name": "link.rss",
+      "value": "https://fjordbilder.test/feed/",
+      "product": "wordpress",
+      "kind": "unique",
+      "open": "M-004",
+      "places": [
+        { "table": "links", "column": "link_rss", "where": { "link_id": "1" } }
+      ]
+    },
+    {
+      "name": "link.phone",
+      "value": "(415) 555-0176",
+      "product": "wordpress",
+      "kind": "unique",
+      "open": "M-004",
+      "places": [
+        { "table": "links", "column": "link_notes", "where": { "link_id": "1" } }
+      ]
+    },
+    {
+      "name": "request.export",
+      "value": "Frida",
+      "product": "wordpress",
+      "kind": "common",
+      "open": "M-004",
+      "places": [
+        { "table": "postmeta", "column": "meta_value", "where": { "meta_key": "_export_data_raw" } }
+      ]
+    },
+    {
+      "name": "request.erase",
+      "value": "bitte.loeschen@example.net",
+      "product": "wordpress",
+      "kind": "unique",
+      "open": "M-004",
+      "places": [
+        { "table": "posts", "column": "post_title", "where": { "post_type": "user_request", "post_name": "remove_personal_data" } }
       ]
     },
     {

@@ -35,6 +35,28 @@ function must( $result ) {
 	return $result ? $result : throw new Exception( 'a WordPress function failed' );
 }
 
+/**
+ * Returns the ID that WordPress gave to a new row. The lists name a row by
+ * its ID, so another one stops the build.
+ */
+function with_id( $id, $result ) {
+	if ( must( $result ) !== $id ) {
+		throw new Exception( "a new row has the ID $result and not $id" );
+	}
+	return $id;
+}
+
+/** Adds a published post with this ID, and returns the ID. */
+function add_post( $id, $title, $content, $fields = array() ) {
+	$post = $fields + array(
+		'import_id'    => $id,
+		'post_status'  => 'publish',
+		'post_title'   => $title,
+		'post_content' => $content,
+	);
+	return with_id( $id, wp_insert_post( wp_slash( $post ), true ) );
+}
+
 /** Sends a request to the REST API as this user, without a web server. */
 function rest_post( $user_id, $route, $params ) {
 	wp_set_current_user( $user_id );

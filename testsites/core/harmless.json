@@ -99,6 +99,91 @@
       "name": "task.time",
       "value": "1893456000",
       "place": { "table": "options", "column": "option_value", "where": { "option_name": "cron" } }
+    },
+    {
+      "name": "post.title",
+      "value": "A long weekend in the garden",
+      "place": { "table": "posts", "column": "post_title", "where": { "ID": "10" } }
+    },
+    {
+      "name": "text.info",
+      "value": "Info for visitors",
+      "place": { "table": "posts", "column": "post_title", "where": { "ID": "17" } }
+    },
+    {
+      "name": "text.paris",
+      "value": "A quiet week in Paris",
+      "place": { "table": "posts", "column": "post_title", "where": { "ID": "19" } }
+    },
+    {
+      "name": "text.accents",
+      "value": "crème brûlée à l’ancienne",
+      "place": { "table": "posts", "column": "post_content", "where": { "ID": "19" } }
+    },
+    {
+      "name": "text.rose",
+      "value": "the old climbing rose",
+      "place": { "table": "posts", "column": "post_content", "where": { "ID": "20" } }
+    },
+    {
+      "name": "image.beach.name",
+      "value": "beach-1024x1024.jpg",
+      "place": { "table": "postmeta", "column": "meta_value", "where": { "post_id": "11", "meta_key": "_wp_attachment_metadata" } }
+    },
+    {
+      "name": "image.beach.file",
+      "value": "2026/11/beach.jpg",
+      "place": { "table": "postmeta", "column": "meta_value", "where": { "post_id": "11", "meta_key": "_wp_attached_file" } }
+    },
+    {
+      "name": "image.beach.size",
+      "value": "s:5:\"width\";i:1024;s:6:\"height\";i:1024;",
+      "place": { "table": "postmeta", "column": "meta_value", "where": { "post_id": "11", "meta_key": "_wp_attachment_metadata" } }
+    },
+    {
+      "name": "image.beach.camera",
+      "value": "Canon EOS 5D",
+      "place": { "table": "postmeta", "column": "meta_value", "where": { "post_id": "11", "meta_key": "_wp_attachment_metadata" } }
+    },
+    {
+      "name": "image.beach.time",
+      "value": "1793605200",
+      "place": { "table": "postmeta", "column": "meta_value", "where": { "post_id": "11", "meta_key": "_wp_attachment_metadata" } }
+    },
+    {
+      "name": "image.beach.shutter",
+      "value": "0.0015625",
+      "place": { "table": "postmeta", "column": "meta_value", "where": { "post_id": "11", "meta_key": "_wp_attachment_metadata" } }
+    },
+    {
+      "name": "image.logo.name",
+      "value": "logo@2x.png",
+      "place": { "table": "posts", "column": "post_content", "where": { "ID": "17" } }
+    },
+    {
+      "name": "block.image",
+      "value": "<!-- wp:image {\"id\":11,",
+      "place": { "table": "posts", "column": "post_content", "where": { "ID": "18" } }
+    },
+    {
+      "name": "block.footnote",
+      "value": "6f1c2a9e-4b7d-4e35-9c08-2d5b7a41e0c3",
+      "place": { "table": "posts", "column": "post_content", "where": { "ID": "18" } }
+    },
+    {
+      "name": "block.menu",
+      "value": "{\"ref\":30",
+      "place": { "table": "posts", "column": "post_content", "where": { "post_type": "wp_template_part" } }
+    },
+    {
+      "name": "font.name",
+      "value": "Playfair Display",
+      "place": { "table": "posts", "column": "post_title", "where": { "post_type": "wp_font_family" } }
+    },
+    {
+      "name": "font.family",
+      "value": "\"fontFamily\":\"\\\"Playfair Display\\\", serif\"",
+      "place": { "table": "posts", "column": "post_content", "where": { "post_type": "wp_global_styles" } }
     }
   ]
 }

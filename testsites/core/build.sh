@@ -61,7 +61,7 @@ install_wordpress() {
 # Puts the values of planted.json and harmless.json into the site. A later
 # part uses what an earlier one made.
 fill_site() {
-	for part in settings users posts comments; do
+	for part in settings users media posts design comments requests; do
 		wp eval-file "/site/fill/$part.php"
 	done
 	wp eval-file /site/fill/forms.php "$admin_password"
