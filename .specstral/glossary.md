@@ -1,0 +1,10 @@
+# Glossary
+
+**Fallback sweep**: the last pass over a value. It replaces only a fixed list of formats (such as emails and phone numbers) and values under a fixed list of field names. _Avoid_: sweep alone, detector, scan.
+**Known value**: a login, email, name, or other personal value that the first pass collected from a place that a rule names. The tool replaces it everywhere in the dump. _Avoid_: known user, match.
+**Name hint**: a word in a column, option, or key name, such as `email` or `last_name`, that tells the fallback sweep what kind of value the field holds. _Avoid_: secret name.
+**Pack**: a YAML file with the rules for one product, such as WordPress core or one plugin. _Avoid_: provider, template.
+**Planted value**: a made-up personal value or secret that the script of a test site puts into the site, and that must not be in the output. _Avoid_: canary, marker.
+**Run key**: the random key that is made at the start of each run and held only in memory. All replacements come from it. _Avoid_: seed, salt.
+**The two counts**: for a test site, the planted values that stay in the output, and the checks that fail in the WordPress copy. A pack is done when both are zero.
+**Unknown data**: a table, column, option, or key that no rule of a pack or of the project config names. _Avoid_: unruled data.
