@@ -61,6 +61,11 @@
       "place": { "table": "options", "column": "option_value", "where": { "option_name": "permalink_structure" } }
     },
     {
+      "name": "setting.permalink_rule",
+      "value": "s:35:\"([0-9]{4})/([^/]+)(?:/([0-9]+))?/?$\";s:60:\"index.php?year=$matches[1]&name=$matches[2]&page=$matches[3]\";",
+      "place": { "table": "options", "column": "option_value", "where": { "option_name": "rewrite_rules" } }
+    },
+    {
       "name": "setting.email",
       "value": "no",
       "place": { "table": "options", "column": "option_value", "where": { "option_name": "email" } }

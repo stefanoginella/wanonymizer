@@ -54,7 +54,8 @@ services:
   # faster than a new container for each command.
   wp-cli:
     build: .
-    environment: *site
+    environment:
+      <<: [*site, *database]
     entrypoint: [sleep, infinity]
     init: true
     volumes_from: [wordpress]
@@ -71,10 +72,18 @@ services:
     environment:
       PMA_HOST: ${SITE_SERVER}
     networks: [copy]
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, --output, /dev/null, http://localhost/robots.txt]
+      interval: 2s
+      retries: 60
 
   adminer:
     image: adminer:6.3.4
     networks: [copy]
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, --output, /dev/null, http://localhost:8080/]
+      interval: 2s
+      retries: 60
 
 networks:
   # No way out to the internet, also for the build. Why: then no answer of

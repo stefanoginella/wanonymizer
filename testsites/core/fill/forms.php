@@ -1,12 +1,13 @@
 <?php
 /**
  * What WordPress stores only after a request of a browser: the password
- * reset, the last use of an application password, the login session, and
- * the two email changes that wait for a confirmation. The first argument is
- * the password of the administrator.
+ * reset, the last use of an application password, the login session, the
+ * two email changes that wait for a confirmation, and the rules of the page
+ * addresses. The first argument is the password of the administrator.
  */
 
 require __DIR__ . '/common.php';
+require dirname( __DIR__ ) . '/form.php';
 
 /**
  * Opens a page of the site as a browser that keeps its cookies. The web
@@ -38,33 +39,11 @@ function browse( $url, $ip, $args = array() ) {
 
 /** Opens a page, changes fields of its form, and sends the form. */
 function send_form( $url, $ip, $changes ) {
-	$page = new DOMDocument();
-	$page->loadHTML( browse( $url, $ip ), LIBXML_NOERROR );
-	$xpath = new DOMXPath( $page );
-	$form  = $xpath->query( sprintf( '//form[.//*[@name="%s"]]', array_key_first( $changes ) ) )->item( 0 );
-	if ( ! $form ) {
-		throw new Exception( "$url has no form with the field " . array_key_first( $changes ) );
-	}
-
-	// The fields that a browser sends.
-	$fields = $xpath->query(
-		'.//input[@name][not(@type="submit" or @type="button")][not(@type="checkbox" or @type="radio") or @checked]
-		| .//textarea[@name]
-		| .//select[@name]//option[@selected]',
-		$form
-	);
-	$pairs  = array();
-	foreach ( $fields as $field ) {
-		$name    = $xpath->evaluate( 'string(ancestor-or-self::*[self::input or self::textarea or self::select][1]/@name)', $field );
-		$value   = $field->hasAttribute( 'value' ) ? $field->getAttribute( 'value' ) : $field->textContent;
-		$pairs[] = rawurlencode( $name ) . '=' . rawurlencode( $value );
-	}
-	parse_str( implode( '&', $pairs ), $body );
-
+	list( $action, $fields ) = read_form( browse( $url, $ip ), array_key_first( $changes ) );
 	browse(
-		WP_Http::make_absolute_url( $form->getAttribute( 'action' ), $url ),
+		WP_Http::make_absolute_url( $action, $url ),
 		$ip,
-		array( 'method' => 'POST', 'body' => array_merge( $body, $changes ) )
+		array( 'method' => 'POST', 'body' => array_merge( $fields, $changes ) )
 	);
 }
 
@@ -84,6 +63,10 @@ send_form( wp_login_url(), $ip, array( 'log' => 'admin', 'pwd' => $args[0], 'rem
 send_form( admin_url( 'profile.php' ), $ip, array( 'email' => planted( 'user.admin.new_email' ) ) );
 send_form( admin_url( 'options-general.php' ), $ip, array( 'new_admin_email' => planted( 'setting.new_admin_email' ) ) );
 
+// The last form also deletes the stored rules of the page addresses.
+// WordPress makes them again when somebody opens a page.
+browse( home_url( '/' ), $ip );
+
 // A form with an error is only a page with a message, so look at the data.
 wp_cache_flush();
 $stored = array(
@@ -92,6 +75,7 @@ $stored = array(
 	'login session'               => get_user_meta( 1, 'session_tokens', true ),
 	'email change of the user'    => get_user_meta( 1, '_new_email', true ),
 	'email change of the website' => get_option( 'adminhash' ),
+	'rules of the page addresses' => get_option( 'rewrite_rules' ),
 );
 foreach ( $stored as $what => $value ) {
 	if ( ! $value ) {

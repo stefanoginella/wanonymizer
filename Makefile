@@ -2,7 +2,7 @@
 .NOTPARALLEL:
 
 .PHONY: check fmt vet lint tidy test build deps test-short workflows \
-	snapshot tools
+	snapshot sites-build tools
 
 # check runs every step and stops at the first one that fails. A step
 # only checks: it changes no file. All paths are relative, so that a
@@ -84,6 +84,13 @@ snapshot:
 		-u HOMEBREW_TAP_TOKEN bin/goreleaser release --snapshot --clean
 	@echo '==> release files (scripts/check-snapshot.sh)'
 	@sh scripts/check-snapshot.sh
+
+# sites-build builds the test site from nothing and replaces its files:
+# the exports, the images, the secrets of each build, and the names. It
+# needs Docker and the network. Run it when the site or a version changes.
+sites-build:
+	@echo '==> test sites (testsites/core/build.sh)'
+	@sh testsites/core/build.sh
 
 # tools installs the pinned check tools into bin/.
 tools:
