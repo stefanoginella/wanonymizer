@@ -25,10 +25,12 @@
 
 ## Commands
 
-The first milestones create these commands.
-
-- `make check`: format, vet, lint, all tests without Docker, and build.
-- `make sites`: builds the test sites, exports them, runs the tool, and prints both counts for each site. Needs Docker.
+- `make tools`: installs the pinned check tools into `bin/`. Run it once before the other commands, and again after a version in `scripts/install-tools.sh` changes.
+- `make check`: format, vet, lint, the check of `go.mod`, all tests without Docker with the race detector, build, and the no-network check. Each step is also a target of its own, such as `make test`.
+- `make test-short`: the tests of the macOS job on GitHub, without the race detector.
+- `make workflows`: checks the files of GitHub Actions with actionlint and zizmor.
+- `make snapshot`: the release dry run. It builds the release files into `dist/`, checks them, and publishes nothing.
+- `make sites` (M-002 creates it): builds the test sites, exports them, runs the tool, and prints both counts for each site. Needs Docker.
 
 ## Test paths
 

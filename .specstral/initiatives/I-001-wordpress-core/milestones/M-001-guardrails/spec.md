@@ -4,7 +4,7 @@ title: guardrails
 type: guard
 rigor: strict
 uat: no
-status: defined
+status: done
 spec_hash: 93e0a37b87557546d164f131251a3dff6a74c0106097b2be31a29c24b7af2f15
 ---
 

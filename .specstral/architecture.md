@@ -1,6 +1,6 @@
 # Architecture
 
-No code exists yet. This file holds the decided target; each unit updates its section to the real state.
+The code so far only prints its version (`cmd/wanonymizer`), and the checks and the release setup exist. The rest of this file is the decided target; each unit updates its section to the real state.
 
 ## Target
 
@@ -14,7 +14,12 @@ No code exists yet. This file holds the decided target; each unit updates its se
 
 ## Structure
 
-- `cmd/wanonymizer/`: the command-line tool.
+- `cmd/wanonymizer/`: the command-line tool. Exists: `--version`, with exit code 2 for a wrong call.
+- `Makefile` and `scripts/`: the commands of all checks, and the scripts that they call. The GitHub checks call the same `make` targets, except `govulncheck`, which needs the network and runs only on GitHub. Exists.
+- `.github/`: the CI workflow, the release workflow, and the Dependabot settings. `.goreleaser.yaml`: the release files. Exists.
+
+Not built yet:
+
 - `cmd/sitecheck/`: the check program of the test sites. It imports no package of the tool. Why: a shared defect would hide itself.
 - `internal/dump/`: reads and writes dump statements as a stream.
 - `internal/rewrite/`: changes values inside PHP-serialized and JSON data.
@@ -47,14 +52,20 @@ No code exists yet. This file holds the decided target; each unit updates its se
 ## Environments
 
 - Local: macOS and Linux, on amd64 and arm64. Windows is not a target.
-- CI: GitHub Actions. `make check` on Linux, a shorter test run on macOS, and `make sites` on each pull request that changes code.
-- Release: a pushed `v*` tag builds the binaries, their checksums, and a build proof, and updates the Homebrew entry. `go install` works too.
+- CI: GitHub Actions (`.github/workflows/ci.yml`), on each pull request and each push to `main`. Five checks: `make check (Linux)`, `test (macOS)`, `govulncheck`, `workflow files`, and `release dry run`. A pull request that only adds or changes Markdown files outside `testdata/` and `testsites/` skips them. Target: also `make sites` on each pull request that changes code.
+- `test (macOS)` runs on an Intel Mac, because GitHub has few free Macs with an Apple chip. That chip is tested only by `make check` on the owner's Mac.
+- Release (`.github/workflows/release.yml`): a pushed `v*` tag starts one job, which waits for the owner's approval in the GitHub environment `release`. It publishes the binaries, their checksums, and a build proof, and updates the Homebrew entry. A pre-release tag, or a version older than the one in the tap, does not change that entry. The GitHub release with its notes must exist before the approval. `go install` works too.
+- Release targets: macOS and Linux, on amd64 and arm64. `scripts/check-deps.sh` and `.goreleaser.yaml` each hold this list, and the release dry run compares them.
+- The tool and its libraries contain none of the packages for network, databases, plugins, and starting programs that `scripts/check-deps.sh` lists, with cgo on or off. A library that contains one cannot be used. The check does not see code that opens a connection or starts a program through `syscall` or `os.StartProcess`: a review of each new library looks for that.
+- Versions that change by hand: the check tools with their checksums in `scripts/install-tools.sh`, `govulncheck` in `ci.yml`, and the Go version in `go.mod`. Dependabot proposes the GitHub Actions and the Go modules.
 - The first release is 0.9.0, not 0.1.0. Why: the tags v0.0.1 to v0.8.2 of the old code used the same Go module path, and the public Go module service can keep them for good.
 
 ## External services
 
 - GitHub (repository, Actions, Releases) and the Homebrew tap `stefanoginella/homebrew-tap`. Credentials are GitHub Actions secrets. There is no test mode: a release or a tap update is a live write that waits for the user's yes.
 - Docker Hub, only to download the images of the test sites.
+- Go module proxy, Go checksum database, and Go vulnerability database: read by the checks and the builds.
+- Sigstore, the public log of build proofs: the release job writes one entry that names all release files, and it cannot be deleted. It is a live write of the release.
 - None at run time: the tool works offline.
 
 ## Background work
