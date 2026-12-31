@@ -23,6 +23,7 @@ The tool so far only prints its version (`cmd/wanonymizer`). The checks, the rel
 Not built yet:
 
 - `internal/dump/`: reads and writes dump statements as a stream.
+- `internal/users/`: the rules for the users table, until M-004 moves them into a pack.
 - `internal/rewrite/`: changes values inside PHP-serialized and JSON data.
 - `internal/replace/`: the run key and the replacements.
 - `internal/known/`: collects the known values and finds them in other data.
@@ -37,7 +38,7 @@ Not built yet:
 - Only `internal/dump` reads the input and writes the output. Only `internal/replace` holds the run key.
 - A pack is data, not code. The project config uses the same format and overrides the built-in packs.
 - A table without a rule keeps its `CREATE TABLE` and loses its rows; one config line keeps them. An option or key without a rule stays, and the known values and the fallback clean it.
-- The same original value gets the same replacement in the whole dump. A column with a unique key gets a distinct replacement per value.
+- The same original value gets the same replacement in the whole dump, and a name is replaced word by word (M-003 D-03). Two different values of a column get different replacements, with or without a unique key (M-003 D-12).
 - The site domain stays; the docs show how to change it with WP-CLI.
 - Limits: at most 1 GB of memory, and at most 5 minutes for the largest real export (3.5 GB) on the owner's computer.
 
