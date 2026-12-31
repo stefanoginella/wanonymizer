@@ -1,7 +1,10 @@
 package dump
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"maps"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -15,7 +18,8 @@ type table struct {
 	width   int      // the number of columns
 	columns []Column // only for a table with a rule, as changes
 	changes []Change
-	place   int // in report.Objects
+	place   int               // in report.Objects
+	hash    [sha256.Size]byte // of all columns
 }
 
 // dump reads the whole dump.
@@ -35,7 +39,7 @@ func (r *reader) dump() {
 }
 
 func (r *reader) statement() {
-	r.ended, r.depth, r.size, r.keep = false, 0, 0, true
+	r.ended, r.depth, r.program, r.size, r.keep = false, 0, false, 0, true
 	switch t := r.token(); {
 	case t.kind == end:
 	case t.is("SET"):
@@ -58,11 +62,29 @@ func (r *reader) statement() {
 		r.wantEnd()
 	case t.is("CREATE", "ALTER", "DROP"):
 		r.define(t)
-	case t.is("TRUNCATE"):
-		r.want("TABLE")
+	case t.is("TRUNCATE"): // Adminer leaves out the word TABLE.
 		r.toEnd()
 	case t.is("INSERT", "REPLACE"):
 		r.insert()
+	case t.is("DO"): // mariadb-dump: the next number of a sequence
+		r.want("SETVAL", "(")
+		r.name()
+		for range 2 {
+			r.want(",")
+			r.gaps()
+			r.number()
+		}
+		r.want(")")
+		r.wantEnd()
+	case t.is("ANALYZE"): // mysqldump: a histogram, without its values
+		r.want("TABLE")
+		r.name()
+		r.want("UPDATE", "HISTOGRAM", "ON")
+		r.name()
+		r.want("WITH")
+		r.name()
+		r.want("BUCKETS")
+		r.wantEnd()
 	default:
 		r.stop(errUnknown)
 	}
@@ -122,11 +144,10 @@ func (r *reader) set() {
 		} else {
 			r.want("=")
 			value := r.token()
-			if next = r.token(); next.kind == text { // GTID_PURGED=/*!80000 '+'*/ '...'
-				value.text += next.text
+			r.checkSetting(target, value)
+			if next = r.token(); next.kind == text && value.text == "+" { // GTID_PURGED=/*!80000 '+'*/ '...'
 				next = r.token()
 			}
-			r.checkSetting(target, value)
 		}
 		if next.kind == end {
 			return
@@ -157,7 +178,7 @@ func (r *reader) checkSetting(target, value token) {
 	ok, reason := false, errCharset
 	switch {
 	case setting == "sql_mode":
-		ok, reason = isReadableMode(newValue), errSQLMode
+		ok, reason = value.kind == text && isReadableMode(newValue), errSQLMode
 	case strings.HasPrefix(setting, "character_set_"):
 		ok = charsets[newValue] || setting == "character_set_results" && newValue == "null"
 	case strings.HasPrefix(setting, "collation_"):
@@ -174,16 +195,27 @@ func (r *reader) checkSetting(target, value token) {
 	}
 }
 
-// isReadableMode reports whether a list of SQL modes in small letters keeps
-// the meaning of quotes and backslashes. A number can stand for any modes.
+// The SQL modes of MySQL from 5.7 and MariaDB from 10.6 that keep the meaning
+// of quotes and backslashes. The others are ANSI_QUOTES and
+// NO_BACKSLASH_ESCAPES, and ANSI, DB2, MAXDB, MSSQL, ORACLE, and POSTGRESQL,
+// which turn on ANSI_QUOTES.
+var readableModes = strings.Fields(`
+	allow_invalid_dates empty_string_is_null error_for_division_by_zero
+	high_not_precedence ignore_bad_table_options ignore_space
+	interpret_utf8_as_utf8mb4 mysql323 mysql40 no_auto_create_user
+	no_auto_value_on_zero no_dir_in_create no_engine_substitution
+	no_field_options no_key_options no_table_options no_unsigned_subtraction
+	no_zero_date no_zero_in_date only_full_group_by pad_char_to_full_length
+	pipes_as_concat real_as_float simultaneous_assignment strict_all_tables
+	strict_trans_tables time_round_fractional time_truncate_fractional
+	traditional
+`)
+
+// isReadableMode reports whether the reader knows each SQL mode of a list in
+// small letters.
 func isReadableMode(modes string) bool {
 	for mode := range strings.SplitSeq(modes, ",") {
-		switch mode = strings.TrimSpace(mode); mode {
-		case "ansi_quotes", "no_backslash_escapes",
-			"ansi", "db2", "maxdb", "mssql", "oracle", "postgresql": // These turn on ansi_quotes.
-			return false
-		}
-		if mode != "" && isDigit(mode[0]) {
+		if mode != "" && !slices.Contains(readableModes, mode) {
 			return false
 		}
 	}
@@ -220,6 +252,7 @@ func (r *reader) define(verb token) {
 		r.createTable(replace)
 	case verb.is("CREATE") && !kind.is("DATABASE"):
 		r.add(strings.ToLower(kind.text), r.object(kind))
+		r.program = kind.is("TRIGGER", "FUNCTION", "PROCEDURE", "EVENT")
 	case verb.is("ALTER") && kind.is("TABLE"):
 		r.alterTable()
 	case verb.is("DROP") && kind.is("TABLE"):
@@ -281,7 +314,7 @@ func (r *reader) remember(names int) {
 
 // The words that start a part of a table that is no column.
 var noColumn = []string{
-	"PRIMARY", "UNIQUE", "KEY", "INDEX", "FULLTEXT", "SPATIAL", "CONSTRAINT", "FOREIGN", "CHECK", "PERIOD", "PARTITION",
+	"PRIMARY", "UNIQUE", "KEY", "INDEX", "FULLTEXT", "SPATIAL", "VECTOR", "CONSTRAINT", "FOREIGN", "CHECK", "PERIOD", "PARTITION",
 }
 
 func (r *reader) createTable(replace bool) {
@@ -297,10 +330,16 @@ func (r *reader) createTable(replace bool) {
 	if replace {
 		delete(r.tables, k)
 	}
-	if _, ok := r.tables[k]; ok {
-		return // The server keeps the first one too.
+	hash := sha256.Sum256(fmt.Appendf(nil, "%#v", columns))
+	if first, ok := r.tables[k]; ok {
+		// The server keeps the first one too. But it can be another table: of
+		// another database, or in a comment that the server skips.
+		if first != nil && first.hash != hash {
+			r.stop(errUnknown)
+		}
+		return
 	}
-	made := &table{width: len(columns), place: r.add("table", k)}
+	made := &table{width: len(columns), place: r.add("table", k), hash: hash}
 	if r.rules != nil {
 		if made.changes = r.rules(columns); made.changes != nil {
 			r.remember(len(columns))

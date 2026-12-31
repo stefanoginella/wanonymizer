@@ -60,7 +60,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return 1
 		}
 		return 0
-	case !*showVersion && *output != "" && len(names) == 1 && names[0] != "":
+	// An output such as --force is a missing name before the next option.
+	case !*showVersion && *output != "" && (*output)[0] != '-' && len(names) == 1 && names[0] != "":
 		return copyDump(names[0], *output, *force, stderr)
 	}
 	flags.Usage()

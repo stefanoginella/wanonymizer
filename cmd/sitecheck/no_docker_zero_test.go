@@ -8,26 +8,35 @@ import (
 	"testing"
 )
 
-// Each value of the core site has an open mark, so no value without a mark
-// can stay. But without Docker nobody knows if the unchanged export holds
-// each planted value, and then a zero means nothing.
+// Each value of this site has an open mark, so no value without a mark can
+// stay. But a zero means nothing as long as nobody knows if the unchanged
+// export holds each planted value.
 //
 // M-002.AC-11 (F-07)
-func TestCoreSiteWithoutDockerShowsNoZero(t *testing.T) {
-	const export = "mysql-mysqldump"
-	wrongPlace := copySite(t, coreSite)
-	path := filepath.Join(wrongPlace, "planted.json")
-	const row, noRow = "\"user_id\": \"5\", \"meta_key\": \"first_name\"", "\"user_id\": \"9999\", \"meta_key\": \"first_name\""
+func TestSiteWithOnlyOpenValuesShowsNoZeroWhenNotMeasured(t *testing.T) {
+	site := copySite(t, marksSite)
+	path := filepath.Join(site, "planted.json")
+	const noMark, mark = "\"places\": [{", "\"open\": \"M-004\", \"places\": [{"
 	list := readFile(t, path)
-	if strings.Count(list, row) != 1 {
-		t.Fatalf("planted.json does not hold %s once", row)
+	if strings.Count(list, noMark) != 2 {
+		t.Fatal("planted.json does not have two values without a mark")
 	}
-	if err := os.WriteFile(path, []byte(strings.Replace(list, row, noRow, 1)), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(strings.ReplaceAll(list, noMark, mark)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cases := []struct{ name, site string }{
-		{"good lists", coreSite},
-		{"a common word that the unchanged export lacks", wrongPlace},
+	for _, v := range readPlanted(t, site, "mysql") {
+		if v.Open == "" {
+			t.Fatalf("%s has no open mark", v.Name)
+		}
+	}
+	unchanged := filepath.Join(site, "unchanged.sql")
+	incomplete := writeFile(t, "unchanged.sql", strings.Replace(readFile(t, unchanged), "+39 02 5550 0101", "", 1))
+	cases := []struct {
+		name string
+		args []string
+	}{
+		{"no docker command", []string{"-build", "mysql", site, unchanged}},
+		{"the unchanged export lacks a value", []string{"-only", "planted", "-build", "mysql", site, incomplete}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -35,13 +44,12 @@ func TestCoreSiteWithoutDockerShowsNoZero(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			file := exportPath(c.site, export)
-			cmd := exec.Command(program, "-build", "mysql", c.site, file, file)
+			cmd := exec.Command(program, append(c.args, filepath.Join(site, "only-open-stay.sql"))...)
 			cmd.Env = append(os.Environ(), "PATH="+t.TempDir())
 
 			r := run(t, cmd)
 
-			got := parseReport(t, export+".sql.gz", r)
+			got := parseReport(t, "only-open-stay.sql", r)
 			checkCode(t, r, 2)
 			if got.stay != "not measured" {
 				t.Errorf("found %q, but planted values that stay: %q, want not measured", got.found, got.stay)

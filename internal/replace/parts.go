@@ -104,20 +104,19 @@ func fold(text string) string {
 }
 
 // invent reads the parts of a text and makes the new ones. A word gets the
-// same new word everywhere. Digits, and a single letter next to digits,
-// depend on the whole text. If each digit always became the same one, a
-// person who knows a few originals could read all other digits.
+// same new word everywhere. Digits depend on the whole text. If each digit
+// always became the same one, a person who knows a few originals could read
+// all other digits.
 func (r *Replacer) invent(text string) []part {
 	parts := split(text)
 	inText := r.source('t', fold(text))
 	for i := range parts {
 		p := &parts[i]
 		length := utf8.RuneCount(p.old)
-		nextToDigits := i > 0 && parts[i-1].kind == digits || i+1 < len(parts) && parts[i+1].kind == digits
-		switch {
-		case p.kind == digits, p.kind == word && length == 1 && nextToDigits:
+		switch p.kind {
+		case digits:
 			p.new = inText.like(*p, length)
-		case p.kind == word:
+		case word:
 			p.new = r.source('w', fold(string(p.old))).like(*p, length)
 		}
 	}
@@ -193,13 +192,12 @@ func (f form) write(limit int, from *source, extra int) (string, bool) {
 		return "", false
 	}
 	room -= extra
-	parts := f.parts
-	for shortenedLength(parts, 1) > room {
-		parts = parts[:len(parts)-1]
-		for len(parts) > least && parts[len(parts)-1].kind == signs {
-			parts = parts[:len(parts)-1]
-		}
+	kept, length := len(f.parts), shortenedLength(f.parts, 1)
+	for length > room || least < kept && kept < len(f.parts) && f.parts[kept-1].kind == signs {
+		kept--
+		length -= shortenedLength(f.parts[kept:kept+1], 1)
 	}
+	parts := f.parts[:kept]
 	longest, last := 0, 0
 	for i, p := range parts {
 		longest = max(longest, len(p.new))

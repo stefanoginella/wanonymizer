@@ -26,6 +26,8 @@ func TestNoPartOfAnUnusuallyWrittenValueStays(t *testing.T) {
 		{"password in the place of the port", r.URL, "https://rose:geheim", "https://" + server},
 		{"IPv6 address with an end like a port", r.URL, "https://2001:db8::171/", "https://" + server + "/"},
 		{"address without its start", r.URL, "www.post-haven.test/rose", server + "/" + word},
+		{"place with a number like a port", r.URL, "St.Gallen:90210", server},
+		{"number that is too high for a port", r.URL, "https://post-haven.test:90210/rose", "https://" + server + "/" + word},
 		{"address of an email", r.URL, "mailto:rose@povidlo.test", word + ":" + word + "@" + word + `\.` + word},
 		{"start that is not of the web", r.URL, "rose://paris", word + "://" + word},
 	}
@@ -38,6 +40,19 @@ func TestNoPartOfAnUnusuallyWrittenValueStays(t *testing.T) {
 			}
 			checkNoWordStays(t, c.value, got)
 		})
+	}
+}
+
+// Four words of one letter and the spaces between them need 7 characters.
+//
+// M-003.AC-03 (F-28)
+func TestReplacementLosesItsLastWordsInAShortColumn(t *testing.T) {
+	const value, limit = "bo li cy du", 6
+
+	got := mustReplace(t, replace.New().Words, value, limit)
+
+	if !regexp.MustCompile("^[a-z]{1,2}( [a-z]{1,2}){2}$").MatchString(got) || len(got) > limit {
+		t.Errorf("%q became %q, want three words with at most %d characters", value, got, limit)
 	}
 }
 

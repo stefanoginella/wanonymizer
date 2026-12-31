@@ -9,8 +9,10 @@ import (
 // insert reads the rest of an INSERT or REPLACE. It keeps no row in memory.
 func (r *reader) insert() {
 	next := r.token()
-	if next.is("IGNORE") {
-		next = r.token()
+	for _, option := range []string{"DELAYED", "IGNORE"} {
+		if next.is(option) {
+			next = r.token()
+		}
 	}
 	if !next.is("INTO") {
 		r.stop(errUnknown)
@@ -158,23 +160,60 @@ func (r *reader) value() (string, bool) {
 		return r.number(), true
 	}
 	form := strings.ToLower(r.word())
-	if form == "null" {
-		return "", false
-	}
-	if form != "x" && form != "b" || r.next() != '\'' {
-		r.stop(errUnknown)
-	}
-	r.pass(1)
 	digits := r.hexDigits
-	if form == "b" {
+	switch form {
+	case "null":
+		return "", false
+	case "x":
+	case "b":
 		digits = r.bits
+	case "unhex":
+		r.only('(')
+	default:
+		r.call(form)
+		return "", true
 	}
+	r.only('\'')
 	value := digits()
-	if r.next() != '\'' {
+	r.only('\'')
+	if form == "unhex" {
+		r.only(')')
+	}
+	return value, true
+}
+
+// only passes on this one sign, and stops at anything else.
+func (r *reader) only(sign byte) {
+	if r.next() != sign {
 		r.stop(errUnknown)
 	}
 	r.pass(1)
-	return value, true
+}
+
+// call reads one of the calls with which Adminer writes a bit, a place on a
+// map, or a vector. In a column with a rule, the run stops, because this
+// function does not return the value.
+func (r *reader) call(function string) {
+	known := []string{"convert", "st_geomfromtext", "geomfromtext", "vec_fromtext", "string_to_vector"}
+	if r.hold || !slices.Contains(known, function) {
+		r.stop(errUnknown)
+	}
+	r.want("(")
+	if function == "convert" {
+		r.want("b")
+	}
+	if r.token().kind != text {
+		r.stop(errUnknown)
+	}
+	switch function {
+	case "convert":
+		r.want(",", "UNSIGNED")
+	case "st_geomfromtext", "geomfromtext":
+		r.want(",")
+		r.gaps()
+		r.number()
+	}
+	r.want(")")
 }
 
 // number reads a number. A second sign would be a calculation, and two

@@ -55,7 +55,9 @@ var (
 	errTooLong = errors.New("a statement is too long")
 )
 
-// The dump is not trusted, so there is a limit for all that stays in memory.
+// The dump is not trusted, so there is a limit for all that this package keeps
+// in memory. The rules can keep more: internal/replace has no limit for its
+// list of replacements.
 const (
 	maxStatement = 16 << 20  // bytes
 	maxNames     = 1_000_000 // objects, and columns of tables with a rule

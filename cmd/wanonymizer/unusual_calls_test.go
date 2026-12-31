@@ -19,6 +19,7 @@ func TestUnusualWrongCallPrintsTheUsageAndExitsWith2(t *testing.T) {
 		{"--version after a complete call", []string{"dump.sql", "-o", "copy.sql", "--version"}},
 		{"--version with another option", []string{"--version", "--force"}},
 		{"option after --", []string{"-o", "copy.sql", "--", "dump.sql", "--force"}},
+		{"option in the place of the output name", []string{"dump.sql", "-o", "--force"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -47,9 +48,10 @@ func TestDumpNameCanStartWithAHyphenAfterTwoHyphens(t *testing.T) {
 	checkUsers(t, smallDump, filesIn(t, folder)["copy.sql"], "wp_users (2 rows)")
 }
 
-// The user would not see the warnings, so the run must not look good.
+// The user would not see the warnings, so the run must not look good. But the
+// output is complete, so it stays (D-21).
 //
-// M-003.AC-09
+// M-003.AC-09 (F-28)
 func TestRunThatCannotPrintItsTextExitsWith1(t *testing.T) {
 	program, err := buildProgram()
 	if err != nil {
@@ -70,4 +72,7 @@ func TestRunThatCannotPrintItsTextExitsWith1(t *testing.T) {
 	if code := cmd.ProcessState.ExitCode(); code != 1 {
 		t.Errorf("exit code = %d, want 1", code)
 	}
+	copied := filesIn(t, folder)["copy.sql"]
+	checkUsers(t, smallDump, copied, "wp_users (2 rows)")
+	checkRest(t, smallDump, copied)
 }

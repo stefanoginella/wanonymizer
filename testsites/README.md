@@ -60,10 +60,11 @@ These commands need the internet:
   computer yet. The first run also adds a package to the image of WP-CLI,
   the command-line tool of WordPress.
 - `make sites-test`: at each run, because two tests ask Docker Hub for an
-  image that does not exist. The first run also downloads the images of
-  phpMyAdmin and Adminer, which `make sites` does not need.
+  image that does not exist, and one test gives the copy a way out to the
+  internet. The first run also downloads the images of phpMyAdmin and
+  Adminer, which `make sites` does not need.
 
-The WordPress sites themselves never have a way out to the internet.
+In all other runs, the WordPress sites have no way out to the internet.
 
 After a change of `scripts/sites.sh`, run `make sites-test`. `make check`
 is not enough: `go test` does not see that this script changed, and can
@@ -636,7 +637,11 @@ Dependabot does not propose the image of WP-CLI in
      [Add a planted value](#add-a-planted-value). When the site does not
      use the feature yet, a file in `testsites/core/fill/` must use it. Add
      a rule for the place too: for a column of the table `users` in
-     `internal/users/users.go`. For the other tables, wanonymizer has no
+     `internal/users/users.go`. The map `rules` there is also the list of
+     the columns that each users table must have. With a column that older
+     versions of WordPress do not have, wanonymizer would stop at all older
+     dumps. For such a column, first change the check in `Rules`, so that
+     the column can be missing. For the other tables, wanonymizer has no
      rules before M-004.
    - It holds a harmless value that looks like personal data: add a
      harmless value.

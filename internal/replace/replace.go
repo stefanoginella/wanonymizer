@@ -12,6 +12,7 @@ import (
 	"errors"
 	"hash"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -66,6 +67,9 @@ func (r *Replacer) URL(value string, limit int) (string, error) {
 	parts := []part{{kind: signs, old: []byte(start)}}
 	if server != "" { // http:// alone has none
 		host, port := splitServer(server)
+		if start == "" { // The digits can belong to a name, as in St.Gallen:90210.
+			port = ""
+		}
 		name := part{kind: word, old: []byte(fold(host))}
 		about := max(shortestWord, utf8.RuneCountInString(host)-len("."+domain))
 		name.new = r.source('h', string(name.old)).like(name, about)
@@ -98,18 +102,22 @@ func splitAddress(text string) (start, server, rest string, ok bool) {
 
 // Another colon before the port is a part of a password or of an IPv6
 // address, and then the digits after the last colon can be one too.
-var hostAndPort = regexp.MustCompile(`(?s)^([^:]+|\[.*\])(:[0-9]{1,5})$`)
+var hostAndPort = regexp.MustCompile(`(?s)^([^:]+|\[.*\]):([0-9]+)$`)
 
-// splitServer splits login:password@host:port, and leaves out the login and
-// the password. The port has its colon.
+// splitServer splits login:password@host:port, and leaves out the login, the
+// password, and a number that is too high for a port. The port has its colon.
 func splitServer(server string) (host, port string) {
 	if at := strings.LastIndexByte(server, '@'); at < len(server)-1 {
 		server = server[at+1:]
 	}
-	if found := hostAndPort.FindStringSubmatch(server); found != nil {
-		return found[1], found[2]
+	found := hostAndPort.FindStringSubmatch(server)
+	if found == nil {
+		return server, ""
 	}
-	return server, ""
+	if _, err := strconv.ParseUint(found[2], 10, 16); err != nil {
+		return found[1], ""
+	}
+	return found[1], ":" + found[2]
 }
 
 // replace writes the replacement of a value. When another value has it

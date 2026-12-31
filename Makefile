@@ -98,10 +98,11 @@ sites:
 
 # sites-test runs the tests of sitecheck and wanonymizer, also those that
 # need Docker. It needs the network at each run: two tests look for an image
-# that does not exist. On a new computer, run "make sites" first: it
-# downloads the images one time, and several tests start together. No result
-# comes from the cache, because the images can change without a change of
-# the code. Without a limit of its own, go test stops after 10 minutes.
+# that does not exist, and one gives the copy a way out. On a new computer,
+# run "make sites" first: it downloads the images one time, and several tests
+# start together. No result comes from the cache, because the images can
+# change without a change of the code. Without a limit of its own, go test
+# stops after 10 minutes.
 #
 # -short leaves out only the test with a dump of 1 GB, which needs no Docker
 # and is a part of check. -p 1 tests one package after the other, because

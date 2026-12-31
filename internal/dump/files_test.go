@@ -68,7 +68,7 @@ func TestUnfinishedOutputHasAnotherNameAndOnlyItsOwnerCanReadIt(t *testing.T) {
 
 // M-003 D-14
 func TestSignalStopsTheRunAndLeavesNoFile(t *testing.T) {
-	for _, s := range []syscall.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP} {
+	for _, s := range []syscall.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT} {
 		t.Run(s.String(), func(t *testing.T) {
 			received := make(chan os.Signal, 1)
 			signal.Notify(received, s)

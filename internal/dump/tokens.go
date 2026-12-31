@@ -21,6 +21,7 @@ type reader struct {
 	conditional bool // inside a comment such as /*!40101 ... */
 	ended       bool // the delimiter of the statement was read
 	depth       int  // the open brackets of the statement
+	program     bool // the statement makes a trigger or another stored program
 
 	keep bool   // the bytes also go to raw
 	hold bool   // the bytes do not go to the output yet
@@ -86,6 +87,10 @@ func (r *reader) token() token {
 		return token{variable, r.variable()}
 	case c < ' ' || c == 0x7f || c == '\\': // The client has commands such as \g.
 		r.stop(errUnknown)
+	case c == ';' && !r.program:
+		// The delimiter is longer. For the server, another statement can
+		// follow here, and it would be copied without a change.
+		r.stop(errUnknown)
 	case c == '(':
 		r.depth++
 	case c == ')':
@@ -137,10 +142,7 @@ func (r *reader) gap() bool {
 	case isSpace(c):
 		r.run(isSpace)
 	case c == '#', c == '-' && r.startsLineComment():
-		for r.peek() != '\n' && !r.atEnd() {
-			r.refuseCommentEnd()
-			r.pass(1)
-		}
+		r.run(func(c byte) bool { return c != '\n' })
 	case c == '/' && r.has("/*"):
 		r.comment()
 	case c == '*' && r.has("*/"):
@@ -166,8 +168,9 @@ func (r *reader) startsLineComment() bool {
 func (r *reader) comment() {
 	r.pass(2)
 	// The first line of mariadb-dump turns on the sandbox mode of its client.
-	// The rest of that comment is no SQL.
-	if !r.has(`M!999999\-`) && (r.has("!") || r.has("M!")) {
+	// The rest of that comment is no SQL. Version 10.11.8 writes no M.
+	sandbox := r.has(`M!999999\-`) || r.has(`!999999\-`)
+	if !sandbox && (r.has("!") || r.has("M!")) {
 		if r.conditional {
 			r.stop(errUnknown)
 		}
@@ -186,15 +189,6 @@ func (r *reader) comment() {
 		r.pass(1)
 	}
 	r.pass(2)
-}
-
-// refuseCommentEnd stops at a */ inside a text or a line comment in a
-// conditional comment. Some servers skip the conditional comment, and for
-// them it ends there.
-func (r *reader) refuseCommentEnd() {
-	if r.conditional && r.has("*/") {
-		r.stop(errUnknown)
-	}
 }
 
 // word reads a word. It keeps the word also in a cell that is only copied.
@@ -223,24 +217,18 @@ func (r *reader) quoted() string {
 	quote, from := r.peek(), len(r.raw)
 	r.pass(1)
 	for {
-		r.run(func(c byte) bool { return c != quote && c != '\\' && c != '*' })
-		switch c := r.next(); {
-		case c == '\\' && quote != '`':
+		r.run(func(c byte) bool { return c != quote && (c != '\\' || quote == '`') })
+		if r.next() == '\\' {
+			r.pass(2)
+			continue
+		}
+		r.pass(1)
+		if r.peek() == quote { // two quotes stand for one
 			r.pass(1)
-			r.refuseCommentEnd()
-			r.pass(1)
-		case c != quote:
-			r.refuseCommentEnd()
-			r.pass(1)
-		default:
-			r.pass(1)
-			if r.peek() == quote { // two quotes stand for one
-				r.pass(1)
-			} else if r.keep {
-				return unescape(r.raw[from+1:len(r.raw)-1], quote)
-			} else {
-				return ""
-			}
+		} else if r.keep {
+			return unescape(r.raw[from+1:len(r.raw)-1], quote)
+		} else {
+			return ""
 		}
 	}
 }
