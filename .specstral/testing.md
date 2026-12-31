@@ -32,9 +32,9 @@
 - `make test-short`: the tests of the macOS job on GitHub, without the race detector.
 - `make workflows`: checks the files of GitHub Actions with actionlint and zizmor.
 - `make snapshot`: the release dry run. It builds the release files into `dist/`, checks them, and publishes nothing.
-- `make sites` (M-002 creates it): prints both counts for each committed export of the test sites. M-003 adds the run of the tool. Needs Docker.
-- `make sites-build` (M-002 creates it): builds the test sites from nothing and replaces their committed exports. Run it when the script or a version changes. Needs Docker and the network.
-- `make sites-test` (M-002 creates it): the tests of `cmd/sitecheck` that need Docker.
+- `make sites`: prints both counts for each committed export of the core site. M-003 adds the run of the tool. `SITE=<folder>` names another site. Needs Docker with Compose 2.23.1 or newer, and the network for the first run.
+- `make sites-build`: builds the core site from nothing and replaces its committed exports, recorded secrets, images, and list of names. Run it when the script or a version changes. Needs Docker, and the network when an image is not on the computer.
+- `make sites-test`: all tests of `cmd/sitecheck`, also those that need Docker (build tag `sites`). Needs the network at each run, because one test gives the copy a way out. Run `make sites` first on a new computer, because it downloads most of the images.
 
 ## Test paths
 

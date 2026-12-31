@@ -1,6 +1,6 @@
 # Architecture
 
-The code so far only prints its version (`cmd/wanonymizer`), and the checks and the release setup exist. The rest of this file is the decided target; each unit updates its section to the real state.
+The tool so far only prints its version (`cmd/wanonymizer`). The checks, the release setup, the core test site, and its check program (`cmd/sitecheck`) exist. The rest of this file is the decided target; each unit updates its section to the real state.
 
 ## Target
 
@@ -17,10 +17,11 @@ The code so far only prints its version (`cmd/wanonymizer`), and the checks and 
 - `cmd/wanonymizer/`: the command-line tool. Exists: `--version`, with exit code 2 for a wrong call.
 - `Makefile` and `scripts/`: the commands of all checks, and the scripts that they call. The GitHub checks call the same `make` targets, except `govulncheck`, which needs the network and runs only on GitHub. Exists.
 - `.github/`: the CI workflow, the release workflow, and the Dependabot settings. `.goreleaser.yaml`: the release files. Exists.
+- `cmd/sitecheck/`: the check program of the test sites. It imports no package of the tool. Why: a shared defect would hide itself. It uses only the Go standard library, and starts Docker through the `docker` command. The PHP files of its checks are in `cmd/sitecheck/wordpress/`. Exists.
+- `testsites/`: one folder per test site: the script that builds it from nothing, the lists of its planted and harmless values, and its committed exports. `testsites/core/` exists; `testsites/README.md` describes it.
 
 Not built yet:
 
-- `cmd/sitecheck/`: the check program of the test sites. It imports no package of the tool. Why: a shared defect would hide itself.
 - `internal/dump/`: reads and writes dump statements as a stream.
 - `internal/rewrite/`: changes values inside PHP-serialized and JSON data.
 - `internal/replace/`: the run key and the replacements.
@@ -28,7 +29,6 @@ Not built yet:
 - `internal/fallback/`: the fallback sweep.
 - `internal/packs/` and `packs/`: the pack loader, and the built-in packs as YAML.
 - `internal/report/`: the report, as text and JSON.
-- `testsites/`: one folder per test site: the script that builds it from nothing, the list of its planted values, and its committed exports.
 
 ## Boundaries
 
@@ -52,18 +52,18 @@ Not built yet:
 ## Environments
 
 - Local: macOS and Linux, on amd64 and arm64. Windows is not a target.
-- CI: GitHub Actions (`.github/workflows/ci.yml`), on each pull request and each push to `main`. Five checks: `make check (Linux)`, `test (macOS)`, `govulncheck`, `workflow files`, and `release dry run`. A pull request that only adds or changes Markdown files outside `testdata/` and `testsites/` skips them. Target: also `make sites` on each pull request that changes code.
+- CI: GitHub Actions (`.github/workflows/ci.yml`), on each pull request and each push to `main`. Six checks: `make check (Linux)`, `test (macOS)`, `test sites`, `govulncheck`, `workflow files`, and `release dry run`. A pull request that only adds or changes Markdown files outside `testdata/` and `testsites/` skips them. `test sites` runs `make sites` and `make sites-test`, and stops after 20 minutes.
 - `test (macOS)` runs on an Intel Mac, because GitHub has few free Macs with an Apple chip. That chip is tested only by `make check` on the owner's Mac.
 - Release (`.github/workflows/release.yml`): a pushed `v*` tag starts one job, which waits for the owner's approval in the GitHub environment `release`. It publishes the binaries, their checksums, and a build proof, and updates the Homebrew entry. A pre-release tag, or a version older than the one in the tap, does not change that entry. The GitHub release with its notes must exist before the approval. `go install` works too.
 - Release targets: macOS and Linux, on amd64 and arm64. `scripts/check-deps.sh` and `.goreleaser.yaml` each hold this list, and the release dry run compares them.
 - The tool and its libraries contain none of the packages for network, databases, plugins, and starting programs that `scripts/check-deps.sh` lists, with cgo on or off. A library that contains one cannot be used. The check does not see code that opens a connection or starts a program through `syscall` or `os.StartProcess`: a review of each new library looks for that.
-- Versions that change by hand: the check tools with their checksums in `scripts/install-tools.sh`, `govulncheck` in `ci.yml`, and the Go version in `go.mod`. Dependabot proposes the GitHub Actions and the Go modules.
+- Versions that change by hand: the check tools with their checksums in `scripts/install-tools.sh`, `govulncheck` in `ci.yml`, the Go version in `go.mod`, and the WP-CLI image in `testsites/core/Dockerfile`. Dependabot proposes the GitHub Actions, the Go modules, and the images in `testsites/core/compose.yaml`. After a new image, a person runs `make sites-build`.
 - The first release is 0.9.0, not 0.1.0. Why: the tags v0.0.1 to v0.8.2 of the old code used the same Go module path, and the public Go module service can keep them for good.
 
 ## External services
 
 - GitHub (repository, Actions, Releases) and the Homebrew tap `stefanoginella/homebrew-tap`. Credentials are GitHub Actions secrets. There is no test mode: a release or a tap update is a live write that waits for the user's yes.
-- Docker Hub, only to download the images of the test sites.
+- Docker Hub and the Alpine package server, only to download the images of the test sites and one package for the WP-CLI image.
 - Go module proxy, Go checksum database, and Go vulnerability database: read by the checks and the builds.
 - Sigstore, the public log of build proofs: the release job writes one entry that names all release files, and it cannot be deleted. It is a live write of the release.
 - None at run time: the tool works offline.

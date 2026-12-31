@@ -34,6 +34,63 @@ Two parts that share only data files: the build of the site in `testsites/core/`
 - It gives its containers a name of its own for each run and removes them at the end, also after an error.
 - `make sites` runs it for the eight exports. If the check on GitHub comes near 20 minutes, the exports run in parallel jobs.
 
+### Contract: files, names, and output
+
+The tests, the build script, and `sitecheck` all follow this part. The build added it before the tests.
+
+Files in `testsites/core/`:
+
+- `compose.yaml`, `build.sh`, `planted.json`, `harmless.json`, `names.txt`, `secrets-<build>.json`, `exports/<build>-<tool>.sql.gz`, and `uploads/` (the image files, with the folders that WordPress makes). `<build>` is `mysql`, `mariadb`, or `latin1`.
+- The exports: `mysql-mysqldump`, `mysql-phpmyadmin`, `mysql-adminer`, `mariadb-mariadb-dump`, `mariadb-wp-cli`, `mariadb-phpmyadmin`, `mariadb-adminer`, `latin1-phpmyadmin`.
+- `compose.yaml` pins each image to an exact version. The network of the copy has the line `internal: true`, and no other network has it.
+- `build.sh` works in its own folder, wherever that folder is. It writes the new files to a temporary place, and replaces the old ones only when all three builds are complete.
+- The table prefix is `wp_`. The lists name a table without the prefix.
+
+A planted list (`planted.json` and each `secrets-<build>.json`):
+
+    {"values": [{"name": "user.zoe.email", "value": "...", "product": "wordpress",
+      "kind": "unique", "open": "M-003",
+      "places": [{"table": "users", "column": "user_email", "where": {"ID": "2"}}]}]}
+
+- `kind` is `unique` or `common`. `open` is left out when the value has no mark. `where` selects the row by columns that the tool does not change.
+- A common word stays when the cell at one of its places holds it as a whole word, in any letter case. A deleted row or an empty cell does not hold it.
+
+`harmless.json`: `{"values": [{"name": "...", "value": "...", "place": {"table": "...", "column": "...", "where": {...}}}]}`. The cell must hold the value, byte for byte.
+
+Names of the planted values, by item of the spec. Each prefix has at least one entry:
+
+- Users: `user.<person>.<field>`. The persons are `admin`, `zoe` (login `editor`), `rose` (login `info`), `rose2`, `mail` (login is an email), `japan`, and `reset`. Each has `email`, `first_name`, `last_name`, `nickname`, `description`, and `url`. Also `user.admin.new_email`, `user.admin.location`, `user.zoe.login`, `user.rose.login`, `user.mail.login`, `user.mail.nicename`, `user.reset.display_name`, and `user.admin.location.ip_hash` (D-18).
+- Comments: `comment.approved.`, `comment.waiting.`, `comment.spam.`, and `comment.trash.`, each with `name`, `email`, `url`, `agent`, and `ip`; `comment.note.`, `comment.reaction.`, `comment.pingback.`; the surnames `comment.<approved|waiting|spam>.surname` and `comment.approved.surname_plain`.
+- Posts: `post.text.`, `post.revision.`, `post.password`, `post.draft.`, `post.private.`, `post.footnote.`, `post.old_slug.`, `post.social_link.`.
+- Custom fields: `field.plain`, `field.serialized`, `field.double`, `field.json`. Their meta keys are `contact_plain`, `contact_serialized`, `contact_double`, and `contact_json`.
+- Media: `media.title`, `media.caption`, `media.alt`, `media.credit`, `media.copyright`, `media.keywords`, `media.file_name`.
+- Terms, menus, links: `term.name`, `term.description`, `menu.email`, `menu.phone`, `link.`.
+- Requests: `request.export`, `request.erase`.
+- Settings: `setting.admin_email`, `setting.new_admin_email`, `setting.mail_login`, `setting.mail_password`, `setting.blocked_email`, `setting.blocked_ip`, `setting.text_widget.`, `setting.block_widget.`, `setting.rss_token`, `setting.cron_email`, `setting.cron_hash`, `setting.ftp.`.
+- Secrets in `planted.json`: `secret.ai.anthropic`, `secret.ai.google`, `secret.ai.openai`, `secret.akismet`.
+- Secrets in `secrets-<build>.json`: `secret.pass.<person>`, `secret.session`, `secret.app_password`, `secret.email_change.user` and `.site`, `secret.reset_key`, `secret.recovery_key.token` and `.hash`, `secret.request_key.export` and `.erase`, and `secret.keys.` with the eight keys and salts.
+
+The program:
+
+- Call: `sitecheck [-only planted] -build <build> <site folder> <unchanged export> <changed export>`. An export is plain or gzip. `-only planted` makes only the first count, for unique values and without Docker.
+- Output on stdout: the file name of the changed export, then these four lines, then one line per detail:
+
+      planted values found in the unchanged export: 150 of 150
+      planted values that stay: 0
+      open values that stay: 150
+      failed checks: 0
+
+- A number that is not known is `not measured`, in place of the number. When a check did not run, `failed checks:` is the number of failed checks followed by `, not measured: <number>`, or only `not measured` when no check failed.
+- One check can have failures and also a part that is not measured. Then it counts in both numbers.
+- Details: `stays: <name> (<table>.<column>)`, `open: <name> (<table>.<column>), until <milestone>`, `open mark can be removed: <name>`, `failed: <check>: <reason>`, and `not measured: <check or count>: <reason>`. Errors about the call or a file go to stderr. No line holds a planted value. The common words are a part of a count: `not measured: <count>: common words: <reason>`.
+- The names of the checks: `import`, `structure`, `duplicate users`, `start`, `pages`, `links and images`, `login`, `admin pages`, `rest api`, `writing`, `readable values`, `blocks`, `php log`, `harmless values`.
+- Exit code 2 when something is not measured or the call is wrong, also when another check failed; else 1 when a count is above zero; else 0. With `-only planted`, `failed checks:` is `not measured`, and the exit code follows only the first count.
+- When the unchanged export lacks a planted value, the other three numbers are `not measured`. An export without any data, such as an empty file, is an error with exit code 2, for the changed export too. Why: an empty file holds no planted value, so it would give a false zero.
+- A unique value also counts inside a longer word. Why: a false alarm is visible, a leak is not.
+- A changed role is a failed `harmless values`, so `harmless.json` holds the role of each person.
+
+`make sites` runs `scripts/sites.sh`, which calls `sitecheck` for each file in `exports/` and goes on after a red one. `make sites SITE=<folder>` uses another site folder. The script ends with a non-zero exit code when one export is not at exit code 0, or when the folder holds no export.
+
 ### Checks and GitHub
 
 - `dependabot.yml` gets an entry for the Docker images of `testsites/core/`. The GitHub docs name the ecosystem `docker-compose`, but do not say if it finds a file with the name `compose.yaml`: the build checks this, and uses `docker-compose.yml` when needed.

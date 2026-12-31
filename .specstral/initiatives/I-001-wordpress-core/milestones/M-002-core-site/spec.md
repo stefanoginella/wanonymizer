@@ -4,8 +4,10 @@ title: core site
 type: feature
 rigor: strict
 uat: no
-status: defined
+status: done
 spec_hash: aba11e8ae20c2be2a7370969d664e7ab5f26a014356c2094738d5dd8a59c08fe
+ac_test_commits:
+  - d35863acac9a673846c8072e10b0c6ee18e09445 aba11e8ae20c
 ---
 
 ## Goal
