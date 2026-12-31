@@ -21,10 +21,11 @@ the changed export that was made from it, and makes two counts:
 
 Both counts must be zero.
 
-For now, no program changes the exports, because wanonymizer cannot read
-a dump yet. So `make sites` gives `sitecheck` the same file as the
-unchanged and as the changed export. Each planted value stays, and each
-one has an open mark, which is described below.
+`make sites` first runs wanonymizer on each export. Then it gives
+`sitecheck` this export and the output of wanonymizer. For now,
+wanonymizer changes only the table `users`. So the planted values of the
+other tables stay, and each of them has an open mark, which is described
+below.
 
 In this file, each path with a folder starts in the main folder of the
 repository, and a file name without a folder is in `testsites/core/`. Where
@@ -35,14 +36,15 @@ a path starts in another folder, the text says so.
 Run these commands in the main folder of the repository. They need Docker
 with Compose 2.23.1 or newer.
 
-- `make sites` makes both counts for each file in
-  `testsites/core/exports/`. An export is red when one of its counts is not
-  zero or has no result. The command goes on after a red export, and fails
-  at the end. It takes about 1 minute. `make sites SITE=<folder>` uses
-  another site folder. See [What a site folder
-  needs](#what-a-site-folder-needs).
-- `make sites-test` runs all tests of `sitecheck`, also those that need
-  Docker. It takes about 3 minutes.
+- `make sites` runs wanonymizer on each file in `testsites/core/exports/`,
+  and makes both counts for each output. An export is red when wanonymizer
+  stops, or when one of the counts is not zero or has no result. The
+  command goes on after a red export, and fails at the end. It takes about
+  1 minute. `make sites SITE=<folder>` uses another site folder. See [What
+  a site folder needs](#what-a-site-folder-needs).
+- `make sites-test` runs the tests of `sitecheck` and of wanonymizer, also
+  those that need Docker. It leaves out one test with a dump of 1 GB, which
+  needs no Docker and is a part of `make check`. It takes about 3 minutes.
 - `make sites-build` builds the site again and replaces the exports. It
   takes about 1 minute. See [Build the site again](#build-the-site-again).
 
@@ -73,18 +75,19 @@ show an old result.
 
 ```text
 changed.sql
-planted values found in the unchanged export: 158 of 158
+planted values found in the unchanged export: 166 of 166
 planted values that stay: 1
-open values that stay: 156
+open values that stay: 145
 failed checks: 1
-stays: setting.shop_owner (options.option_value)
+stays: user.rose2.url (users.user_url)
 open: user.admin.email (users.user_email), until M-005
 open mark can be removed: user.rose2.nickname
 failed: harmless values: report.amount (options.option_value) is changed or missing
 ```
 
-This example has only one of its 156 `open:` lines. The first line is the
-file name of the changed export. Then come four numbers:
+This example has only one of its 145 `open:` lines. The first line is the
+file name of the changed export. In `make sites`, this is also the name of
+the unchanged one. Then come four numbers:
 
 1. **Planted values found in the unchanged export.** Both numbers must be
    the same. If not, a list or the search is wrong, and a zero below would
@@ -109,8 +112,9 @@ The place does not always say where the value stays. For a common word, it
 is a place that still holds the word. For a unique value, it is only the
 first place of the list: the search reads the file and does not know in
 which table it is. So this place can be clean, and the value stays in
-another one. Then look at the other places in the list, or search the
-value in the export. Both kinds are described in
+another one. For example, some `open:` lines name the table `users`, which
+wanonymizer has already changed. Then look at the other places in the list,
+or search the value in the export. Both kinds are described in
 [Planted values](#planted-values).
 
 - `stays`: this value must be gone, but the export still holds it.
@@ -127,7 +131,30 @@ the end that starts with `sites:`. It says that both counts are zero, or it
 names each red export. After a red run, `make` prints one more line, with
 its own error.
 
+### Errors and warnings of wanonymizer
+
+Each run of wanonymizer prints a text on stderr, which the
+[main README](../README.md) describes. `make sites` leaves out the lines
+that each complete run prints. So in a good run, nothing of this text is
+left. Two kinds of lines can still appear, before the report of the export:
+
+- An error: wanonymizer has stopped. The export is red, and it has no
+  report.
+
+  ```text
+  wanonymizer: testsites/core/exports/mysql-adminer.sql.gz: line 52: unknown statement
+  ```
+
+- A warning, with the file name of the export. The report follows, and
+  only the report decides if the export is red.
+
+  ```text
+  warning: mysql-mysqldump.sql.gz: the dump looks cut, because its last line "-- Dump completed" is missing
+  ```
+
 ### Exit codes
+
+These are the exit codes of `sitecheck`:
 
 - 0: no value without an open mark stays, and no check failed.
 - 1: a value without an open mark stays, or a check failed.
@@ -139,7 +166,8 @@ its own error.
     complete, and its counts are right.
 
 `make sites` ends with an error when one export does not have the exit
-code 0, or when the folder holds no export.
+code 0, when wanonymizer stops at an export, or when the folder holds no
+export.
 
 ### Containers that are left
 
@@ -152,9 +180,10 @@ running, with both exports in their database. This command lists them:
 docker compose ls --all --filter name=wanonymizer-
 ```
 
-A name that starts with `wanonymizer-check-` belongs to `sitecheck`, and
-one with `wanonymizer-core-build-` to the build. When no such command runs
-any more, remove each of them with its data:
+A name that starts with `wanonymizer-check-` belongs to `sitecheck`, one
+with `wanonymizer-core-build-` to the build, and one with
+`wanonymizer-import-` to a test of wanonymizer in `make sites-test`. When
+no such command runs any more, remove each of them with its data:
 
 ```sh
 docker compose --project-name <name> down --volumes --rmi local
@@ -202,7 +231,7 @@ docker compose --project-name <name> down --volumes --rmi local
 
 `sitecheck` can also run alone. The build is the first part of the name
 of the export: `mysql`, `mariadb`, or `latin1`. `changed.sql` stands for
-your changed export, plain or gzip.
+your changed export, plain or gzip, such as an output of wanonymizer.
 
 ```sh
 go build -o bin/sitecheck ./cmd/sitecheck
@@ -269,6 +298,8 @@ Without one of these, a run stops, or some checks are not measured:
   `internal: true`. Why: `sitecheck` looks for a way out to the internet
   only from `wordpress`. In this network, `wordpress` has the host name of
   the site.
+- In each export, a table with all ten columns of the WordPress table
+  `users`. Without it, wanonymizer stops, and `make sites` is red.
 - In the unchanged export, a published post with an approved comment, and a
   published page. Without them, five checks are not measured: `start`,
   `pages`, `links and images`, `rest api`, and `blocks`.
@@ -350,10 +381,11 @@ place must be right: it names exactly one row of the unchanged export, and
 the cell holds the word. If not, the values that stay are `not measured`.
 
 **The open marks.** The milestones are in
-`.specstral/initiatives/I-001-wordpress-core/plan.md`. For the core site,
-use the last milestone that one of the places needs:
+`.specstral/initiatives/I-001-wordpress-core/plan.md`. A value that is only
+in the table `users` needs no mark: `M-003` is finished, and wanonymizer
+already removes the value. For all other values of the core site, use the
+last milestone that one of the places needs:
 
-- `M-003`: the table `users`.
 - `M-004`: all other places that a rule for WordPress can name.
 - `M-005`: other places with a value of a known person, such as a name in
   the text of a post.
@@ -366,7 +398,7 @@ the run is red when the value stays. The mark is in one of two files:
 - For a value of `planted.json`, delete the line `open` there.
 - The marks of the recorded secrets come from
   `testsites/core/record/secrets.php`. Write `null` there in place of the
-  milestone, such as `'M-003'`, and run `make sites-build`. When you only
+  milestone, such as `'M-004'`, and run `make sites-build`. When you only
   delete the line in `secrets-<build>.json`, the next build writes it
   again, and a secret that stays is no longer red.
 
@@ -397,8 +429,8 @@ list holds no value, the check is `not measured`.
 
 1. Make up a value. Never use data of a real person or a real secret.
    - Take names of websites and email addresses under `.test` or
-     `example.net`. Do not use `example.com` for an email: wanonymizer
-     will write its replacements there.
+     `example.net`. Do not use `example.com`: wanonymizer writes its
+     replacements there.
    - Take IP addresses that are reserved for documentation, and phone
      numbers that are reserved for fiction.
    - A made-up key must not have the exact form of a real one. GitHub can
@@ -422,8 +454,8 @@ list holds no value, the check is `not measured`.
    command is red, because the old exports do not hold the new value.
 6. Run `make sites-test` and `make check`.
 7. Commit the list, the file in `testsites/core/fill/`, all files that the
-   build replaced, and each test in `cmd/sitecheck/` that needed a change,
-   in one commit.
+   build replaced, and each test in `cmd/sitecheck/` or `cmd/wanonymizer/`
+   that needed a change, in one commit.
 
 The lists name users, posts, comments, terms, and one link by their IDs,
 so the IDs of the old ones must stay the same. Add a new user, comment,
@@ -603,7 +635,9 @@ Dependabot does not propose the image of WP-CLI in
    - It can hold personal data or a secret: plant a value there, as in
      [Add a planted value](#add-a-planted-value). When the site does not
      use the feature yet, a file in `testsites/core/fill/` must use it. Add
-     a rule for the place too, as soon as wanonymizer has rules (M-004).
+     a rule for the place too: for a column of the table `users` in
+     `internal/users/users.go`. For the other tables, wanonymizer has no
+     rules before M-004.
    - It holds a harmless value that looks like personal data: add a
      harmless value.
    - Else: do nothing. Name the place in the commit message, and say why
@@ -615,7 +649,7 @@ Dependabot does not propose the image of WP-CLI in
 
 7. **Commit** the versions, the lists, the files in `testsites/core/fill/`,
    all files that the build replaced, and what you had to change in
-   `cmd/sitecheck/`, in one commit on the same branch.
+   `cmd/` and `internal/`, in one commit on the same branch.
 
 For a new version of a database server, phpMyAdmin, or Adminer alone, run
 `make sites-build`, `make sites`, and `make sites-test`, and commit the
@@ -655,13 +689,19 @@ new files. `names.txt` should not change.
   error in an export looks. When a new version changes one of them, the
   build stops, and the old files stay. `sitecheck` also compares the last
   lines of the two exports.
+- **Statements of the export tools.** wanonymizer stops at a statement that
+  it does not know. `make sites` then prints `unknown statement` with the
+  line. Add the statement to the reader in `internal/dump/`.
 - **Tests that change an export.** Some tests in `cmd/sitecheck/` look for
   an exact text in an export, such as the definition of a column or a key.
   When it is no longer there, the test stops and names the text.
+- **Tests that know the tables.** The tests in `cmd/wanonymizer/` expect
+  the names of all tables of the site, and seven users.
 - **Versions in the tests.** No test expects a version of WordPress,
   WP-CLI, phpMyAdmin, or Adminer. `cmd/sitecheck/exports_test.go` expects
   MySQL 8.4 and MariaDB 11.8 at the start of the exports, with any last
   number. So a step to another series of MySQL or MariaDB needs a change
-  there. The versions in `cmd/sitecheck/testdata/` and in
-  `cmd/sitecheck/written_forms_test.go` belong to small made-up dumps and
-  to a `compose.yaml` that no test starts. They can stay as they are.
+  there. The versions in `cmd/sitecheck/testdata/`, in
+  `cmd/sitecheck/written_forms_test.go`, and in `cmd/wanonymizer/` belong
+  to small made-up dumps and to a `compose.yaml` that no test starts. They
+  can stay as they are.
