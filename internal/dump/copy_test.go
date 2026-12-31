@@ -1,12 +1,13 @@
-// These tests need one function of the package:
+// These tests use one function of the package:
 //
 //	func Copy(w io.Writer, r io.Reader, rules Rules) (Report, error)
 //
 // It reads the text of a dump from r, which is not packed, and writes it to
-// w. The names and forms of Rules and Report are open. Only nil must be a
-// value of Rules, and it means that no table has a rule. Report is for what
-// the command prints, such as the names of the tables. A dump without a
-// users table is no error here, because only the rules know that table.
+// w. Rules is a function that returns the changes for the columns of a table,
+// and nil means that no table has a rule. Report has what the command prints:
+// the tables and other objects of the dump, and whether the dump looks cut. A
+// dump without a users table is no error here, because only the rules know
+// that table.
 package dump_test
 
 import (

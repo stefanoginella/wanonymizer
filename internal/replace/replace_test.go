@@ -1,4 +1,4 @@
-// These tests need one constructor of the package, and one method for each
+// These tests use the constructor of the package, and its method for each
 // kind of value:
 //
 //	func New() *Replacer // with a new random key
@@ -10,10 +10,13 @@
 // The value is the text of a cell without its quotes and escapes of SQL. The
 // limit is the length of the column in characters, and 0 means that it has
 // none. Each method returns the replacement, or an error when it cannot be
-// short enough for the limit. The caller decides which method fits a cell,
-// for example Email for a login that is an email. For one Replacer and one
-// kind, two values that differ by more than letter case never get the same
-// replacement, and the same value always gets the same one.
+// short enough for the limit. The caller decides which method fits a cell. It
+// calls Email for every login, and Email reads a login without @ as words.
+//
+// For one Replacer, a method gives the same value the same replacement when
+// the limits are equal, or when both have room for all of it. Two values that
+// differ by more than letter case never get the same replacement, also not
+// from two different methods (D-19).
 package replace_test
 
 import (
@@ -98,7 +101,8 @@ func TestReplacementKeepsTheFormOfTheOriginal(t *testing.T) {
 }
 
 // checkNoWordStays fails when a word or a number of the original is also in
-// the replacement. Runs of one or two signs can come back by chance.
+// the replacement. Runs of one or two letters or digits can come back by
+// chance.
 func checkNoWordStays(t *testing.T, value, got string) {
 	t.Helper()
 	parts := regexp.MustCompile(`\pL+|\d+`)
@@ -143,8 +147,8 @@ func TestInventedWordHasAboutTheLengthOfTheOriginal(t *testing.T) {
 	}
 }
 
-// Two values of one kind stay different (AC-04), so no value here is only
-// another form of an earlier one.
+// Two values stay different over all three methods together (D-19), so no
+// value here is only another form of an earlier one.
 //
 // M-003.AC-03
 func TestSameWordGetsTheSameInventedWordInEachKindOfValue(t *testing.T) {
@@ -238,8 +242,8 @@ func TestValueWithoutRoomForItsReplacementGivesAnErrorThatHidesIt(t *testing.T) 
 		replacement method
 		value       string
 	}{
-		{r.Email, "vo@odeh.cz"},
-		{r.URL, "https://odehnal.cz"},
+		{r.Email, "vo@odeh.test"},
+		{r.URL, "https://odehnal.test"},
 	}
 	for _, c := range cases {
 		limit := len(c.value)

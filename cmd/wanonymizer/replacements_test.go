@@ -48,7 +48,7 @@ func TestReplacementsKeepTheFormOfTheOriginalInTheExports(t *testing.T) {
 		{word + `-\d{4}`, word + `-\d{4}`, `[a-z]\.` + word + email, page, name + " " + word + " " + name},
 		{
 			word + `\.` + word + email, word + "-" + word + "-" + word + "-" + word, `[a-z]\.` + word + email, page,
-			word + `\.` + word + "(@" + word + "-" + word + `\.` + word + "|" + email + ")",
+			word + `\.` + word + email,
 		},
 		{word, word, word + email, page, text + " " + text},
 		{word + `-\d{4}`, word + `-\d{4}`, word + `\.[a-z]` + email, page, name + " " + name},

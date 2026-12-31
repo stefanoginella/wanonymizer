@@ -163,7 +163,7 @@ func TestDumpThatCannotBeReadStopsTheRunAndLeavesNoFile(t *testing.T) {
 		},
 		{
 			"column without room for an address at example.com",
-			start + narrow + insertUsers("wp2_users", user{"bozena", "bozena", "vo@odeh.cz", "", "Bozena"}),
+			start + narrow + insertUsers("wp2_users", user{"bozena", "bozena", "vo@odeh.test", "", "Bozena"}),
 			"line 37: a value cannot be shortened to fit its column",
 		},
 		{

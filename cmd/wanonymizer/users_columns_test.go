@@ -31,7 +31,7 @@ func TestUsersTableIsFoundByItsTenColumnsWithAnyName(t *testing.T) {
 		") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n" +
 		"INSERT INTO `wp_users_club` VALUES ('bozena','$P$Bmade.up.pass','bozena@povidlo.test');\n"
 	// The order of the columns in the INSERT is not that of the table, and
-	// one of them is missing.
+	// three of them are missing.
 	const backup = "INSERT INTO `backup of 2019` (`display_name`, `user_pass`, `ID`, `user_email`, `user_login`, " +
 		"`user_status`, `user_nicename`) VALUES " +
 		"('Vlasta Odehnal','$P$Bmade.up.pass',1,'vlasta.odehnal@povidlo.test','vlasta',0,'vlasta')," +
@@ -47,6 +47,9 @@ func TestUsersTableIsFoundByItsTenColumnsWithAnyName(t *testing.T) {
 	checkRest(t, dump, copied) // also the table with only three of the columns
 }
 
+// The forms are quoted text, 0x and X'..' with hex digits, and quoted text
+// with a character set before it.
+//
 // M-003.AC-01
 func TestUserIsReplacedInEachWrittenFormOfACell(t *testing.T) {
 	// A hex form is the way of some tools to write a binary column.
@@ -66,7 +69,8 @@ func TestUserIsReplacedInEachWrittenFormOfACell(t *testing.T) {
 }
 
 // checkHidesUsers fails when a printed text holds a value of the seven
-// columns, or a part of one: a word with four or more letters or digits.
+// columns, or a part of one: a word with four or more bytes. A letter that is
+// not ASCII has more than one byte.
 func checkHidesUsers(t *testing.T, dump, printed string) {
 	t.Helper()
 	var values []string

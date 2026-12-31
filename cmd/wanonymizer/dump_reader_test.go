@@ -91,8 +91,9 @@ var (
 // The reader below shares no code with the program, because a shared defect
 // would hide itself. It knows only the forms in the dumps of these tests:
 // each column of a CREATE TABLE is on its own line, and each INSERT stands
-// at the start of a line. Everything else fails the test. The old dump of
-// phpMyAdmin has the line ends of Windows.
+// at the start of a line. It skips an INSERT at another place, so callers
+// compare the number of rows, as checkUsers does. A row that it cannot read
+// fails the test. The old dump of phpMyAdmin has the line ends of Windows.
 
 // A table is a table of a dump with its rows. The length of a column is the
 // number after its type, as in varchar(60).

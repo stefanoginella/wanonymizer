@@ -126,8 +126,8 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// buildProgram builds the program as a release does, also when the tests run
-// with the race detector.
+// buildProgram builds the program without the race detector, also when the
+// tests run with it.
 var buildProgram = sync.OnceValues(func() (string, error) {
 	program := filepath.Join(programFolder, "wanonymizer")
 	if out, err := exec.Command("go", "build", "-o", program, ".").CombinedOutput(); err != nil {
