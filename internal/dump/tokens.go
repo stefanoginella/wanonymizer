@@ -65,6 +65,12 @@ func (r *reader) token() token {
 		return token{kind: end}
 	}
 	r.gaps()
+	// Here raw holds the last token and the comments behind it. A text or
+	// comment of a program that does not end where the server ended it also
+	// holds the DELIMITER line behind the program.
+	if r.program && bytes.Contains(r.raw, []byte("\nDELIMITER ")) {
+		r.stop(errUnknown)
+	}
 	r.raw = r.raw[:0]
 	c := r.next()
 	switch {

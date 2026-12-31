@@ -121,6 +121,8 @@ The tool cannot read these dumps yet:
   `USE` or a `DROP TABLE` between them
 - a dump with a line comment that ends with the delimiter of its stored
   program, such as `-- a note ;;`
+- a dump with a stored program in which a line of a text or comment starts
+  with `DELIMITER`
 
 The exit codes:
 
