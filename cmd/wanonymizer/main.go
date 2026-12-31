@@ -1,48 +1,117 @@
-// Command wanonymizer will replace personal data in a WordPress database
-// dump. For now, it only prints its version.
+// Command wanonymizer copies a WordPress database dump and replaces personal
+// data in the copy. For now, it changes only the users table.
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"runtime/debug"
+	"slices"
+	"strconv"
 	"strings"
+
+	"github.com/stefanoginella/wanonymizer/internal/dump"
+	"github.com/stefanoginella/wanonymizer/internal/replace"
+	"github.com/stefanoginella/wanonymizer/internal/users"
 )
 
 // version is set in a release build with -ldflags "-X main.version=...".
 var version string
 
-const usage = `Usage: wanonymizer --version
-
-  --version  print the version
-
-This version cannot read a dump yet.
+const usage = `Usage: wanonymizer <dump> -o <output> [--force]
+       wanonymizer --version
 `
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 
-// run runs the program and returns its exit code: 0 for success, 1 when
-// the output cannot be written, 2 for a wrong call.
+// run runs the program and returns its exit code: 0 for success, 1 for a
+// stopped run or a text that cannot be printed, 2 for a wrong call.
 func run(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("wanonymizer", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	flags.Usage = func() { _, _ = io.WriteString(stderr, usage) }
+	output := flags.String("o", "", "")
+	force := flags.Bool("force", false, "")
 	showVersion := flags.Bool("version", false, "")
-	if err := flags.Parse(args); err != nil {
-		return 2 // Parse has already printed the error and the usage.
+
+	options, names := args, []string(nil)
+	if i := slices.Index(args, "--"); i >= 0 { // Only names stand after it.
+		options, names = args[:i], args[i+1:]
 	}
-	if !*showVersion || flags.NArg() > 0 {
-		flags.Usage()
-		return 2
+	for len(options) > 0 {
+		if err := flags.Parse(options); err != nil {
+			return 2 // Parse has already printed the error and the usage.
+		}
+		// Parse stops at the first name, but more options can follow.
+		if options = flags.Args(); len(options) > 0 {
+			names = append(names, options[0])
+			options = options[1:]
+		}
 	}
-	if _, err := fmt.Fprintf(stdout, "wanonymizer %s\n", buildVersion()); err != nil {
+
+	switch {
+	case *showVersion && flags.NFlag() == 1 && len(names) == 0:
+		if _, err := fmt.Fprintf(stdout, "wanonymizer %s\n", buildVersion()); err != nil {
+			return 1
+		}
+		return 0
+	case !*showVersion && *output != "" && len(names) == 1 && names[0] != "":
+		return copyDump(names[0], *output, *force, stderr)
+	}
+	flags.Usage()
+	return 2
+}
+
+// copyDump writes the changed copy of a dump, and prints what it changed.
+func copyDump(input, output string, force bool, stderr io.Writer) int {
+	report, err := dump.CopyFile(input, output, force, users.Rules(replace.New()))
+	if errors.Is(err, dump.ErrNoRule) {
+		err = fmt.Errorf("%s: no WordPress users table found", input)
+	}
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "wanonymizer: %v\n", err)
+		return 1
+	}
+	// Without this text, nobody sees the warnings. So the run is no success.
+	if _, err := io.WriteString(stderr, summary(report)); err != nil {
 		return 1
 	}
 	return 0
+}
+
+// summary returns the text of a complete run: the changed tables, then all
+// that stays as it is, then the warnings.
+func summary(report dump.Report) string {
+	var changed, rest strings.Builder
+	for _, object := range report.Objects {
+		name := printable(object.Name)
+		if object.Kind != "table" {
+			name = object.Kind + " " + name
+		}
+		if object.HasRule {
+			fmt.Fprintf(&changed, "changed: %s (%d rows)\n", name, object.Rows)
+		} else {
+			fmt.Fprintf(&rest, "not changed: %s\n", name)
+		}
+	}
+	if report.Cut {
+		rest.WriteString("warning: the dump looks cut, because its last line \"-- Dump completed\" is missing\n")
+	}
+	rest.WriteString("warning: this version changes only the users table. " +
+		"The output still holds personal data. Do not share it.\n")
+	return changed.String() + rest.String()
+}
+
+// printable returns a name with escapes for all that could change the screen
+// of a terminal, or look like another line.
+func printable(name string) string {
+	quoted := strconv.Quote(name)
+	return quoted[1 : len(quoted)-1]
 }
 
 // buildVersion returns the version without a leading "v": the one of the
