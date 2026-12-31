@@ -16,11 +16,11 @@ Four parts, each with one job. The data goes through them in one pass (D-12):
 - A fixed list of known statements. Any other statement stops the run:
   - comments of all three forms, conditional comments such as `/*!40101 ... */` and `/*M!100616 ... */`, and the first line of `mariadb-dump` about the sandbox mode;
   - `SET`, `USE`, `DELIMITER`, `LOCK TABLES`, `UNLOCK TABLES`, `START TRANSACTION`, `BEGIN`, and `COMMIT`;
-  - `CREATE`, `ALTER`, and `DROP` of a database, table, view, trigger, function, procedure, event, or sequence, and `TRUNCATE TABLE`;
+  - `CREATE`, `ALTER`, and `DROP` of a database, table, view, trigger, function, procedure, event, or sequence, and `TRUNCATE`, with or without the word `TABLE`; `DO SETVAL(...)` of `mariadb-dump`, and `ANALYZE TABLE ... UPDATE HISTOGRAM` of `mysqldump`;
   - `INSERT` and `REPLACE`, also with `IGNORE`, and with `ON DUPLICATE KEY UPDATE` when each part has the form `column = VALUES(column)`.
 - What a conditional comment holds is read like a normal statement, because the server runs it.
 - These forms of known statements stop the run too, because the reader would no longer know the columns or the bytes: `CREATE TABLE ... LIKE` and `... SELECT`, an `ALTER TABLE` that adds, removes, moves, or renames a column or renames the table before the rows of that table, and a `SET` of a character set or SQL mode outside D-15.
-- A cell is `NULL`, a number, a quoted text (with `_binary` or a character set name before it), `0x...`, `X'...'`, or `b'...'`. A users cell in a hex form is decoded first and written as a quoted text.
+- A cell is `NULL`, a number, a quoted text (with `_binary` or a character set name before it), `0x...`, `X'...'`, `b'...'`, or one of the function calls that Adminer writes for binary, bit, spatial, and vector columns: `UNHEX`, `CONVERT(..., UNSIGNED)`, `ST_GeomFromText`, `GeomFromText`, `VEC_FromText`, and `STRING_TO_VECTOR`. A users cell in a hex form is decoded first and written as a quoted text.
 - An error is a fixed text with the name of the input and the line number. It never holds bytes of the dump. Why: a statement can hold a personal value (AC-09).
 
 ### The replacements
@@ -30,7 +30,7 @@ Four parts, each with one job. The data goes through them in one pass (D-12):
 - The word is compared in lower case, also for letters outside ASCII when the bytes are valid UTF-8. The invented word is made of syllables, such as `tovema`. It never equals the original.
 - A run of digits becomes another run of the same length.
 - To keep different values apart (D-12), the tool remembers a short keyed hash of each replacement that it gave, per kind of value. A clash gets extra letters or digits. Values are compared without letter case. Why: WordPress and most columns compare them so.
-- The five columns: `user_login` is an email when it holds one, else words. `user_nicename` and `display_name` are words. `user_email` is an email: words before the `@`, then `example.com`. `user_url` is an address: the scheme and port stay, the host becomes one word under `example.com`, and the words in the path, query, and fragment are replaced. Text that is no address is read as words.
+- The five columns: `user_login` is an email when it holds one, else words. `user_nicename` is words. `display_name` is an email when the whole value is one, else words. `user_email` is an email: words before the `@`, then `example.com`. `user_url` is an address: the scheme and port stay, the host becomes one word under `example.com`, and the words in the path, query, and fragment are replaced. Text that is no address is read as words.
 - The column length counts characters for text columns. When a replacement is too long, it loses letters at the end of its words, then whole words, and stays different from the others. When a column has no room for that, the run stops.
 
 ### Contract: calls and texts
@@ -55,7 +55,7 @@ A good run prints on stderr, and nothing on stdout. Tables are in the order of t
 A stopped run prints one line, `wanonymizer: <file>: <reason>`, or `wanonymizer: <file>: line <number>: <reason>`. The reasons:
 
 - With a line: `unknown statement`, `the dump ends inside a statement`, `a row does not have one value for each column`, `rows without a CREATE TABLE before them`, `character set not supported`, `SQL mode not supported`, `a statement is too long`, `a value cannot be shortened to fit its column`.
-- Without a line: `no WordPress users table found`, `damaged gzip data`, `the output exists; use --force to replace it`, `the output is the input file`, `not a regular file`, and for errors of the system, its own text.
+- Without a line: `no WordPress users table found`, `damaged gzip data`, `the output exists; use --force to replace it`, `the output is the input file`, `not a regular file`, `stopped by a signal (<name>)`, and for errors of the system, its own text.
 
 ### Test sites and other files
 

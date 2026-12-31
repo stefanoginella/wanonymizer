@@ -1,6 +1,6 @@
 # Architecture
 
-The tool so far only prints its version (`cmd/wanonymizer`). The checks, the release setup, the core test site, and its check program (`cmd/sitecheck`) exist. The rest of this file is the decided target; each unit updates its section to the real state.
+The tool so far reads a dump, replaces the values of each users table, and writes the new dump. The checks, the release setup, the core test site, and its check program (`cmd/sitecheck`) exist. The rest of this file is the decided target; each unit updates its section to the real state.
 
 ## Target
 
@@ -14,7 +14,10 @@ The tool so far only prints its version (`cmd/wanonymizer`). The checks, the rel
 
 ## Structure
 
-- `cmd/wanonymizer/`: the command-line tool. Exists: `--version`, with exit code 2 for a wrong call.
+- `cmd/wanonymizer/`: the command-line tool. It reads the call, connects the parts, and prints the text on stderr. Exists: `wanonymizer <dump> -o <output> [--force]` and `--version`. Exit codes: 0 for a complete output, 1 for a stopped run or a text that could not be printed, 2 for a wrong call.
+- `internal/dump/`: reads and writes dump statements as a stream (`Copy`), and handles the files, gzip, the unfinished file, and the signals (`CopyFile`). A caller gives it a function that returns the changes for the columns of a table. It stops at each statement that is not on its fixed list. Its errors are fixed texts with a line number, never bytes of the dump. Known limits, both only in a file changed by hand: rows behind the body of a stored program under a longer delimiter stay as they are (M-003 D-24), and a conditional comment is read as if each server runs it (M-003 F-31). Exists.
+- `internal/users/`: the rules for the users table, until M-004 moves them into a pack. Exists.
+- `internal/replace/`: the run key and the replacements: words, emails, and web addresses. It keeps no value in memory, only short keyed hashes. Exists.
 - `Makefile` and `scripts/`: the commands of all checks, and the scripts that they call. The GitHub checks call the same `make` targets, except `govulncheck`, which needs the network and runs only on GitHub. Exists.
 - `.github/`: the CI workflow, the release workflow, and the Dependabot settings. `.goreleaser.yaml`: the release files. Exists.
 - `cmd/sitecheck/`: the check program of the test sites. It imports no package of the tool. Why: a shared defect would hide itself. It uses only the Go standard library, and starts Docker through the `docker` command. The PHP files of its checks are in `cmd/sitecheck/wordpress/`. Exists.
@@ -22,10 +25,7 @@ The tool so far only prints its version (`cmd/wanonymizer`). The checks, the rel
 
 Not built yet:
 
-- `internal/dump/`: reads and writes dump statements as a stream.
-- `internal/users/`: the rules for the users table, until M-004 moves them into a pack.
 - `internal/rewrite/`: changes values inside PHP-serialized and JSON data.
-- `internal/replace/`: the run key and the replacements.
 - `internal/known/`: collects the known values and finds them in other data.
 - `internal/fallback/`: the fallback sweep.
 - `internal/packs/` and `packs/`: the pack loader, and the built-in packs as YAML.
@@ -33,7 +33,7 @@ Not built yet:
 
 ## Boundaries
 
-- The input is a file, plain or gzip, not a pipe. Why: a first pass collects the known values, and a second pass writes the output.
+- The input is a file, plain or gzip, not a pipe. Why: from M-005 on, a first pass collects the known values, and a second pass writes the output.
 - Order for each value: the rule of a pack or of the config, then the known values, then the fallback sweep. The fallback never sees a value before the known values were replaced in it.
 - Only `internal/dump` reads the input and writes the output. Only `internal/replace` holds the run key.
 - A pack is data, not code. The project config uses the same format and overrides the built-in packs.

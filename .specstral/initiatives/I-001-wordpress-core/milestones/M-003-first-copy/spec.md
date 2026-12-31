@@ -4,8 +4,11 @@ title: first copy
 type: feature
 rigor: strict
 uat: no
-status: defined
-spec_hash: 231cc0a70796cef506e637ee7b920e5ea4e476ba0e16cb3bb432b6aba505df02
+status: done
+spec_hash: a28c51605cb809bfd0341bc1f7b29d16577915faa40b98885637b3e49ad616e5
+ac_test_commits:
+  - ba551062533cc4ba652cb513edc80d4c5506d6f4 231cc0a70796
+  - 860131c29f2ec882f9f033f24762e6d009028984 a28c51605cb8
 ---
 
 ## Goal
@@ -72,3 +75,7 @@ A user runs one command on a dump and gets a new dump that imports, in which nob
 | D-15 | Accepted character sets of the connection: `utf8`, `utf8mb3`, `utf8mb4`, `latin1`, `ascii`, and `binary`. The SQL modes `ANSI_QUOTES` and `NO_BACKSLASH_ESCAPES` stop the run | In other sets, a byte inside a letter can look like a quote, so the reader could lose its place. None of the five tools writes another one for a normal WordPress site | Read all character sets |
 | D-16 | These made-up dumps of the old project become test files: `adminer-6.3`, `mariadb-dump-10.6`, `-10.11`, and `-11.8`, `mysqldump-5.7`, `-8.0`, and `-8.4`, `mysqldump-replace-latin1`, `phpmyadmin-5.2`, `wp-multisite-7.1`, and `wp-single-7.1` | They cover older servers, triggers, views, partitions, binary values, and `REPLACE`, which the core site does not have | All dumps: those of UpdraftPlus, WooCommerce, and forms belong to later work |
 | D-17 | The rules for the users table are Go code in this milestone, in one place | M-004 designs the pack format with all core tables in view, and moves these rules into it | Start the pack format now with one table |
+
+## Amendments
+
+- D-23: Three corrections in the AC tests, with no change of an AC. The test of AC-03 accepts only an address at `example.com` for a display name that is an email, as AC-03 says; before, it also accepted an invented domain (F-05). The tests of AC-03 and AC-07 use `odeh.test` and `odehnal.test`, because `odehnal.cz` is a real website (F-17). Wrong comments in the AC tests of this milestone are corrected (F-18). (no question asked: the first makes a test as strict as its AC, the others change only made-up data and comments; not taken: keep both forms of the address and change AC-03)
