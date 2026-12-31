@@ -142,7 +142,13 @@ func (r *reader) gap() bool {
 	case isSpace(c):
 		r.run(isSpace)
 	case c == '#', c == '-' && r.startsLineComment():
+		from := len(r.raw)
 		r.run(func(c byte) bool { return c != '\n' })
+		// A program that ends with such a comment hides the delimiter behind it.
+		// Then the next statements would look like a part of the program.
+		if r.program && bytes.HasSuffix(bytes.TrimSpace(r.raw[from:]), []byte(r.delimiter)) {
+			r.stop(errUnknown)
+		}
 	case c == '/' && r.has("/*"):
 		r.comment()
 	case c == '*' && r.has("*/"):

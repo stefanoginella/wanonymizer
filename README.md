@@ -114,10 +114,13 @@ of the dump. A stopped run leaves no new file.
 
 The tool cannot read these dumps yet:
 
-- a dump of a whole server (`--all-databases`) from a newer version of MySQL
-  or MariaDB, because of the statements for the system tables
+- a dump of a whole server from `mysqldump --all-databases` of MySQL 8.0 or
+  newer, or from `mariadb-dump` with the option `--system=all`, because of
+  the statements for the server itself
 - a dump in which two tables have the same name but other columns, without a
   `USE` or a `DROP TABLE` between them
+- a dump with a line comment that ends with the delimiter of its stored
+  program, such as `-- a note ;;`
 
 The exit codes:
 
