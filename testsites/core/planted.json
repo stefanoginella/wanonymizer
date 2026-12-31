@@ -68,7 +68,6 @@
       "value": "https://moosgrund.test/atelier",
       "product": "wordpress",
       "kind": "unique",
-      "open": "M-003",
       "places": [
         { "table": "users", "column": "user_url", "where": { "ID": "1" } }
       ]
@@ -173,7 +172,6 @@
       "value": "editor",
       "product": "wordpress",
       "kind": "common",
-      "open": "M-003",
       "places": [
         { "table": "users", "column": "user_login", "where": { "ID": "2" } },
         { "table": "users", "column": "user_nicename", "where": { "ID": "2" } }
@@ -266,7 +264,6 @@
       "value": "info",
       "product": "wordpress",
       "kind": "common",
-      "open": "M-003",
       "places": [
         { "table": "users", "column": "user_login", "where": { "ID": "3" } },
         { "table": "users", "column": "user_nicename", "where": { "ID": "3" } }
@@ -347,7 +344,6 @@
       "value": "rvl-1984",
       "product": "wordpress",
       "kind": "unique",
-      "open": "M-003",
       "places": [
         { "table": "users", "column": "user_login", "where": { "ID": "4" } },
         { "table": "users", "column": "user_nicename", "where": { "ID": "4" } }
@@ -358,7 +354,6 @@
       "value": "r.vlinder@post-haven.test",
       "product": "wordpress",
       "kind": "unique",
-      "open": "M-003",
       "places": [
         { "table": "users", "column": "user_email", "where": { "ID": "4" } }
       ]
@@ -412,7 +407,6 @@
       "value": "https://post-haven.test/dagboek",
       "product": "wordpress",
       "kind": "unique",
-      "open": "M-003",
       "places": [
         { "table": "users", "column": "user_url", "where": { "ID": "4" } }
       ]
@@ -511,7 +505,6 @@
       "value": "hinageshi",
       "product": "wordpress",
       "kind": "unique",
-      "open": "M-003",
       "places": [
         { "table": "users", "column": "user_login", "where": { "ID": "6" } },
         { "table": "users", "column": "user_nicename", "where": { "ID": "6" } }
@@ -522,7 +515,6 @@
       "value": "hina@kotori-mail.test",
       "product": "wordpress",
       "kind": "unique",
-      "open": "M-003",
       "places": [
         { "table": "users", "column": "user_email", "where": { "ID": "6" } }
       ]
@@ -590,7 +582,6 @@
       "value": "https://kotori-mail.test/日記",
       "product": "wordpress",
       "kind": "unique",
-      "open": "M-003",
       "places": [
         { "table": "users", "column": "user_url", "where": { "ID": "6" } }
       ]
@@ -600,7 +591,6 @@
       "value": "twro-1977",
       "product": "wordpress",
       "kind": "unique",
-      "open": "M-003",
       "places": [
         { "table": "users", "column": "user_login", "where": { "ID": "7" } },
         { "table": "users", "column": "user_nicename", "where": { "ID": "7" } }
@@ -653,7 +643,6 @@
       "value": "Kapitan Szprycha",
       "product": "wordpress",
       "kind": "unique",
-      "open": "M-003",
       "places": [
         { "table": "users", "column": "display_name", "where": { "ID": "7" } }
       ]
@@ -683,7 +672,6 @@
       "value": "https://stare-rowery.test/warsztat",
       "product": "wordpress",
       "kind": "unique",
-      "open": "M-003",
       "places": [
         { "table": "users", "column": "user_url", "where": { "ID": "7" } }
       ]

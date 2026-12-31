@@ -64,7 +64,9 @@ func TestLargeSiteWithUnusualTablesHasNoFailedCheck(t *testing.T) {
 	if got.failed != "0" {
 		t.Errorf("failed checks: %s, want 0\n%s", got.failed, strings.Join(got.detailsOf("failed", "not measured"), "\n"))
 	}
-	checkCode(t, r, 0)
+	// With 2, a check would have no result. It is not 0, because the users
+	// table is unchanged, and it holds planted values without an open mark.
+	checkCode(t, r, 1)
 }
 
 // One run for all cases, because a run is expensive:

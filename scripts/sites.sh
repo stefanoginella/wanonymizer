@@ -1,9 +1,11 @@
 #!/bin/sh
-# Prints both counts of sitecheck for each export of a test site: the
-# planted values that stay, and the checks that fail in a WordPress copy.
-# It goes on after a red export, and fails at the end when one was red. It
-# needs Docker, and also the network when an image is not on this computer
-# yet. sitecheck removes its containers itself, also after Ctrl-C.
+# Runs wanonymizer on each export of a test site, and prints both counts of
+# sitecheck for its output: the planted values that stay, and the checks
+# that fail in a WordPress copy. An export is red when wanonymizer stops, or
+# when a count is not zero or not measured. The script goes on after a red
+# export, and fails at the end when one was red. It needs Docker, and also
+# the network when an image is not on this computer yet. sitecheck removes
+# its containers itself, also after Ctrl-C.
 # Usage: scripts/sites.sh <site folder>
 set -eu
 
@@ -12,11 +14,24 @@ fail() {
 	exit 1
 }
 
+# change_export <export> <output> runs wanonymizer. It leaves out the lines
+# that each complete run prints. So all that is shown is an error, or a
+# warning about this export.
+change_export() {
+	code=0
+	"$work/wanonymizer" "$1" -o "$2" 2>"$work/text" || code=$?
+	sed -e '/^changed: /d' -e '/^not changed: /d' -e '/Do not share it\.$/d' \
+		-e "s/^warning: /&${1##*/}: /" "$work/text" >&2
+	return "$code"
+}
+
 # check_export <export> makes both counts of one export. The name of an
-# export starts with its build, as in mysql-adminer.sql.gz.
+# export starts with its build, as in mysql-adminer.sql.gz. The output has
+# the same name, and sitecheck prints it.
 check_export() {
 	file=${1##*/}
-	"$work/sitecheck" -build "${file%%-*}" "$site" "$1" "$1"
+	change_export "$1" "$work/changed/$file" || return
+	"$work/sitecheck" -build "${file%%-*}" "$site" "$1" "$work/changed/$file"
 }
 
 [ "$#" -eq 1 ] || fail 'the call does not name one site folder'
@@ -28,13 +43,14 @@ set -- "$site"/exports/*
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 work=$(mktemp -d "${TMPDIR:-/tmp}/sites.XXXXXX")
 trap 'rm -rf "$work"' EXIT
-# After Ctrl-C, sitecheck ends with an exit code and not by the signal, so
-# without these lines the loop goes on with the next export.
+# After Ctrl-C, both programs end with an exit code and not by the signal,
+# so without these lines the loop goes on with the next export.
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-go -C "$root" build -o "$work/sitecheck" ./cmd/sitecheck
+mkdir "$work/changed"
+go -C "$root" build -o "$work" ./cmd/wanonymizer ./cmd/sitecheck
 
 # All images first, so that a missing one stops the run at once. sitecheck
 # stops a download after some minutes, and this one has no limit. It starts

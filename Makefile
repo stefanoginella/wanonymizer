@@ -87,23 +87,29 @@ snapshot:
 	@echo '==> release files (scripts/check-snapshot.sh)'
 	@sh scripts/check-snapshot.sh
 
-# sites prints both counts for each export of a test site, and fails when
-# one is not zero. It needs Docker, and the network only when an image is
-# not on this computer yet. SITE=<folder> names another site.
+# sites runs wanonymizer on each export of a test site and prints both
+# counts for its output. It fails when a run stops or a count is not zero.
+# It needs Docker, and the network only when an image is not on this
+# computer yet. SITE=<folder> names another site.
 SITE = testsites/core
 sites:
 	@echo '==> exports of the test site (scripts/sites.sh)'
 	@sh scripts/sites.sh "$(SITE)"
 
-# sites-test runs the tests of sitecheck, also those that need Docker. It
-# needs the network at each run: two tests look for an image that does not
-# exist. On a new computer, run "make sites" first: it downloads the images
-# one time, and several tests start together. No result comes from the
-# cache, because the images can change without a change of the code.
-# Without a limit of its own, go test stops after 10 minutes.
+# sites-test runs the tests of sitecheck and wanonymizer, also those that
+# need Docker. It needs the network at each run: two tests look for an image
+# that does not exist. On a new computer, run "make sites" first: it
+# downloads the images one time, and several tests start together. No result
+# comes from the cache, because the images can change without a change of
+# the code. Without a limit of its own, go test stops after 10 minutes.
+#
+# -short leaves out only the test with a dump of 1 GB, which needs no Docker
+# and is a part of check. -p 1 tests one package after the other, because
+# more containers at the same time can need too much memory on GitHub.
 sites-test:
 	@echo '==> tests with Docker (go test -tags sites)'
-	@go test -tags sites -count=1 -timeout 15m ./cmd/sitecheck
+	@go test -tags sites -short -p 1 -count=1 -timeout 15m \
+		./cmd/sitecheck ./cmd/wanonymizer
 
 # sites-build builds the test site from nothing and replaces its files:
 # the exports, the images, the secrets of each build, and the names. It

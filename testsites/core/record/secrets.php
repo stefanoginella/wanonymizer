@@ -29,7 +29,7 @@ function secret( $name, $value, $open, $table, $column, $where ) {
 }
 
 function user_secret( $name, $value, $user_id, $column ) {
-	return secret( $name, $value, 'M-003', 'users', $column, array( 'ID' => (string) $user_id ) );
+	return secret( $name, $value, null, 'users', $column, array( 'ID' => (string) $user_id ) );
 }
 
 function admin_meta_secret( $name, $value, $key ) {
