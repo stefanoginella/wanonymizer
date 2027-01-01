@@ -1,7 +1,8 @@
-// Package replace makes the replacements for personal values: invented words
-// and other digits in the form of the original. They all come from a random
-// key that is new in each run, so nobody can turn a replacement back, or
-// check a guess of the original.
+// Package replace makes the replacements for personal values: invented words,
+// other digits in the form of the original, and other IP addresses. They all
+// come from a random key that is new in each run, so nobody can turn a
+// replacement back, or check a guess of the original. The short form of a
+// browser needs no key: it comes from a fixed list.
 package replace
 
 import (
@@ -24,7 +25,8 @@ var errNoRoom = errors.New("a value cannot be shortened to fit its column")
 
 // A Replacer makes the replacements of one run. The same value always gets
 // the same one, unless its columns have other lengths. Two values that differ
-// by more than letter case never do. Only one goroutine can use it at a time.
+// by more than letter case never do, except in Browser, and when IP returns an
+// empty text. Only one goroutine can use it at a time.
 type Replacer struct {
 	mac hash.Hash // has the only copy of the key, where a print does not show it
 	// given holds a hash of each replacement, and a hash of its original.
@@ -38,12 +40,24 @@ func New() *Replacer {
 	return &Replacer{mac: hmac.New(sha256.New, key), given: map[uint64]uint64{}}
 }
 
-// Words replaces a name, a login, or a page address. Like Email and URL, it
-// returns at most limit characters, and an error when the column has no room
-// for a replacement. The limit 0 means that the column has none. A value of
-// only signs stays as it is.
+// Words replaces a login, a page address, or another text. Like all methods
+// here, it returns at most limit characters, and an error when the column has
+// no room for a replacement. The limit 0 means that the column has none. A
+// value of only signs stays as it is.
 func (r *Replacer) Words(value string, limit int) (string, error) {
 	return r.replace(value, form{parts: r.invent(value)}, limit)
+}
+
+var wholeEmail = regexp.MustCompile(`^[^\s@]+@[^\s@]+$`)
+
+// Name replaces the name of a person. A name that is an email as a whole is
+// read like a login, because WordPress uses the login when a user gives no
+// name. In Rose @ Paris, the sign stays between two words.
+func (r *Replacer) Name(value string, limit int) (string, error) {
+	if wholeEmail.MatchString(value) {
+		return r.Email(value, limit)
+	}
+	return r.Words(value, limit)
 }
 
 // Email replaces an email address. Text that is none is read as words.
@@ -121,8 +135,7 @@ func splitServer(server string) (host, port string) {
 }
 
 // replace writes the replacement of a value. When another value has it
-// already, it gets extra letters. The same value finds the same one again,
-// because no replacement is ever taken back.
+// already, it gets extra letters.
 func (r *Replacer) replace(value string, f form, limit int) (string, error) {
 	if f.firstWord() < 0 {
 		return value, nil
@@ -135,13 +148,23 @@ func (r *Replacer) replace(value string, f form, limit int) (string, error) {
 		if !ok {
 			break
 		}
-		replacement := r.short('r', comparedText(text))
-		if first, taken := r.given[replacement]; !taken || first == original {
-			r.given[replacement] = original
+		if r.give(text, original) {
 			return text, nil
 		}
 	}
 	return "", errNoRoom
+}
+
+// give gives a replacement to the value with this hash, and returns false when
+// another value has it already. The same value finds the same one again,
+// because no replacement is ever taken back.
+func (r *Replacer) give(text string, original uint64) bool {
+	replacement := r.short('r', comparedText(text))
+	if first, taken := r.given[replacement]; taken && first != original {
+		return false
+	}
+	r.given[replacement] = original
+	return true
 }
 
 // comparedText returns the part of a replacement in which all of them must
@@ -185,6 +208,10 @@ func (r *Replacer) source(use byte, text string) *source {
 
 // below returns the next number. It is at least 0 and less than n.
 func (s *source) below(n int) int {
+	return int(s.next()) % n
+}
+
+func (s *source) next() byte {
 	i := s.read % len(s.sum)
 	if s.read == 0 {
 		s.sum = s.r.hash(s.use, s.text)
@@ -192,5 +219,5 @@ func (s *source) below(n int) int {
 		s.sum = s.r.hash('n', string(s.sum[:]))
 	}
 	s.read++
-	return int(s.sum[i]) % n
+	return s.sum[i]
 }

@@ -2,7 +2,6 @@
 package users
 
 import (
-	"regexp"
 	"strings"
 
 	"github.com/stefanoginella/wanonymizer/internal/dump"
@@ -23,19 +22,7 @@ var rules = map[string]rule{
 	"user_registered":     nil,
 	"user_activation_key": empty,
 	"user_status":         nil,
-	"display_name":        displayName,
-}
-
-var email = regexp.MustCompile(`^[^\s@]+@[^\s@]+$`)
-
-// displayName reads a name that is an email as a whole like a login, because
-// WordPress uses the login when a user gives no name. In Rose @ Paris, the
-// sign stays between two words.
-func displayName(r *replace.Replacer, value string, limit int) (string, error) {
-	if email.MatchString(value) {
-		return r.Email(value, limit)
-	}
-	return r.Words(value, limit)
+	"display_name":        (*replace.Replacer).Name,
 }
 
 func empty(*replace.Replacer, string, int) (string, error) { return "", nil }
