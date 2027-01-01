@@ -10,21 +10,34 @@ import (
 	"io"
 )
 
-// Rules returns the changes of a new table: one for each of its columns, in
-// the same order, or nil when the table has no rule.
-type Rules func(columns []Column) []Change
+// Rules returns the rules of a new table with these columns. It returns nil
+// for a table without a rule: then the output has the table without its rows.
+type Rules func(columns []Column) *TableRules
 
-// A Column is a column of a CREATE TABLE. Its Length is the number after the
-// type, such as 60 for varchar(60), and 0 when there is none.
+// A Column is a column of a CREATE TABLE.
 type Column struct {
-	Name   string
+	Name string
+	// Length is the number after the type, such as 60 for varchar(60), and 0
+	// when there is none. For a text, it counts characters.
 	Length int
+	// Bytes is the limit of a type that has one without a number, such as 255
+	// for tinytext. It is 0 for each other type, and for longtext, which can
+	// hold more than a whole row here.
+	Bytes   int
+	charset string // in small letters; binary for a type that is no text
 }
 
-// A Change returns the new value of a cell. Both values are plain text,
-// without the quotes and escapes of SQL. A nil Change keeps the column as it
-// is. NULL always stays, and a value that does not change keeps its bytes.
-type Change func(value string) (string, error)
+// TableRules are the rules of one table.
+type TableRules struct {
+	// Users is set for a users table. CopyFile stops at a dump without one.
+	Users bool
+	// Needs are the places of the columns that decide what happens to a row,
+	// such as its key. A run stops at an INSERT that does not name them all.
+	Needs []int
+	// Change gets each row before a part of it is written. An error ends the
+	// run. Its text is printed, so it must not hold a part of the row.
+	Change func(row *Row) error
+}
 
 // A Report says what is in a dump.
 type Report struct {
@@ -39,8 +52,9 @@ type Report struct {
 type Object struct {
 	Kind    string // table, view, trigger, function, procedure, event, or sequence
 	Name    string
-	HasRule bool
-	Rows    int
+	Rules   *TableRules // what Rules returned for this table: nil without a rule
+	Rows    int         // in the dump, also the removed ones
+	Removed int
 }
 
 // The reasons to stop. They never hold a part of the dump, because that can
@@ -53,21 +67,25 @@ var (
 	errCharset = errors.New("character set not supported")
 	errSQLMode = errors.New("SQL mode not supported")
 	errTooLong = errors.New("a statement is too long")
+	errLongRow = errors.New("a row is too long")
+	errNoKey   = errors.New("a row does not name its key")
 )
 
 // The dump is not trusted, so there is a limit for all that this package keeps
 // in memory. The rules can keep more: internal/replace has no limit for its
 // list of replacements.
 const (
-	maxStatement = 16 << 20  // bytes
+	maxStatement = 16 << 20  // bytes, without the rows of an INSERT
+	maxRow       = 64 << 20  // bytes, for a row of a table with rules
 	maxNames     = 1_000_000 // objects, and columns of tables with a rule
 	maxColumns   = 4096      // the limit of MySQL for a table
 	maxName      = 256       // bytes, for the 64 characters that MySQL allows
 )
 
-// Copy copies the text of a dump from r to w, and changes the cells that the
-// rules name. The text is not packed. After an error, w has a part of the
-// dump. The error names the line, unless it comes from r or w.
+// Copy copies the text of a dump from r to w, and changes and removes rows as
+// the rules say. Without rules, each byte stays. The text is not packed. After
+// an error, w has a part of the dump. The error names the line, unless it
+// comes from r or w.
 func Copy(w io.Writer, r io.Reader, rules Rules) (report Report, err error) {
 	const buffer = 64 << 10
 	d := &reader{
@@ -76,6 +94,8 @@ func Copy(w io.Writer, r io.Reader, rules Rules) (report Report, err error) {
 		line:      1,
 		delimiter: ";",
 		rules:     rules,
+		client:    "utf8mb4",
+		clients:   map[string]string{},
 		tables:    map[key]*table{},
 		places:    map[key]int{},
 	}

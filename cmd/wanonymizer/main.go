@@ -1,9 +1,8 @@
 // Command wanonymizer copies a WordPress database dump and replaces personal
-// data in the copy. For now, it changes only the users table.
+// data in the copy. For now, it has rules only for the users table.
 package main
 
 import (
-	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -71,9 +70,6 @@ func run(args []string, stdout, stderr io.Writer) int {
 // copyDump writes the changed copy of a dump, and prints what it changed.
 func copyDump(input, output string, force bool, stderr io.Writer) int {
 	report, err := dump.CopyFile(input, output, force, users.Rules(replace.New()))
-	if errors.Is(err, dump.ErrNoRule) {
-		err = fmt.Errorf("%s: no WordPress users table found", input)
-	}
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "wanonymizer: %v\n", err)
 		return 1
@@ -85,26 +81,26 @@ func copyDump(input, output string, force bool, stderr io.Writer) int {
 	return 0
 }
 
-// summary returns the text of a complete run: the changed tables, then all
-// that stays as it is, then the warnings.
+// summary returns the text of a complete run: the changed tables, then the
+// tables that lost their rows and all that stays as it is, then the warnings.
 func summary(report dump.Report) string {
 	var changed, rest strings.Builder
 	for _, object := range report.Objects {
 		name := printable(object.Name)
-		if object.Kind != "table" {
-			name = object.Kind + " " + name
-		}
-		if object.HasRule {
+		switch {
+		case object.Rules != nil:
 			fmt.Fprintf(&changed, "changed: %s (%d rows)\n", name, object.Rows)
-		} else {
-			fmt.Fprintf(&rest, "not changed: %s\n", name)
+		case object.Kind == "table":
+			fmt.Fprintf(&rest, "emptied, no rule: %s (%d rows removed)\n", name, object.Removed)
+		default:
+			fmt.Fprintf(&rest, "not changed: %s %s\n", object.Kind, name)
 		}
 	}
 	if report.Cut {
 		rest.WriteString("warning: the dump looks cut, because its last line \"-- Dump completed\" is missing\n")
 	}
-	rest.WriteString("warning: this version changes only the users table. " +
-		"The output still holds personal data. Do not share it.\n")
+	rest.WriteString("warning: names and emails inside texts, and data without a rule, can still be in the output. " +
+		"Do not share it.\n")
 	return changed.String() + rest.String()
 }
 

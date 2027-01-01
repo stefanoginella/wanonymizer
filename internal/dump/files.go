@@ -17,21 +17,19 @@ import (
 	"syscall"
 )
 
-// ErrNoRule is the reason to stop when no table of the dump has a rule. A
-// copy without a change would look finished.
-var ErrNoRule = errors.New("no table has a rule")
-
 var (
+	errNoUsers    = errors.New("no WordPress users table found")
 	errDamaged    = errors.New("damaged gzip data")
 	errExists     = errors.New("the output exists; use --force to replace it")
 	errSameFile   = errors.New("the output is the input file")
 	errNotRegular = errors.New("not a regular file")
 )
 
-// CopyFile copies a dump to another file, and changes the cells that the
-// rules name. It reads gzip data too, and packs the output when its name ends
-// with .gz. With force, it replaces an old output. If that is a link, the
-// file that the link leads to stays.
+// CopyFile copies a dump to another file, and changes and removes rows as the
+// rules say. It stops at a dump without a users table, because an output with
+// no changed user would look finished. It reads gzip data too, and packs the
+// output when its name ends with .gz. With force, it replaces an old output.
+// If that is a link, the file that the link leads to stays.
 //
 // The output gets its name only when it is complete. After an error, or a
 // signal that ends the program, there is no new file, and an old output is
@@ -73,8 +71,8 @@ func CopyFile(input, output string, force bool, rules Rules) (Report, error) {
 	}()
 
 	report, err := copyPacked(unfinished, strings.HasSuffix(output, ".gz"), source{in, signals}, rules)
-	if err == nil && !slices.ContainsFunc(report.Objects, func(o Object) bool { return o.HasRule }) {
-		err = ErrNoRule
+	if err == nil && !slices.ContainsFunc(report.Objects, func(o Object) bool { return o.Rules != nil && o.Rules.Users }) {
+		err = errNoUsers
 	}
 	if err != nil {
 		if e := (*fs.PathError)(nil); errors.As(err, &e) && e.Path == unfinished.Name() {

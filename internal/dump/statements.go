@@ -1,6 +1,7 @@
 package dump
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"fmt"
 	"maps"
@@ -15,9 +16,9 @@ type key struct{ kind, database, name string }
 
 // A table is what the reader knows from a CREATE TABLE.
 type table struct {
-	width   int      // the number of columns
-	columns []Column // only for a table with a rule, as changes
-	changes []Change
+	width   int               // the number of columns
+	rules   *TableRules       // nil for a table without a rule
+	columns []Column          // only for a table with rules
 	place   int               // in report.Objects
 	hash    [sha256.Size]byte // of all columns
 }
@@ -31,16 +32,27 @@ func (r *reader) dump() {
 			completed = r.has("-- Dump completed")
 		}
 		r.at = r.line
+		if r.rules != nil && (r.has("/*!") || r.has("/*M!")) { // This can be the start of an INSERT.
+			r.to = toHeld
+		}
 		if !r.gap() || r.conditional {
 			r.statement()
 		}
+		r.release()
 	}
 	r.report.Cut = started && !completed
 }
 
 func (r *reader) statement() {
 	r.ended, r.depth, r.program, r.size, r.keep = false, 0, false, 0, true
-	switch t := r.token(); {
+	if r.rules != nil {
+		r.to = toHeld
+	}
+	t := r.token()
+	if !t.is("INSERT", "REPLACE") {
+		r.release()
+	}
+	switch {
 	case t.kind == end:
 	case t.is("SET"):
 		r.set()
@@ -115,6 +127,15 @@ var charsets = map[string]bool{
 	"utf8": true, "utf8mb3": true, "utf8mb4": true, "latin1": true, "ascii": true, "binary": true,
 }
 
+// The character sets in which each letter has one byte, without binary: there,
+// the server changes no byte of a text.
+var oneByteCharsets = map[string]bool{
+	"armscii8": true, "ascii": true, "cp1250": true, "cp1251": true, "cp1256": true, "cp1257": true, "cp850": true,
+	"cp852": true, "cp866": true, "dec8": true, "geostd8": true, "greek": true, "hebrew": true, "hp8": true,
+	"keybcs2": true, "koi8r": true, "koi8u": true, "latin1": true, "latin2": true, "latin5": true, "latin7": true,
+	"macce": true, "macroman": true, "swe7": true, "tis620": true,
+}
+
 // The variables in which the five tools keep a setting, to set it back
 // later. Another variable could hold any value.
 var savedSettings = map[string]string{
@@ -134,7 +155,7 @@ func (r *reader) set() {
 		target := r.token()
 		var next token
 		if target.is("NAMES") {
-			if !charsets[strings.ToLower(r.token().text)] {
+			if r.client = strings.ToLower(r.token().text); !charsets[r.client] {
 				r.stop(errCharset)
 			}
 			if next = r.token(); next.is("COLLATE") {
@@ -169,6 +190,9 @@ func (r *reader) checkSetting(target, value token) {
 		if newValue != "@@"+saved {
 			r.stop(errUnknown)
 		}
+		if saved == "character_set_client" {
+			r.clients[setting] = r.client
+		}
 		return
 	}
 	if target.kind == variable && !strings.HasPrefix(setting, "@@") {
@@ -192,6 +216,12 @@ func (r *reader) checkSetting(target, value token) {
 	}
 	if !ok {
 		r.stop(reason)
+	}
+	if setting == "character_set_client" {
+		if value.kind == variable { // The server refuses an empty one, and keeps the last set.
+			newValue = cmp.Or(r.clients[newValue], r.client)
+		}
+		r.client = newValue
 	}
 }
 
@@ -320,7 +350,11 @@ var noColumn = []string{
 func (r *reader) createTable(replace bool) {
 	k := r.object(token{word, "table"})
 	columns := r.columns()
+	charset := ""
 	for t := r.token(); t.kind != end; t = r.token() {
+		if charset == "" && r.depth == 0 { // not in the brackets of a partition
+			charset = r.charset(t)
+		}
 		// The rows of another table, or rows that are no INSERT. A partition
 		// has VALUES LESS THAN or VALUES IN.
 		if t.is("SELECT", "TABLE") || t.is("VALUES") && !r.token().is("LESS", "IN") {
@@ -329,6 +363,9 @@ func (r *reader) createTable(replace bool) {
 	}
 	if replace {
 		delete(r.tables, k)
+	}
+	for i := range columns {
+		columns[i].charset = cmp.Or(columns[i].charset, charset)
 	}
 	hash := sha256.Sum256(fmt.Appendf(nil, "%#v", columns))
 	if first, ok := r.tables[k]; ok {
@@ -341,10 +378,10 @@ func (r *reader) createTable(replace bool) {
 	}
 	made := &table{width: len(columns), place: r.add("table", k), hash: hash}
 	if r.rules != nil {
-		if made.changes = r.rules(columns); made.changes != nil {
+		if made.rules = r.rules(columns); made.rules != nil {
 			r.remember(len(columns))
 			made.columns = columns
-			r.report.Objects[made.place].HasRule = true
+			r.report.Objects[made.place].Rules = made.rules
 		}
 	}
 	r.tables[k] = made
@@ -357,38 +394,73 @@ func (r *reader) columns() []Column {
 	r.want("(")
 	for r.depth > 0 {
 		t := r.token()
+		charset := ""
 		switch {
 		case t.kind == name && len(columns) < maxColumns:
-			columns = append(columns, Column{r.nameIn(t), r.length()})
-		case !t.is(noColumn...):
+			columns = append(columns, r.column(r.nameIn(t)))
+			charset = columns[len(columns)-1].charset
+		case t.is(noColumn...):
+			charset = "binary" // A key has none.
+		default:
 			r.stop(errUnknown)
 		}
+		// the rest of this part
 		for t = r.token(); r.depth > 1 || r.depth == 1 && !t.is(","); t = r.token() {
-			// the rest of this part
+			if charset == "" && r.depth == 1 { // not in the brackets of a generated column
+				charset = r.charset(t)
+				columns[len(columns)-1].charset = charset
+			}
 		}
 	}
 	return columns
 }
 
-// length reads the type of a column up to its length.
-func (r *reader) length() int {
-	if r.token().kind != word {
+// The bytes that a type without a number can hold.
+var typeBytes = map[string]int{
+	"tinytext": 1<<8 - 1, "text": 1<<16 - 1, "mediumtext": 1<<24 - 1,
+	"tinyblob": 1<<8 - 1, "blob": 1<<16 - 1, "mediumblob": 1<<24 - 1,
+}
+
+// column reads the type of a column up to its length.
+func (r *reader) column(name string) Column {
+	t := r.token()
+	if t.kind != word {
 		r.stop(errUnknown)
+	}
+	kind := strings.ToLower(t.text)
+	c := Column{Name: name, Bytes: typeBytes[kind]}
+	if !strings.HasSuffix(kind, "char") && !strings.HasSuffix(kind, "text") {
+		c.charset = "binary"
 	}
 	r.gaps()
 	if r.peek() != '(' {
-		return 0
+		return c
 	}
 	r.token()
-	t := r.token()
-	if t.kind != word { // such as enum('a','b')
-		return 0
+	if t = r.token(); t.kind != word { // such as enum('a','b')
+		return c
 	}
 	length, err := strconv.Atoi(t.text)
 	if err != nil {
 		r.stop(errUnknown)
 	}
-	return length
+	c.Length = length
+	return c
+}
+
+// charset reads the name behind CHARSET, CHARACTER SET, or COLLATE, and
+// returns its character set. It returns an empty one for another word.
+func (r *reader) charset(t token) string {
+	if !t.is("CHARSET", "CHARACTER", "COLLATE") {
+		return ""
+	}
+	for t = r.token(); t.is("SET", "="); t = r.token() {
+	}
+	if t.kind == sign || t.kind == end {
+		r.stop(errUnknown)
+	}
+	charset, _, _ := strings.Cut(strings.ToLower(t.text), "_")
+	return charset
 }
 
 // alterTable stops at a change of the columns or of the name, when the rows

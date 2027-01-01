@@ -43,23 +43,32 @@ func empty(*replace.Replacer, string, int) (string, error) { return "", nil }
 // Rules returns the rules for one run. A table is a users table when it has
 // all ten columns, with any name. It can have more columns, and these stay.
 func Rules(r *replace.Replacer) dump.Rules {
-	return func(columns []dump.Column) []dump.Change {
-		changes := make([]dump.Change, len(columns))
+	return func(columns []dump.Column) *dump.TableRules {
+		changes := make([]rule, len(columns))
 		found := map[string]bool{}
 		for i, column := range columns {
 			name := strings.ToLower(column.Name)
-			change, ok := rules[name]
-			if !ok {
-				continue
-			}
-			found[name] = true
-			if change != nil {
-				changes[i] = func(value string) (string, error) { return change(r, value, column.Length) }
+			if change, ok := rules[name]; ok {
+				found[name], changes[i] = true, change
 			}
 		}
 		if len(found) < len(rules) {
 			return nil
 		}
-		return changes
+		return &dump.TableRules{Users: true, Change: func(row *dump.Row) error {
+			for i, change := range changes {
+				if change == nil {
+					continue
+				}
+				if value, ok := row.Value(i); ok {
+					changed, err := change(r, value, columns[i].Length)
+					if err != nil {
+						return err
+					}
+					row.Set(i, changed)
+				}
+			}
+			return nil
+		}}
 	}
 }

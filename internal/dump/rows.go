@@ -1,12 +1,77 @@
 package dump
 
 import (
-	"encoding/hex"
 	"slices"
 	"strings"
 )
 
-// insert reads the rest of an INSERT or REPLACE. It keeps no row in memory.
+// A Row is one row of a table with rules, and only valid until Change returns.
+// A column is given by its place in the columns that Rules got.
+type Row struct {
+	reader  *reader
+	table   *table
+	places  []int // of the cell of each column, or -1
+	cells   []cell
+	removed bool
+	err     error
+}
+
+// Value returns the text of a cell as it is in the dump, without the quotes
+// and escapes of SQL. It returns false for NULL, and for a column that the
+// INSERT does not name. The run stops when the value is not known: Adminer
+// writes a bit, a place on a map, and a vector as a call.
+func (r *Row) Value(column int) (value string, ok bool) {
+	c := r.cell(column)
+	if c == nil || c.form == formNull {
+		return "", false
+	}
+	if c.form == formCall {
+		r.err = errUnknown
+		return "", false
+	}
+	if !c.read {
+		c.read, c.value = true, c.valueIn(r.reader.held)
+	}
+	return c.value, true
+}
+
+// Set gives a cell a new value. A cell keeps its bytes when the value is the
+// same, and when Value returns false for it. Value still returns the old one.
+func (r *Row) Set(column int, value string) {
+	if old, ok := r.Value(column); ok {
+		c := r.cell(column)
+		c.changed, c.newValue = value != old, value
+	}
+}
+
+// Remove leaves the row out of the output.
+func (r *Row) Remove() { r.removed = true }
+
+// OneByte reports whether each byte that the database holds for a cell is one
+// character in the dump. The column then has a character set such as latin1,
+// and the dump is UTF-8, in which the same character can have more bytes. So
+// a length inside the value that counts bytes counts characters here.
+func (r *Row) OneByte(column int) bool {
+	c := r.cell(column)
+	if c == nil || !oneByteCharsets[r.table.columns[column].charset] {
+		return false
+	}
+	charset := c.charset
+	if charset == "" {
+		charset = r.reader.client
+	}
+	return strings.HasPrefix(charset, "utf8")
+}
+
+func (r *Row) cell(column int) *cell {
+	if r.places[column] < 0 {
+		return nil
+	}
+	return &r.cells[r.places[column]]
+}
+
+// insert reads the rest of an INSERT or REPLACE. It leaves out a statement
+// that loses all its rows, with its line end.
 func (r *reader) insert() {
 	next := r.token()
 	for _, option := range []string{"DELAYED", "IGNORE"} {
@@ -21,21 +86,20 @@ func (r *reader) insert() {
 	if into == nil {
 		r.stop(errNoTable)
 	}
-	width, changes := into.width, into.changes
+	var names []string
+	width := into.width
 	if next = r.token(); next.is("(") {
-		width, changes = r.columnList(into)
-		next = r.token()
+		names = r.columnList(into.width)
+		width, next = len(names), r.token()
 	}
 	if !next.is("VALUES") {
 		r.stop(errUnknown)
 	}
 	r.keep = false
-	for {
-		r.row(width, changes)
-		r.report.Objects[into.place].Rows++
-		if next = r.token(); !next.is(",") {
-			break
-		}
+	if into.rules == nil {
+		next = r.passRows(into, width)
+	} else {
+		next = r.changeRows(&Row{reader: r, table: into, places: r.placesOf(into, names), cells: make([]cell, width)})
 	}
 	r.keep, r.size = true, 0
 	if next.is("ON") {
@@ -44,31 +108,55 @@ func (r *reader) insert() {
 	if next.kind != end {
 		r.stop(errUnknown)
 	}
+	if r.to == toNowhere {
+		for _, lineEnd := range []string{"\r\n", "\n"} {
+			if r.has(lineEnd) {
+				r.pass(len(lineEnd))
+				break
+			}
+		}
+	}
 }
 
-// columnList reads the columns that an INSERT names. It returns their number
-// and their changes.
-func (r *reader) columnList(into *table) (int, []Change) {
-	width := 0
-	var changes []Change
+// columnList reads the columns that an INSERT names.
+func (r *reader) columnList(most int) []string {
+	var names []string
 	for {
-		column := r.name()
-		if width++; width > into.width {
+		if names = append(names, r.name()); len(names) > most {
 			r.stop(errUnknown)
 		}
-		if into.changes != nil {
-			i := slices.IndexFunc(into.columns, func(c Column) bool { return strings.EqualFold(c.Name, column) })
-			if i < 0 {
-				r.stop(errUnknown)
-			}
-			changes = append(changes, into.changes[i])
-		}
 		if next := r.token(); next.is(")") {
-			return width, changes
+			return names
 		} else if !next.is(",") {
 			r.stop(errUnknown)
 		}
 	}
+}
+
+// placesOf finds the cell of each column in the rows of an INSERT. Without
+// names, the cells have the order of the columns.
+func (r *reader) placesOf(into *table, names []string) []int {
+	places := make([]int, len(into.columns))
+	for i := range places {
+		places[i] = i
+		if names != nil {
+			places[i] = -1
+		}
+	}
+	for at, column := range names {
+		i := slices.IndexFunc(into.columns, func(c Column) bool { return strings.EqualFold(c.Name, column) })
+		// A second cell for the same column would stay as it is.
+		if i < 0 || places[i] >= 0 {
+			r.stop(errUnknown)
+		}
+		places[i] = at
+	}
+	for _, column := range into.rules.Needs {
+		if places[column] < 0 {
+			r.stop(errNoKey)
+		}
+	}
+	return places
 }
 
 // onDuplicateKey reads the parts column = VALUES(column), and returns the
@@ -88,8 +176,71 @@ func (r *reader) onDuplicateKey() token {
 	}
 }
 
-// row reads one row. An error in it names the line of the row.
-func (r *reader) row(width int, changes []Change) {
+// passRows reads the rows of a table without a rule, and returns the token
+// after them. It keeps no row in memory. The rows go to the output only in a
+// run without rules.
+func (r *reader) passRows(into *table, width int) token {
+	object := &r.report.Objects[into.place]
+	if r.rules != nil {
+		r.to, r.held = toNowhere, r.held[:0]
+	}
+	for {
+		r.row(width, nil)
+		object.Rows++
+		if r.rules != nil {
+			object.Removed++
+		}
+		if next := r.token(); !next.is(",") {
+			return next
+		}
+	}
+}
+
+// changeRows gives each row to the rules of its table, and writes the rows
+// that stay. It returns the token after them. The start of the INSERT waits
+// for the first row that stays, and a comma goes with the row behind it.
+func (r *reader) changeRows(row *Row) token {
+	object := &r.report.Objects[row.table.place]
+	r.gaps()
+	inComment := r.conditional
+	before, written := len(r.held), false
+	for {
+		r.row(len(row.cells), row)
+		if object.Rows++; row.removed {
+			object.Removed++
+		} else {
+			written = true
+		}
+		// A comment that holds only a part of the rows would lose one end.
+		if r.conditional != inComment {
+			r.stop(errUnknown)
+		}
+		if written {
+			before = 0
+		}
+		r.held = r.held[:before]
+		next := r.token()
+		if !next.is(",") {
+			if written {
+				r.release()
+			} else {
+				r.to, r.held = toNowhere, r.held[:0]
+			}
+			return next
+		}
+		r.gaps()
+		if r.conditional != inComment {
+			r.stop(errUnknown)
+		}
+		if !written {
+			r.held = r.held[:before]
+		}
+	}
+}
+
+// row reads one row, and passes it to the rules if there are some. An error
+// in it names the line of the row.
+func (r *reader) row(width int, row *Row) {
 	statement := r.at
 	r.gaps()
 	if r.peek() == '(' {
@@ -101,10 +252,8 @@ func (r *reader) row(width int, changes []Change) {
 		if i == width || r.next() == ')' {
 			r.stop(errRow)
 		}
-		if changes == nil {
-			r.cell(nil)
-		} else {
-			r.cell(changes[i])
+		if c := r.cell(); row != nil {
+			row.cells[i] = c
 		}
 		switch t := r.token(); {
 		case t.is(")") && i < width-1:
@@ -113,156 +262,43 @@ func (r *reader) row(width int, changes []Change) {
 			r.stop(errUnknown)
 		}
 	}
+	if row != nil {
+		r.change(row)
+	}
 	r.at = statement
 }
 
-// cell copies one cell, or writes its new value as a text in quotes.
-func (r *reader) cell(change Change) {
-	r.raw, r.size = r.raw[:0], 0
-	if change == nil {
-		r.value()
+// change calls the rules for a row, and writes all held bytes when the row
+// stays. Only the cells with a new value are different.
+func (r *reader) change(row *Row) {
+	row.removed, row.err = false, nil
+	if err := row.table.rules.Change(row); err != nil {
+		r.stop(err)
+	}
+	if row.err != nil {
+		r.stop(row.err)
+	}
+	if row.removed {
 		return
 	}
-	r.keep, r.hold = true, true
-	value, ok := r.value()
-	r.keep, r.hold = false, false
-	if ok {
-		changed, err := change(value)
-		if err != nil {
-			r.stop(err)
+	at := 0
+	for i := range row.cells {
+		c := &row.cells[i]
+		if !c.changed {
+			continue
 		}
-		if changed != value {
-			r.write([]byte("'" + escapes.Replace(changed) + "'"))
-			return
+		r.write(r.held[at:c.start])
+		if c.charset != "" { // The bytes of the new value have it too.
+			r.write([]byte("_" + c.charset + " "))
 		}
+		r.write([]byte{'\''})
+		if _, err := escapes.WriteString(r.out, c.newValue); err != nil {
+			panic(stopped{err})
+		}
+		r.write([]byte{'\''})
+		at = c.end
 	}
-	r.write(r.raw)
+	r.write(r.held[at:])
 }
 
 var escapes = strings.NewReplacer(`\`, `\\`, `'`, `\'`, "\x00", `\0`, "\n", `\n`, "\r", `\r`, "\x1a", `\Z`)
-
-// value reads a cell. It returns false for NULL. The value is empty when the
-// reader does not keep the bytes.
-func (r *reader) value() (string, bool) {
-	if r.next() == '_' { // a character set before the text
-		if charset := r.word(); !charsets[strings.ToLower(charset[1:])] {
-			r.stop(errCharset)
-		}
-		r.gaps()
-	}
-	switch c := r.next(); {
-	case c == '\'' || c == '"':
-		return r.quoted(), true
-	case r.has("0x"):
-		r.pass(2)
-		return r.hexDigits(), true
-	case isDigit(c) || c == '-' || c == '+' || c == '.':
-		return r.number(), true
-	}
-	form := strings.ToLower(r.word())
-	digits := r.hexDigits
-	switch form {
-	case "null":
-		return "", false
-	case "x":
-	case "b":
-		digits = r.bits
-	case "unhex":
-		r.only('(')
-	default:
-		r.call(form)
-		return "", true
-	}
-	r.only('\'')
-	value := digits()
-	r.only('\'')
-	if form == "unhex" {
-		r.only(')')
-	}
-	return value, true
-}
-
-// only passes on this one sign, and stops at anything else.
-func (r *reader) only(sign byte) {
-	if r.next() != sign {
-		r.stop(errUnknown)
-	}
-	r.pass(1)
-}
-
-// call reads one of the calls with which Adminer writes a bit, a place on a
-// map, or a vector. In a column with a rule, the run stops, because this
-// function does not return the value.
-func (r *reader) call(function string) {
-	known := []string{"convert", "st_geomfromtext", "geomfromtext", "vec_fromtext", "string_to_vector"}
-	if r.hold || !slices.Contains(known, function) {
-		r.stop(errUnknown)
-	}
-	r.want("(")
-	if function == "convert" {
-		r.want("b")
-	}
-	if r.token().kind != text {
-		r.stop(errUnknown)
-	}
-	switch function {
-	case "convert":
-		r.want(",", "UNSIGNED")
-	case "st_geomfromtext", "geomfromtext":
-		r.want(",")
-		r.gaps()
-		r.number()
-	}
-	r.want(")")
-}
-
-// number reads a number. A second sign would be a calculation, and two
-// hyphens can start a comment.
-func (r *reader) number() string {
-	from := len(r.raw)
-	r.plusOrMinus()
-	digits := r.run(isDigit)
-	if r.peek() == '.' {
-		r.pass(1)
-		digits += r.run(isDigit)
-	}
-	if c := r.peek(); digits > 0 && (c == 'e' || c == 'E') {
-		r.pass(1)
-		r.plusOrMinus()
-		digits = r.run(isDigit)
-	}
-	r.next() // A dump that ends here has another reason to stop.
-	if digits == 0 {
-		r.stop(errUnknown)
-	}
-	return string(r.raw[from:])
-}
-
-func (r *reader) plusOrMinus() {
-	if c := r.peek(); c == '+' || c == '-' {
-		r.pass(1)
-	}
-}
-
-func (r *reader) hexDigits() string {
-	from := len(r.raw)
-	r.run(func(c byte) bool { return isDigit(c) || 'a' <= c && c <= 'f' || 'A' <= c && c <= 'F' })
-	digits := string(r.raw[from:])
-	if len(digits)%2 == 1 { // 0xabc is 0x0abc
-		digits = "0" + digits
-	}
-	value, _ := hex.DecodeString(digits) // It has only hex digits.
-	return string(value)
-}
-
-func (r *reader) bits() string {
-	from := len(r.raw)
-	r.run(func(c byte) bool { return c == '0' || c == '1' })
-	bits := r.raw[from:]
-	value := make([]byte, (len(bits)+7)/8)
-	for i, bit := range bits {
-		place := len(bits) - 1 - i // from the right
-		value[len(value)-1-place/8] |= (bit - '0') << (place % 8)
-	}
-	return string(value)
-}

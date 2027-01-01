@@ -9,7 +9,8 @@ import (
 	"strings"
 )
 
-// A reader reads a dump byte by byte, and writes each byte that it reads.
+// A reader reads a dump byte by byte. It writes each byte that it reads, or
+// holds it until the rules have seen the whole row.
 type reader struct {
 	in  *bufio.Reader
 	out *bufio.Writer
@@ -24,17 +25,30 @@ type reader struct {
 	program     bool // the statement makes a trigger or another stored program
 
 	keep bool   // the bytes also go to raw
-	hold bool   // the bytes do not go to the output yet
 	raw  []byte // the bytes of the current token or cell
 	size int    // the kept bytes of the current statement or cell
 
+	to   sink   // where the bytes go
+	held []byte // the bytes that wait: the start of a statement, or a row
+
 	rules    Rules
+	client   string            // the character set of the dump at this place
+	clients  map[string]string // an earlier one, by the variable that keeps it
 	database string
 	tables   map[key]*table // nil for a table whose columns are not known any more
 	places   map[key]int    // in report.Objects
 	names    int            // the number of names in memory
 	report   Report
 }
+
+// A sink is where the bytes of the dump go.
+type sink int
+
+const (
+	toOutput sink = iota
+	toHeld        // to reader.held
+	toNowhere
+)
 
 type kind int
 
@@ -351,10 +365,22 @@ func (r *reader) pass(n int) {
 		}
 		r.raw = append(r.raw, b...)
 	}
-	if !r.hold {
+	switch r.to {
+	case toOutput:
 		r.write(b)
+	case toHeld:
+		if len(r.held)+n > maxRow {
+			r.stop(errLongRow)
+		}
+		r.held = append(r.held, b...)
 	}
 	_, _ = r.in.Discard(n) // ahead has read these bytes already
+}
+
+// release writes the held bytes. The next bytes go to the output too.
+func (r *reader) release() {
+	r.write(r.held)
+	r.to, r.held = toOutput, r.held[:0]
 }
 
 func (r *reader) write(b []byte) {
