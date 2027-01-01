@@ -8,7 +8,7 @@ import (
 // mariadb-dump 10.11.8 writes its first line without the letter M. Later
 // versions write the letter.
 //
-// M-003.AC-02 (F-03)
+// M-004.AC-02 (M-003 F-03)
 func TestFirstLineOfMariadbDumpAboutTheSandboxModeCanStandWithoutTheLetterM(t *testing.T) {
 	const with, without = `/*M!999999\- enable the sandbox mode */`, `/*!999999\- enable the sandbox mode */`
 	rest, ok := strings.CutPrefix(readDump(t, oldDump("mariadb-dump-10.11")), with)

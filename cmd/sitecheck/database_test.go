@@ -44,7 +44,7 @@ func TestExportThatEndsTooEarlyIsAFailedImport(t *testing.T) {
 
 		r := checkSite(t, coreSite, "mysql-mysqldump", changed.save())
 
-		checkFailed(t, parseReport(t, "changed.sql", r), r, "import", "structure")
+		checkFailed(t, parseReport(t, "changed.sql", r).besides("expected changes"), r, "import", "structure")
 		checkLine(t, r, `^failed: structure: .*\bwp_users\b`)
 		checkLine(t, r, `^not measured: duplicate users: \S`)
 	})

@@ -34,7 +34,7 @@ func TestProgramOfAnotherSQLModeStopsTheRun(t *testing.T) {
 	}
 }
 
-// M-003.AC-02 (F-36)
+// M-004.AC-02 (M-003 F-36)
 func TestLongTextInAProgramDoesNotStopTheRun(t *testing.T) {
 	dump := dumpStart + "DELIMITER ;;\nCREATE PROCEDURE `one`()\nBEGIN\n  SELECT 'it\\'s\nthe DELIMITER ;;\n', \"two\nlines\"; /* two\nlines */\nEND ;;\nDELIMITER ;\n" +
 		createUsers("wp_users") + insertUsers("wp_users", vlasta, ottokar) + dumpEnd

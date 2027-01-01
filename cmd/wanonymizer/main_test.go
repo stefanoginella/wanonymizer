@@ -45,10 +45,11 @@ func TestVersionPrintsDevelWhenTheBuildHasNoVersion(t *testing.T) {
 	checkResult(t, run(t, program, t.TempDir(), "--version"), result{"wanonymizer devel\n", "", 0})
 }
 
+const usageText = "Usage: wanonymizer <dump> -o <output> [--report <file>] [--force]\n" +
+	"       wanonymizer --version\n"
+
 // M-003.AC-12
 func TestWrongCallPrintsTheUsageOnStderrAndExitsWith2(t *testing.T) {
-	const usage = "Usage: wanonymizer <dump> -o <output> [--force]\n" +
-		"       wanonymizer --version\n"
 	cases := []struct {
 		name string
 		args []string
@@ -77,8 +78,8 @@ func TestWrongCallPrintsTheUsageOnStderrAndExitsWith2(t *testing.T) {
 			if r.stdout != "" {
 				t.Errorf("stdout = %q, want it empty", r.stdout)
 			}
-			if !strings.Contains(r.stderr, usage) {
-				t.Errorf("stderr = %q, want it to contain %q", r.stderr, usage)
+			if !strings.Contains(r.stderr, usageText) {
+				t.Errorf("stderr = %q, want it to contain %q", r.stderr, usageText)
 			}
 			checkFiles(t, folder, before)
 		})

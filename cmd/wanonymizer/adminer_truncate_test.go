@@ -5,7 +5,7 @@ import "testing"
 // Adminer writes TRUNCATE without the word TABLE, when its export form has
 // the data option TRUNCATE+INSERT.
 //
-// M-003.AC-01, M-003.AC-02 (F-02)
+// M-003.AC-01, M-004.AC-02 (M-003 F-02)
 func TestAdminerDumpWithTruncateBeforeTheRowsIsCopied(t *testing.T) {
 	dump := "-- Adminer 6.3.4 MySQL 8.4.13 dump\n" +
 		"\n" +

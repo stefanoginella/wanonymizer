@@ -47,13 +47,7 @@ func TestOutputWithUniqueKeysImportsIntoBothServers(t *testing.T) {
 	compose := startServers(t)
 
 	for _, server := range []string{"mysql", "mariadb"} {
-		client := func(t *testing.T, input string, args ...string) string {
-			t.Helper()
-			return compose(t, input, append([]string{
-				"exec", "-T", server, "sh", "-c",
-				`MYSQL_PWD=$MYSQL_ROOT_PASSWORD exec "$0" --user=root --batch --skip-column-names "$@"`, server,
-			}, args...)...)
-		}
+		client := databaseClient(compose, server)
 		for _, d := range dumps {
 			t.Run(server+" "+d.name, func(t *testing.T) {
 				client(t, "", "--execute", "CREATE DATABASE "+d.name)
@@ -68,6 +62,18 @@ func TestOutputWithUniqueKeysImportsIntoBothServers(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// databaseClient returns a function that runs the client of a server with an
+// input, and returns what it prints.
+func databaseClient(compose func(t *testing.T, input string, args ...string) string, server string) func(t *testing.T, input string, args ...string) string {
+	return func(t *testing.T, input string, args ...string) string {
+		t.Helper()
+		return compose(t, input, append([]string{
+			"exec", "-T", server, "sh", "-c",
+			`MYSQL_PWD=$MYSQL_ROOT_PASSWORD exec "$0" --user=root --batch --skip-column-names "$@"`, server,
+		}, args...)...)
 	}
 }
 

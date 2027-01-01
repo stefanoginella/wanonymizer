@@ -12,7 +12,7 @@ import (
 // comment. A */ in a text or a line comment there does not end it. These
 // lines are from exports of MySQL 8.4.13 and MariaDB 11.8.10.
 //
-// M-003.AC-02 (F-04)
+// M-004.AC-02 (M-003 F-04)
 func TestCopyKeepsATriggerOrViewThatHoldsACommentEnd(t *testing.T) {
 	for name, text := range map[string]string{
 		"trigger of mysqldump":      "DELIMITER ;;\n/*!50003 CREATE*/ /*!50017 DEFINER=`root`@`localhost`*/ /*!50003 TRIGGER `clean_note` BEFORE INSERT ON `wp_notes` FOR EACH ROW SET NEW.note = REPLACE(NEW.note, '*/', '') */;;\nDELIMITER ;\n",

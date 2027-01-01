@@ -63,8 +63,8 @@ add_filter( 'pre_comment_approved', fn() => new WP_Error( 'off' ) );
 	r := checkSite(t, site, export, changed.save())
 
 	checkCode(t, r, 1)
-	checkFailed(t, parseReport(t, "changed.sql", r), r, "admin pages", "blocks", "links and images",
-		"pages", "php log", "readable values", "rest api", "writing")
+	checkFailed(t, parseReport(t, "changed.sql", r), r, "admin pages", "blocks", "expected changes",
+		"links and images", "pages", "php log", "readable values", "rest api", "writing")
 	for _, want := range []string{
 		`^failed: pages: the post 10 .*\bcomment 2$`,
 		`^failed: pages: the page 18 .*\btitle$`,
@@ -86,8 +86,9 @@ add_filter( 'pre_comment_approved', fn() => new WP_Error( 'off' ) );
 }
 
 // The tool will change the names, the page addresses, and the name of an
-// image file, and the exports grow old. No check may fail for that. In the
-// debug mode, WordPress also writes the messages of the missing network.
+// image file, and the exports grow old. No check may fail for that, when the
+// list of expected changes names these places. In the debug mode, WordPress
+// also writes the messages of the missing network.
 //
 // M-002.AC-08, M-002.AC-10
 func TestGoodCopyWithOtherNamesAndOldTimesHasNoFailedCheck(t *testing.T) {
@@ -123,6 +124,16 @@ func TestGoodCopyWithOtherNamesAndOldTimesHasNoFailedCheck(t *testing.T) {
 	if err := os.WriteFile(path, []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	expect(t, site, `
+		{ "table": "users", "column": "user_login" },
+		{ "table": "users", "column": "user_nicename" },
+		{ "table": "users", "column": "display_name" },
+		{ "table": "posts", "column": "post_content" },
+		{ "table": "posts", "column": "post_name" },
+		{ "table": "posts", "column": "guid" },
+		{ "table": "postmeta", "column": "meta_value", "where": { "meta_key": "_wp_att*" } },
+		{ "table": "options", "column": "option_value", "where": { "option_name": "admin_email_lifespan" } },
+		{ "table": "options", "column": "option_value", "where": { "option_name": "_site_transient_update_*" } }`, ``)
 
 	r := checkSite(t, site, export, changed.save())
 
@@ -154,8 +165,8 @@ add_action( 'user_register', fn() => exit );
 
 	got := parseReport(t, "changed.sql", r)
 	checkCode(t, r, 2)
-	checkFailed(t, got, r, "login", "start")
-	if want := "2, not measured: 3"; got.failed != want {
+	checkFailed(t, got, r, "expected changes", "login", "start")
+	if want := "3, not measured: 3"; got.failed != want {
 		t.Errorf("failed checks: %s, want %s", got.failed, want)
 	}
 	for _, want := range []string{

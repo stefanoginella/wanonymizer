@@ -46,7 +46,7 @@ func TestWrongLinksAndImagesAreNamedWithoutTheirAddress(t *testing.T) {
 
 	checkCode(t, r, 1)
 	got := parseReport(t, "changed.sql", r)
-	checkFailed(t, got, r, "links and images")
+	checkFailed(t, got, r, "expected changes", "links and images")
 	checkLine(t, r, `^failed: links and images: posts 15: .*\bhost$`)
 	checkLine(t, r, `^failed: links and images: posts 17: .*\bhost$`)
 	checkLine(t, r, `^failed: links and images: img \d+ on the page 18 \(srcset\) has the status 404$`)

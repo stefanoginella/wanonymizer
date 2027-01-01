@@ -96,13 +96,27 @@ var (
 // fails the test. The old dump of phpMyAdmin has the line ends of Windows.
 
 // A table is a table of a dump with its rows. The length of a column is the
-// number after its type, as in varchar(60).
+// number after its type, as in varchar(60). The options are the line after
+// the columns and keys.
 type table struct {
 	name    string
 	columns []string
+	types   map[string]string // without the length
 	lengths map[string]int
+	options string
 	rows    []map[string]cell
+	inserts []insert
 }
+
+// An insert is one statement with rows. It starts at its first word and ends
+// after its line end.
+type insert struct {
+	place
+	first int     // the place of its first row in table.rows
+	rows  []place // from bracket to bracket
+}
+
+type place struct{ start, end int }
 
 // A cell is one value as it is written in the dump, such as 'Rose' with its
 // quotes. The two numbers are its place in the text.
@@ -113,7 +127,8 @@ type cell struct {
 
 var (
 	createLine = regexp.MustCompile("(?m)^CREATE TABLE `([^`]+)` \\(\r?\n")
-	columnLine = regexp.MustCompile("^  `([^`]+)` \\w+(?:\\((\\d+)\\))?")
+	columnLine = regexp.MustCompile("^  `([^`]+)` (\\w+)(?:\\((\\d+)\\))?")
+	optionLine = regexp.MustCompile(`(?m)^\)(.*)$`)
 	insertLine = regexp.MustCompile("(?m)^(?:INSERT|REPLACE)(?: IGNORE)? INTO `([^`]+)`(?: \\(([^)]*)\\))? VALUES\\s*")
 )
 
@@ -123,16 +138,20 @@ func tablesIn(t *testing.T, text string) []*table {
 	var tables []*table
 	byName := map[string]*table{}
 	for _, found := range createLine.FindAllStringSubmatchIndex(text, -1) {
-		created := &table{name: text[found[2]:found[3]], lengths: map[string]int{}}
+		created := &table{name: text[found[2]:found[3]], types: map[string]string{}, lengths: map[string]int{}}
 		for line := range strings.Lines(text[found[1]:]) {
 			column := columnLine.FindStringSubmatch(line)
 			if column == nil {
 				break
 			}
 			created.columns = append(created.columns, column[1])
-			if length, err := strconv.Atoi(column[2]); err == nil {
+			created.types[column[1]] = column[2]
+			if length, err := strconv.Atoi(column[3]); err == nil {
 				created.lengths[column[1]] = length
 			}
+		}
+		if options := optionLine.FindStringSubmatch(text[found[1]:]); options != nil {
+			created.options = options[1]
 		}
 		tables = append(tables, created)
 		byName[created.name] = created
@@ -147,7 +166,16 @@ func tablesIn(t *testing.T, text string) []*table {
 			columns = strings.Split(strings.ReplaceAll(text[found[4]:found[5]], "`", ""), ", ")
 		}
 		r := rowReader{t, text, found[1]}
-		into.rows = append(into.rows, r.rows(into.name, columns)...)
+		rows, places := r.rows(into.name, columns)
+		end := r.at + strings.IndexByte(text[r.at:], ';') + 1 // ON DUPLICATE KEY UPDATE holds no text
+		for _, lineEnd := range []string{"\r\n", "\n"} {
+			if strings.HasPrefix(text[end:], lineEnd) {
+				end += len(lineEnd)
+				break
+			}
+		}
+		into.inserts = append(into.inserts, insert{place{found[0], end}, len(into.rows), places})
+		into.rows = append(into.rows, rows...)
 	}
 	return tables
 }
@@ -169,9 +197,8 @@ type rowReader struct {
 	at   int
 }
 
-func (r *rowReader) rows(table string, columns []string) []map[string]cell {
+func (r *rowReader) rows(table string, columns []string) (rows []map[string]cell, places []place) {
 	r.t.Helper()
-	var rows []map[string]cell
 	for {
 		start := r.at
 		r.skip("(")
@@ -182,6 +209,7 @@ func (r *rowReader) rows(table string, columns []string) []map[string]cell {
 			}
 			row[column] = r.cell()
 		}
+		places = append(places, place{start, r.at + 1})
 		r.skip(")")
 		if len(row) != len(columns) {
 			r.t.Fatalf("a row of %s names a column twice: %.80q", table, r.text[start:])
@@ -189,7 +217,7 @@ func (r *rowReader) rows(table string, columns []string) []map[string]cell {
 		rows = append(rows, row)
 		rest := r.text[r.at:]
 		if strings.HasPrefix(rest, ";") || strings.HasPrefix(rest, "ON DUPLICATE KEY UPDATE ") {
-			return rows
+			return rows, places
 		}
 		r.skip(",")
 	}
@@ -350,10 +378,12 @@ func wordsOf(text string) []string {
 	)
 }
 
-// checkRest fails when the two dumps differ outside the seven columns.
+// checkRest fails when the two dumps differ in something else than the values
+// that the spec changes, the rows that it removes, and the rows of the tables
+// without a rule.
 func checkRest(t *testing.T, dump, copied string) {
 	t.Helper()
-	before, after := withoutChanges(t, dump), withoutChanges(t, copied)
+	before, after := withoutChanges(t, dump, true), withoutChanges(t, copied, false)
 	if before == after {
 		return
 	}
@@ -362,31 +392,69 @@ func checkRest(t *testing.T, dump, copied string) {
 		at++
 	}
 	start := max(at-40, 0)
-	t.Errorf("outside the seven columns, the output has %d bytes and the dump %d; the first difference is after\n%q\n"+
+	t.Errorf("outside the changes of the spec, the output has %d bytes and the dump %d; the first difference is after\n%q\n"+
 		"dump:   %.80q\noutput: %.80q", len(after), len(before), before[start:at], before[at:], after[at:])
 }
 
-// withoutChanges cuts each cell of the seven columns out of a dump, and
-// leaves a mark in its place.
-func withoutChanges(t *testing.T, text string) string {
+// withoutChanges cuts each value that the spec changes out of a dump, and
+// leaves a mark in its place. From the original, it also takes the rows that
+// must go: one with the separator before it, or the one after it for the
+// first row, and a statement without a row with its line end. In an output,
+// such a row stays, so that checkRest finds it.
+func withoutChanges(t *testing.T, text string, original bool) string {
 	t.Helper()
-	var cells []cell
-	for _, table := range usersIn(t, text) {
-		for _, row := range table.rows {
-			for _, column := range changedColumns {
-				if c, ok := row[column]; ok {
-					cells = append(cells, c)
+	type edit struct {
+		place
+		text string
+	}
+	var edits []edit
+	for _, table := range tablesIn(t, text) {
+		core := coreTableOf(table.columns)
+		if core == nil {
+			if original {
+				for _, insert := range table.inserts {
+					edits = append(edits, edit{insert.place, ""})
 				}
+			}
+			continue
+		}
+		for _, insert := range table.inserts {
+			var rows strings.Builder
+			for i, at := range insert.rows {
+				row := table.rows[insert.first+i]
+				if original && core.removes(t, row) {
+					continue
+				}
+				if rows.Len() > 0 {
+					rows.WriteString(text[insert.rows[i-1].end:at.start])
+				}
+				var cells []cell
+				for column, c := range row {
+					if core.changeOf(t, row, column) != stays {
+						cells = append(cells, c)
+					}
+				}
+				slices.SortFunc(cells, func(a, b cell) int { return cmp.Compare(a.start, b.start) })
+				from := at.start
+				for _, c := range cells {
+					rows.WriteString(text[from:c.start] + "<cut>")
+					from = c.end
+				}
+				rows.WriteString(text[from:at.end])
+			}
+			if rows.Len() == 0 {
+				edits = append(edits, edit{insert.place, ""})
+			} else {
+				edits = append(edits, edit{place{insert.rows[0].start, insert.rows[len(insert.rows)-1].end}, rows.String()})
 			}
 		}
 	}
-	slices.SortFunc(cells, func(a, b cell) int { return cmp.Compare(a.start, b.start) })
+	slices.SortFunc(edits, func(a, b edit) int { return cmp.Compare(a.start, b.start) })
 	var rest strings.Builder
 	at := 0
-	for _, c := range cells {
-		rest.WriteString(text[at:c.start])
-		rest.WriteString("<cut>")
-		at = c.end
+	for _, e := range edits {
+		rest.WriteString(text[at:e.start] + e.text)
+		at = e.end
 	}
 	rest.WriteString(text[at:])
 	return rest.String()

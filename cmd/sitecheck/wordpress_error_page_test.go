@@ -18,7 +18,7 @@ func TestWordPressThatAnswersWithAnErrorIsNotMeasured(t *testing.T) {
 
 	got := parseReport(t, "changed.sql", r)
 	checkCode(t, r, 2)
-	checkFailed(t, got, r, "harmless values", "start")
+	checkFailed(t, got, r, "expected changes", "harmless values", "start")
 	checkLine(t, r, "^failed: start: .*\\b500$")
 	for _, name := range []string{
 		"pages", "links and images", "login", "admin pages", "rest api", "writing", "blocks",

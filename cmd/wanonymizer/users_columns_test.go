@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// M-003.AC-01, M-003.AC-09
+// M-003.AC-01, M-004.AC-07
 func TestSevenColumnsOfEachUserAreChangedInEachDump(t *testing.T) {
 	for _, f := range fixtures {
 		t.Run(f.name(), func(t *testing.T) {
@@ -44,7 +44,7 @@ func TestUsersTableIsFoundByItsTenColumnsWithAnyName(t *testing.T) {
 	copied, _ := anonymize(t, dump)
 
 	checkUsers(t, dump, copied, "wp_users (2 rows)", "staff (2 rows)", "backup of 2019 (2 rows)")
-	checkRest(t, dump, copied) // also the table with only three of the columns
+	checkRest(t, dump, copied) // the table with only three of the columns has no rule, so it loses its rows
 }
 
 // The forms are quoted text, 0x and X'..' with hex digits, and quoted text

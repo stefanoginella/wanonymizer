@@ -83,7 +83,7 @@ func TestEachChangedPlaceOfAHarmlessValueIsNamed(t *testing.T) {
 			r := checkSite(t, coreSite, c.export, changed.save())
 
 			checkCode(t, r, 1)
-			checkFailed(t, parseReport(t, "changed.sql", r), r, "harmless values")
+			checkFailed(t, parseReport(t, "changed.sql", r), r, "expected changes", "harmless values")
 			for _, want := range c.want {
 				checkLine(t, r, `^failed: harmless values: `+want)
 			}

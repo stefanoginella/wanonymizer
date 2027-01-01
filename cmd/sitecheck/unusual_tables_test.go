@@ -32,7 +32,8 @@ func insert(table string, cells ...string) string {
 //
 //   - tables with names that need backticks
 //   - tables without a primary key: the tool empties a table that has no
-//     rule (D-05 of I-001), and then nothing in it can be broken
+//     rule (D-05 of I-001), and then nothing in it can be broken. The list of
+//     expected changes names this table.
 //   - revisions with 40 MB of text. PHP has 128 MB of memory, and
 //     two checks compare the texts of all posts in both exports.
 //
@@ -55,9 +56,11 @@ func TestLargeSiteWithUnusualTablesHasNoFailedCheck(t *testing.T) {
 	}
 	unchanged := writeFile(t, "unchanged.sql", old+visitTable+insert("wp_visit_log", date, listValue)+same.String())
 	changed := writeFile(t, "changed.sql", old+visitTable+same.String())
+	site := copySite(t, coreSite)
+	expect(t, site, ``, `{ "table": "visit_log" }`)
 	takeSlot(t)
 
-	r := sitecheck(t, "-build", buildOf(export), coreSite, unchanged, changed)
+	r := sitecheck(t, "-build", buildOf(export), site, unchanged, changed)
 
 	got := parseReport(t, "changed.sql", r)
 	checkFailed(t, got, r)
@@ -75,11 +78,11 @@ func TestLargeSiteWithUnusualTablesHasNoFailedCheck(t *testing.T) {
 //   - a broken value in a table with a text as its primary key, which can be
 //     an email: the output may name the table and the column, but no text
 //   - rows that nothing can compare, in a table without a primary key: this
-//     hides no broken value of another table
+//     hides no broken value and no other change of another table
 //   - a site without an approved comment, which a PHP file of sitecheck
 //     needs: its error is no error of the copy
 //
-// M-002.AC-09, M-002.AC-11 (F-01, F-08, F-25, F-30, D-12)
+// M-002.AC-09, M-002.AC-11 (F-01, F-08, F-25, F-30, D-12), M-004.AC-11
 func TestBrokenValueInAnUnusualTableIsNamedWithoutATextOfTheRow(t *testing.T) {
 	t.Parallel()
 	const export = "mariadb-adminer"
@@ -98,12 +101,15 @@ func TestBrokenValueInAnUnusualTableIsNamedWithoutATextOfTheRow(t *testing.T) {
 
 	checkCode(t, r, 2)
 	got := parseReport(t, "changed.sql", r)
-	checkFailed(t, got, r, "readable values")
+	checkFailed(t, got, r, "expected changes", "readable values")
 	checkLine(t, r, `^failed: readable values: form-data 7 \(value\): .*\bserialized\b`)
 	checkLine(t, r, `^failed: readable values: shop_sessions \(session_value\): .*\bserialized\b`)
 	checkLine(t, r, `^not measured: readable values: .*: visit_log$`)
+	checkLine(t, r, `^failed: expected changes: .*\bform-data\.value\b`)
+	checkLine(t, r, `^failed: expected changes: .*\bshop_sessions\.session_value\b`)
+	checkLine(t, r, `^not measured: expected changes: .*\bvisit_log\b`)
 	checkLine(t, r, `^not measured: pages: \S`)
-	if want := "1, not measured: 6"; got.failed != want {
+	if want := "2, not measured: 7"; got.failed != want {
 		t.Errorf("failed checks: %s, want %s\n%s", got.failed, want, r.stdout)
 	}
 	if strings.Contains(r.stdout+r.stderr, key) {

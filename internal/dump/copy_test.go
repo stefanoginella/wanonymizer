@@ -3,11 +3,11 @@
 //	func Copy(w io.Writer, r io.Reader, rules Rules) (Report, error)
 //
 // It reads the text of a dump from r, which is not packed, and writes it to
-// w. Rules is a function that returns the changes for the columns of a table,
-// and nil means that no table has a rule. Report has what the command prints:
-// the tables and other objects of the dump, and whether the dump looks cut. A
-// dump without a users table is no error here, because only the rules know
-// that table.
+// w. Rules says what changes in a table, and nil means that the run has no
+// rules at all: then Copy writes each byte as it is, also the rows of each
+// table. Report has what the command prints, such as the tables and other
+// objects of the dump. A dump without a users table is no error here, because
+// only the rules know that table.
 package dump_test
 
 import (
@@ -88,7 +88,7 @@ func filesLike(t testing.TB, atLeast int, pattern ...string) []string {
 // The reader gets one byte at a time, so no sign may depend on the byte
 // after it being there already.
 //
-// M-003.AC-02
+// M-004.AC-02
 func TestCopyWithoutARuleAcceptsEachSeedAndChangesNoByte(t *testing.T) {
 	for _, text := range seeds(t) {
 		var copied bytes.Buffer
@@ -100,7 +100,7 @@ func TestCopyWithoutARuleAcceptsEachSeedAndChangesNoByte(t *testing.T) {
 	}
 }
 
-// M-003.AC-02
+// M-004.AC-02
 func FuzzCopyWithoutARuleChangesNoByteOfADumpThatItAccepts(f *testing.F) {
 	for _, text := range seeds(f) {
 		f.Add(text)

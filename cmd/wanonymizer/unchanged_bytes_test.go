@@ -2,8 +2,8 @@ package main_test
 
 import "testing"
 
-// M-003.AC-02
-func TestEachByteOutsideTheSevenColumnsStaysTheSame(t *testing.T) {
+// M-004.AC-02
+func TestEachByteOutsideTheChangesOfTheSpecStaysTheSame(t *testing.T) {
 	for _, f := range fixtures {
 		t.Run(f.name(), func(t *testing.T) {
 			t.Parallel()

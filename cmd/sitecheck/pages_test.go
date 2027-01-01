@@ -29,7 +29,7 @@ add_action( 'admin_init', fn() => 'index.php' !== $GLOBALS['pagenow'] && wp_safe
 	r := checkSite(t, site, export, changed.save())
 
 	checkCode(t, r, 1)
-	checkFailed(t, parseReport(t, "changed.sql", r), r, "admin pages", "pages", "rest api")
+	checkFailed(t, parseReport(t, "changed.sql", r), r, "admin pages", "expected changes", "pages", "rest api")
 	for _, want := range []string{
 		`^failed: pages: the home page .*\btitle$`,
 		`^failed: pages: the search .*\bpost 10$`,

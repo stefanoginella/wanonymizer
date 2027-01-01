@@ -46,9 +46,10 @@ const adminerExport = "-- Adminer 6.3.4 MySQL 8.4.13 dump\n" +
 	"-- 2026-12-31 15:53:13 UTC\n"
 
 // The source of Adminer has two more forms: STRING_TO_VECTOR for MySQL 9, and
-// GeomFromText for a server before version 8.
+// GeomFromText for a server before version 8. The table has no rule, so the
+// run reads its rows only to leave them out.
 //
-// M-003.AC-01, M-003.AC-02 (F-01)
+// M-003.AC-01, M-004.AC-02, M-004.AC-05 (M-003 F-01)
 func TestAdminerExportWithBinaryBitSpatialAndVectorValuesIsCopied(t *testing.T) {
 	cases := []struct{ name, column, value string }{
 		{"text", "`value` varchar(20)", `'plain'`},
@@ -63,20 +64,18 @@ func TestAdminerExportWithBinaryBitSpatialAndVectorValuesIsCopied(t *testing.T) 
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			rows := "INSERT INTO `wp_plugin` (`id`, `value`) VALUES\n(1,\t" + c.value + "),\n(2,\tNULL);\n\n"
+			rows := "INSERT INTO `wp_plugin` (`id`, `value`) VALUES\n(1,\t" + c.value + "),\n(2,\tNULL);\n"
 			export := strings.Replace(adminerExport, "COLUMN", c.column, 1)
-			dump := strings.Replace(export, "ROWS", rows, 1)
 
-			copied, _ := anonymize(t, dump)
+			copied, _ := anonymize(t, strings.Replace(export, "ROWS", rows+"\n", 1))
 
-			before, after, ok := strings.Cut(copied, rows)
-			if !ok {
-				t.Fatalf("the output does not have the unchanged rows %q", rows)
-			}
 			// The reader of the tests does not know these function calls.
-			withoutRows := strings.Replace(export, "ROWS", "", 1)
-			checkUsers(t, withoutRows, before+after, "wp_users (1 rows)")
-			checkRest(t, withoutRows, before+after)
+			if strings.Contains(copied, "INSERT INTO `wp_plugin`") {
+				t.Fatal("the output has rows of wp_plugin, a table without a rule")
+			}
+			withoutRows := strings.Replace(export, "ROWS", "\n", 1)
+			checkUsers(t, withoutRows, copied, "wp_users (1 rows)")
+			checkRest(t, withoutRows, copied)
 		})
 	}
 }

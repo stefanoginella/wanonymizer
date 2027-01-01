@@ -53,7 +53,7 @@ func TestLineCommentAtTheEndOfAProgramStopsTheRun(t *testing.T) {
 // These programs end where the delimiter is, so their comments do not matter.
 // mariadb-dump writes the delimiter on a line of its own.
 //
-// M-003.AC-02 (F-36)
+// M-004.AC-02 (M-003 F-36)
 func TestOtherCommentsInAProgramDoNotStopTheRun(t *testing.T) {
 	for name, program := range map[string]string{
 		"line comments":                    "CREATE PROCEDURE `one`()\nBEGIN\n  -- it's the first; and only one\n  SELECT 1; # one\nEND ;;\n",

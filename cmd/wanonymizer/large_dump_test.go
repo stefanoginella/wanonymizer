@@ -2,10 +2,12 @@ package main_test
 
 import (
 	"bufio"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -16,8 +18,8 @@ import (
 // program starts with the highest memory use of the test itself, so the test
 // writes and reads its files in small parts.
 //
-// M-003.AC-10
-func TestDumpOf1GBWith1000000UsersNeedsAtMost1GBOfMemoryAnd90Seconds(t *testing.T) {
+// M-003.AC-10, M-004.AC-10
+func TestDumpOf1GBWith1000000UsersAndCommentersNeedsAtMost1GBOfMemoryAnd90Seconds(t *testing.T) {
 	if testing.Short() {
 		t.Skip("writes 2 GB into the temporary folder")
 	}
@@ -27,13 +29,16 @@ func TestDumpOf1GBWith1000000UsersNeedsAtMost1GBOfMemoryAnd90Seconds(t *testing.
 		t.Fatal(err)
 	}
 	folder := t.TempDir()
-	writeLargeDump(t, filepath.Join(folder, "dump.sql"), 1_000_000, gigabyte)
+	notes := writeLargeDump(t, filepath.Join(folder, "dump.sql"), 1_000_000, gigabyte)
 
 	start := time.Now()
 	r, state := measuredRun(t, program, folder, "dump.sql", "-o", "copy.sql")
 	duration := time.Since(start)
 
-	checkResult(t, r, result{"", "changed: wp_users (1000000 rows)\nnot changed: wp_notes\n" + endWarning, 0})
+	checkResult(t, r, result{"", "changed: wp_users (1000000 rows)\n" +
+		"changed: wp_usermeta (3000000 rows)\n" +
+		"changed: wp_comments (1000000 rows)\n" +
+		"emptied, no rule: wp_notes (" + number(notes, "row") + " removed)\n" + endWarning, 0})
 	if t.Failed() {
 		return
 	}
@@ -57,9 +62,10 @@ func TestDumpOf1GBWith1000000UsersNeedsAtMost1GBOfMemoryAnd90Seconds(t *testing.
 	}
 }
 
-// writeLargeDump writes a dump of at least this size with two INSERT lines:
-// one for the users, and one for a table without a rule.
-func writeLargeDump(t *testing.T, path string, users, size int) {
+// writeLargeDump writes a dump of at least this size, with one INSERT line
+// for each table: the users with their data, one comment of another person for
+// each user, and a table without a rule. It returns the rows of this table.
+func writeLargeDump(t *testing.T, path string, users, size int) (notes int) {
 	t.Helper()
 	file, err := os.Create(path) //nolint:gosec // a file in a folder of the test
 	if err != nil {
@@ -71,15 +77,35 @@ func writeLargeDump(t *testing.T, path string, users, size int) {
 		n, _ := out.WriteString(text) // Flush returns the error
 		written += n
 	}
-	write(dumpStart + createUsers("wp_users") + "INSERT INTO `wp_users` VALUES ")
-	separator := ""
-	for i := range users {
-		write(separator + userRow(i+1, madeUpUser(i)))
-		separator = ","
+	insert := func(create, table string, row func(i int) string) {
+		write(create + "INSERT INTO `" + table + "` VALUES ")
+		for i := range users {
+			if i > 0 {
+				write(",")
+			}
+			write(row(i))
+		}
+		write(";\n")
 	}
-	write(";\n" + createNotes + "INSERT INTO `wp_notes` VALUES (0,'')")
+	write(dumpStart)
+	insert(createUsers("wp_users"), "wp_users", func(i int) string { return userRow(i+1, madeUpUser(i)) })
+	insert(createCore("usermeta", "wp_usermeta"), "wp_usermeta", func(i int) string {
+		u, id := madeUpUser(i), strconv.Itoa(i+1)
+		return "(" + strconv.Itoa(3*i+1) + "," + id + ",'nickname','" + u.login + "')," +
+			"(" + strconv.Itoa(3*i+2) + "," + id + ",'first_name','" + u.name + "')," +
+			"(" + strconv.Itoa(3*i+3) + "," + id + ",'wp_capabilities','a:1:{s:10:\\\"subscriber\\\";b:1;}')"
+	})
+	const agent = "Mozilla/5.0 (X11; Linux x86_64; rv:146.0) Gecko/20100101 Firefox/146.0"
+	content := strings.Repeat(`It\'s a made-up comment about nobody. `, 11)
+	insert(createCore("comments", "wp_comments"), "wp_comments", func(i int) string {
+		u := madeUpUser(users + i)
+		return "(" + strconv.Itoa(i+1) + ",1,'" + u.name + "','" + u.email + "','" + u.url + "','" +
+			fmt.Sprintf("2001:db8:%x:%x::17", i>>16, i&0xffff) +
+			"','2026-12-31 10:00:00','2026-12-31 10:00:00','" + content + "',0,'1','" + agent + "','comment',0,0)"
+	})
+	write(createNotes + "INSERT INTO `wp_notes` VALUES (0,'')")
 	rows := strings.Repeat(`,(1,'It\'s a note about nobody; it has 60 letters and some signs.')`, 1000)
-	for written < size {
+	for notes = 1; written < size; notes += 1000 {
 		write(rows)
 	}
 	write(";\n" + dumpEnd)
@@ -89,6 +115,7 @@ func writeLargeDump(t *testing.T, path string, users, size int) {
 	if err := file.Close(); err != nil {
 		t.Fatal(err)
 	}
+	return notes
 }
 
 func lastBytes(t *testing.T, path string, number int) string {

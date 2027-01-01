@@ -49,7 +49,7 @@ func TestSettingThatTheReaderCannotFollowStopsTheRun(t *testing.T) {
 // list is the default of MySQL 5.7. The others have modes that a user can
 // set, and that only MySQL 8.4 or only MariaDB 11.8 has.
 //
-// M-003.AC-02 (F-19)
+// M-004.AC-02 (M-003 F-19)
 func TestSQLModesThatChangeNothingForTheReaderDoNotStopTheRun(t *testing.T) {
 	for _, modes := range []string{
 		"",

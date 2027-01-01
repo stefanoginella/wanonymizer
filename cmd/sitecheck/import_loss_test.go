@@ -37,7 +37,7 @@ func TestValueThatTheServerCutsIsAFailedImport(t *testing.T) {
 
 			r := checkSite(t, coreSite, export, changed.save())
 
-			checkFailed(t, parseReport(t, "changed.sql", r), r, "import")
+			checkFailed(t, parseReport(t, "changed.sql", r).besides("expected changes"), r, "import")
 			checkLine(t, r, `^failed: import: .*\bcolumn user_login\b.*\b1265$`)
 			checkLine(t, r, `^failed: import: .*\bcolumn comment_content\b.*\b1366$`)
 			checkLine(t, r, `^failed: import: .*\bcolumn comment_karma\b.*\b1264$`)

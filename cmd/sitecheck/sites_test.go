@@ -43,7 +43,7 @@ func checkSite(t *testing.T, site, export, changed string) result {
 // (AC-03), such as the login info at its place (AC-05). A run ends with the
 // checks only when the copy reached no outside address (AC-10).
 //
-// M-002.AC-03, M-002.AC-05, M-002.AC-08, M-002.AC-10
+// M-002.AC-03, M-002.AC-05, M-002.AC-08, M-002.AC-10, M-004.AC-11
 func TestUnchangedExportHasEachPlantedValueAndNoFailedCheck(t *testing.T) {
 	for _, export := range exports {
 		t.Run(export, func(t *testing.T) {
@@ -143,37 +143,39 @@ func TestCommonWordCountsOnlyWhenItsPlaceHoldsIt(t *testing.T) {
 	}
 }
 
-// A defect changes one thing in an export, so that one check must fail. The
-// values are those of the planted list, by name.
+// A defect changes one thing in an export, so that one check must fail. When
+// the list of expected changes does not name the place, the check of this
+// list fails too. The values are those of the planted list, by name.
 type defect struct {
 	name, export, check string
+	unexpected          bool
 	change              func(e *exportText, value map[string]string)
 }
 
 var defects = []defect{
 	{
 		// At the end, so that the copy still has all its tables.
-		"a statement that does not import", "mariadb-adminer", "import",
+		"a statement that does not import", "mariadb-adminer", "import", false,
 		func(e *exportText, _ map[string]string) {
 			e.text += "\nINSERT INTO `wp_options` VALUES (;\n"
 		},
 	},
 	{
-		"a missing key", "mysql-mysqldump", "structure",
+		"a missing key", "mysql-mysqldump", "structure", false,
 		func(e *exportText, _ map[string]string) {
 			const key = "  PRIMARY KEY (`meta_id`),\n  KEY `comment_id` (`comment_id`),\n"
 			e.replace(key, "  PRIMARY KEY (`meta_id`),\n")
 		},
 	},
 	{
-		"a cut serialized value", "mariadb-wp-cli", "readable values",
+		"a cut serialized value", "mariadb-wp-cli", "readable values", true,
 		func(e *exportText, _ map[string]string) {
 			e.change("postmeta", map[string]string{"meta_key": "contact_serialized"}, "meta_value",
 				func(old string) string { return old[:len(old)-2] })
 		},
 	},
 	{
-		"a changed role", "mysql-phpmyadmin", "harmless values",
+		"a changed role", "mysql-phpmyadmin", "harmless values", true,
 		func(e *exportText, value map[string]string) {
 			zoe := e.find("users", map[string]string{"user_email": value["user.zoe.email"]})[0]
 			e.change("usermeta",
@@ -187,7 +189,7 @@ var defects = []defect{
 		},
 	},
 	{
-		"two users with the same login", "mariadb-mariadb-dump", "duplicate users",
+		"two users with the same login", "mariadb-mariadb-dump", "duplicate users", false,
 		func(e *exportText, value map[string]string) {
 			other := e.find("users", map[string]string{"user_email": value["user.rose2.email"]})[0]
 			e.change("users", map[string]string{"user_email": value["user.japan.email"]}, "user_login",
@@ -195,7 +197,7 @@ var defects = []defect{
 		},
 	},
 	{
-		"a changed harmless value", "mysql-adminer", "harmless values",
+		"a changed harmless value", "mysql-adminer", "harmless values", true,
 		func(e *exportText, _ map[string]string) {
 			e.replace("1234567.89", "1234567.98")
 		},
@@ -203,7 +205,7 @@ var defects = []defect{
 	{
 		// Only in the texts, so the list of the harmless values, which
 		// holds the names of the images, still fits.
-		"a wrong image path", "mariadb-phpmyadmin", "links and images",
+		"a wrong image path", "mariadb-phpmyadmin", "links and images", true,
 		func(e *exportText, _ map[string]string) {
 			const folder = "/wp-content/uploads/"
 			changed := 0
@@ -224,7 +226,7 @@ var defects = []defect{
 	{
 		// WordPress no longer sees the start of the first block, and
 		// reads it as text.
-		"a broken block", "latin1-phpmyadmin", "blocks",
+		"a broken block", "latin1-phpmyadmin", "blocks", true,
 		func(e *exportText, _ map[string]string) {
 			const block = "<!-- wp:paragraph -->"
 			for _, r := range e.find("posts", map[string]string{"post_type": "post", "post_status": "publish"}) {
@@ -242,7 +244,7 @@ var defects = []defect{
 	{
 		// The settings page prints this value as a text. With a list
 		// there, PHP writes a warning to its log, and the page still opens.
-		"a setting that causes a PHP error", "mysql-mysqldump", "php log",
+		"a setting that causes a PHP error", "mysql-mysqldump", "php log", false,
 		func(e *exportText, _ map[string]string) {
 			e.change("options", map[string]string{"option_name": "new_admin_email"}, "option_value",
 				func(string) string { return `a:1:{i:0;s:4:"list";}` })
@@ -250,7 +252,7 @@ var defects = []defect{
 	},
 }
 
-// M-002.AC-09
+// M-002.AC-09, M-004.AC-11
 func TestDefectInTheDumpFailsTheCheckThatIsMadeForIt(t *testing.T) {
 	for _, c := range defects {
 		t.Run(c.name, func(t *testing.T) {
@@ -265,10 +267,14 @@ func TestDefectInTheDumpFailsTheCheckThatIsMadeForIt(t *testing.T) {
 			r := checkSite(t, coreSite, c.export, changed.save())
 
 			got := parseReport(t, "changed.sql", r)
-			checkFailed(t, got, r, c.check)
+			want := []string{c.check}
+			if c.unexpected {
+				want = append(want, "expected changes")
+			}
+			checkFailed(t, got, r, want...)
 			// After a failed import, other checks may be not measured.
-			if c.check != "import" && got.failed != "1" {
-				t.Errorf("failed checks: %s, want 1", got.failed)
+			if c.check != "import" && got.failed != fmt.Sprint(len(want)) {
+				t.Errorf("failed checks: %s, want %d", got.failed, len(want))
 			}
 			if r.code == 0 {
 				t.Error("exit code = 0, want another one")
@@ -277,7 +283,8 @@ func TestDefectInTheDumpFailsTheCheckThatIsMadeForIt(t *testing.T) {
 	}
 }
 
-// checkFailed compares the names of the failed checks. Each needs a reason.
+// checkFailed compares the names of the failed checks, in any order. Each
+// needs a reason.
 func checkFailed(t *testing.T, got report, r result, want ...string) {
 	t.Helper()
 	line := regexp.MustCompile(`^failed: ([a-z ]+): \S`)
@@ -290,6 +297,7 @@ func checkFailed(t *testing.T, got report, r result, want ...string) {
 		}
 		names[match[1]] = true
 	}
+	slices.Sort(want)
 	if failed := slices.Sorted(maps.Keys(names)); !slices.Equal(failed, want) {
 		t.Errorf("failed checks = %q, want %q\n%s%s", failed, want, r.stdout, r.stderr)
 	}
@@ -453,6 +461,15 @@ func contents(t *testing.T, folder string) map[string]string {
 		t.Fatal(err)
 	}
 	return files
+}
+
+// besides returns the report without the lines about a check. After a failed
+// import, it is open if this check has a result.
+func (r report) besides(check string) report {
+	r.details = slices.DeleteFunc(slices.Clone(r.details), func(line string) bool {
+		return strings.Contains(line, ": "+check+": ")
+	})
+	return r
 }
 
 const missingVersion = "0.0.0-missing"

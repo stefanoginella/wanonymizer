@@ -49,9 +49,9 @@ func TestDumpNameCanStartWithAHyphenAfterTwoHyphens(t *testing.T) {
 }
 
 // The user would not see the warnings, so the run must not look good. But the
-// output is complete, so it stays (D-21).
+// output is complete, so it stays (M-003 D-21).
 //
-// M-003.AC-09 (F-28)
+// M-004.AC-06 (M-003 F-28)
 func TestRunThatCannotPrintItsTextExitsWith1(t *testing.T) {
 	program, err := buildProgram()
 	if err != nil {

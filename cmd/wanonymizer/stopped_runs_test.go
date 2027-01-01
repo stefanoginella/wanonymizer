@@ -11,7 +11,7 @@ import (
 // of that row. The exact text also shows that it holds no value of the dump,
 // such as the ones next to the error.
 //
-// M-003.AC-07, M-003.AC-09
+// M-003.AC-07, M-004.AC-07
 func TestDumpThatCannotBeReadStopsTheRunAndLeavesNoFile(t *testing.T) {
 	start := dumpStart + createNotes + createUsers("wp_users") + insertUsers("wp_users", vlasta)
 	if lines := strings.Count(start, "\n"); lines != 23 {
@@ -175,6 +175,12 @@ func TestDumpThatCannotBeReadStopsTheRunAndLeavesNoFile(t *testing.T) {
 			"only a table without one of the ten columns",
 			dumpStart + strings.Replace(createUsers("wp_users"), "`user_status`", "`status`", 1) +
 				insertUsers("wp_users", vlasta) + dumpEnd,
+			"no WordPress users table found",
+		},
+		{
+			"only the other tables of WordPress",
+			dumpStart + createCore("options", "wp_options") + insertCore("options", "wp_options", option("admin_email", "bozena@odehnal.test")) +
+				createCore("comments", "wp_comments") + insertCore("comments", "wp_comments", rowOf{"comment_author": "Bozena Odehnal"}) + dumpEnd,
 			"no WordPress users table found",
 		},
 		{

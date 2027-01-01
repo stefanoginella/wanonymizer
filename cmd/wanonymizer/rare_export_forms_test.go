@@ -6,8 +6,9 @@ import (
 )
 
 // mariadb-dump of MariaDB 11.8 writes this for a table with a vector index.
+// The table has no rule, so it loses its row.
 //
-// M-003.AC-01, M-003.AC-02 (F-23)
+// M-003.AC-01, M-004.AC-02 (M-003 F-23)
 func TestTableWithAVectorKeyIsCopied(t *testing.T) {
 	dump := smallDump + "CREATE TABLE `wp_vec` (\n" +
 		"  `id` int(11) NOT NULL,\n" +
@@ -26,7 +27,7 @@ func TestTableWithAVectorKeyIsCopied(t *testing.T) {
 // mariadb-dump 11.8.10 writes the first two lines for a sequence, and
 // mysqldump 8.4.13 the last one for a column with a histogram.
 //
-// M-003.AC-02 (F-01)
+// M-004.AC-02 (M-003 F-01)
 func TestNumberOfASequenceAndHistogramOfAColumnAreCopied(t *testing.T) {
 	dump := smallDump + "CREATE SEQUENCE `wp_ticket` start with 5 minvalue 1 maxvalue 9223372036854775806 increment by 2 cache 1000 nocycle ENGINE=InnoDB;\n" +
 		"DO SETVAL(`wp_ticket`, 2005, 0);\n" +
@@ -41,7 +42,7 @@ func TestNumberOfASequenceAndHistogramOfAColumnAreCopied(t *testing.T) {
 // The export form of phpMyAdmin has options for both words, and one of them
 // makes REPLACE from INSERT.
 //
-// M-003.AC-01, M-003.AC-02 (F-24)
+// M-003.AC-01, M-004.AC-02 (M-003 F-24)
 func TestInsertDelayedOfPhpMyAdminIsCopied(t *testing.T) {
 	for _, verb := range []string{"INSERT DELAYED", "INSERT DELAYED IGNORE", "REPLACE DELAYED"} {
 		t.Run(verb, func(t *testing.T) {
