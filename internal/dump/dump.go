@@ -77,6 +77,7 @@ var (
 const (
 	maxStatement = 16 << 20  // bytes, without the rows of an INSERT
 	maxRow       = 64 << 20  // bytes, for a row of a table with rules
+	largeRow     = 8 << 20   // bytes, for a row that first gets the memory of earlier ones
 	maxNames     = 1_000_000 // objects, and columns of tables with a rule
 	maxColumns   = 4096      // the limit of MySQL for a table
 	maxName      = 256       // bytes, for the 64 characters that MySQL allows

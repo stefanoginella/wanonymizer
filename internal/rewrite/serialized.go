@@ -3,10 +3,8 @@
 package rewrite
 
 import (
-	"cmp"
 	"errors"
-	"fmt"
-	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -42,13 +40,18 @@ func Serialized(value string, oneByte bool, fields []Field) (string, error) {
 	if len(value) > maxValue || !r.read(0) || r.at < len(value) {
 		return "", ErrNotReadable
 	}
+	findTexts(r, fields)
 	var changed strings.Builder
 	written := 0
-	for _, f := range findTexts(r, fields) {
-		start := int(r.parts[f.part].start)
+	for i := range r.parts.len() {
+		p := r.parts.at(i)
+		if p.field == noField {
+			continue
+		}
+		start := int(p.start)
 		r.at = start
 		old, _ := r.text()
-		text, err := fields[f.field].Change(old)
+		text, err := fields[p.field].Change(old)
 		if err != nil {
 			return "", err
 		}
@@ -59,50 +62,60 @@ func Serialized(value string, oneByte bool, fields []Field) (string, error) {
 		if oneByte {
 			length = utf8.RuneCountInString(text)
 		}
-		changed.WriteString(value[written:start])
-		fmt.Fprintf(&changed, `s:%d:"%s";`, length, text)
+		if written == 0 {
+			changed.Grow(len(value))
+		}
+		for _, piece := range []string{value[written:start], "s:", strconv.Itoa(length), `:"`, text, `";`} {
+			changed.WriteString(piece)
+		}
 		written = r.at
+	}
+	if written == 0 {
+		return value, nil
 	}
 	changed.WriteString(value[written:])
 	return changed.String(), nil
 }
 
-// A found is a text in a field.
-type found struct{ part, field int }
-
-// An open is a field on the way to its texts. Its rest is the path that is
-// left, with a dot before each key. It is empty inside the field.
-type open struct {
-	field int
-	rest  string
-}
+// An open is a field on the way to its texts. So many bytes of its path are
+// left, with a dot before each key. Inside the field, none is left.
+type open struct{ field, left place }
 
 // A finder looks for the texts of all fields at the same time.
 type finder struct {
 	*reader
-	texts   []found
+	paths   []string // of the fields, with a dot before each key
 	waiting []target
-	// seen has one bit for each part that a field has reached, for each
-	// length of its rest.
-	seen [][][]uint64
+	// seen has one bit for each part that an open field has reached. Most
+	// fields reach only a few parts, so only an area with a bit is there.
+	seen map[area]*[areaSize / 64]uint64
 }
 
 // A target is the part to which a reference in an open field points.
 type target struct {
-	part int
+	part place
 	open open
 }
 
-// findTexts returns each text of a field one time, in the order of the value.
-func findTexts(r *reader, fields []Field) []found {
-	f := finder{reader: r, seen: make([][][]uint64, len(fields))}
+// An area is the bits of an open field for areaSize parts.
+type area struct {
+	open   open
+	number int
+}
+
+const areaSize = 1 << 12
+
+// findTexts marks each part that is a text of a field.
+func findTexts(r *reader, fields []Field) {
+	f := finder{reader: r, seen: map[area]*[areaSize / 64]uint64{}}
 	var all []open
 	for i, field := range fields {
-		f.seen[i] = make([][]uint64, len(field.Path)+2)
-		o := open{i, "." + field.Path}
-		if field.Path == "" {
-			o.rest = ""
+		path := ""
+		if field.Path != "" {
+			path = "." + field.Path
 		}
+		f.paths = append(f.paths, path)
+		o := open{placeOf(i), placeOf(len(path))}
 		if f.isNew(0, o) {
 			all = append(all, o)
 		}
@@ -112,22 +125,19 @@ func findTexts(r *reader, fields []Field) []found {
 		last := len(f.waiting) - 1
 		next := f.waiting[last]
 		f.waiting = f.waiting[:last]
-		f.visit(next.part, []open{next.open})
+		f.visit(int(next.part), []open{next.open})
 	}
-	slices.SortFunc(f.texts, func(a, b found) int {
-		return cmp.Or(cmp.Compare(a.part, b.part), cmp.Compare(a.field, b.field))
-	})
-	return slices.CompactFunc(f.texts, func(a, b found) bool { return a.part == b.part })
 }
 
 // visit follows the open fields into a part.
 func (f *finder) visit(i int, fields []open) {
-	f.at = int(f.parts[i].start)
+	p := f.parts.at(i)
+	f.at = int(p.start)
 	switch f.form() {
 	case 's', 'S':
 		for _, o := range fields {
-			if o.rest == "" {
-				f.texts = append(f.texts, found{i, o.field})
+			if o.left == 0 && (p.field == noField || o.field < p.field) {
+				p.field = o.field
 			}
 		}
 	case 'R', 'r':
@@ -136,18 +146,20 @@ func (f *finder) visit(i int, fields []open) {
 		part, _ := f.reference()
 		for _, o := range fields {
 			if f.isNew(part, o) {
-				f.waiting = append(f.waiting, target{part, o})
+				f.waiting = append(f.waiting, target{placeOf(part), o})
 			}
 		}
 	case 'a', 'O':
 		var inside []open
-		for child := i + 1; child < int(f.parts[i].next); child = int(f.parts[child].next) {
-			f.at = int(f.parts[child].key)
+		for child := i + 1; child < int(p.next); child = int(f.parts.at(child).next) {
+			f.at = int(f.parts.at(child).key)
 			key, _ := f.key()
 			inside = inside[:0]
 			for _, o := range fields {
-				if rest, ok := behind(o.rest, key); ok && f.isNew(child, open{o.field, rest}) {
-					inside = append(inside, open{o.field, rest})
+				path := f.paths[o.field]
+				rest, ok := behind(path[len(path)-int(o.left):], key)
+				if next := (open{o.field, placeOf(len(rest))}); ok && f.isNew(child, next) {
+					inside = append(inside, next)
 				}
 			}
 			if len(inside) > 0 {
@@ -163,11 +175,13 @@ func (f *finder) isNew(part int, o open) bool {
 	if !f.references {
 		return true
 	}
-	seen := &f.seen[o.field][len(o.rest)]
-	if *seen == nil {
-		*seen = make([]uint64, len(f.parts)/64+1)
+	at := area{o, part / areaSize}
+	seen := f.seen[at]
+	if seen == nil {
+		seen = new([areaSize / 64]uint64)
+		f.seen[at] = seen
 	}
-	bits, bit := &(*seen)[part/64], uint64(1)<<(part%64)
+	bits, bit := &seen[part%areaSize/64], uint64(1)<<(part%64)
 	known := *bits&bit != 0
 	*bits |= bit
 	return !known

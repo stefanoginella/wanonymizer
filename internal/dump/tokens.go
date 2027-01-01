@@ -263,7 +263,8 @@ func unescape(raw []byte, quote byte) string {
 	if bytes.IndexByte(raw, '\\') < 0 && bytes.IndexByte(raw, quote) < 0 {
 		return string(raw)
 	}
-	plain := make([]byte, 0, len(raw))
+	var plain strings.Builder // A large text has no room for a second copy.
+	plain.Grow(len(raw))
 	for i := 0; i < len(raw); i++ {
 		c := raw[i]
 		if c == quote {
@@ -284,12 +285,12 @@ func unescape(raw []byte, quote byte) string {
 			case 'Z':
 				c = 0x1a
 			case '%', '_': // The backslash stays before these two.
-				plain = append(plain, '\\')
+				plain.WriteByte('\\')
 			}
 		}
-		plain = append(plain, c)
+		plain.WriteByte(c)
 	}
-	return string(plain)
+	return plain.String()
 }
 
 // A byte that is not ASCII is a part of a word in each accepted character
@@ -369,8 +370,12 @@ func (r *reader) pass(n int) {
 	case toOutput:
 		r.write(b)
 	case toHeld:
-		if len(r.held)+n > maxRow {
+		size := len(r.held) + n
+		if size > maxRow {
 			r.stop(errLongRow)
+		}
+		if size > cap(r.held) && size > 1<<20 { // In many steps, append would leave several times the memory as garbage.
+			r.held = append(make([]byte, 0, maxRow), r.held...)
 		}
 		r.held = append(r.held, b...)
 	}

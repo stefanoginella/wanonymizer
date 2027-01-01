@@ -29,10 +29,10 @@ type reader struct {
 	depth   int
 	// parts are in the order of the value, so a list stands before its
 	// elements.
-	parts []part
+	parts list[part]
 	// numbered are the places in parts to which a reference can point, by
 	// its number. A reference of the form R: has no number itself.
-	numbered   []place
+	numbered   list[place]
 	references bool
 }
 
@@ -41,7 +41,10 @@ type part struct {
 	key   place // where its key starts; the whole value has none
 	start place // where it starts
 	next  place // the place in parts of the first one that is not inside it
+	field place // the first field that has it as a text, or noField
 }
+
+const noField = -1
 
 // A place is small, because a value of 64 MB can have 11 million parts.
 type place int32
@@ -50,13 +53,43 @@ func placeOf(i int) place {
 	return place(i) //nolint:gosec // Serialized refuses a value of more than maxValue bytes.
 }
 
+// A list grows in blocks, which stay where they are. A slice has its old and
+// its new memory at the same time when it grows, which is too much for the
+// parts of a large value.
+type list[T any] struct{ blocks [][]T }
+
+const blockSize = 1 << 16
+
+func (l *list[T]) add(item T) {
+	last := len(l.blocks) - 1
+	if last < 0 || len(l.blocks[last]) == blockSize {
+		var block []T // The first one grows like a slice, because most values are small.
+		if last >= 0 {
+			block = make([]T, 0, blockSize)
+		}
+		l.blocks = append(l.blocks, block)
+		last++
+	}
+	l.blocks[last] = append(l.blocks[last], item)
+}
+
+func (l *list[T]) at(i int) *T { return &l.blocks[i/blockSize][i%blockSize] }
+
+func (l *list[T]) len() int {
+	last := len(l.blocks) - 1
+	if last < 0 {
+		return 0
+	}
+	return last*blockSize + len(l.blocks[last])
+}
+
 // read reads a part with all that is inside it.
 func (r *reader) read(key int) bool {
-	i := len(r.parts)
-	r.parts = append(r.parts, part{key: placeOf(key), start: placeOf(r.at)})
+	i := r.parts.len()
+	r.parts.add(part{key: placeOf(key), start: placeOf(r.at), field: noField})
 	form := r.form()
 	if form != 'R' {
-		r.numbered = append(r.numbered, placeOf(i))
+		r.numbered.add(placeOf(i))
 	}
 	ok := false
 	switch form {
@@ -78,7 +111,7 @@ func (r *reader) read(key int) bool {
 	case 'a', 'O':
 		ok = r.list()
 	}
-	r.parts[i].next = placeOf(len(r.parts))
+	r.parts.at(i).next = placeOf(r.parts.len())
 	return ok
 }
 
@@ -248,14 +281,14 @@ func (r *reader) reference() (target int, ok bool) {
 		return 0, false
 	}
 	number, ok := r.count()
-	if !ok || !r.skip(";") || number < 1 || number > len(r.numbered) {
+	if !ok || !r.skip(";") || number < 1 || number > r.numbered.len() {
 		return 0, false
 	}
-	target = int(r.numbered[number-1])
+	target = int(*r.numbered.at(number - 1))
 	if !object {
 		return target, true
 	}
-	at := int(r.parts[target].start)
+	at := int(r.parts.at(target).start)
 	return target, at != start && strings.IndexByte("OEr", r.value[at]) >= 0
 }
 

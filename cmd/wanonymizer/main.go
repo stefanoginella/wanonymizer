@@ -27,6 +27,11 @@ const usage = `Usage: wanonymizer <dump> -o <output> [--report <file>] [--force]
 `
 
 func main() {
+	// By default, Go cleans up when the garbage has the size of the data in
+	// use, so the program would need two times the memory of its list of
+	// replacements. To clean up at a quarter costs almost no time, because this
+	// list has no pointers that Go must follow.
+	debug.SetGCPercent(25)
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 

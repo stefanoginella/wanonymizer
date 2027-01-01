@@ -45,7 +45,7 @@ func New() *Replacer {
 // no room for a replacement. The limit 0 means that the column has none. A
 // value of only signs stays as it is.
 func (r *Replacer) Words(value string, limit int) (string, error) {
-	return r.replace(value, form{parts: r.invent(value)}, limit)
+	return r.replace(value, form{text: value}, limit)
 }
 
 var wholeEmail = regexp.MustCompile(`^[^\s@]+@[^\s@]+$`)
@@ -63,8 +63,8 @@ func (r *Replacer) Name(value string, limit int) (string, error) {
 // Email replaces an email address. Text that is none is read as words.
 func (r *Replacer) Email(value string, limit int) (string, error) {
 	if at := strings.LastIndexByte(value, '@'); at >= 0 {
-		f := form{parts: r.invent(value[:at]), end: "@" + domain}
-		if f.firstWord() >= 0 {
+		f := form{text: value[:at], end: "@" + domain}
+		if f.hasWord() {
 			return r.replace(value, f, limit)
 		}
 	}
@@ -78,18 +78,18 @@ func (r *Replacer) URL(value string, limit int) (string, error) {
 	if !ok {
 		return r.Words(value, limit)
 	}
-	parts := []part{{kind: signs, old: []byte(start)}}
+	f := form{start: []part{{kind: signs, old: []byte(start)}}, text: rest}
 	if server != "" { // http:// alone has none
 		host, port := splitServer(server)
 		if start == "" { // The digits can belong to a name, as in St.Gallen:90210.
 			port = ""
 		}
-		name := part{kind: word, old: []byte(fold(host))}
-		about := max(shortestWord, utf8.RuneCountInString(host)-len("."+domain))
-		name.new = r.source('h', string(name.old)).like(name, about)
-		parts = append(parts, name, part{kind: signs, old: []byte("." + domain + port)})
+		name := part{kind: word, old: []byte(fold(host[:min(len(host), maxPart)]))}
+		about := max(shortestWord, utf8.RuneCount(name.old)-len("."+domain))
+		name.new = r.source('h', host).like(name, about)
+		f.start = append(f.start, name, part{kind: signs, old: []byte("." + domain + port)})
 	}
-	return r.replace(value, form{parts: append(parts, r.invent(rest)...), fixed: len(parts)}, limit)
+	return r.replace(value, f, limit)
 }
 
 // A server name without http:// before it.
@@ -137,14 +137,13 @@ func splitServer(server string) (host, port string) {
 // replace writes the replacement of a value. When another value has it
 // already, it gets extra letters.
 func (r *Replacer) replace(value string, f form, limit int) (string, error) {
-	if f.firstWord() < 0 {
+	if !f.hasWord() {
 		return value, nil
 	}
-	value = fold(value)
-	original := r.short('v', value)
+	original := short(r.hash('v', value, fold))
 	extra := r.source('x', value)
 	for attempt := range 50 { // More than 5 only in a very short column.
-		text, ok := f.write(limit, extra, min(2*attempt, 8))
+		text, ok := r.write(f, limit, extra, min(2*attempt, 8))
 		if !ok {
 			break
 		}
@@ -159,7 +158,7 @@ func (r *Replacer) replace(value string, f form, limit int) (string, error) {
 // another value has it already. The same value finds the same one again,
 // because no replacement is ever taken back.
 func (r *Replacer) give(text string, original uint64) bool {
-	replacement := r.short('r', comparedText(text))
+	replacement := short(r.hash('r', strings.TrimRightFunc(text, isIgnoredAtEnd), comparedText))
 	if first, taken := r.given[replacement]; taken && first != original {
 		return false
 	}
@@ -167,33 +166,48 @@ func (r *Replacer) give(text string, original uint64) bool {
 	return true
 }
 
-// comparedText returns the part of a replacement in which all of them must
-// differ. MySQL and MariaDB can ignore letter case, control characters, and
-// spaces at the end, and then a unique key refuses the second value.
+// comparedText and isIgnoredAtEnd leave the part of a replacement in which all
+// of them must differ. MySQL and MariaDB can ignore letter case, control
+// characters, and spaces at the end, and then a unique key refuses the second
+// value.
 func comparedText(text string) string {
-	return strings.TrimRight(strings.Map(func(c rune) rune {
-		if c < ' ' || c == 0x7f {
+	return strings.Map(func(c rune) rune {
+		if isControl(c) {
 			return -1
 		}
 		return c
-	}, strings.ToLower(text)), " ")
+	}, strings.ToLower(text))
 }
 
+func isIgnoredAtEnd(c rune) bool { return c == ' ' || isControl(c) }
+
+func isControl(c rune) bool { return c < ' ' || c == 0x7f }
+
 // hash returns a hash that nobody can make without the key. Each use has its
-// own letter, so that two uses of one text have nothing in common.
-func (r *Replacer) hash(use byte, text string) (sum [sha256.Size]byte) {
+// own letter, so that two uses of one text have nothing in common. Only the
+// form of the text counts. The text is read in pieces, because a second copy of
+// a large one would need too much memory.
+func (r *Replacer) hash(use byte, text string, form func(piece string) string) (sum [sha256.Size]byte) {
 	r.mac.Reset()
-	r.mac.Write(append([]byte{use}, text...))
+	piece := []byte{use}
+	for more := true; more; more = text != "" {
+		size := min(len(text), maxPart)
+		for range utf8.UTFMax { // A piece does not end inside a character.
+			if size < len(text) && !utf8.RuneStart(text[size]) {
+				size--
+			}
+		}
+		r.mac.Write(append(piece, form(text[:size])...))
+		piece, text = piece[:0], text[size:]
+	}
 	r.mac.Sum(sum[:0])
 	return sum
 }
 
-func (r *Replacer) short(use byte, text string) uint64 {
-	sum := r.hash(use, text)
-	return binary.BigEndian.Uint64(sum[:])
-}
+func short(sum [sha256.Size]byte) uint64 { return binary.BigEndian.Uint64(sum[:]) }
 
-// A source is an endless row of numbers that the key and a text decide.
+// A source is an endless row of numbers that the key and a text decide. Letter
+// case in the text makes no difference.
 type source struct {
 	r    *Replacer
 	use  byte
@@ -214,9 +228,9 @@ func (s *source) below(n int) int {
 func (s *source) next() byte {
 	i := s.read % len(s.sum)
 	if s.read == 0 {
-		s.sum = s.r.hash(s.use, s.text)
+		s.sum = s.r.hash(s.use, s.text, fold)
 	} else if i == 0 {
-		s.sum = s.r.hash('n', string(s.sum[:]))
+		s.sum = s.r.hash('n', string(s.sum[:]), strings.Clone)
 	}
 	s.read++
 	return s.sum[i]

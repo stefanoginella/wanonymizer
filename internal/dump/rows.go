@@ -1,6 +1,7 @@
 package dump
 
 import (
+	"runtime/debug"
 	"slices"
 	"strings"
 )
@@ -271,6 +272,9 @@ func (r *reader) row(width int, row *Row) {
 // change calls the rules for a row, and writes all held bytes when the row
 // stays. Only the cells with a new value are different.
 func (r *reader) change(row *Row) {
+	if len(r.held) > largeRow { // The garbage of an earlier large row can be 400 MB.
+		debug.FreeOSMemory()
+	}
 	row.removed, row.err = false, nil
 	if err := row.table.rules.Change(row); err != nil {
 		r.stop(err)

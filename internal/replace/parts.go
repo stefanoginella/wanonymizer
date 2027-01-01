@@ -4,16 +4,21 @@ import (
 	"bytes"
 	"encoding/hex"
 	"html"
+	"iter"
 	"math"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 )
 
-const shortestWord = 6
+const (
+	shortestWord = 6
+	// A longer word, and a longer run of digits or signs, counts as several
+	// parts. So a part is always small, also in a text of 64 MB.
+	maxPart = 4096 // bytes
+)
 
 type kind int
 
@@ -30,30 +35,53 @@ type part struct {
 	new  []byte // in small letters; empty for signs, which stay
 }
 
+// longest returns the most characters that the new part can have.
+func (p part) longest() int {
+	length := utf8.RuneCount(p.old)
+	switch {
+	case p.new != nil:
+		return len(p.new)
+	case p.kind == word && length > 1:
+		return max(shortestWord, length+2)
+	}
+	return length
+}
+
 // split reads the parts of a text. Each byte that is not ASCII is a letter,
 // because its character set is not known. An apostrophe between two letters
 // belongs to the word.
-func split(text string) []part {
-	var parts []part
-	for last := -1; text != ""; {
-		c, size := firstChar(text)
-		k := kindOf(c)
-		if c == "'" && last >= 0 && parts[last].kind == word && len(text) > size {
-			if next, _ := firstChar(text[size:]); kindOf(next) == word {
-				k = word
+//
+// The parts come one after another, and the bytes of a part are right only
+// until the next one. A list of all parts of a large text would need 200
+// times the memory of the text.
+func split(text string) iter.Seq[part] {
+	return func(yield func(part) bool) {
+		var p part
+		for text != "" {
+			c, size := firstChar(text)
+			k := kindOf(c)
+			if c == "'" && p.kind == word && len(text) > size {
+				if next, _ := firstChar(text[size:]); kindOf(next) == word {
+					k = word
+				}
 			}
+			if k == signs {
+				c = text[:size]
+			}
+			if len(p.old) > 0 && (p.kind != k || len(p.old) >= maxPart) {
+				if !yield(p) {
+					return
+				}
+				p.old = p.old[:0]
+			}
+			p.kind = k
+			p.old = append(p.old, c...)
+			text = text[size:]
 		}
-		if k == signs {
-			c = text[:size]
+		if len(p.old) > 0 {
+			yield(p)
 		}
-		if last < 0 || parts[last].kind != k {
-			parts = append(parts, part{kind: k})
-			last++
-		}
-		parts[last].old = append(parts[last].old, c...)
-		text = text[size:]
 	}
-	return parts
 }
 
 func kindOf(char string) kind {
@@ -67,7 +95,9 @@ func kindOf(char string) kind {
 }
 
 // The numbers in a code are so short that html.UnescapeString can read them.
-var htmlCode = regexp.MustCompile(`^&(#[0-9]{1,8}|#[xX][0-9a-fA-F]{1,7}|[a-zA-Z][a-zA-Z0-9]{1,31});`)
+var htmlCode = regexp.MustCompile(`^&(#[0-9]{1,8}|#[xX][0-9a-fA-F]{1,7}|[a-zA-Z][a-zA-Z0-9]{1,31});$`)
+
+const longestCode = 34 // with the & and the semicolon
 
 // firstChar returns the first character of a text, and its length there. It
 // reads HTML codes such as &uuml; and percent codes such as %C3. Without
@@ -75,7 +105,9 @@ var htmlCode = regexp.MustCompile(`^&(#[0-9]{1,8}|#[xX][0-9a-fA-F]{1,7}|[a-zA-Z]
 func firstChar(text string) (string, int) {
 	switch {
 	case text[0] == '&':
-		code := htmlCode.FindString(text)
+		// A look at the whole text at each & would need too much time.
+		end := strings.IndexByte(text[:min(len(text), longestCode)], ';')
+		code := htmlCode.FindString(text[:end+1])
 		// The semicolon stays when the name or its end is unknown.
 		if c := html.UnescapeString(code); code != "" && !strings.HasSuffix(c, ";") {
 			return c, len(code)
@@ -101,26 +133,6 @@ func fold(text string) string {
 		text = text[size:]
 	}
 	return string(lower)
-}
-
-// invent reads the parts of a text and makes the new ones. A word gets the
-// same new word everywhere. Digits depend on the whole text. If each digit
-// always became the same one, a person who knows a few originals could read
-// all other digits.
-func (r *Replacer) invent(text string) []part {
-	parts := split(text)
-	inText := r.source('t', fold(text))
-	for i := range parts {
-		p := &parts[i]
-		length := utf8.RuneCount(p.old)
-		switch p.kind {
-		case digits:
-			p.new = inText.like(*p, length)
-		case word:
-			p.new = r.source('w', fold(string(p.old))).like(*p, length)
-		}
-	}
-	return parts
 }
 
 // like makes the new word or digits for a part of about this length. They
@@ -165,80 +177,177 @@ func (s *source) letters(length int) []byte {
 	return made
 }
 
-// A form is a replacement before it is made to fit its column.
+// A form is what stays of a value, and the text that gets new words.
 type form struct {
-	parts []part
-	fixed int    // so many parts at the start always stay
-	end   string // stays too
+	start []part // always stays, and has its new words already
+	text  string
+	end   string // always stays too
 }
 
-// firstWord returns the place of the first word or run of digits, or -1.
-func (f form) firstWord() int {
-	return slices.IndexFunc(f.parts, func(p part) bool { return p.kind != signs })
+// parts goes through the parts of a form. Those of the text have no new words
+// yet.
+func (f form) parts() iter.Seq2[int, part] {
+	return func(yield func(int, part) bool) {
+		i := 0
+		for _, p := range f.start {
+			if !yield(i, p) {
+				return
+			}
+			i++
+		}
+		for p := range split(f.text) {
+			if !yield(i, p) {
+				return
+			}
+			i++
+		}
+	}
+}
+
+func (f form) hasWord() bool {
+	for text := f.text; text != ""; {
+		c, size := firstChar(text)
+		if kindOf(c) != signs {
+			return true
+		}
+		text = text[size:]
+	}
+	return slices.ContainsFunc(f.start, func(p part) bool { return p.kind != signs })
+}
+
+// invent goes through the parts of a form, and makes the new ones. A word
+// gets the same new word everywhere. Digits depend on the whole text. If each
+// digit always became the same one, a person who knows a few originals could
+// read all other digits.
+func (r *Replacer) invent(f form) iter.Seq2[int, part] {
+	return func(yield func(int, part) bool) {
+		inText := r.source('t', f.text)
+		for i, p := range f.parts() {
+			if i >= len(f.start) {
+				length := utf8.RuneCount(p.old)
+				switch p.kind {
+				case digits:
+					p.new = inText.like(p, length)
+				case word:
+					p.new = r.source('w', string(p.old)).like(p, length)
+				}
+			}
+			if !yield(i, p) {
+				return
+			}
+		}
+	}
+}
+
+// A fit says what stays of a form in its column.
+type fit struct {
+	kept  int // so many parts
+	last  int // the last word of them, or the last digits when they have no word
+	extra int // the letters that the last word gets at its end
+	most  int // the most characters that these parts can have without the extra letters
+}
+
+// fit drops the last words when the column has no room for one letter of each
+// word. At least the first word stays. It returns false when even this is too
+// much. The extra letters are fewer when there is no room for all of them.
+func (f form) fit(room, extra int) (found fit, ok bool) {
+	n, length, lastKind := 0, 0, signs
+	for i, p := range f.parts() {
+		most := p.longest()
+		if p.kind == signs {
+			length += most
+		} else {
+			length++
+		}
+		if found.kept > 0 && length > room {
+			return found, true
+		}
+		if p.kind == word || p.kind == digits && lastKind != word {
+			found.last, lastKind = i, p.kind
+		}
+		found.most += most
+		n++
+		switch {
+		case found.kept > 0:
+			if p.kind != signs { // Signs stay only when the next word does, or when nothing goes.
+				found.kept = n
+			}
+		case lastKind != signs && n >= len(f.start):
+			if found.extra = min(extra, room-length); found.extra < 0 {
+				return fit{}, false
+			}
+			room -= found.extra
+			found.kept = n
+		}
+	}
+	found.kept = n
+	return found, true
 }
 
 // write writes a replacement with at most limit characters. When it is too
-// long, its words lose letters at their end, and then the last words go. The
-// last word that stays gets the extra letters, or fewer when there is no
-// room. It returns false when one letter for a word is already too much.
-func (f form) write(limit int, from *source, extra int) (string, bool) {
+// long, its words lose letters at their end, and then the last words go. It
+// returns false when one letter for a word is already too much.
+func (r *Replacer) write(f form, limit int, from *source, extra int) (string, bool) {
 	room := math.MaxInt
 	if limit > 0 {
 		room = limit - len(f.end)
 	}
-	least := max(f.fixed, f.firstWord()+1)
-	extra = min(extra, room-shortenedLength(f.parts[:least], 1))
-	if extra < 0 {
+	fit, ok := f.fit(room, extra)
+	if !ok {
 		return "", false
 	}
-	room -= extra
-	kept, length := len(f.parts), shortenedLength(f.parts, 1)
-	for length > room || least < kept && kept < len(f.parts) && f.parts[kept-1].kind == signs {
-		kept--
-		length -= shortenedLength(f.parts[kept:kept+1], 1)
+	room -= fit.extra
+	size := math.MaxInt
+	if fit.most > room {
+		size = r.sizeFor(f, fit.kept, room)
 	}
-	parts := f.parts[:kept]
-	longest, last := 0, 0
-	for i, p := range parts {
-		longest = max(longest, len(p.new))
-		if p.kind == word || p.kind == digits && parts[last].kind != word {
-			last = i
+	var text strings.Builder
+	text.Grow(min(fit.most, room) + fit.extra + len(f.end))
+	for i, p := range r.invent(f) {
+		if i == fit.kept {
+			break
 		}
-	}
-	size := sort.Search(longest, func(n int) bool { return shortenedLength(parts, n+1) > room })
-
-	var text []byte
-	for i, p := range parts {
 		if p.kind == signs {
-			text = append(text, p.old...)
+			text.Write(p.old)
 			continue
 		}
 		made := p.start(size)
 		switch {
-		case i != last:
+		case i != fit.last:
 		case p.kind == digits:
-			made = append(made, from.digits(extra)...)
+			made = append(made, from.digits(fit.extra)...)
 		default:
-			made = append(made, from.letters(extra)...)
+			made = append(made, from.letters(fit.extra)...)
 		}
 		copyCapitals(made, p.old)
-		text = append(text, made...)
+		text.Write(made)
 	}
-	return string(text) + f.end, true
+	text.WriteString(f.end)
+	return text.String(), true
 }
 
-// shortenedLength returns the length of the parts when no new word, and no
-// run of digits, is longer than size.
-func shortenedLength(parts []part, size int) int {
-	sum := 0
-	for _, p := range parts {
+// sizeFor returns the length to which the new words must be cut, so that the
+// kept parts have room.
+func (r *Replacer) sizeFor(f form, kept, room int) int {
+	longer, lengths := 0, map[int]int{} // the number of words that are longer than size, and that of each length
+	for i, p := range r.invent(f) {
+		if i == kept {
+			break
+		}
 		if p.kind == signs {
-			sum += len(p.old)
+			room -= len(p.old)
 		} else {
-			sum += min(len(p.new), size)
+			longer++
+			lengths[len(p.new)]++
 		}
 	}
-	return sum
+	size := 0
+	for longer > 0 && room >= longer {
+		size++
+		room -= longer
+		longer -= lengths[size]
+	}
+	return size
 }
 
 // start returns at most size letters or digits of the new part. The original

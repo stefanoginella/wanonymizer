@@ -18,8 +18,8 @@ func (r *Replacer) IP(value string, limit int) (string, error) {
 	if err != nil {
 		return "", nil
 	}
-	value = fold(address.String())
-	original := r.short('v', value)
+	value = address.String()
+	original := short(r.hash('v', value, fold))
 	from := r.source('i', value)
 	for range 50 { // More than 5 only with many millions of IPv4 addresses.
 		made := from.address(address.Is4())
