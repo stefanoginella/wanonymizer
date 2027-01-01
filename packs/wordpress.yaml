@@ -1,0 +1,586 @@
+# The rules for the 12 tables of a single WordPress site, up to version 7.2.
+# This comment describes the format of a pack.
+#
+# Each entry of "tables" is for one table of WordPress, and "table" is its
+# name for people. A table of a dump belongs to the entry when it has all
+# columns of "match", so its name and its prefix do not matter. When a table
+# fits two entries, the one that lists all columns of the other one wins. A
+# table that fits no entry loses its rows, and so does one that fits two
+# entries of which none lists all columns of the other one.
+#
+# "columns" has the rule of each column. Each column of "match" needs one. A
+# column or key without a rule stays as it is, and the report names it. So
+# the rule keep says that somebody has looked at the values.
+#
+#   keep     The value stays.
+#   empty    The value becomes empty.
+#   remove   The whole row goes away. Only a key can have this rule.
+#   name     Each word becomes an invented one, and each digit another one.
+#            A value that is an email as a whole becomes an invented email.
+#   email    The email becomes an invented one at example.com. A value
+#            without an @ is read as words.
+#   url      The web address becomes an invented one under example.com.
+#   ip       The IP address becomes one that no real computer uses. A value
+#            that is no IP address becomes empty.
+#   browser  Only the name of the browser and of its system stay, such as
+#            "Firefox, Linux".
+#
+# An empty value and NULL stay as they are, except with the rule remove.
+#
+# "keys" is for a table in which each row has a name and its value. "name"
+# and "value" are the two columns, and "rules" has the rule for the value of
+# each name. A * in a name stands for any characters. An exact name wins over
+# a pattern, and a longer pattern over a shorter one. Names of columns and of
+# keys have no letter case. WordPress puts the prefix of the tables before
+# some keys, as in wp_capabilities, so these start with a * here.
+#
+# "serialized" is for a value that PHP has serialized, and has the rules for
+# the fields in it. A path joins the names of the fields with a dot, and a *
+# is each element of a list. The rule of a field that is a list is for each
+# text in it. All other parts of the value stay. A value that cannot be read
+# becomes empty, and the report names its key.
+#
+# "when" has other rules for some rows: those that have the text "is" in
+# "column". When a row fits two of them, and both have a rule for the same
+# column, the last one wins.
+#
+# The names come from the code of WordPress. A pattern stands only where
+# WordPress makes the name from parts, because it also hides the names of a
+# plugin from the report.
+format: 1
+name: WordPress core
+tables:
+  - table: users
+    match: [ID, user_login, user_pass, user_nicename, user_email, user_url, user_registered, user_activation_key,
+       user_status, display_name]
+    columns:
+      ID: keep
+      user_login: email # the login can be an email
+      user_pass: empty
+      user_nicename: name # a part of page addresses, made from the login
+      user_email: email
+      user_url: url
+      user_registered: keep
+      user_activation_key: empty # resets the password
+      user_status: keep
+      display_name: name
+
+  - table: usermeta
+    match: [umeta_id, user_id, meta_key, meta_value]
+    columns: {umeta_id: keep, user_id: keep, meta_key: keep}
+    keys:
+      name: meta_key
+      value: meta_value
+      rules:
+        first_name: name
+        last_name: name
+        nickname: name
+        description: name # the biography on the page of an author
+        # The names of the person at other services. WordPress has the last
+        # five only on old sites.
+        wporg_favorites: empty
+        aim: empty
+        icq: empty
+        jabber: empty
+        msn: empty
+        yim: empty
+        # Logins that are open, each with an IP address, passwords of apps, a
+        # new email that waits for its confirmation, and the city of the
+        # user. WordPress works without these rows.
+        session_tokens: remove
+        _application_passwords: remove
+        _new_email: remove
+        community-events-location: remove
+        # The role of the user. Without it, nobody can work on the copy.
+        "*capabilities": keep
+        "*user_level": keep
+        # Settings of the admin pages.
+        rich_editing: keep
+        syntax_highlighting: keep
+        comment_shortcuts: keep
+        admin_color: keep
+        use_ssl: keep
+        show_admin_bar_front: keep
+        locale: keep
+        default_password_nag: keep
+        show_welcome_panel: keep
+        enable_custom_fields: keep
+        infinite_scrolling: keep
+        dismissed_wp_pointers: keep
+        nav_menu_recently_edited: keep
+        "*dashboard_quick_press_last_post_id": keep
+        "*media_library_mode": keep
+        "*meta_box_reordering": keep
+        "*persisted_preferences": keep
+        "*user-settings": keep
+        "*user-settings-time": keep
+        "closedpostboxes_*": keep
+        "metaboxhidden_*": keep
+        "meta-box-order_*": keep
+        "manage*columnshidden": keep
+        "screen_layout_*": keep
+        "edit_*_per_page": keep
+        users_per_page: keep
+        upload_per_page: keep
+        plugins_per_page: keep
+        export_personal_data_requests_per_page: keep
+        remove_personal_data_requests_per_page: keep
+        # The main site of the user in a network, its domain, and the rows
+        # on the pages of the network.
+        primary_blog: keep
+        source_domain: keep
+        "*_network_per_page": keep
+
+  - table: comments
+    match: [comment_ID, comment_post_ID, comment_author, comment_author_email, comment_author_url, comment_author_IP,
+       comment_date, comment_date_gmt, comment_content, comment_karma, comment_approved, comment_agent, comment_type,
+       comment_parent, user_id]
+    columns:
+      comment_ID: keep
+      comment_post_ID: keep
+      comment_author: name
+      comment_author_email: email
+      comment_author_url: url
+      comment_author_IP: ip
+      comment_date: keep
+      comment_date_gmt: keep
+      comment_content: keep # also the code of an emoji, in a reaction
+      comment_karma: keep
+      comment_approved: keep
+      comment_agent: browser
+      comment_type: keep
+      comment_parent: keep
+      user_id: keep
+
+  - table: commentmeta
+    match: [meta_id, comment_id, meta_key, meta_value]
+    columns: {meta_id: keep, comment_id: keep, meta_key: keep}
+    keys:
+      name: meta_key
+      value: meta_value
+      rules:
+        # What a comment was before it went to the trash, and if a note is
+        # solved.
+        _wp_trash_meta_status: keep
+        _wp_trash_meta_time: keep
+        _wp_trash_meta_children: keep
+        _wp_note_status: keep
+
+  - table: posts
+    match: [ID, post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, post_status, comment_status,
+       ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt, post_content_filtered,
+       post_parent, guid, menu_order, post_type, post_mime_type, comment_count]
+    columns:
+      ID: keep
+      post_author: keep
+      post_date: keep
+      post_date_gmt: keep
+      post_content: keep
+      post_title: keep
+      post_excerpt: keep
+      post_status: keep
+      comment_status: keep
+      ping_status: keep
+      post_password: name # not empty, so that the post stays protected
+      post_name: keep
+      to_ping: keep
+      pinged: keep
+      post_modified: keep
+      post_modified_gmt: keep
+      post_content_filtered: keep
+      post_parent: keep
+      guid: keep
+      menu_order: keep
+      post_type: keep
+      post_mime_type: keep
+      comment_count: keep
+    when:
+      # A person asked for a copy of their data, or to erase it. The title is
+      # the email, the password confirms the request, and the text has the
+      # data of the request.
+      - column: post_type
+        is: user_request
+        columns: {post_title: email, post_password: empty, post_content: empty}
+
+  - table: postmeta
+    match: [meta_id, post_id, meta_key, meta_value]
+    columns: {meta_id: keep, post_id: keep, meta_key: keep}
+    keys:
+      name: meta_key
+      value: meta_value
+      rules:
+        _wp_attachment_metadata:
+          serialized:
+            # What a camera or a program wrote into an image.
+            image_meta.credit: empty
+            image_meta.copyright: empty
+            image_meta.caption: empty
+            image_meta.title: empty
+            image_meta.alt: empty
+            image_meta.keywords: empty
+            # An audio or video file. WordPress copies each field that it
+            # finds in the ID3 tags of the file. These are all fields that
+            # can hold a name, a text, or a web address. The other fields
+            # are numbers, dates, codes, the genre, and technical data.
+            #
+            # Names of people and companies. The sort orders repeat a name
+            # or a title, as in "Kolar, Bozena".
+            artist: empty
+            band: empty
+            conductor: empty
+            remixer: empty
+            composer: empty
+            lyricist: empty
+            original_artist: empty
+            original_lyricist: empty
+            featured_artist: empty
+            performer_sort_order: empty
+            album_artist_sort_order: empty
+            composer_sort_order: empty
+            involved_people_list: empty
+            musician_credits_list: empty
+            publisher: empty
+            encoded_by: empty
+            file_owner: empty
+            recording_studio: empty
+            internet_radio_station_name: empty
+            internet_radio_station_owner: empty
+            # Texts.
+            title: empty
+            subtitle: empty
+            album: empty
+            title_sort_order: empty
+            album_sort_order: empty
+            original_album: empty
+            original_filename: empty
+            set_subtitle: empty
+            content_group_description: empty
+            comment: empty
+            lyrics: empty
+            unsynchronised_lyric: empty
+            mood: empty
+            recording_dates: empty # a text, such as "4th to 7th June"
+            copyright: empty
+            copyright_message: empty
+            produced_notice: empty
+            terms_of_use: empty
+            text: empty
+            # Web addresses.
+            url_artist: empty
+            url_file: empty
+            url_source: empty
+            url_station: empty
+            url_payment: empty
+            url_publisher: empty
+            url_user: empty
+            commercial_information: empty
+            linked_information: empty
+        # The file with the data of a person who asked for it.
+        "_export_*": remove
+        # The state of such a request.
+        _wp_user_request_confirmed_timestamp: keep
+        _wp_user_request_completed_timestamp: keep
+        _wp_user_notified: keep
+        _wp_admin_notified: keep
+        # The state of a post. The last editor is the ID of a user.
+        _edit_lock: keep
+        _edit_last: keep
+        _wp_old_slug: keep
+        _wp_old_date: keep
+        _wp_desired_post_slug: keep
+        _wp_trash_meta_status: keep
+        _wp_trash_meta_time: keep
+        _wp_trash_meta_comments_status: keep
+        _wp_page_template: keep
+        _thumbnail_id: keep
+        _encloseme: keep
+        _pingme: keep
+        _trackbackme: keep
+        # Files.
+        _wp_attached_file: keep
+        _wp_attachment_image_alt: keep
+        _wp_attachment_backup_sizes: keep
+        _wp_attachment_context: keep
+        _wp_attachment_edit_root_id: keep
+        _wp_attachment_is_custom_header: keep
+        _wp_attachment_is_custom_background: keep
+        "_wp_attachment_custom_header_last_used_*": keep
+        _wp_sideloaded_file: keep
+        _wp_font_face_file: keep
+        _cover_hash: keep
+        _source_url: keep
+        # Pages of other sites that a post shows, and when they were read.
+        "_oembed_*": keep
+        # An entry of a menu.
+        _menu_item_type: keep
+        _menu_item_menu_item_parent: keep
+        _menu_item_object_id: keep
+        _menu_item_object: keep
+        _menu_item_target: keep
+        _menu_item_classes: keep
+        _menu_item_xfn: keep
+        _menu_item_url: keep
+        _menu_item_orphaned: keep
+        # Settings of the theme, of templates, and of patterns.
+        _customize_changeset_uuid: keep
+        _customize_draft_post_name: keep
+        _customize_restore_dismissed: keep
+        _starter_content_theme: keep
+        _wp_suggested_privacy_policy_content: keep
+        _wp_ignored_hooked_blocks: keep
+        wp_pattern_sync_status: keep
+        origin: keep
+        is_wp_suggestion: keep
+        # Parts of the text of a post.
+        enclosure: keep
+        footnotes: keep
+        "_format_*": keep
+
+  - table: terms
+    match: [term_id, name, slug, term_group]
+    columns: {term_id: keep, name: keep, slug: keep, term_group: keep}
+
+  - table: term_taxonomy
+    match: [term_taxonomy_id, term_id, taxonomy, description, parent, count]
+    columns: {term_taxonomy_id: keep, term_id: keep, taxonomy: keep, description: keep, parent: keep, count: keep}
+
+  - table: term_relationships
+    match: [object_id, term_taxonomy_id, term_order]
+    columns: {object_id: keep, term_taxonomy_id: keep, term_order: keep}
+
+  # WordPress itself writes no key into this table, so each key is that of a
+  # plugin.
+  - table: termmeta
+    match: [meta_id, term_id, meta_key, meta_value]
+    columns: {meta_id: keep, term_id: keep, meta_key: keep}
+    keys:
+      name: meta_key
+      value: meta_value
+
+  # The list of links of old sites. A link can lead to the page of a person.
+  - table: links
+    match: [link_id, link_url, link_name, link_image, link_target, link_description, link_visible, link_owner, link_rating,
+       link_updated, link_rel, link_notes, link_rss]
+    columns:
+      link_id: keep
+      link_url: url
+      link_name: name
+      link_image: url
+      link_target: keep
+      link_description: name
+      link_visible: keep
+      link_owner: keep
+      link_rating: keep
+      link_updated: keep
+      link_rel: keep # such as "friend met", without a name
+      link_notes: empty # no visitor sees them
+      link_rss: url
+
+  - table: options
+    match: [option_id, option_name, option_value, autoload]
+    columns: {option_id: keep, option_name: keep, autoload: keep}
+    keys:
+      name: option_name
+      value: option_value
+      rules:
+        admin_email: email
+        new_admin_email: email
+        mailserver_login: email
+        # The address of a feed can hold a secret, or the name of a person.
+        widget_rss:
+          serialized:
+            "*.url": url
+            "*.link": url
+        # Secrets. For WordPress, an empty one is not set. It makes new keys
+        # and salts itself.
+        auth_key: empty
+        auth_salt: empty
+        secure_auth_key: empty
+        secure_auth_salt: empty
+        logged_in_key: empty
+        logged_in_salt: empty
+        nonce_key: empty
+        nonce_salt: empty
+        secret_key: empty
+        recovery_mode_auth_key: empty
+        recovery_mode_auth_salt: empty
+        mailserver_pass: empty
+        "connectors_*_api_key": empty
+        wordpress_api_key: empty # of Akismet
+        # Words, emails, and IP addresses of people who are blocked.
+        moderation_keys: empty
+        disallowed_keys: empty
+        # A new admin email that waits for its confirmation, keys to repair
+        # the site, the login of the FTP server, the email of the last
+        # update, and errors that can hold paths of the server. WordPress
+        # works without these rows.
+        adminhash: remove
+        recovery_keys: remove
+        ftp_credentials: remove
+        auto_core_update_notified: remove
+        auto_core_update_failed: remove
+        "plugins_delete_result_*": remove
+        "*_paused_extensions": remove
+        # Data that WordPress and plugins keep only for some time. It can
+        # hold anything, and they make it again. This includes the rows with
+        # the time, such as _transient_timeout_feed.
+        "_transient_*": remove
+        "_site_transient_*": remove
+        # The address of the site stays, because the user of the copy changes
+        # it with a command of WordPress.
+        siteurl: keep
+        home: keep
+        # The roles with their rights. WordPress does not make them again.
+        "*user_roles": keep
+        # Settings of the site.
+        blogname: keep
+        blogdescription: keep
+        users_can_register: keep
+        start_of_week: keep
+        use_balanceTags: keep
+        use_smilies: keep
+        require_name_email: keep
+        comments_notify: keep
+        posts_per_rss: keep
+        rss_use_excerpt: keep
+        mailserver_url: keep
+        mailserver_port: keep
+        default_category: keep
+        default_comment_status: keep
+        default_ping_status: keep
+        default_pingback_flag: keep
+        posts_per_page: keep
+        date_format: keep
+        time_format: keep
+        links_updated_date_format: keep
+        comment_moderation: keep
+        moderation_notify: keep
+        permalink_structure: keep
+        rewrite_rules: keep
+        hack_file: keep
+        blog_charset: keep
+        active_plugins: keep
+        category_base: keep
+        ping_sites: keep
+        comment_max_links: keep
+        gmt_offset: keep
+        default_email_category: keep
+        recently_edited: keep
+        template: keep
+        stylesheet: keep
+        comment_registration: keep
+        html_type: keep
+        use_trackback: keep
+        default_role: keep
+        db_version: keep
+        uploads_use_yearmonth_folders: keep
+        upload_path: keep
+        blog_public: keep
+        default_link_category: keep
+        show_on_front: keep
+        tag_base: keep
+        show_avatars: keep
+        avatar_rating: keep
+        upload_url_path: keep
+        thumbnail_size_w: keep
+        thumbnail_size_h: keep
+        thumbnail_crop: keep
+        medium_size_w: keep
+        medium_size_h: keep
+        avatar_default: keep
+        large_size_w: keep
+        large_size_h: keep
+        image_default_link_type: keep
+        image_default_size: keep
+        image_default_align: keep
+        close_comments_for_old_posts: keep
+        close_comments_days_old: keep
+        thread_comments: keep
+        thread_comments_depth: keep
+        page_comments: keep
+        comments_per_page: keep
+        default_comments_page: keep
+        comment_order: keep
+        sticky_posts: keep
+        uninstall_plugins: keep
+        timezone_string: keep
+        page_for_posts: keep
+        page_on_front: keep
+        default_post_format: keep
+        link_manager_enabled: keep
+        finished_splitting_shared_terms: keep
+        site_icon: keep
+        medium_large_size_w: keep
+        medium_large_size_h: keep
+        wp_page_for_privacy_policy: keep
+        show_comments_cookies_opt_in: keep
+        admin_email_lifespan: keep
+        comment_previously_approved: keep
+        auto_plugin_theme_update_emails: keep
+        auto_update_core_dev: keep
+        auto_update_core_minor: keep
+        auto_update_core_major: keep
+        wp_force_deactivated_plugins: keep
+        wp_attachment_pages_enabled: keep
+        wp_notes_notify: keep
+        wp_random_base: keep
+        initial_db_version: keep
+        # Settings that WordPress adds later, and its own notes, such as the
+        # times of its next tasks.
+        fresh_site: keep
+        WPLANG: keep
+        db_upgraded: keep
+        cron: keep
+        current_theme: keep
+        wp_calendar_block_has_published_posts: keep
+        core_updater.lock: keep
+        auto_updater.lock: keep
+        update_comment_type.lock: keep
+        term_split.lock: keep
+        _split_terms: keep
+        can_compress_scripts: keep
+        finished_updating_comment_type: keep
+        theme_switched: keep
+        theme_switched_via_customizer: keep
+        theme_switch_menu_locations: keep
+        customize_stashed_theme_mods: keep
+        nav_menu_options: keep
+        dashboard_widget_options: keep
+        https_detection_errors: keep
+        https_migration_required: keep
+        site_logo: keep
+        stylesheet_root: keep
+        template_root: keep
+        recently_activated: keep
+        auto_update_plugins: keep
+        auto_update_themes: keep
+        deferred_translation_updates: keep
+        dismissed_update_core: keep
+        recovery_mode_email_last_sent: keep
+        upgrade_500_was_gutenberg_active: keep
+        using_application_passwords: keep
+        category_children: keep
+        user_count: keep
+        _wp_suggested_policy_text_has_changed: keep
+        # The settings of each theme, and the widgets that WordPress has. The
+        # texts in them stay, as those of posts.
+        "theme_mods_*": keep
+        sidebars_widgets: keep
+        widget_archives: keep
+        widget_block: keep
+        widget_calendar: keep
+        widget_categories: keep
+        widget_custom_html: keep
+        widget_links: keep
+        widget_media_audio: keep
+        widget_media_gallery: keep
+        widget_media_image: keep
+        widget_media_video: keep
+        widget_meta: keep
+        widget_nav_menu: keep
+        widget_pages: keep
+        widget_recent-comments: keep
+        widget_recent-posts: keep
+        widget_search: keep
+        widget_tag_cloud: keep
+        widget_text: keep

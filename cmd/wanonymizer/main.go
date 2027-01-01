@@ -1,5 +1,5 @@
 // Command wanonymizer copies a WordPress database dump and replaces personal
-// data in the copy. For now, it has rules only for the users table.
+// data in the copy. It has rules for the tables of WordPress itself.
 package main
 
 import (
@@ -13,8 +13,8 @@ import (
 	"strings"
 
 	"github.com/stefanoginella/wanonymizer/internal/dump"
+	"github.com/stefanoginella/wanonymizer/internal/packs"
 	"github.com/stefanoginella/wanonymizer/internal/replace"
-	"github.com/stefanoginella/wanonymizer/internal/users"
 )
 
 // version is set in a release build with -ldflags "-X main.version=...".
@@ -69,25 +69,36 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 // copyDump writes the changed copy of a dump, and prints what it changed.
 func copyDump(input, output string, force bool, stderr io.Writer) int {
-	report, err := dump.CopyFile(input, output, force, users.Rules(replace.New()))
-	if err != nil {
+	stop := func(err error) int {
 		_, _ = fmt.Fprintf(stderr, "wanonymizer: %v\n", err)
 		return 1
 	}
+	pack, err := packs.WordPress()
+	if err != nil {
+		return stop(err)
+	}
+	// Nothing prints the names of keys without a rule yet.
+	run := pack.NewRun(replace.New(), func(string) string { return "*" })
+	report, err := dump.CopyFile(input, output, force, run.Rules)
+	if err != nil {
+		return stop(err)
+	}
 	// Without this text, nobody sees the warnings. So the run is no success.
-	if _, err := io.WriteString(stderr, summary(report)); err != nil {
+	if _, err := io.WriteString(stderr, summary(report, run)); err != nil {
 		return 1
 	}
 	return 0
 }
 
-// summary returns the text of a complete run: the changed tables, then the
-// tables that lost their rows and all that stays as it is, then the warnings.
-func summary(report dump.Report) string {
+// summary returns the text of a complete run: the changed tables, then all
+// other tables and what stays as it is, then the warnings.
+func summary(report dump.Report, run *packs.Run) string {
 	var changed, rest strings.Builder
 	for _, object := range report.Objects {
 		name := printable(object.Name)
 		switch {
+		case object.Rules != nil && object.Removed == 0 && !run.Table(object.Rules).Changed():
+			fmt.Fprintf(&rest, "kept by its rules: %s (%d rows)\n", name, object.Rows)
 		case object.Rules != nil:
 			fmt.Fprintf(&changed, "changed: %s (%d rows)\n", name, object.Rows)
 		case object.Kind == "table":
