@@ -29,7 +29,7 @@ type Column struct {
 
 // TableRules are the rules of one table.
 type TableRules struct {
-	// Users is set for a users table. CopyFile stops at a dump without one.
+	// Users is set for a users table. Files.Copy stops at a dump without one.
 	Users bool
 	// Needs are the places of the columns that decide what happens to a row,
 	// such as its key. A run stops at an INSERT that does not name them all.
