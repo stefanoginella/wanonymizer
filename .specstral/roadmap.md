@@ -14,7 +14,8 @@
 ## Backlog
 
 - B-001: Follow new versions of plugins and themes that change the database, as M-002 D-14 does for WordPress: read the code changes between two versions, rebuild the test site, and compare the list of names. Each pack can name the plugin versions that it was tested with, and the report can warn about a newer one. A premium plugin needs a person with a license. Source: user. (added 2026-12-30)
-- B-002: Decide what the tool does with a column without a rule in a table that has rules, such as a new column of a WordPress update. The "Never silent" rule of `constitution.md` names tables, options, and keys, but not columns, so such a column could stay with no notice (M-002, out of scope). (due M-004) (added 2026-12-30)
+- B-003: Build the reader and writer for values inside JSON data, also JSON and serialized data inside each other, and rules for fields inside JSON in the pack format. The plan of I-001 had it in M-004, but no core table needs such a rule (M-004 D-01). M-005 needs it first, to replace known values there. Source: user. (due M-005) (added 2027-01-01)
+- B-004: Add a schema file (JSON Schema) for the pack format, so that an editor shows mistakes and suggests names while a person writes the project config. A test must keep it equal to the loader. Source: user. (due M-007) (added 2027-01-01)
 
 ## Manual actions
 

@@ -45,7 +45,7 @@ Out:
 | M-001 | guardrails | | | → spec.md | |
 | M-002 | core-site | | | → spec.md | |
 | M-003 | first-copy | | | → spec.md | |
-| M-004 | core-pack | feature | strict | A single core site is covered by rules, and the user sees in a report what happened to all other data. | The pack format and its loader, the pack for all core tables of a single site, values inside serialized and JSON data, the report as text and JSON, emptied tables without a rule, a cell-by-cell compare in `cmd/sitecheck`. Out: network tables, known values in other places, the project config. |
+| M-004 | core-pack | | | → spec.md | |
 | M-005 | known-values | feature | strict | A person that the rules found is replaced everywhere in the dump, also in texts, options, and keys. | The first pass that collects the values, whole-word matching, the rules for short and common words, one replacement per value, memory and time measured on a dump with very many users. Out: the fallback sweep, values that only a table without a rule holds. |
 | M-006 | multisite | feature | strict | A multisite network gives a copy with both counts at zero. | The network test site and its exports, rules for the network tables (also the keys and salts in `sitemeta`), several prefixes with one shared users table. Out: a copy of only one site of the network. |
 | M-007 | config-and-dry-run | feature | strict | The user sees before the run which data has no rule, and handles a custom plugin with a few lines of config. | The project config in the pack format (keep or empty a table, a rule for a column, an option, or a key), `--dry-run`, the active plugins without a pack, the config lines that keep a table. Out: always and never word lists, a separate inspect command. |
