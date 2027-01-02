@@ -20,6 +20,14 @@ func TestNoPartOfAPersonalValueStaysInAName(t *testing.T) {
 		"acme_list_20261231.zip":            "acme_list_*.zip",
 		"acme::field:12:30":                 "acme::field:12:30",
 		"acme_2026-12-31":                   "acme_2026-12-31",
+		"acme_2026_12_31_23-59-00_log":      "acme_2026_12_31_23-59-00_log",
+		"acme_at_12:30:45":                  "acme_at_12:30:45",
+		"acme_1975-03-12":                   "acme_*", // can be a day of birth
+		"acme_2026-12-31_203-0-113-61":      "acme_*",
+		"acme_call_555-01-42":               "acme_call_*",
+		"10-0-0-7_seen":                     "*_seen",
+		"widget_2_1_3":                      "widget_2_1_3",
+		"acme_00_00_5e_00_53_af_seen":       "acme_*_seen",
 	} {
 		if got := report.ShownKey(name); got != want {
 			t.Errorf("%s is shown as %s, want %s", name, got, want)

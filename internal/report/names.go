@@ -5,17 +5,22 @@ import (
 	"strings"
 )
 
-// personal finds the parts of a name that can be a personal value. Each of
-// them has a digit.
+// personal finds the parts of a name that can be a personal value. It is only
+// for a name with a digit.
 var personal = []struct {
 	run *regexp.Regexp
 	is  func(run string) bool
 }{
 	// a hash, such as that of an email, or a long number
 	{regexp.MustCompile(`[0-9A-Fa-f]{6,}`), hasDigit},
-	// a long number with dots, such as a phone number, or an IPv4 address
-	{regexp.MustCompile(`[0-9](?:[0-9.]*[0-9])?`), func(run string) bool {
-		return len(run)-strings.Count(run, ".") >= 6 || ipv4.MatchString(run)
+	// a long number in parts, such as a phone number, or an IPv4 address
+	{regexp.MustCompile(`[0-9](?:[-_.:0-9]*[0-9])?`), func(run string) bool {
+		return (sixDigits.MatchString(run) || ipv4.MatchString(run)) && !dateOrTime.MatchString(run)
+	}},
+	// a hardware address, such as 00-00-5e-00-53-af; one without a letter is a
+	// long number in parts
+	{regexp.MustCompile(`[0-9A-Fa-f]{2}(?:[-_.:][0-9A-Fa-f]{2}){5,}`), func(run string) bool {
+		return strings.ContainsAny(run, "ABCDEFabcdef")
 	}},
 	// an IPv6 address, or its first half, which stands for one household
 	{regexp.MustCompile(`[0-9A-Fa-f:]{4,}`), func(run string) bool {
@@ -24,7 +29,14 @@ var personal = []struct {
 	}},
 }
 
-var ipv4 = regexp.MustCompile(`[0-9]{1,3}(?:\.[0-9]{1,3}){3}`)
+var (
+	sixDigits = regexp.MustCompile(`(?:[0-9][-_.:]*){6}`)
+	ipv4      = regexp.MustCompile(`[0-9]{1,3}(?:[-_.:][0-9]{1,3}){3}`)
+	// A date before the year 2000 can be a day of birth.
+	dateOrTime = regexp.MustCompile(`^(?:20[0-9]{2}[-_](?:0[1-9]|1[0-2])[-_](?:0[1-9]|[12][0-9]|3[01])` +
+		`(?:[-_:](?:[01][0-9]|2[0-3])[-_:][0-5][0-9](?:[-_:][0-5][0-9])?)?` +
+		`|(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9])$`)
+)
 
 // ShownKey returns the name of an option or key in the form that a report can
 // hold. A plugin can make such a name from a personal value. Each part that

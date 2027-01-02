@@ -322,16 +322,22 @@ func (r *reader) object(kind token) key {
 	return found
 }
 
-// add puts a new object into the report, and returns its place there.
+// add puts a new object into the report, and returns its place there. A view
+// can have a placeholder before it: another view, or a table without rows that
+// the dump drops again, as in an export of phpMyAdmin. The view takes its place.
 func (r *reader) add(kind string, k key) int {
-	place, ok := r.places[k]
-	if !ok {
+	place, again := r.places[k]
+	if again && r.report.Objects[place].Kind == "table" {
+		_, stays := r.tables[k]
+		again = !stays && r.report.Objects[place].Rows == 0
+	}
+	if !again || kind == "table" {
 		r.remember(1)
 		place = len(r.report.Objects)
 		r.places[k] = place
 		r.report.Objects = append(r.report.Objects, Object{})
 	}
-	r.report.Objects[place] = Object{Kind: kind, Name: k.name}
+	r.report.Objects[place] = Object{Kind: kind, Database: k.database, Name: k.name}
 	return place
 }
 

@@ -6,6 +6,7 @@ package report
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"unicode/utf16"
 	"unicode/utf8"
@@ -15,7 +16,8 @@ import (
 )
 
 // A Report has the fields of the JSON file. The text comes from them too, so
-// both give the same facts. Each list has the order of the dump.
+// both give the same facts. Each list has the order of the dump. An entry names
+// its database only when the dump has more than one.
 type Report struct {
 	Format             int           `json:"format"`
 	Version            string        `json:"version"` // of the tool
@@ -29,13 +31,14 @@ type Report struct {
 }
 
 type table struct {
-	Name    string       `json:"name"`
-	Rows    int          `json:"rows"` // in the dump, also the removed ones
-	Removed int          `json:"removed"`
-	Columns []columnRule `json:"columns"`
-	Keys    []keyRule    `json:"keys"`
-	kind    string       // the name of the table in the pack, such as options
-	changed bool
+	Database string       `json:"database,omitempty"`
+	Name     string       `json:"name"`
+	Rows     int          `json:"rows"` // in the dump, also the removed ones
+	Removed  int          `json:"removed"`
+	Columns  []columnRule `json:"columns"`
+	Keys     []keyRule    `json:"keys"`
+	kind     string       // the name of the table in the pack, such as options
+	changed  bool
 }
 
 type columnRule struct {
@@ -52,32 +55,37 @@ type keyRule struct {
 }
 
 type emptied struct {
-	Name string `json:"name"`
-	Rows int    `json:"rows"`
+	Database string `json:"database,omitempty"`
+	Name     string `json:"name"`
+	Rows     int    `json:"rows"`
 }
 
 type column struct {
-	Table string `json:"table"`
-	Name  string `json:"name"`
+	Database string `json:"database,omitempty"`
+	Table    string `json:"table"`
+	Name     string `json:"name"`
 }
 
 type key struct {
-	Table string `json:"table"`
-	Name  string `json:"name"` // in the form of ShownKey
-	Rows  int    `json:"rows"`
-	kind  string // as in table
+	Database string `json:"database,omitempty"`
+	Table    string `json:"table"`
+	Name     string `json:"name"` // in the form of ShownKey
+	Rows     int    `json:"rows"`
+	kind     string // as in table
 }
 
 type notReadable struct {
-	Table  string `json:"table"`
-	Key    string `json:"key"` // in the pack
-	Values int    `json:"values"`
-	kind   string // as in table
+	Database string `json:"database,omitempty"`
+	Table    string `json:"table"`
+	Key      string `json:"key"` // in the pack
+	Values   int    `json:"values"`
+	kind     string // as in table
 }
 
 type object struct {
-	Kind string `json:"kind"`
-	Name string `json:"name"`
+	Database string `json:"database,omitempty"`
+	Kind     string `json:"kind"`
+	Name     string `json:"name"`
 }
 
 // New returns the report about a complete output. The run must show the names
@@ -87,14 +95,18 @@ func New(version string, copied dump.Report, run *packs.Run) *Report {
 		Format: 1, Version: version, Tables: []table{}, EmptiedTables: []emptied{}, ColumnsWithoutRule: []column{},
 		KeysWithoutRule: []key{}, NotReadable: []notReadable{}, Objects: []object{},
 	}
+	several := slices.ContainsFunc(copied.Objects, func(o dump.Object) bool { return o.Database != copied.Objects[0].Database })
 	for _, o := range copied.Objects {
+		if !several {
+			o.Database = ""
+		}
 		switch {
 		case o.Rules != nil:
 			r.addTable(o, run.Table(o.Rules))
 		case o.Kind == "table":
-			r.EmptiedTables = append(r.EmptiedTables, emptied{o.Name, o.Removed})
+			r.EmptiedTables = append(r.EmptiedTables, emptied{o.Database, o.Name, o.Removed})
 		default:
-			r.Objects = append(r.Objects, object{o.Kind, o.Name})
+			r.Objects = append(r.Objects, object{o.Database, o.Kind, o.Name})
 		}
 	}
 	if copied.Cut {
@@ -107,23 +119,23 @@ func New(version string, copied dump.Report, run *packs.Run) *Report {
 
 func (r *Report) addTable(o dump.Object, used *packs.Table) {
 	t := table{
-		Name: o.Name, Rows: o.Rows, Removed: o.Removed, Columns: []columnRule{}, Keys: []keyRule{},
+		Database: o.Database, Name: o.Name, Rows: o.Rows, Removed: o.Removed, Columns: []columnRule{}, Keys: []keyRule{},
 		kind: used.Kind, changed: o.Removed > 0 || used.Changed(),
 	}
 	for _, c := range used.Columns {
 		t.Columns = append(t.Columns, columnRule{c.Name, c.Rule, c.Changed})
 	}
 	for _, name := range used.ColumnsWithoutRule {
-		r.ColumnsWithoutRule = append(r.ColumnsWithoutRule, column{o.Name, name})
+		r.ColumnsWithoutRule = append(r.ColumnsWithoutRule, column{o.Database, o.Name, name})
 	}
 	for _, k := range used.Keys {
 		t.Keys = append(t.Keys, keyRule{k.Name, k.Rule, k.Rows, k.Changed})
 		if k.NotReadable > 0 {
-			r.NotReadable = append(r.NotReadable, notReadable{o.Name, k.Name, k.NotReadable, used.Kind})
+			r.NotReadable = append(r.NotReadable, notReadable{o.Database, o.Name, k.Name, k.NotReadable, used.Kind})
 		}
 	}
 	for _, k := range used.KeysWithoutRule {
-		r.KeysWithoutRule = append(r.KeysWithoutRule, key{o.Name, k.Name, k.Rows, used.Kind})
+		r.KeysWithoutRule = append(r.KeysWithoutRule, key{o.Database, o.Name, k.Name, k.Rows, used.Kind})
 	}
 	r.Tables = append(r.Tables, t)
 }

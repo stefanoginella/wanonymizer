@@ -181,6 +181,7 @@ func FuzzRowsThatStayKeepTheirBytesAndTheOthersLeaveNothing(f *testing.F) {
 	for _, text := range seeds(f) {
 		f.Add(text)
 	}
+	f.Add("CREATE TABLE `t` (`a` text);\nINSERT INTO `t` VALUES ('a');\nDROP TABLE `t`;\nCREATE VIEW `t` AS SELECT 1 AS `a`;\n")
 	f.Add("CREATE TABLE `t` (`a` text);\n/*!40000 INSERT INTO `t` VALUES (_utf8'a'), -- b\n(0xa) /* c */ */;\r\n")
 	f.Fuzz(func(t *testing.T, text string) {
 		same, _, err := copied(text, func(columns []dump.Column) *dump.TableRules {
@@ -214,13 +215,23 @@ func FuzzRowsThatStayKeepTheirBytesAndTheOthersLeaveNothing(f *testing.F) {
 			return
 		}
 		_, again, err := copied(part, nil)
-		if err != nil || len(again.Objects) != len(report.Objects) {
+		if err != nil {
 			t.Fatalf("%q without some rows is %q, which cannot be read again: %v", text, part, err)
 		}
-		for i, object := range report.Objects {
-			if want := object.Rows - object.Removed; again.Objects[i].Rows != want {
-				t.Errorf("%q without some rows is %q with %d rows of %q, want %d", text, part, again.Objects[i].Rows, object.Name, want)
-			}
+		if got, want := rowsIn(again), rowsIn(report); !slices.Equal(got, want) {
+			t.Errorf("%q without some rows is %q with the rows %q, want %q", text, part, got, want)
 		}
 	})
+}
+
+// rowsIn returns the number of rows that each table of the output has. It
+// leaves out a table without rows: a view can take its place in the report.
+func rowsIn(report dump.Report) []string {
+	var rows []string
+	for _, object := range report.Objects {
+		if n := object.Rows - object.Removed; n > 0 {
+			rows = append(rows, fmt.Sprintf("%s: %d", object.Name, n))
+		}
+	}
+	return rows
 }

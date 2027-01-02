@@ -47,14 +47,16 @@ type Report struct {
 	Cut bool
 }
 
-// An Object is a thing that the dump makes. An object that the dump makes
-// again has only one entry, at its first place.
+// An Object is a thing that the dump makes. A table that the dump makes again
+// has one more entry, because the rows of the first one are still in the
+// output. Any other object has only one entry, at its first place.
 type Object struct {
-	Kind    string // table, view, trigger, function, procedure, event, or sequence
-	Name    string
-	Rules   *TableRules // what Rules returned for this table: nil without a rule
-	Rows    int         // in the dump, also the removed ones
-	Removed int
+	Kind     string // table, view, trigger, function, procedure, event, or sequence
+	Database string // empty when the dump does not name it
+	Name     string
+	Rules    *TableRules // what Rules returned for this table: nil without a rule
+	Rows     int         // in the dump, also the removed ones
+	Removed  int
 }
 
 // The reasons to stop. They never hold a part of the dump, because that can

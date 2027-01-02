@@ -38,31 +38,31 @@ func (r *Report) Text(colors bool) string {
 	for _, t := range r.Tables {
 		switch {
 		case t.Removed > 0:
-			line(green, "changed: %s (%s, %d removed)", printable(t.Name), number(t.Rows, "row"), t.Removed)
+			line(green, "changed: %s (%s, %d removed)", named(t.Database, t.Name), number(t.Rows, "row"), t.Removed)
 		case t.changed:
-			line(green, "changed: %s (%s)", printable(t.Name), number(t.Rows, "row"))
+			line(green, "changed: %s (%s)", named(t.Database, t.Name), number(t.Rows, "row"))
 		}
 	}
 	tablesOf := map[string]int{} // by the kind of the table
 	for _, t := range r.Tables {
 		tablesOf[t.kind]++
 		if !t.changed {
-			line(plain, "kept by its rules: %s (%s)", printable(t.Name), number(t.Rows, "row"))
+			line(plain, "kept by its rules: %s (%s)", named(t.Database, t.Name), number(t.Rows, "row"))
 		}
 	}
 	for _, t := range r.EmptiedTables {
-		line(plain, "emptied, no rule: %s (%s removed)", printable(t.Name), number(t.Rows, "row"))
+		line(plain, "emptied, no rule: %s (%s removed)", named(t.Database, t.Name), number(t.Rows, "row"))
 	}
 	for _, c := range r.ColumnsWithoutRule {
-		line(yellow, "not changed, no rule: column %s.%s", printable(c.Table), printable(c.Name))
+		line(yellow, "not changed, no rule: column %s.%s", named(c.Database, c.Table), printable(c.Name))
 	}
 
 	// place returns the kind and the name of a key, and its table when the
 	// dump has two tables of this kind.
-	place := func(kind, name, table string) string {
+	place := func(kind, name, database, table string) string {
 		name = cmp.Or(name, `""`)
 		if tablesOf[kind] > 1 {
-			name += " in " + printable(table)
+			name += " in " + named(database, table)
 		}
 		if kind == "options" {
 			return "option " + name
@@ -76,21 +76,21 @@ func (r *Report) Text(colors bool) string {
 		}
 		options++
 		if k.Rows == 1 {
-			line(yellow, "not changed, no rule: %s", place(k.kind, k.Name, k.Table))
+			line(yellow, "not changed, no rule: %s", place(k.kind, k.Name, k.Database, k.Table))
 		} else {
-			line(yellow, "not changed, no rule: %s (%d rows)", place(k.kind, k.Name, k.Table), k.Rows)
+			line(yellow, "not changed, no rule: %s (%d rows)", place(k.kind, k.Name, k.Database, k.Table), k.Rows)
 		}
 	}
 	for _, k := range r.KeysWithoutRule {
 		if k.kind != "options" {
-			line(yellow, "not changed, no rule: %s (%s)", place(k.kind, k.Name, k.Table), number(k.Rows, "row"))
+			line(yellow, "not changed, no rule: %s (%s)", place(k.kind, k.Name, k.Database, k.Table), number(k.Rows, "row"))
 		}
 	}
 	for _, o := range r.Objects {
-		line(yellow, "not changed: %s %s", o.Kind, printable(o.Name))
+		line(yellow, "not changed: %s %s", o.Kind, named(o.Database, o.Name))
 	}
 	for _, v := range r.NotReadable {
-		line(yellow, "emptied, not readable: %s (%s)", place(v.kind, v.Key, v.Table), number(v.Values, "value"))
+		line(yellow, "emptied, not readable: %s (%s)", place(v.kind, v.Key, v.Database, v.Table), number(v.Values, "value"))
 	}
 	for _, warning := range r.Warnings {
 		line(yellow, "warning: %s", warning)
@@ -143,6 +143,15 @@ func number(n int, thing string) string {
 		return "1 " + thing
 	}
 	return fmt.Sprintf("%d %ss", n, thing)
+}
+
+// named returns the name of a table or another object, with its database in
+// front when the report has one.
+func named(database, name string) string {
+	if database != "" {
+		name = database + "." + name
+	}
+	return printable(name)
 }
 
 // printable returns a name with escapes for all that could change the screen
