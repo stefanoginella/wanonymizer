@@ -44,6 +44,7 @@ tables:
 ```
 
 - `table` is the name for people and for the report. `match` decides (D-11). When the columns of a table fit two entries, the pack does not load, or the one with more columns wins when one list holds the other.
+- A ninth rule, `password`, is for a password that must stay one (D-15). The password becomes one invented word of 12 small letters, or fewer in a shorter column (D-18). The word comes from the whole password and has nothing in common with other values. Only `post_password` has it.
 - A `*` in a key stands for any characters. An exact name wins over a pattern, and a longer pattern over a shorter one.
 - `remove` is only for a key. In `serialized`, a path joins the keys with a dot, and `*` is each element. `empty` on a field with a list empties each text in it. Why: audio files store people in several shapes (old core pack).
 - The loader refuses an unknown field, an unknown rule, a double name, and a column in `match` without a rule. The error names the file and the line. The built-in pack is checked by a test, so this error reaches a user only from M-007 on.
@@ -60,7 +61,7 @@ tables:
 ### Serialized values
 
 - Our own reader and writer, with the forms of `unserialize` in PHP: null, boolean, number, text, list, object, `enum`, and references. Why: no Go library is known that reads all of them (old research R-004). It keeps the bytes of each part that it does not change.
-- The number before a text counts the bytes in the database. In an export of a latin1 table over a UTF-8 connection, one such byte can be two or three bytes in the dump. So the length is counted in characters of the table when it has a one-byte character set and the connection is UTF-8. The export `latin1-phpmyadmin` has this case.
+- The number before a text counts the bytes in the database. In an export of a latin1 table over a UTF-8 connection, one such byte can be two or three bytes in the dump. So the length is counted in characters of the table when it has a one-byte character set and the connection is UTF-8. The export `latin1-phpmyadmin` has this case. But WordPress can also read a latin1 table over a UTF-8 connection, and then the number counts the bytes of UTF-8, as in the dump (F-12). So such a value is read in both ways, and the one that fits counts. When both fit and give different values, it counts as not readable.
 - A value with a rule for its fields that cannot be read becomes empty, and is counted for the report. Why: PHP cannot read it either, so WordPress loses nothing, and it can hold a personal value. A value that is not serialized at all counts as not readable too.
 
 ### Replacements
@@ -90,8 +91,10 @@ The tables and names are in the order of the dump. The groups are in this order:
 
 - Green: `changed`. No color: `kept by its rules` and `emptied, no rule`. Yellow: all lines after them. Red: the line `wanonymizer: ...` of a stopped run. The last line is missing when there is nothing to count. An option without a number has one row.
 - A table with all rows kept is `kept by its rules`. When two tables of one kind are in the dump, such as `wp_options` and `wp_2_options`, ` in <table>` follows the name of an option or key.
+- When the dump has tables or other objects of two or more databases, the name of each one has its database in front, such as `shop.wp_options` (D-16). An object before the first `USE` has no database, and its name stays alone. Such objects count as one more database.
+- A table that the dump makes a second time, after a `DROP TABLE`, has its own lines and counts (F-05). A view that stands first as a placeholder has one line.
 - A color needs a terminal on stderr, no variable `NO_COLOR` with a value, and a `TERM` other than `dumb`. Codes: 32, 33, 31, and 0.
-- Names: in the name of an option or key, a run of 6 or more hex digits with at least one digit in it, and a run of digits and dots with 6 or more digits or with the form of an IPv4 address, is `*`. A name with a character other than an ASCII letter, a digit, and `_ - . : / \` is `*` as a whole. Equal names then count as one. Names of tables and columns are shown as today.
+- Names: in the name of an option or key, a run of 6 or more hex digits with at least one digit in it, and a run of digits and dots with 6 or more digits or with the form of an IPv4 address, is `*`. So is a phone number, an IP address, or a hardware address with any of the allowed signs between its parts, but not a date or a time (F-01). A name with a character other than an ASCII letter, a digit, and `_ - . : / \` is `*` as a whole. Equal names then count as one. Names of tables and columns are shown as today.
 
 ### Contract: the call and the JSON
 
@@ -117,6 +120,7 @@ The tables and names are in the order of the dump. The groups are in this order:
 ```
 
 - The name under `keys` is the name or pattern of the pack, not of the dump.
+- When the dump has two or more databases, each entry of the six lists of tables, columns, keys, values, and objects also has the field `database` (D-16). Its `name` or `table` is then still the name alone. The field is missing for an object without a database, and in all other reports.
 - The report is checked before the dump is read, and written after the output is complete, with the same unfinished file and the same mode 0600. `--force` also replaces an old report. When it cannot be written at the end, the exit code is 1 and the output stays, as in M-003 D-21.
 
 ### The check program

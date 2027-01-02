@@ -4,8 +4,13 @@ title: core pack
 type: feature
 rigor: strict
 uat: yes
-status: defined
-spec_hash: 11a56557e1b78d70b5b6eafb1cf4edeac2778a2a049648d719e6c4fb42002aa8
+status: building
+spec_hash: f162f9bcfd06f75ee72e7c72305aae9be72fecf5a0c4800858ea3cdf584d4022
+ac_test_commits:
+  - f0bd6b81da20c69001c2497e694f037be306df49 11a56557e1b7
+  - daf889e47b50707b58cbd48d8a0ebc78f836f5fa 4e1c5923f9aa
+  - bbab349a170614a6441ded8b8924badcecc83891 32e42337b15d
+  - bc768d83db0d6df791a3c253110dfe89e2482cc0 f162f9bcfd06
 ---
 
 ## Goal
@@ -26,7 +31,7 @@ A single WordPress core site is covered by rules, and the user sees in a report 
 
 ### What changes
 
-"Invented" means a replacement in the form of M-003 D-13. An empty cell stays empty.
+"Invented" means a replacement in the form of M-003 D-13. Only `post_password` has another form: one invented word that keeps nothing of the old form (D-18). An empty cell stays empty.
 
 | Table | Invented | Emptied | Row removed |
 |---|---|---|---|
@@ -37,7 +42,7 @@ A single WordPress core site is covered by rules, and the user sees in a report 
 | `posts` with the type `user_request` | the email in `post_title` | `post_password`, `post_content` | |
 | `postmeta` | | in `_wp_attachment_metadata`: credit, copyright, caption, title, alternative text, and keywords of an image, and the names, texts, and web addresses of an audio or video file | `_export_*` |
 | `links` | `link_name`, `link_description`, `link_url`, `link_image`, `link_rss` | `link_notes` | |
-| `options` | `admin_email`, `new_admin_email`, `mailserver_login`, the web addresses in `widget_rss` | the eight keys and salts, `secret_key`, `recovery_mode_auth_key`, `recovery_mode_auth_salt`, `mailserver_pass`, `connectors_*_api_key`, `wordpress_api_key`, `moderation_keys`, `disallowed_keys` | `adminhash`, `recovery_keys`, `ftp_credentials`, `auto_core_update_notified`, `auto_core_update_failed`, `plugins_delete_result_*`, `*_paused_extensions`, all transients |
+| `options` | `admin_email`, `new_admin_email`, `mailserver_login`, the web addresses in `widget_rss` and `dashboard_widget_options` | the eight keys and salts, `secret_key`, `recovery_mode_auth_key`, `recovery_mode_auth_salt`, `mailserver_pass`, `connectors_*_api_key`, the username and password in `connectors_*_application_password`, `wordpress_api_key`, `moderation_keys`, `disallowed_keys`, the error texts in `widget_rss` and `dashboard_widget_options` | `adminhash`, `recovery_keys`, `ftp_credentials`, `auto_core_update_notified`, `auto_core_update_failed`, `plugins_delete_result_*`, `*_paused_extensions`, `recently_edited`, all transients |
 
 - An invented IPv4 address is in `240.0.0.0/4`, and an invented IPv6 address in `2001:db8::/32`. No real computer uses them. A text in an IP column that is no IP address becomes empty.
 - The short form of a browser is its name and its system without versions, such as `Firefox, Linux`, from a fixed list of common ones. When only one of the two is known, only this one stays. When none is known, the value becomes empty.
@@ -85,3 +90,10 @@ A single WordPress core site is covered by rules, and the user sees in a report 
 | D-10 | The YAML library is `go.yaml.in/yaml/v4` (v4.0.0), the first library of the tool | It is from the YAML organization and refuses unknown fields and double names. It brings in none of the packages that `scripts/check-deps.sh` forbids (checked 2027-01-01) | `github.com/goccy/go-yaml` |
 | D-11 | A table belongs to the pack when it has the listed columns, with any name, as for the users table (M-003 D-04). One sensible option, not asked | The columns of all 12 core tables differ, and backup copies such as `wp_comments_old` are covered too | The end of the table name |
 | D-12 | A row of a table with rules is held in memory as a whole, up to 64 MB. A larger one stops the run. One sensible option, not asked | The key or the type of a post can stand behind the value that it decides. 64 MB is the normal limit of MySQL 8 for one statement | No limit |
+
+## Amendments
+
+- D-13: Three corrections in the AC tests of AC-01 and AC-04, with no change of an AC. The hand-written list of media fields also has the 18 names, texts, and web addresses of an audio file that it missed, such as `featured_artist`, `mood`, and `linked_information`. A new case has `unsychronised_lyric`, the misspelled name under which WordPress up to 5.2 stored the lyrics of a file with the old tag format ID3v2.2. The test of the media data also checks the number of rows, because it passed for a table without rows. (no question asked: the spec already says that the names, texts, and web addresses of an audio or video file become empty, and each change makes a test stricter; not taken: keep only the 30 fields and remove the other rules from the pack)
+- D-14: Four more places of WordPress itself are in the table `### What changes`, which AC-01 names. The error text of a feed in `widget_rss` can hold the address with its token (F-03). `dashboard_widget_options` of a site from before WordPress 3.8 has feeds in the same form (F-09). `connectors_*_application_password` holds a username and a password (F-04). `recently_edited` holds server paths, which can have a login name in them (F-28). (no question asked: the goal says that each place of WordPress core that holds personal data or a secret is clean, and each change makes AC-01 stricter; not taken: name them in the README as known limits)
+- D-17: Corrections in the AC tests, with no change of an AC. They see now when a value is not changed although it has the wanted form (F-42), a lost empty list or another class in a serialized value (F-44), an emptied browser (F-45), and an old word with one more letter (F-46). The test of AC-12 does not count a planted value with an open mark (F-38). PHP reads a new value with an accent (F-43). The import test has the eleventh old dump (F-47). Made-up IP addresses are in the ranges for documentation or for private networks (F-37). The tests know the new places of D-14 and the field `database` of D-16. (no question asked: each makes a test as strict as its AC, or changes only made-up data; not taken: none)
+- D-18: A post password becomes one invented word of always the same length, or shorter when its column is shorter. Before, it kept its signs, the places of its capital letters, and its number of digits, so a password such as `!#%&/()=7` could be found with a few tries (F-48). (no question asked: it makes AC-01 stricter, and the user chose in D-15 that nobody can find the password; the form of M-003 D-13 is for the layout of a page, and a password is on no page; not taken: keep the form and change only the signs)
