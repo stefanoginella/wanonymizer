@@ -15,16 +15,18 @@ the changed export that was made from it, and makes two counts:
 
 - **Planted values that stay**: how many of the listed personal values
   and secrets the changed export still holds.
-- **Failed checks**: how many checks fail when WordPress runs on the
-  changed export. A copy without personal data is useless when it is
-  broken.
+- **Failed checks**: how many checks fail. Most of them look at WordPress
+  while it runs on the changed export, because a copy without personal data
+  is useless when it is broken. One check finds each change that nobody
+  expects.
 
 Both counts must be zero.
 
 `make sites` first runs wanonymizer on each export. Then it gives
 `sitecheck` this export and the output of wanonymizer. For now,
-wanonymizer changes only the table `users`. So the planted values of the
-other tables stay, and each of them has an open mark, which is described
+wanonymizer changes only values that a rule names. It does not look for
+personal data inside texts or in options that it does not know. So some
+planted values stay, and each of them has an open mark, which is described
 below.
 
 In this file, each path with a folder starts in the main folder of the
@@ -44,7 +46,7 @@ with Compose 2.23.1 or newer.
   a site folder needs](#what-a-site-folder-needs).
 - `make sites-test` runs the tests of `sitecheck` and of wanonymizer, also
   those that need Docker. It leaves out one test with a dump of 1 GB, which
-  needs no Docker and is a part of `make check`. It takes about 3 minutes.
+  needs no Docker and is a part of `make check`. It takes about 4 minutes.
 - `make sites-build` builds the site again and replaces the exports. It
   takes about 1 minute. See [Build the site again](#build-the-site-again).
 
@@ -76,17 +78,19 @@ show an old result.
 
 ```text
 changed.sql
-planted values found in the unchanged export: 166 of 166
+planted values found in the unchanged export: 230 of 230
 planted values that stay: 1
-open values that stay: 145
-failed checks: 1
+open values that stay: 48
+failed checks: 2
 stays: user.rose2.url (users.user_url)
 open: user.admin.email (users.user_email), until M-005
-open mark can be removed: user.rose2.nickname
+open mark can be removed: post.draft.phone
 failed: harmless values: report.amount (options.option_value) is changed or missing
+failed: expected changes: options.option_value (sales_report): different cells: 1, first ID: 132
+failed: expected changes: posts.post_content: different cells: 1, first ID: 21
 ```
 
-This example has only one of its 145 `open:` lines. The first line is the
+This example has only one of its 48 `open:` lines. The first line is the
 file name of the changed export. In `make sites`, this is also the name of
 the unchanged one. Then come four numbers:
 
@@ -137,21 +141,31 @@ its own error.
 Each run of wanonymizer prints a text on stderr, which the
 [main README](../README.md) describes. `make sites` leaves out the lines
 that each complete run prints. So in a good run, nothing of this text is
-left. Two kinds of lines can still appear, before the report of the export:
+left. Three kinds of lines can still appear, before the report of the
+export:
 
 - An error: wanonymizer has stopped. The export is red, and it has no
   report.
 
   ```text
-  wanonymizer: testsites/core/exports/mysql-adminer.sql.gz: line 52: unknown statement
+  wanonymizer: testsites/core/exports/mysql-adminer.sql.gz: line 51: unknown statement
   ```
 
-- A warning, with the file name of the export. The report follows, and
-  only the report decides if the export is red.
+- The warning about a cut dump, with the file name of the export.
 
   ```text
   warning: mysql-mysqldump.sql.gz: the dump looks cut, because its last line "-- Dump completed" is missing
   ```
+
+- A value that PHP cannot read, also with the file name of the export.
+  wanonymizer has made it empty.
+
+  ```text
+  emptied, not readable: mariadb-mariadb-dump.sql.gz: postmeta key _wp_attachment_metadata (1 value)
+  ```
+
+After the last two, the report of the export follows, and only the report
+decides if the export is red.
 
 ### Exit codes
 
@@ -208,9 +222,10 @@ docker compose --project-name <name> down --volumes --rmi local
   and no PHP error.
 - `links and images`: the links and images of the site on these pages
   open, and the text of each post still has all addresses of the site. An
-  image that is named after a person is left out: wanonymizer changes a
-  dump and no files, so the new name has no file. `sitecheck` knows such an
-  image by a place in `planted.json` with the meta key `_wp_attached_file`.
+  image that is named after a person is left out. Why: from `M-005` on,
+  wanonymizer changes this name in the dump, but it changes no files, so
+  the new name has no file. `sitecheck` knows such an image by a place in
+  `planted.json` with the meta key `_wp_attached_file`.
 - `login`: the administrator can sign in with a new password that WP-CLI
   has set.
 - `admin pages`: seven admin pages open, such as the dashboard and the
@@ -218,7 +233,8 @@ docker compose --project-name <name> down --volumes --rmi local
 - `rest api`: the REST API returns each published post.
 - `writing`: WordPress can create a post, a user, and a comment.
 - `readable values`: PHP can read each serialized and each JSON value that
-  it could read before. In a table without a primary key, nothing tells
+  it could read before. A row can be gone, and a value can be empty when
+  `changes.json` names it. In a table without a primary key, nothing tells
   which rows belong together. So such a table is not measured when it still
   has rows.
 - `blocks`: each post has the same blocks in the same order.
@@ -227,6 +243,9 @@ docker compose --project-name <name> down --volumes --rmi local
   read the data, for example because one value is larger than the memory of
   PHP, the check that needs them is `not measured`.
 - `harmless values`: each value of `harmless.json` is still in its place.
+- `expected changes`: both exports have the same tables, columns, rows, and
+  values, except for what `changes.json` names. See [Expected
+  changes](#expected-changes).
 
 ### Check a single export
 
@@ -256,6 +275,8 @@ written by hand:
 
 - `planted.json`: the planted values.
 - `harmless.json`: the harmless values, which must stay.
+- `changes.json`: the expected changes, which are all that wanonymizer can
+  change in this site.
 - `compose.yaml` and `Dockerfile`: the Docker containers, each with an
   exact version. Both the build and `sitecheck` use them.
 - `wp-config.php`: the settings of WordPress.
@@ -310,7 +331,8 @@ tag has other names, such as `TPE1`. The list `$fields` in `fill/media.php`
 holds both names for each field. They come from the function
 `FrameNameShortLookup` of WordPress, in
 `wp-includes/ID3/module.tag.id3v2.php`. For a new field, add a line to
-`$fields` and an entry to `planted.json`.
+`$fields`, an entry to `planted.json`, and a rule to
+`packs/wordpress.yaml`.
 
 One field is not in `$fields`: WordPress 7.2 never stores `lyrics` from a
 file. It stores this field only when a plugin adds it to the form in which a
@@ -411,6 +433,17 @@ confirm an email. So such a hash is a planted value of its own:
 
 A test compares both hashes with their values.
 
+One more hash is only in the places of two planted values. When a plugin
+stops an admin page with an error, WordPress stores the error in an option.
+The name of this option starts with the SHA-1 of a random text.
+`fill/forms.php` uses the fixed text `made-up-session` there, so that each
+build has the same name. When this text changes, put the result of this
+command into the places of `error.plugin.email` and `error.plugin.folder`:
+
+```sh
+printf '%s' made-up-session | openssl sha1
+```
+
 A `common` value is a word that harmless texts can hold too, such as a
 first name that is also the name of a flower. `sitecheck` reads it only in
 its places, after the import, as a whole word in any letter case. So each
@@ -418,14 +451,14 @@ place must be right: it names exactly one row of the unchanged export, and
 the cell holds the word. If not, the values that stay are `not measured`.
 
 **The open marks.** The milestones are in
-`.specstral/initiatives/I-001-wordpress-core/plan.md`. A value that is only
-in the table `users` needs no mark: `M-003` is finished, and wanonymizer
-already removes the value. For all other values of the core site, use the
-last milestone that one of the places needs:
+`.specstral/initiatives/I-001-wordpress-core/plan.md`. `M-003` and `M-004`
+are finished. So a value needs no mark when a rule in
+`packs/wordpress.yaml` changes or removes it in each of its places. For all
+other values of the core site, use the last milestone that one of the
+places needs:
 
-- `M-004`: all other places that a rule for WordPress can name.
-- `M-005`: other places with a value of a known person, such as a name in
-  the text of a post.
+- `M-005`: a place without such a rule that holds a value of a known person,
+  such as a name in the text of a post.
 - `M-008`: values that no rule and no known person covers, such as a phone
   number in a text, or an email in a setting of an unknown plugin.
 
@@ -434,10 +467,13 @@ the run is red when the value stays. The mark is in one of two files:
 
 - For a value of `planted.json`, delete the line `open` there.
 - The marks of the recorded secrets come from
-  `testsites/core/record/secrets.php`. Write `null` there in place of the
-  milestone, such as `'M-004'`, and run `make sites-build`. When you only
-  delete the line in `secrets-<build>.json`, the next build writes it
-  again, and a secret that stays is no longer red.
+  `testsites/core/record/secrets.php`, where `null` stands for no mark. Now
+  each of them is `null`, because a rule covers each of these secrets. When
+  a new secret has no rule yet, write its milestone there, such as
+  `'M-008'`. To remove the mark later, write `null` in its place, and run
+  `make sites-build`. When you only delete the line in
+  `secrets-<build>.json`, the next build writes it again. Then a secret that
+  stays does not make the run red.
 
 ### Harmless values
 
@@ -462,6 +498,68 @@ change one of them and not the others. A value that is different after each
 build cannot be in this list, such as the time of the last login. When the
 list holds no value, the check is `not measured`.
 
+### Expected changes
+
+`changes.json` names all that wanonymizer can change in the site.
+`sitecheck` compares each row and each cell of the two imported exports. The
+check `expected changes` fails when it finds another difference. The file
+has two lists. This is a part of it:
+
+```json
+{
+  "changes": [
+    { "table": "users", "column": "user_login" },
+    { "table": "options", "column": "option_value", "where": { "option_name": "connectors_*_api_key" } }
+  ],
+  "removed": [
+    { "table": "options", "where": { "option_name": "_transient_*" } }
+  ]
+}
+```
+
+- `changes`: the cells that can have another value.
+- `removed`: the rows that can be missing. Such an entry has no `column`.
+- `table`: the table, without a prefix.
+- `where`: the rows, by the text that one or more columns have in the
+  unchanged export. A `*` stands for any text, and letter case makes no
+  difference. A `NULL` fits no text, not even `*`. When `where` has several
+  columns, each of them must fit. Without `where`, the entry is for each
+  row.
+
+The list says what can change, and not what must change: a value that stays
+by mistake is found by the planted values. Write an entry by hand from what
+wanonymizer must do, and never copy it from `packs/wordpress.yaml`. Why: a
+copy would repeat a mistake of the rules. A test in `make check` compares
+the list with the changes that the specification names.
+
+A line about this check shows the table, the column, the name of the option
+or key, the number of cells or rows, and the ID of the first one, but never a
+value. In the name of an option or key, an IP address, a hash, and a long
+number are shown as `*`. A missing row and a new row look like this:
+
+```text
+failed: expected changes: postmeta (contact_plain): missing rows: 1, first ID: 18
+failed: expected changes: terms: new rows: 1, first ID: 900
+```
+
+- A table or a column that is missing or new is always a failure. No entry
+  can allow it.
+- `sitecheck` finds the two rows that belong together by their primary key.
+  So a table without one is `not measured`. There are two exceptions: both
+  exports have no row in it, or the list names all its rows in `removed` and
+  the changed export has none.
+- Views are left out, because their rows are those of other tables.
+- A mistake in the form of the file, such as an unknown field, ends
+  `sitecheck` with the exit code 2. But `sitecheck` does not notice a wrong
+  name of a table, a column, or an option. The entry then has no effect, and
+  the check fails when this place changes.
+- Without the file, the check is `not measured`, and the exit code is 2.
+  The check `readable values` can then fail for a value that wanonymizer
+  made empty on purpose. With `-only planted`, `sitecheck` does not read the
+  file.
+
+The code is in `cmd/sitecheck/changes.go` and `cmd/sitecheck/contents.go`.
+
 ## Add a planted value
 
 1. Make up a value. Never use data of a real person or a real secret.
@@ -473,6 +571,13 @@ list holds no value, the check is `not measured`.
    - A made-up key must not have the exact form of a real one. GitHub can
      refuse a push that holds such a key.
 2. Add an entry to `testsites/core/planted.json`, such as the one above.
+   - When `packs/wordpress.yaml` has a rule that changes or removes the
+     value, leave out the field `open`.
+   - For a new rule, also add an entry to `testsites/core/changes.json`, as
+     in [Expected changes](#expected-changes). Without it, the check
+     `expected changes` fails. Add the rule to the list `coreTables` in
+     `cmd/wanonymizer/core_rules_test.go` too, because the tests compare
+     both with this list.
 3. Put the value into the site in one of the files in
    `testsites/core/fill/`, with a function of WordPress and never as an SQL
    row. Why: WordPress then stores it as on a real site. `planted()` reads
@@ -513,8 +618,8 @@ Run `make sites-build` after a change of any file of the core site that is
 written by hand: a list, a file in `testsites/core/fill/` or
 `testsites/core/record/`, `build.sh`, `wp-config.php`, `web-export.php`,
 `form.php`, `compose.yaml`, or `Dockerfile`. Commit the result together
-with that change. A new entry in `harmless.json` for a value that the site
-already has needs no build.
+with that change. Two changes need no build: a change of `changes.json`, and
+a new entry in `harmless.json` for a value that the site already has.
 
 The script builds all three sites from nothing. It replaces the eight
 exports, the three files `secrets-<build>.json`, `names.txt`, and
@@ -612,6 +717,10 @@ Dependabot does not propose the image of WP-CLI in
    | `_wp_attachment_metadata` | `wp-admin/includes/image.php`, `wp-admin/includes/media.php`, `wp-includes/media.php`, `wp-includes/ID3/module.tag.id3v2.php` |
    | `_export_data_raw` | `wp-admin/includes/privacy-tools.php`, and `user.php`, `comment.php`, and `media.php` in `wp-includes/` |
    | `ftp_credentials` | `wp-admin/includes/file.php` |
+   | `auto_core_update_failed`, `auto_core_update_notified` | `wp-admin/includes/class-wp-automatic-updater.php` |
+   | `*_paused_extensions` | `wp-includes/class-wp-recovery-mode.php`, `wp-includes/class-wp-paused-extensions-storage.php` |
+   | `plugins_delete_result_*` | `wp-admin/plugins.php`, `wp-admin/includes/plugin.php` |
+   | `_transient_dirsize_cache` | `wp-includes/functions.php` |
    | `widget_text`, `widget_block`, `widget_rss` | `wp-includes/class-wp-widget.php`, `wp-includes/widgets/` |
    | `cron` | `wp-includes/cron.php` |
    | `footnotes` | `wp-includes/blocks.php` |
@@ -633,7 +742,12 @@ Dependabot does not propose the image of WP-CLI in
      src/wp-admin/includes/media.php src/wp-includes/ID3/module.tag.id3v2.php \
      src/wp-admin/includes/misc.php src/wp-admin/includes/file.php \
      src/wp-admin/includes/privacy-tools.php \
-     src/wp-admin/includes/class-wp-community-events.php
+     src/wp-admin/includes/class-wp-community-events.php \
+     src/wp-admin/includes/class-wp-automatic-updater.php \
+     src/wp-includes/class-wp-recovery-mode.php \
+     src/wp-includes/class-wp-paused-extensions-storage.php \
+     src/wp-admin/plugins.php src/wp-admin/includes/plugin.php \
+     src/wp-includes/functions.php
    ```
 
    When `testsites/core/record/secrets.php` or a file in
@@ -673,17 +787,20 @@ Dependabot does not propose the image of WP-CLI in
    - It can hold personal data or a secret: plant a value there, as in
      [Add a planted value](#add-a-planted-value). When the site does not
      use the feature yet, a file in `testsites/core/fill/` must use it. Add
-     a rule for the place too: for a column of the table `users` in
-     `internal/users/users.go`. The map `rules` there is also the list of
-     the columns that each users table must have. With a column that older
-     versions of WordPress do not have, wanonymizer would stop at all older
-     dumps. For such a column, first change the check in `Rules`, so that
-     the column can be missing. For the other tables, wanonymizer has no
-     rules before M-004.
+     a rule for the place to `packs/wordpress.yaml` too, and an entry to
+     `testsites/core/changes.json`.
    - It holds a harmless value that looks like personal data: add a
-     harmless value.
-   - Else: do nothing. Name the place in the commit message, and say why
-     it needs no value.
+     harmless value, and give the place the rule `keep`.
+   - Else: give the place the rule `keep`, name it in the commit message,
+     and say why it needs no value. Without a rule, wanonymizer names a
+     column, an option, or a key as unknown in each run.
+
+   The comment at the start of `packs/wordpress.yaml` describes the rules.
+   Put a new column of an old table into the list `columns` there, but not
+   into the list `match`. Why: a table must have all columns of `match`. So
+   the tables of older versions of WordPress would have no rules any more,
+   and would lose their rows. For the table `users`, the run would stop. A
+   new table of WordPress needs an entry of its own, or it loses its rows.
 
 6. **Check the result.** Run `make sites-build` again when a list or a
    file in `testsites/core/fill/` has changed. Then run `make sites`,
@@ -691,7 +808,7 @@ Dependabot does not propose the image of WP-CLI in
 
 7. **Commit** the versions, the lists, the files in `testsites/core/fill/`,
    all files that the build replaced, and what you had to change in
-   `cmd/` and `internal/`, in one commit on the same branch.
+   `packs/`, `cmd/`, and `internal/`, in one commit on the same branch.
 
 For a new version of a database server, phpMyAdmin, or Adminer alone, run
 `make sites-build`, `make sites`, and `make sites-test`, and commit the
@@ -738,7 +855,8 @@ new files. `names.txt` should not change.
   an exact text in an export, such as the definition of a column or a key.
   When it is no longer there, the test stops and names the text.
 - **Tests that know the tables.** The tests in `cmd/wanonymizer/` expect
-  the names of all tables of the site, and seven users.
+  the names of all tables of the site, seven users, and the names of the
+  options and keys that no rule covers.
 - **Versions in the tests.** No test expects a version of WordPress,
   WP-CLI, phpMyAdmin, or Adminer. `cmd/sitecheck/exports_test.go` expects
   MySQL 8.4 and MariaDB 11.8 at the start of the exports, with any last

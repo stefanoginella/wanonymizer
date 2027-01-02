@@ -1,7 +1,8 @@
 #!/bin/sh
 # Checks the files that the release dry run wrote to dist/: the archives
-# and their content, the checksum file, the version that the program
-# prints, and the Homebrew recipe.
+# and their content, the licenses of the libraries in the program, the
+# checksum file, the version that the program prints, and the Homebrew
+# recipe.
 # Usage: make snapshot
 set -eu
 export LC_ALL=C
@@ -49,6 +50,7 @@ for archive in $archives; do
 	same "wrong files in $archive" "$(tar -tzf "$archive" | sort)" \
 		'LICENSE
 README.md
+THIRD_PARTY_LICENSES
 wanonymizer'
 done
 
@@ -65,5 +67,22 @@ while read -r sum archive; do
 	grep -qF "$sum" "$recipe" ||
 		fail "the Homebrew recipe dist/$recipe does not have $archive"
 done <checksums.txt
+
+# A new library, or a new version of one, needs its name with the version and
+# each line of its license files in THIRD_PARTY_LICENSES.
+cd "$root"
+for target in $targets; do
+	libraries=$(GOOS=${target%/*} GOARCH=${target#*/} go list -deps -f \
+		'{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}} {{.Dir}}{{end}}{{end}}' \
+		./cmd/wanonymizer | sort -u) && [ -n "$libraries" ] ||
+		fail "cannot list the libraries of the program on $target"
+	echo "$libraries" | while read -r library version folder; do
+		{
+			echo "$library $version"
+			find "$folder" -maxdepth 1 \( -name 'LICENSE*' -o -name 'NOTICE*' \) -exec cat {} +
+		} | awk 'NR == FNR { have[$0]; next } !($0 in have) { exit 1 }' THIRD_PARTY_LICENSES - ||
+			fail "THIRD_PARTY_LICENSES does not have all texts of $library $version; copy them from $folder"
+	done
+done
 
 echo "the release files are complete, and the program prints: $printed"
