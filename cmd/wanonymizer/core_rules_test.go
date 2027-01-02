@@ -24,7 +24,8 @@ const (
 	ip
 	browser
 	emptied
-	inside // only some fields of a serialized value
+	inside   // only some fields of a serialized value
+	password // one invented word that keeps nothing of the old form
 )
 
 // A coreTable is a table of WordPress with the changes in it. The name has no
@@ -81,7 +82,7 @@ var coreTables = []*coreTable{
 			"post_modified", "post_modified_gmt", "post_content_filtered", "post_parent", "guid", "menu_order",
 			"post_type", "post_mime_type", "comment_count",
 		},
-		changes: map[string]change{"post_password": words},
+		changes: map[string]change{"post_password": password},
 	},
 	{
 		name:    "postmeta",
@@ -327,7 +328,26 @@ func cellError(t *testing.T, table *table, column string, what change, fields ma
 	if what == inside {
 		return insideError(before, after, strings.Contains(table.options, "CHARSET=latin1"), fields)
 	}
+	if what == password {
+		return passwordError(before, after, table.lengths[column])
+	}
 	return valueError(what, before, after)
+}
+
+// passwordError says what is wrong with a new post password, or nothing. The
+// limit is the length of its column, and 0 when the column has none.
+func passwordError(before, after string, limit int) error {
+	letters := 12
+	if limit > 0 {
+		letters = min(letters, limit)
+	}
+	if !regexp.MustCompile(fmt.Sprintf("^[a-z]{%d}$", letters)).MatchString(after) {
+		return fmt.Errorf("%q became %q, want one word of %d small letters", before, after, letters)
+	}
+	if word := wordThatStays(before, after); word != "" {
+		return fmt.Errorf("%q became %q, and the word %q stays", before, after, word)
+	}
+	return nil
 }
 
 // valueError says what is wrong with the new value of a text, or nothing.

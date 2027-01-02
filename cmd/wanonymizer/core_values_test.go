@@ -99,7 +99,6 @@ func coreCases() []coreCase {
 		column("comments", "comment_author_IP", "203.0.113.5", `2[45]\d\.\d{1,3}\.\d{1,3}\.\d{1,3}`),
 		column("comments", "comment_agent", "Mozilla/5.0 (X11; Linux x86_64; rv:146.0) Gecko/20100101 Firefox/146.0", "Firefox, Linux"),
 
-		column("posts", "post_password", "Kirsch-Tor-58", nameWord+"-"+nameWord+`-\d\d`),
 		request("post_title", "bozena@post.test", smallWord+`@example\.com`),
 		request("post_password", "$generic$made-up-confirm-key", nothing),
 		request("post_content", `{"name":"Bozena Kolar"}`, nothing),
@@ -138,6 +137,11 @@ func coreCases() []coreCase {
 		setting("_transient_timeout_acme_feed", "1700000000", gone),
 		setting("_site_transient_community-events-57cf", string(php("ip", "203.0.113.61")), gone),
 		setting("_site_transient_timeout_community-events-57cf", "1700000000", gone),
+	}
+	// The new password tells nothing about the old one: no sign, no digit, no
+	// capital letter, no length, and not that it was an email (D-18).
+	for _, value := range []string{"Kirsch-Tor-58", "!#%&/()=7", "x7#Kp!2$", "Jo", "vlasta@post.test"} {
+		cases = append(cases, column("posts", "post_password", value, `[a-z]{12}`))
 	}
 	for _, name := range []string{
 		"auth_key", "auth_salt", "secure_auth_key", "secure_auth_salt", "logged_in_key", "logged_in_salt", "nonce_key",
@@ -229,6 +233,27 @@ func (c coreCase) check(t *testing.T, table *table, id string) {
 		t.Errorf("%q became %q, want the form %s", old, got, c.form)
 	} else if got == old && c.form != nothing { // Some old values already have the wanted form, such as Vlasta.
 		t.Errorf("%q stays, want another value", old)
+	}
+}
+
+// WordPress makes the column longer than the new word. Here it is shorter, and
+// then the word fills it.
+//
+// M-004.AC-01 (D-18)
+func TestPostPasswordInAShortColumnBecomesAShorterWord(t *testing.T) {
+	var cases []coreCase
+	for _, value := range []string{"!#%&/()=7", "x7#Kp!2$", "Jo"} {
+		cases = append(cases, column("posts", "post_password", value, `[a-z]{10}`))
+	}
+	posts := strings.Replace(inTables(cases, "wp_%s"), "`post_password` varchar(255)", "`post_password` varchar(10)", 1)
+
+	copied, _ := anonymize(t, withUsers(posts))
+
+	after := tablesIn(t, copied)[1]
+	for i, c := range cases {
+		t.Run(c.row[c.column], func(t *testing.T) {
+			c.check(t, after, strconv.Itoa(i+1))
+		})
 	}
 }
 
