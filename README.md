@@ -105,7 +105,9 @@ six or more digits. Other signs can stand between their parts, as in
 such as `feed` in `feed_420-555-0142`. A time stays, and so does a date from
 the year 2000 on. A name with an unusual character, such as the `@` of an
 email, is shown as `*` as a whole. Other personal values in a name are still
-shown, such as the name of a person or a shorter number. So read the names
+shown, such as the name of a person or a shorter number. An IPv6 or hardware
+address can also be shown when it touches a word with no sign between them and
+its part there has no digit, as in `sensorcd:ab:12:ef:ab:cd`. So read the names
 before you give the text to somebody.
 
 Some dumps have two tables with the same name:
@@ -332,6 +334,8 @@ cases:
 - The dump has many millions of different names, emails, and addresses.
 - The dump has very many tables. For example, a network of about 4,000 sites
   or more can need several GB with `--report`.
+- The dump has an option or key without a rule whose name is many MB long. No
+  column of WordPress has room for such a name.
 
 The tool cannot read these dumps yet:
 
