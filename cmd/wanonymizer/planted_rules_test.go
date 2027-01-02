@@ -143,7 +143,8 @@ func fieldsWith(t *testing.T, rule packRule, fields map[string]any, serialized, 
 }
 
 // The other tests of this criterion are the run of `make sites`, which gives
-// both counts for each export, and the test of the open marks.
+// both counts for each export, and the test of the open marks. A value with an
+// open mark can stay in the output without a failed run, so it tests no rule.
 //
 // M-004.AC-12
 func TestEachRuleThatChangesOrRemovesAValueHasAPlantedValue(t *testing.T) {
@@ -151,6 +152,9 @@ func TestEachRuleThatChangesOrRemovesAValueHasAPlantedValue(t *testing.T) {
 	planted := map[packRule]bool{}
 	export := tablesIn(t, readDump(t, export("mysql-mysqldump")))
 	for _, v := range readPlanted(t, "mysql") {
+		if v.Open != "" {
+			continue
+		}
 		for _, p := range v.Places {
 			i := slices.IndexFunc(export, func(table *table) bool { return table.name == "wp_"+p.Table })
 			if i < 0 {

@@ -12,39 +12,48 @@ import (
 // because a shared defect would hide itself. TestPHPReadsEachChangedValue
 // gives the same values to PHP.
 
-// A leaf is a value inside a serialized value, which is no list and no
-// object. Its path has the keys that lead to it, with a dot between them.
+// A leaf is a value inside a serialized value. Its path has the keys that
+// lead to it, with a dot between them.
 type leaf struct {
 	path string
+	keys string // the letter of the type of each key in the path
 	kind byte   // the letter of its type, such as s for a text
-	text string // without the quotes of a text
+	text string // without the quotes of a text; the class of an object
 }
 
-// leavesOf reads all of a serialized value. In a table with a character set
-// of one byte for each character, a length counts characters, because the
-// dump has another character set than the table.
-func leavesOf(value string, oneByte bool) (leaves []leaf, err error) {
+// leavesOf reads all of a serialized value, and returns the values in it that
+// are no list and no object.
+func leavesOf(value string, oneByte bool) ([]leaf, error) {
+	parts, err := partsOf(value, oneByte)
+	return slices.DeleteFunc(parts, func(part leaf) bool { return part.kind == 'a' || part.kind == 'O' }), err
+}
+
+// partsOf also returns each list and each object, before the values in it. In
+// a table with a character set of one byte for each character, a length
+// counts characters, because the dump has another character set than the
+// table.
+func partsOf(value string, oneByte bool) (parts []leaf, err error) {
 	r := phpReader{rest: value, oneByte: oneByte}
 	defer func() {
 		switch reason := recover().(type) {
 		case nil:
 		case phpError:
-			leaves, err = nil, reason
+			parts, err = nil, reason
 		default:
 			panic(reason)
 		}
 	}()
-	r.value(nil)
+	r.value(nil, "")
 	if r.rest != "" {
 		r.fail("something stands behind the value")
 	}
-	return r.leaves, nil
+	return r.parts, nil
 }
 
 type phpReader struct {
 	rest    string
 	oneByte bool
-	leaves  []leaf
+	parts   []leaf
 }
 
 type phpError string
@@ -96,13 +105,14 @@ func (r *phpReader) text(behind string) string {
 	return text
 }
 
-func (r *phpReader) value(path []string) {
+func (r *phpReader) value(path []string, keys string) {
 	if len(r.rest) < 2 {
 		r.fail("the value is cut")
 	}
 	kind := r.rest[0]
 	r.rest = r.rest[1:]
 	text := ""
+	add := func() { r.parts = append(r.parts, leaf{strings.Join(path, "."), keys, kind, text}) }
 	switch kind {
 	case 'N':
 		r.skip(";")
@@ -118,23 +128,24 @@ func (r *phpReader) value(path []string) {
 	case 'a', 'O':
 		r.skip(":")
 		if kind == 'O' {
-			r.text(":")
+			text = r.text(":")
 		}
+		add()
 		for range r.number(r.until(":{")) {
 			if !strings.HasPrefix(r.rest, "i:") && !strings.HasPrefix(r.rest, "s:") {
 				r.fail("no key")
 			}
 			key := phpReader{rest: r.rest, oneByte: r.oneByte}
-			key.value(nil)
+			key.value(nil, "")
 			r.rest = key.rest
-			r.value(append(slices.Clone(path), key.leaves[0].text))
+			r.value(append(slices.Clone(path), key.parts[0].text), keys+string(key.parts[0].kind))
 		}
 		r.skip("}")
 		return
 	default:
 		r.fail("no known type before this")
 	}
-	r.leaves = append(r.leaves, leaf{strings.Join(path, "."), kind, text})
+	add()
 }
 
 // A serialized is a value in the form that PHP writes.

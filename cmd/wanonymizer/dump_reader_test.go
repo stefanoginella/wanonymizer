@@ -350,17 +350,31 @@ func changeError(t *testing.T, table *table, column string, old, changed cell) e
 // Words of an address that a replacement also has.
 var fixedWords = []string{"http", "https", "amp", "example", "com"}
 
+// syllables has the form of an invented word, such as tovema. Another word,
+// such as vlasta, can never be a part of an invented one.
+var syllables = regexp.MustCompile(`^[aeiou]?([b-df-hj-np-tv-z][aeiou])*[b-df-hj-np-tv-z]?$`)
+
 // wordThatStays returns a word of the original that is also a word of the
-// replacement. Shorter runs than two letters or four digits can come back
-// by chance.
+// replacement, or a part of one: letters added to a word do not hide it.
+// Shorter runs than two letters or four digits can come back by chance.
+//
+// Another invented word can hold a short word with syllables by chance, such
+// as rose. So as a part, such a word counts only in the new word at its own
+// place. In a web address, the words have other places than before, because
+// all words of the server become one.
 func wordThatStays(before, after string) string {
-	kept := wordsOf(after)
-	for _, word := range wordsOf(before) {
-		if len(word) < 2 || '0' <= word[0] && word[0] <= '9' && len(word) < 4 || slices.Contains(fixedWords, word) {
+	replacement := wordsOf(after)
+	for i, word := range wordsOf(before) {
+		isNumber := '0' <= word[0] && word[0] <= '9'
+		if len(word) < 2 || isNumber && len(word) < 4 || slices.Contains(fixedWords, word) {
 			continue
 		}
-		if slices.Contains(kept, word) {
-			return word
+		for j, other := range replacement {
+			isOwnPlace := i == j && !strings.Contains(before, "//")
+			isPart := len(word) >= 4 && !isNumber && strings.Contains(other, word) && !slices.Contains(fixedWords, other)
+			if other == word || isPart && (isOwnPlace || !syllables.MatchString(word)) {
+				return word
+			}
 		}
 	}
 	return ""

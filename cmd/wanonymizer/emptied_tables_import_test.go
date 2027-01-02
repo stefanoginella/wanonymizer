@@ -23,6 +23,7 @@ func TestOutputWithEmptiedTablesImportsIntoBothServers(t *testing.T) {
 		{"mysqldump-5.7", []string{"mysql", "mariadb"}},
 		{"mysqldump-8.0", []string{"mysql", "mariadb"}},
 		{"mysqldump-8.4", []string{"mysql", "mariadb"}},
+		{"mysqldump-replace-latin1", []string{"mysql", "mariadb"}},
 		{"mariadb-dump-10.6", []string{"mariadb"}},
 		{"mariadb-dump-10.11", []string{"mariadb"}},
 		{"mariadb-dump-11.8", []string{"mysql", "mariadb"}},

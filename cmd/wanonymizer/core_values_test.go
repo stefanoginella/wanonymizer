@@ -69,6 +69,12 @@ func request(column, value, form string) coreCase {
 // the inner parts of the media data and of the RSS widget are in
 // serialized_values_test.go.
 func coreCases() []coreCase {
+	const feedURL = "https://news.test/feed?token=abc123"
+	feed := php("title", "News", "url", feedURL, "link", "https://news.test/", "items", 10,
+		"error", "A feed could not be found at `"+feedURL+"`. Empty body.")
+	const newFeed = `a:5:\{s:5:"title";s:4:"News";` +
+		`s:3:"url";s:\d+:"https://` + serverName + `/` + smallWord + `\?` + smallWord + `=` + smallWord + `\d{3}";` +
+		`s:4:"link";s:\d+:"https://` + serverName + `/[a-z]*";s:5:"items";i:10;s:5:"error";s:0:"";\}`
 	cases := []coreCase{
 		userField("first_name", "Vlasta", nameWord),
 		userField("last_name", "Odehnal-Nová", nameWord+"-"+nameWord),
@@ -114,9 +120,12 @@ func coreCases() []coreCase {
 		setting("admin_email", "verwaltung@post.test", smallWord+`@example\.com`),
 		setting("new_admin_email", "vorstand@post.test", smallWord+`@example\.com`),
 		setting("mailserver_login", "posteingang", smallWord),
-		setting("widget_rss", string(php(2, php("title", "News", "url", "https://news.test/feed?token=abc123", "link", "https://news.test/", "items", 10))),
-			`a:1:\{i:2;a:4:\{s:5:"title";s:4:"News";s:3:"url";s:\d+:"https://`+serverName+"/"+smallWord+`\?`+smallWord+"="+smallWord+`\d{3}";`+
-				`s:4:"link";s:\d+:"https://`+serverName+`/[a-z]*";s:5:"items";i:10;\}\}`),
+		setting("widget_rss", string(php(2, feed)), `a:1:\{i:2;`+newFeed+`\}`),
+		setting("dashboard_widget_options", string(php("dashboard_recent_comments", php("items", 5), "dashboard_primary", feed)),
+			`a:2:\{s:25:"dashboard_recent_comments";a:1:\{s:5:"items";i:5;\}s:17:"dashboard_primary";`+newFeed+`\}`),
+		setting("connectors_mail_service_made_up_application_password",
+			string(php("username", "vlasta.made-up", "password", "made upxx pass word")),
+			`a:2:\{s:8:"username";s:0:"";s:8:"password";s:0:"";\}`),
 		setting("adminhash", string(php("newemail", "vorstand@post.test")), gone),
 		setting("recovery_keys", string(php("made-up-token", php("hashed_key", "made-up-hash"))), gone),
 		setting("ftp_credentials", string(php("hostname", "ftp.post.test", "username", "vlasta")), gone),
@@ -124,6 +133,7 @@ func coreCases() []coreCase {
 		setting("auto_core_update_failed", string(php("error_data", "/home/vlasta/www")), gone),
 		setting("plugins_delete_result_7", "/home/vlasta/www", gone),
 		setting("made-up-session_paused_extensions", string(php("plugin", "/home/vlasta/www")), gone),
+		setting("recently_edited", string(php(0, "/home/vlasta/www/wp-content/themes/acme/style.css")), gone),
 		setting("_transient_acme_feed", "a cached text of Vlasta", gone),
 		setting("_transient_timeout_acme_feed", "1700000000", gone),
 		setting("_site_transient_community-events-57cf", string(php("ip", "203.0.113.61")), gone),
@@ -214,8 +224,11 @@ func (c coreCase) check(t *testing.T, table *table, id string) {
 	if i < 0 {
 		t.Fatal("the output has no such row")
 	}
-	if got := table.rows[i][c.column].value(t); !regexp.MustCompile("^" + c.form + "$").MatchString(got) {
-		t.Errorf("%q became %q, want the form %s", c.row[c.column], got, c.form)
+	old, got := c.row[c.column], table.rows[i][c.column].value(t)
+	if !regexp.MustCompile("^" + c.form + "$").MatchString(got) {
+		t.Errorf("%q became %q, want the form %s", old, got, c.form)
+	} else if got == old && c.form != nothing { // Some old values already have the wanted form, such as Vlasta.
+		t.Errorf("%q stays, want another value", old)
 	}
 }
 

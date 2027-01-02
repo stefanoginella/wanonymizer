@@ -61,7 +61,7 @@ func TestTextThatIsNoIPAddressBecomesEmpty(t *testing.T) {
 func TestSameIPAddressGetsTheSameReplacementAndAnotherOneDoesNot(t *testing.T) {
 	values := []string{"203.0.113.5", "2001:db8::17", "203.0.113.5", "2001:DB8::17", "2001:db8:0:0:0:0:0:17"}
 	for i := range 2_000 {
-		values = append(values, fmt.Sprintf("198.51.%d.%d", i/256, i%256), fmt.Sprintf("2001:db8:1::%x", i+1))
+		values = append(values, fmt.Sprintf("10.0.%d.%d", i/256, i%256), fmt.Sprintf("2001:db8:1::%x", i+1))
 	}
 
 	got := commentsWith(t, "comment_author_IP", values...)

@@ -38,7 +38,7 @@ type coreTable struct {
 	value   string
 	keys    map[string]change            // by the key, in which a * stands for any text
 	removed []string                     // the keys of the rows that go
-	fields  map[string]map[string]change // by the key, and then by the path
+	fields  map[string]map[string]change // by the key in the same form, and then by the path
 }
 
 var coreTables = []*coreTable{
@@ -113,12 +113,16 @@ var coreTables = []*coreTable{
 			"secret_key": emptied, "recovery_mode_auth_key": emptied, "recovery_mode_auth_salt": emptied,
 			"mailserver_pass": emptied, "connectors_*_api_key": emptied, "wordpress_api_key": emptied,
 			"moderation_keys": emptied, "disallowed_keys": emptied,
+			"dashboard_widget_options": inside, "connectors_*_application_password": inside,
 		},
 		removed: []string{
 			"adminhash", "recovery_keys", "ftp_credentials", "auto_core_update_notified", "auto_core_update_failed",
-			"plugins_delete_result_*", "*_paused_extensions", "_transient_*", "_site_transient_*",
+			"plugins_delete_result_*", "*_paused_extensions", "recently_edited", "_transient_*", "_site_transient_*",
 		},
-		fields: map[string]map[string]change{"widget_rss": {"*.url": address, "*.link": address}},
+		fields: map[string]map[string]change{
+			"widget_rss": feedFields, "dashboard_widget_options": feedFields,
+			"connectors_*_application_password": {"username": emptied, "password": emptied},
+		},
 	},
 	{name: "commentmeta", columns: []string{"meta_id", "comment_id", "meta_key", "meta_value"}, key: "meta_key", value: "meta_value"},
 	{name: "termmeta", columns: []string{"meta_id", "term_id", "meta_key", "meta_value"}, key: "meta_key", value: "meta_value"},
@@ -126,6 +130,10 @@ var coreTables = []*coreTable{
 	{name: "term_taxonomy", columns: []string{"term_taxonomy_id", "term_id", "taxonomy", "description", "parent", "count"}},
 	{name: "term_relationships", columns: []string{"object_id", "term_taxonomy_id", "term_order"}},
 }
+
+// The settings of each feed in the RSS widget, and in the dashboard of a site
+// from before WordPress 3.8. The error can name the address of the feed.
+var feedFields = map[string]change{"*.url": address, "*.link": address, "*.error": emptied}
 
 // The names, texts, and web addresses of an audio or video file. WordPress
 // stores each field that getID3 reads from the file, under the name that
@@ -217,6 +225,16 @@ func (c *coreTable) changeOf(t *testing.T, row map[string]cell, column string) c
 	return stays
 }
 
+// fieldsOf returns what happens inside the value of this key, by the path.
+func (c *coreTable) fieldsOf(key string) map[string]change {
+	for pattern, fields := range c.fields {
+		if fits(pattern, key) {
+			return fields
+		}
+	}
+	return nil
+}
+
 // checkCore fails when a value, a row, or a table of a dump is not changed as
 // the spec says. checkRest compares all else. It returns how many values the
 // output has changed, so that a test cannot pass on a dump without one.
@@ -252,7 +270,7 @@ func checkCore(t *testing.T, dump, copied string) int {
 				name := core.name + "." + column
 				var fields map[string]change
 				if what == inside {
-					fields = core.fields[strings.ToLower(row[core.key].value(t))]
+					fields = core.fieldsOf(row[core.key].value(t))
 				}
 				if core.key != "" {
 					name += " of " + row[core.key].value(t)
@@ -270,11 +288,18 @@ func checkCore(t *testing.T, dump, copied string) int {
 	return changed
 }
 
+const (
+	browserName = `(Edge|Opera|Samsung Internet|Chrome|Firefox|Safari)`
+	systemName  = `(Android|iOS|ChromeOS|Windows|macOS|Linux)`
+)
+
 var (
 	inventedEmail   = regexp.MustCompile(`^[^@\s]+@example\.com$`)
 	inventedAddress = regexp.MustCompile(`^(https?:)?//[a-z]{1,63}\.example\.com(:\d+)?([/?#]|$)`)
 	wholeEmail      = regexp.MustCompile(`^[^@\s]+@[^@\s]+$`)
-	shortBrowser    = regexp.MustCompile(`^((Edge|Opera|Samsung Internet|Chrome|Firefox|Safari)(, |$))?(Android|iOS|ChromeOS|Windows|macOS|Linux)?$`)
+	shortBrowser    = regexp.MustCompile(`^(` + browserName + `|` + systemName + `|` + browserName + `, ` + systemName + `)?$`)
+	// Each text of a common browser or system has one of these words.
+	knownBrowser = regexp.MustCompile(`Firefox|Chrome|Safari|Windows|Mac OS X|CrOS|Linux`)
 
 	inventedIPv4 = netip.MustParsePrefix("240.0.0.0/4")
 	inventedIPv6 = netip.MustParsePrefix("2001:db8::/32")
@@ -331,6 +356,9 @@ func valueError(what change, before, after string) error {
 		if !shortBrowser.MatchString(after) {
 			return wrong("only the name of a browser and of a system")
 		}
+		if after == "" && knownBrowser.MatchString(before) {
+			return wrong("the name of the browser or of its system")
+		}
 		return nil
 	}
 	if after == "" {
@@ -352,9 +380,10 @@ func valueError(what change, before, after string) error {
 	return nil
 }
 
-// insideError says what is wrong with the new form of a serialized value.
+// insideError says what is wrong with the new form of a serialized value. Its
+// lists and objects, and the types of all keys and values, must stay.
 func insideError(before, after string, oneByte bool, fields map[string]change) error {
-	old, err := leavesOf(before, oneByte)
+	old, err := partsOf(before, oneByte)
 	if err != nil {
 		if after != "" {
 			return fmt.Errorf("%.200q cannot be read and became %.200q, want it empty", before, after)
@@ -364,7 +393,7 @@ func insideError(before, after string, oneByte bool, fields map[string]change) e
 	if len(old) == 1 && old[0].path == "" && old[0].kind == 's' {
 		return innerError(old[0].text, after, oneByte, fields)
 	}
-	now, err := leavesOf(after, oneByte)
+	now, err := partsOf(after, oneByte)
 	if err != nil {
 		return fmt.Errorf("the new value cannot be read: %w\n%q", err, after)
 	}
@@ -374,8 +403,9 @@ func insideError(before, after string, oneByte bool, fields map[string]change) e
 	for i, part := range old {
 		what := changeOfField(fields, part.path)
 		switch {
-		case now[i].path != part.path || now[i].kind != part.kind:
-			return fmt.Errorf("the part %s became %s\n%q", part.path, now[i].path, after)
+		case now[i].path != part.path || now[i].keys != part.keys || now[i].kind != part.kind:
+			return fmt.Errorf("the part %s with the types %s%c became %s with %s%c\n%q",
+				part.path, part.keys, part.kind, now[i].path, now[i].keys, now[i].kind, after)
 		case what == stays || part.kind != 's' || part.text == "":
 			if now[i].text != part.text {
 				return fmt.Errorf("the part %s became %q, want %q", part.path, now[i].text, part.text)

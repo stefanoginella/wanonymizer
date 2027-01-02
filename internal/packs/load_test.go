@@ -17,7 +17,7 @@ import (
 	"github.com/stefanoginella/wanonymizer/internal/packs"
 )
 
-// goodPack has each part of the format and each of the eight rules.
+// goodPack has each part of the format and each of the nine rules.
 const goodPack = `format: 1
 name: Made-up plugin
 tables:
@@ -45,6 +45,9 @@ tables:
         feed:
           serialized:
             "*.url": url
+  - table: pages
+    match: [id, title]
+    columns: {id: keep, title: keep, secret: password}
 `
 
 // M-004.AC-01

@@ -5,39 +5,36 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 )
 
 // A jsonReport has the fields that the plan names. Another field is a
-// mistake, because users read this file with a program.
+// mistake, because users read this file with a program. An entry of the six
+// lists has a database only when the dump has two or more of them, and when
+// its table or object belongs to one (D-16).
 type jsonReport struct {
-	Format             int              `json:"format"`
-	Version            string           `json:"version"`
-	Tables             []tableWithRules `json:"tables"`
-	EmptiedTables      []countedName    `json:"emptied_tables"`
-	ColumnsWithoutRule []nameInTable    `json:"columns_without_rule"`
-	KeysWithoutRule    []nameInTable    `json:"keys_without_rule"`
-	NotReadable        []struct {
-		Table  string `json:"table"`
-		Key    string `json:"key"`
-		Values int    `json:"values"`
-	} `json:"not_readable"`
-	Objects []struct {
-		Kind string `json:"kind"`
-		Name string `json:"name"`
-	} `json:"objects"`
-	Warnings []string `json:"warnings"` // without the word warning
+	Format             int                `json:"format"`
+	Version            string             `json:"version"`
+	Tables             []tableWithRules   `json:"tables"`
+	EmptiedTables      []countedName      `json:"emptied_tables"`
+	ColumnsWithoutRule []nameInTable      `json:"columns_without_rule"`
+	KeysWithoutRule    []nameInTable      `json:"keys_without_rule"`
+	NotReadable        []unreadableValues `json:"not_readable"`
+	Objects            []otherObject      `json:"objects"`
+	Warnings           []string           `json:"warnings"` // without the word warning
 }
 
 // The rows of a table are those of the dump, also the removed ones.
 type tableWithRules struct {
-	Name    string     `json:"name"`
-	Rows    int        `json:"rows"`
-	Removed int        `json:"removed"`
-	Columns []usedRule `json:"columns"`
-	Keys    []usedRule `json:"keys"`
+	Database string     `json:"database"`
+	Name     string     `json:"name"`
+	Rows     int        `json:"rows"`
+	Removed  int        `json:"removed"`
+	Columns  []usedRule `json:"columns"`
+	Keys     []usedRule `json:"keys"`
 }
 
 type usedRule struct {
@@ -48,15 +45,34 @@ type usedRule struct {
 }
 
 type countedName struct {
-	Name string `json:"name"`
-	Rows int    `json:"rows"`
+	Database string `json:"database"`
+	Name     string `json:"name"`
+	Rows     int    `json:"rows"`
 }
 
 type nameInTable struct {
-	Table string `json:"table"`
-	Name  string `json:"name"`
-	Rows  int    `json:"rows"` // only for a key
+	Database string `json:"database"`
+	Table    string `json:"table"`
+	Name     string `json:"name"`
+	Rows     int    `json:"rows"` // only for a key
 }
+
+type unreadableValues struct {
+	Database string `json:"database"`
+	Table    string `json:"table"`
+	Key      string `json:"key"`
+	Values   int    `json:"values"`
+}
+
+type otherObject struct {
+	Database string `json:"database"`
+	Kind     string `json:"kind"`
+	Name     string `json:"name"`
+}
+
+// noDatabase finds a field that should be missing. In JSON, a quote in a name
+// has an escape, so no name looks like this.
+var noDatabase = regexp.MustCompile(`"database":\s*(""|null)`)
 
 func readReport(t *testing.T, text string) jsonReport {
 	t.Helper()
@@ -68,6 +84,9 @@ func readReport(t *testing.T, text string) jsonReport {
 	}
 	if report.Format != 1 {
 		t.Errorf("format = %d, want 1", report.Format)
+	}
+	if noDatabase.MatchString(text) {
+		t.Errorf("an entry without a database has the field for it:\n%s", text)
 	}
 	return report
 }
@@ -98,6 +117,12 @@ func textOf(t *testing.T, report jsonReport, dump string) string {
 		}
 	}
 	var changed, kept, emptied, options, keys, rest strings.Builder
+	named := func(database, name string) string {
+		if database != "" {
+			name = database + "." + name
+		}
+		return name
+	}
 	things, order := map[string]int{}, []string(nil)
 	count := func(thing string, n int) {
 		if things[thing] == 0 {
@@ -106,7 +131,7 @@ func textOf(t *testing.T, report jsonReport, dump string) string {
 		things[thing] += n
 	}
 	for _, table := range report.Tables {
-		changes := table.Removed
+		name, changes := named(table.Database, table.Name), table.Removed
 		for _, column := range table.Columns {
 			changes += column.Changed
 		}
@@ -115,34 +140,34 @@ func textOf(t *testing.T, report jsonReport, dump string) string {
 		}
 		switch {
 		case changes == 0:
-			fmt.Fprintf(&kept, "kept by its rules: %s (%s)\n", table.Name, number(table.Rows, "row"))
+			fmt.Fprintf(&kept, "kept by its rules: %s (%s)\n", name, number(table.Rows, "row"))
 		case table.Removed == 0:
-			fmt.Fprintf(&changed, "changed: %s (%s)\n", table.Name, number(table.Rows, "row"))
+			fmt.Fprintf(&changed, "changed: %s (%s)\n", name, number(table.Rows, "row"))
 		default:
-			fmt.Fprintf(&changed, "changed: %s (%s, %d removed)\n", table.Name, number(table.Rows, "row"), table.Removed)
+			fmt.Fprintf(&changed, "changed: %s (%s, %d removed)\n", name, number(table.Rows, "row"), table.Removed)
 		}
 	}
 	for _, table := range report.EmptiedTables {
-		fmt.Fprintf(&emptied, "emptied, no rule: %s (%s removed)\n", table.Name, number(table.Rows, "row"))
+		fmt.Fprintf(&emptied, "emptied, no rule: %s (%s removed)\n", named(table.Database, table.Name), number(table.Rows, "row"))
 	}
 	for _, column := range report.ColumnsWithoutRule {
-		fmt.Fprintf(&emptied, "not changed, no rule: column %s.%s\n", column.Table, column.Name)
+		fmt.Fprintf(&emptied, "not changed, no rule: column %s.%s\n", named(column.Database, column.Table), column.Name)
 		count("column", 1)
 	}
-	label := func(table, name string) string {
+	label := func(database, table, name string) string {
 		if kinds[table] != "options" {
 			name = kinds[table] + " key " + name
 		} else {
 			name = "option " + name
 		}
 		if tables[kinds[table]] > 1 {
-			name += " in " + table
+			name += " in " + named(database, table)
 		}
 		return name
 	}
 	for _, isOption := range []bool{true, false} {
 		for _, key := range report.KeysWithoutRule {
-			name := label(key.Table, key.Name)
+			name := label(key.Database, key.Table, key.Name)
 			switch {
 			case (kinds[key.Table] == "options") != isOption:
 			case isOption:
@@ -158,12 +183,12 @@ func textOf(t *testing.T, report jsonReport, dump string) string {
 		}
 	}
 	for _, object := range report.Objects {
-		fmt.Fprintf(&rest, "not changed: %s %s\n", object.Kind, object.Name)
+		fmt.Fprintf(&rest, "not changed: %s %s\n", object.Kind, named(object.Database, object.Name))
 		count(object.Kind, 1)
 	}
 	values := 0
 	for _, value := range report.NotReadable {
-		fmt.Fprintf(&rest, "emptied, not readable: %s (%s)\n", label(value.Table, value.Key), number(value.Values, "value"))
+		fmt.Fprintf(&rest, "emptied, not readable: %s (%s)\n", label(value.Database, value.Table, value.Key), number(value.Values, "value"))
 		values += value.Values
 	}
 	for _, warning := range report.Warnings {
@@ -192,10 +217,11 @@ func textOf(t *testing.T, report jsonReport, dump string) string {
 // M-004.AC-08
 func TestReportHoldsEachFactOfTheText(t *testing.T) {
 	cases := map[string]string{
-		"core site":  readDump(t, export("mysql-mysqldump")),
-		"old plugin": readDump(t, oldDump("mysqldump-5.7")),
-		"two sites":  readDump(t, oldDump("wp-single-7.1")),
-		"cut dump":   strings.TrimSuffix(smallDump, dumpEnd),
+		"core site":     readDump(t, export("mysql-mysqldump")),
+		"old plugin":    readDump(t, oldDump("mysqldump-5.7")),
+		"two sites":     readDump(t, oldDump("wp-single-7.1")),
+		"two databases": dumpStart + inDatabase("shop", shopSite()) + inDatabase("blog", shopSite()) + dumpEnd,
+		"cut dump":      strings.TrimSuffix(smallDump, dumpEnd),
 	}
 	for name, dump := range cases {
 		t.Run(name, func(t *testing.T) {

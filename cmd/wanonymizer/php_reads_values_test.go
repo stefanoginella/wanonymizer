@@ -73,7 +73,7 @@ func TestPHPReadsEachChangedValue(t *testing.T) {
 				}
 				for _, row := range table.rows {
 					key := row[core.key].value(t)
-					if core.fields[key] == nil {
+					if core.fieldsOf(key) == nil {
 						continue
 					}
 					value := row[core.value].value(t)
