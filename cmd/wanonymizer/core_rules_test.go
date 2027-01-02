@@ -129,19 +129,25 @@ var coreTables = []*coreTable{
 
 // The names, texts, and web addresses of an audio or video file. WordPress
 // stores each field that getID3 reads from the file, under the name that
-// FrameShortLookup in wp-includes/ID3/module.tag.id3v2.php gives it.
+// FrameShortLookup in wp-includes/ID3/module.tag.id3v2.php gives it. Up to
+// WordPress 5.2, the lyrics of an ID3v2.2 tag get unsychronised_lyric there,
+// without an n. Only a plugin adds the name lyrics.
 var (
 	mediaNames = []string{
 		"artist", "band", "conductor", "remixer", "composer", "lyricist", "original_artist", "original_lyricist",
-		"publisher", "encoded_by", "file_owner", "involved_people_list",
+		"featured_artist", "performer_sort_order", "album_artist_sort_order", "composer_sort_order",
+		"publisher", "encoded_by", "file_owner", "involved_people_list", "musician_credits_list",
+		"recording_studio", "internet_radio_station_name", "internet_radio_station_owner",
 	}
 	mediaTexts = []string{
-		"title", "subtitle", "album", "comment", "lyrics", "unsynchronised_lyric", "copyright", "copyright_message",
+		"title", "subtitle", "album", "title_sort_order", "album_sort_order", "original_album", "original_filename",
+		"set_subtitle", "content_group_description", "comment", "lyrics", "unsynchronised_lyric",
+		"unsychronised_lyric", "mood", "recording_dates", "copyright", "copyright_message", "produced_notice",
 		"text", "terms_of_use",
 	}
 	mediaAddresses = []string{
 		"url_artist", "url_file", "url_source", "url_station", "url_payment", "url_publisher", "url_user",
-		"commercial_information",
+		"commercial_information", "linked_information",
 	}
 	imageTexts = []string{"credit", "copyright", "caption", "title", "alt", "keywords"}
 )

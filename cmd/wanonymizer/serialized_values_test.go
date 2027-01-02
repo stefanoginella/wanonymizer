@@ -37,10 +37,15 @@ func soundData(text string) serialized {
 	return php(pairs...)
 }
 
-func postMetaOf(t *testing.T, text string) []string {
+// postMetaOf returns the values in the table postmeta of an output, which must
+// have this number of rows.
+func postMetaOf(t *testing.T, text string, rows int) []string {
 	t.Helper()
 	for _, table := range tablesIn(t, text) {
 		if coreTableOf(table.columns).name == "postmeta" {
+			if len(table.rows) != rows {
+				t.Fatalf("postmeta has %d rows in the output, want %d", len(table.rows), rows)
+			}
 			var values []string
 			for _, row := range table.rows {
 				values = append(values, row["meta_value"].value(t))
@@ -76,6 +81,11 @@ func TestOnlyTheTextsOfPeopleInTheDataOfAMediaFileBecomeEmpty(t *testing.T) {
 		},
 		{"image without a text", imageData("", "", "", "", "", php()), imageData("", "", "", "", "", php())},
 		{"audio file", soundData("Vlasta Odehnal"), soundData("")},
+		{
+			"audio file with lyrics of an old site",
+			php("fileformat", "mp3", "unsychronised_lyric", "Vlasta sings", "year", "2017"),
+			php("fileformat", "mp3", "unsychronised_lyric", "", "year", "2017"),
+		},
 		{"audio file with two artists", php("artist", phpTexts("Vlasta", "Ottokar"), "year", "2026"), php("artist", phpTexts("", ""), "year", "2026")},
 		{
 			"file without a text of a person",
@@ -90,7 +100,7 @@ func TestOnlyTheTextsOfPeopleInTheDataOfAMediaFileBecomeEmpty(t *testing.T) {
 
 	copied, _ := anonymize(t, withUsers(createCore("postmeta", "wp_postmeta"), insertCore("postmeta", "wp_postmeta", rows...)))
 
-	for i, got := range postMetaOf(t, copied) {
+	for i, got := range postMetaOf(t, copied, len(cases)) {
 		if got != string(cases[i].wanted) {
 			t.Errorf("%s: the new value is\n%q\nwant\n%q", cases[i].name, got, cases[i].wanted)
 		}
@@ -125,7 +135,7 @@ func TestLengthOfATextCountsTheBytesInALatin1Table(t *testing.T) {
 
 	copied, _ := anonymize(t, dump)
 
-	if got := postMetaOf(t, copied)[0]; got != inDump(wanted) {
+	if got := postMetaOf(t, copied, 1)[0]; got != inDump(wanted) {
 		t.Errorf("the new value is\n%q\nwant\n%q", got, inDump(wanted))
 	}
 	checkCore(t, dump, copied) // also the widget, in which the new address has another length
