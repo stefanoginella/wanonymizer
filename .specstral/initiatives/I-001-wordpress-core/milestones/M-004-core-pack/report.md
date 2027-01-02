@@ -11,7 +11,7 @@ changelog:
 
 Built: one built-in pack (`packs/wordpress.yaml`) with the rules for the 12 tables of a single site, its loader and counts (`internal/packs`), changes inside PHP-serialized values (`internal/rewrite`), IP addresses, browsers, and passwords (`internal/replace`), whole rows and removed rows in the reader (`internal/dump`), and the report as text and JSON (`internal/report`). `sitecheck` has the check `expected changes` with the list `testsites/core/changes.json`. `make sites` gives zero for both counts on all eight exports, with 240 planted values and 49 open marks (29 for M-005, 20 for M-008).
 
-Open: F-50, a rare form of an address in the name of an option that the report shows. The user decides it in `uat`. Its test is in `.specstral/.local/tmp/`, a folder that git ignores.
+Nothing is open. In `uat`, the user kept F-50 as a known limit: the report shows a rare form of an address in the name of an option. The README names it.
 
 For the next sessions:
 
@@ -40,10 +40,6 @@ For the next sessions:
 - daf889e: `go test -short -count=1 ./cmd/... ./internal/...` → 1 test fails in 2 cases: the pack has no rule for `unsychronised_lyric` (the correction D-13)
 - bbab349: `go test -short -count=1 ./cmd/... ./internal/...`, and for the Docker tests `make sites-test` → 13 tests fail without Docker and 1 with it: the rules of D-14 and D-15, the database in the report (D-16), and planted values without an open mark (F-38) are missing (the amendments D-14 and D-17)
 - bc768d8: `go test -short -count=1 ./cmd/... ./internal/...` → 3 tests fail: a post password keeps its old form (the amendment D-18)
-
-## Blockers
-
-- F-50: the report shows a hardware address in full when it touches a word with no sign between them and its part there has no digit, such as the option `sensorcd:ab:12:ef:ab:cd`. The same is true for some short IPv6 addresses, such as `acme_2a02::abseen`. Fix round 2 brought this in, and nobody knows a plugin that makes such a name. Choices: (a) fix it: in `internal/report/names.go`, a constant for a whole hardware address, used as the first choice in `parts` (tried: the test in `.specstral/.local/tmp/M-004-F-50-glued_hardware_address_test.go.txt` is then green, and usual names stay readable), and the same for a short IPv6 address (not tried); recommended; (b) name it in the README as a known limit.
 
 ## Findings
 
@@ -98,8 +94,10 @@ For the next sessions:
 | F-47 | Low | medium | no | correctness | cmd/wanonymizer/emptied_tables_import_test.go:13 | edge-path: the import test leaves out the old dump `mysqldump-replace-latin1` and does not say why | fixed in bbab349 (both servers import it) |
 | F-48 | Medium | high | no | security | internal/replace/replace.go | sensitive-data-exposure: a post password of only signs, such as `!!!`, stays as it is, because the new rule `password` changes only words and digits | fixed in 463688a and 9c44eed (red: the AC tests of bc768d8), D-18 |
 | F-49 | Medium | high | no | security | packs/wordpress.yaml:596 | sensitive-data-exposure: the pattern `*_children` also fits options of plugins, which then stay with no word in the report | fixed in 9c44eed (red: 2 of 2 cases: the option is not named) |
-| F-50 | Medium | high | no | security | internal/report/names.go:14 | sensitive-data-exposure: a hardware address that touches a word with no sign between them is shown when its part there has no digit, such as `sensorcd:ab:12:ef:ab:cd`. Fix round 2 brought this in | blocker |
-| F-51 | Low | high | no | correctness | internal/report/names.go:50 | edge-path: one option or key name of 62 MB with many short parts needs about 2.8 GB of memory. Only a dump made on purpose has this | listed: by the stop rule, no WordPress column has room for such a name. The README line goes with the decision on F-50 |
+| F-50 | Medium | high | no | security | internal/report/names.go:14 | sensitive-data-exposure: a hardware address that touches a word with no sign between them is shown when its part there has no digit, such as `sensorcd:ab:12:ef:ab:cd`. The same is true for some short IPv6 addresses, such as `acme_2a02::abseen`. Fix round 2 brought this in | accepted: no known plugin makes such a name, WordPress itself does not, and the new dump is not affected. Known limit in the README (e33a1d9) |
+| F-51 | Low | high | no | correctness | internal/report/names.go:50 | edge-path: one option or key name of 62 MB with many short parts needs about 2.8 GB of memory. Only a dump made on purpose has this | listed: by the stop rule, no WordPress column has room for such a name. Known limit in the README (e33a1d9) |
+| F-52 | Low | high | no | spec/intent | README.md:108 | ac-not-met: the report shows an IPv6 or hardware address in full when it has no digit at all, such as `acme_face::cafe`, and the README did not name this case | fixed in bbb3eec: known limit in the README, as for F-50 |
+| F-53 | Low | high | yes | test quality | cmd/wanonymizer/dump_reader_test.go:375 | wrong-result: `TestSevenColumnsOfEachUserAreChangedInEachDump` fails by chance about once in 13,000 runs (calculated), when an invented word equals another word of the same old value. GitHub run 53284854044 had this: `hina@kotori-mail.test` became `kotori@example.com`. It is no leak: in a run with 20 million keys, this word came up 43 times, and about 39 are expected for each word of six letters | listed: very rare, and a change would make the test less strict. Run the failed check again when the message names an invented word like this one |
 
 ## Decisions
 
@@ -115,6 +113,10 @@ For the next sessions:
 - The notices of single files in the source of Go, such as `memmove` for amd64: the release files hold only the main license of Go.
 - The very old option `mods_<theme name>`: WordPress moves it to `theme_mods_*`, and the report names it.
 - A planted value for the audio file as the admin pages store it: F-39, a fact for M-005.
+
+## UAT log
+
+- accepted: 2027-01-02
 
 ## Learnings
 

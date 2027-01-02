@@ -4,7 +4,7 @@ title: core pack
 type: feature
 rigor: strict
 uat: yes
-status: building
+status: done
 spec_hash: f162f9bcfd06f75ee72e7c72305aae9be72fecf5a0c4800858ea3cdf584d4022
 ac_test_commits:
   - f0bd6b81da20c69001c2497e694f037be306df49 11a56557e1b7
