@@ -106,9 +106,10 @@ such as `feed` in `feed_420-555-0142`. A time stays, and so does a date from
 the year 2000 on. A name with an unusual character, such as the `@` of an
 email, is shown as `*` as a whole. Other personal values in a name are still
 shown, such as the name of a person or a shorter number. An IPv6 or hardware
-address can also be shown when it touches a word with no sign between them and
-its part there has no digit, as in `sensorcd:ab:12:ef:ab:cd`. So read the names
-before you give the text to somebody.
+address is also shown when it has no digit at all, such as `face::cafe`. And it
+can be shown when it touches a word with no sign between them and its part there
+has no digit, as in `sensorcd:ab:12:ef:ab:cd`. So read the names before you give
+the text to somebody.
 
 Some dumps have two tables with the same name:
 
