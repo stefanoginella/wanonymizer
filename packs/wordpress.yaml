@@ -27,7 +27,8 @@
 #             whole becomes an invented email.
 #   password  As name, but the new words belong only to this password. The same
 #             word in a name or in another password gets another new word. So
-#             nobody can find a password that is made of public names.
+#             nobody can find a password that is made of public names. A
+#             password of only signs becomes an invented word.
 #   email     The email becomes an invented one at example.com. A value
 #             without an @ is read as words.
 #   url       The web address becomes an invented one under example.com. Any

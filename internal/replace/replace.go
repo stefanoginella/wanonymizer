@@ -65,8 +65,16 @@ func (r *Replacer) Name(value string, limit int) (string, error) {
 // value, also than another password. The words of a name can be known: the live
 // site shows the name, and the copy has the same row. With them, a reader could
 // turn a password back that is made of names.
+//
+// A password of only signs becomes a word, because its signs are the secret.
 func (r *Replacer) Password(value string, limit int) (string, error) {
-	return r.replace(value, form{text: value, password: true}, limit)
+	f := form{text: value, password: true}
+	if value != "" && !f.hasWord() {
+		p := part{kind: word, old: []byte(value[:min(len(value), maxPart)])}
+		p.new = r.source(f.use('t'), value).like(p, shortestWord)
+		f.start, f.text = []part{p}, ""
+	}
+	return r.replace(value, f, limit)
 }
 
 // Email replaces an email address. Text that is none is read as words.

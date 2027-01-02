@@ -222,7 +222,7 @@ The invented values have these forms:
 | Old value | New value |
 |---|---|
 | A name or another text | Invented words, such as `Lehaze Mutava` for `Rose Paris`. Digits become other digits |
-| The password of a post | Invented words and other digits in the same form. The words are only for this password, so nobody can find a password that is made of public names |
+| The password of a post | Invented words and other digits in the same form. The words are only for this password, so nobody can find a password that is made of public names. A password of only signs becomes an invented word |
 | An email, also as a login or as a whole name | An invented address at `example.com` |
 | A web address | An invented address under `example.com`. A login and a password in the address are left out |
 | An IP address | An address in `240.0.0.0/4`, or in `2001:db8::/32` for IPv6. No real computer uses them. Text that is no IP address becomes empty |
@@ -268,7 +268,8 @@ All this stays as it is, also when it holds personal data or a secret:
   address can have the name of a person in it.
 - The comments of the dump. For example, `mysqldump` writes the names of the
   server and the database into the first lines.
-- The port of a web address, and a value that has only signs.
+- The port of a web address, and a value that has only signs, except the
+  password of a post.
 
 ### What is different on the copy
 
