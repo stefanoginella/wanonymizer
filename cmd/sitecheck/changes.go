@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -26,9 +27,21 @@ type expectedChanges struct {
 // An expectedChange names cells, or rows when it has no column. The table has
 // no prefix. Without where, it is for each row.
 type expectedChange struct {
-	Table  string             `json:"table"`
-	Column string             `json:"column"`
-	Where  map[string]pattern `json:"where"`
+	Table  string     `json:"table"`
+	Column string     `json:"column"`
+	Where  conditions `json:"where"`
+}
+
+// The conditions say which text a row has in each of these columns.
+type conditions map[string]pattern
+
+// UnmarshalJSONFrom refuses null, which would look like a missing where. The
+// JSON library reads each other value itself.
+func (*conditions) UnmarshalJSONFrom(in *jsontext.Decoder) error {
+	if in.PeekKind() == jsontext.KindNull {
+		return errors.New("where is null")
+	}
+	return errors.ErrUnsupported
 }
 
 // A pattern fits a text in any letter case. A * in it stands for any text.

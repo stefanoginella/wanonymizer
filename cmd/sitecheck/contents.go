@@ -187,6 +187,11 @@ var (
 	rareInName = regexp.MustCompile(`[^\w.:/\\-]`)
 	// A hash, a long number, or an IP address, when it has a digit.
 	personalInName = regexp.MustCompile(`[0-9A-Fa-f.:]{6,}`)
+	// The same with other signs between its parts, such as 420-555-0142: the
+	// six parts of a hardware address, at least six digits, or the four
+	// numbers of an IPv4 address.
+	partsInName = regexp.MustCompile(`([[:xdigit:]]{2}[-_.:]){5,}[[:xdigit:]]{2}|(\d[-_.:]*){5,}\d|(\d{1,3}[-_.:]){3,}\d{1,3}`)
+	dateInName  = regexp.MustCompile(`^20\d\d[-_]\d\d[-_]\d\d$`)
 )
 
 // shownName returns the name of an option or key as the output can hold it.
@@ -197,6 +202,12 @@ func shownName(name string) string {
 	if rareInName.MatchString(name) {
 		return "*"
 	}
+	name = partsInName.ReplaceAllStringFunc(name, func(part string) string {
+		if dateInName.MatchString(part) {
+			return part
+		}
+		return "*"
+	})
 	return personalInName.ReplaceAllStringFunc(name, func(part string) string {
 		if strings.ContainsAny(part, "0123456789") {
 			return "*"
