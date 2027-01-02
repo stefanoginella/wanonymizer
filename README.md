@@ -23,7 +23,8 @@ file.
 
 There is no release yet. Build the tool with Go 1.21 or newer in the main
 folder of this repository, and run it on a dump. The first build needs the
-internet, because it downloads one library:
+internet, because it downloads one library. When your Go is older than the
+version in `go.mod`, it also downloads that version:
 
 ```sh
 go build -o bin/wanonymizer ./cmd/wanonymizer
@@ -44,7 +45,7 @@ The tool prints on stderr what it did. This repository has a small dump with
 made-up data, with which you can try it:
 
 ```sh
-bin/wanonymizer cmd/wanonymizer/testdata/mysqldump-8.0.sql -o copy.sql
+bin/wanonymizer cmd/wanonymizer/testdata/mysqldump-8.0.sql -o example.sql
 ```
 
 ```text
@@ -89,20 +90,29 @@ The lines start with these words:
 | `not changed` | A view, a trigger, a stored program, or a sequence. The tool never changes one |
 | `emptied, not readable` | A value that should have a fixed form, but PHP cannot read it. The tool cannot look for personal data in it, so the value is empty now |
 | `warning` | What you must know before you use the new dump |
-| `check` | The number of things that you must check: what has no rule, what the tool never changes, and what was not readable |
+| `check` | The number of things that you must check: the columns, options, and keys without a rule, what the tool never changes, and what was not readable. The emptied tables do not count. When there is nothing to check, this line is missing |
 
 Look at each value that a line with `not changed` names. The text never
 shows a value, and neither does an error. But a plugin can put a personal
 value into the name of an option or key. So an IP address, a hash, or a long
-number in such a name is shown as `*`. A name with an unusual character, such
-as the `@` of an email, is shown as `*` as a whole. Other personal values in
-a name are still shown, such as the name of a person. So read the names
-before you give the text to somebody.
+number in such a name is shown as `*`, also with other signs between its
+parts, such as `420-555-0142`. A date from the year 2000 on stays. A name with
+an unusual character, such as the `@` of an email, is shown as `*` as a whole.
+Other personal values in a name are still shown, such as the name of a
+person. So read the names before you give the text to somebody.
 
-In a terminal, the lines with `changed` are green, and the lines that you
-must check are yellow. They come last. An error is red. There are no colors
-when the text goes into a file, when the variable `NO_COLOR` has a value, or
-when the variable `TERM` is `dumb`.
+Some dumps have two tables with the same name:
+
+- A dump of several databases: each name has its database in front, such as
+  `shop.wp_options`. A table before the first `USE` of the dump has none,
+  because the dump does not say its database.
+- A dump that makes the same table again, such as two exports in one file:
+  each of the two tables has its own line.
+
+In a terminal, the lines that start with `changed` are green, and the lines
+that you must check are yellow. They come last. An error is red. There are no
+colors when the text goes into a file, when the variable `NO_COLOR` has a
+value, or when the variable `TERM` is `dumb`.
 
 ### Write the report as JSON
 
@@ -126,6 +136,10 @@ bin/wanonymizer site.sql -o copy.sql --report report.json
 | `objects` | The `kind` and the `name` of each view, trigger, stored program, and sequence |
 | `warnings` | The texts of the warnings |
 
+When the dump has several databases, each entry of the six lists from `tables`
+to `objects` also has the field `database`. The field is missing for a table
+or object without a database, and in the report of any other dump.
+
 Each entry of `columns` and `keys` has the `name`, the `rule`, and the number
 of values that `changed`. An entry of `keys` also has its `rows`. For the
 dump above, this is the entry of the option with the email of the site:
@@ -143,9 +157,17 @@ dump above, this is the entry of the option with the email of the site:
   the rules, such as `keep` and `email`.
 - The `name` in `keys` is that of the rule. So it can be a pattern, such as
   `_transient_*`, which is for several options.
-- In the table `posts`, some rows have other rules: those of people who
-  asked for their data, or for its removal. So the column `post_title` has
-  the rule `keep`, and can still have changed values.
+- The `rows` of a key are those of the old dump, also the removed ones. A key
+  with the rule `remove` always has 0 `changed` values.
+- A value that is not readable also counts as `changed`, because it is empty
+  now.
+- The column with the values of the keys, such as `option_value`, is not in
+  `columns` and not in `columns_without_rule`. Its values are in `keys` and in
+  `keys_without_rule`.
+- A column has only one `rule` here. But in the table `posts`, some rows have
+  other rules: those of people who asked for their data, or for its removal.
+  So the column `post_title` has the rule `keep`, and can still have changed
+  values.
 - An existing report stops the run, as an existing new dump does. `--force`
   replaces both. The report cannot have the name of one of the dumps.
 - Only you can read the report (mode 0600).
@@ -159,6 +181,10 @@ dump above, this is the entry of the option with the email of the site:
 - The dump uses the character set `utf8`, `utf8mb3`, `utf8mb4`, `latin1`,
   `ascii`, or `binary`. It names this set in a line such as
   `SET NAMES utf8mb4`. Another one stops the run.
+- A table can have another character set than the dump. But in a table with
+  `gbk`, `big5`, or a similar set for Chinese, Japanese, or Korean, the tool
+  cannot read some values that PHP has serialized, such as the data of an
+  image with such letters. These values become empty, and the text names them.
 - The SQL modes `ANSI_QUOTES` and `NO_BACKSLASH_ESCAPES` stop the run. So
   does a mode that includes one of them, such as `ANSI`, and a mode that the
   tool does not know.
@@ -182,11 +208,11 @@ these values change:
 | `users` | `user_login`, `user_nicename`, `display_name`, `user_email`, `user_url` | `user_pass`, `user_activation_key` | |
 | `usermeta` | `first_name`, `last_name`, `nickname`, `description` | The name at WordPress.org (`wporg_favorites`), and the names at old messengers: `aim`, `icq`, `jabber`, `msn`, `yim` | `session_tokens`, `_application_passwords`, `_new_email`, `community-events-location` |
 | `comments` | The name, the email, the website, and the IP address of the commenter. The browser gets a short form | | |
-| `posts` | `post_password` | | |
+| `posts` | The password of a post (`post_password`) | | |
 | `posts`, when a person asked for their data or for its removal | The email in `post_title` | `post_password`, `post_content` | |
 | `postmeta` | | In `_wp_attachment_metadata`: the texts that a photographer wrote into an image, and the names, texts, and web addresses in an audio or video file | `_export_*` |
 | `links` | `link_name`, `link_description`, `link_url`, `link_image`, `link_rss` | `link_notes` | |
-| `options` | `admin_email`, `new_admin_email`, `mailserver_login`, the web addresses in `widget_rss` | The keys and salts of WordPress, `mailserver_pass`, `connectors_*_api_key`, `wordpress_api_key`, `moderation_keys`, `disallowed_keys` | `adminhash`, `recovery_keys`, `ftp_credentials`, `auto_core_update_notified`, `auto_core_update_failed`, `plugins_delete_result_*`, `*_paused_extensions`, and all transients |
+| `options` | `admin_email`, `new_admin_email`, `mailserver_login`, and the web addresses in the RSS widget (`widget_rss`) and in the feeds of an old dashboard (`dashboard_widget_options`) | The keys and salts of WordPress, `mailserver_pass`, `connectors_*_api_key`, the username and the password in `connectors_*_application_password`, `wordpress_api_key`, `moderation_keys`, `disallowed_keys`, and the error texts in `widget_rss` and `dashboard_widget_options` | `adminhash`, `recovery_keys`, `ftp_credentials`, `auto_core_update_notified`, `auto_core_update_failed`, `plugins_delete_result_*`, `*_paused_extensions`, `recently_edited`, and all transients |
 
 An empty value stays empty. [packs/wordpress.yaml](packs/wordpress.yaml) has
 the complete list, also of the values that stay.
@@ -196,19 +222,21 @@ The invented values have these forms:
 | Old value | New value |
 |---|---|
 | A name or another text | Invented words, such as `Lehaze Mutava` for `Rose Paris`. Digits become other digits |
+| The password of a post | Invented words and other digits in the same form. The words are only for this password, so nobody can find a password that is made of public names |
 | An email, also as a login or as a whole name | An invented address at `example.com` |
 | A web address | An invented address under `example.com`. A login and a password in the address are left out |
 | An IP address | An address in `240.0.0.0/4`, or in `2001:db8::/32` for IPv6. No real computer uses them. Text that is no IP address becomes empty |
 | The browser of a commenter | Its name and its system, such as `Firefox, Linux`. When the tool knows only one of the two, only this one stays. When it knows none, the value becomes empty |
 
-In one run, the same word becomes the same invented word in all tables. So
-the first name of a person still fits the display name. Only the end of a
-word can differ, when two values would become equal or when a value is too
-long for its column. A server name has its own word. Two different values
-never get the same replacement, except the short forms of browsers. But
-values that differ only in letter case can become equal. The next run
-invents other words. Where a web address is expected, other text, such as a
-`mailto:` or `ftp:` address, becomes invented words.
+In one run, the same word becomes the same invented word in all tables,
+except in the password of a post. So the first name of a person still fits
+the display name. Only the end of a word can differ, when two values would
+become equal or when a value is too long for its column. A server name has
+its own word. Two different values never get the same replacement, except the
+short forms of browsers. But values that differ only in letter case can
+become equal. The next run invents other words. Where a web address is
+expected, other text, such as a `mailto:` or `ftp:` address, becomes invented
+words.
 
 ### What can still stay
 
@@ -229,6 +257,15 @@ All this stays as it is, also when it holds personal data or a secret:
 - Views, triggers, and stored programs.
 - The address and the title of the site, the settings of WordPress, and the
   ID, the role, and the date of registration of each user.
+- The settings of each theme (the options `theme_mods_*`). They can hold any
+  text, such as a phone number in the header of the site.
+- The previews of pages of other sites that WordPress keeps for a post (the
+  keys `_oembed_*`), for example of a video or of a message with the name of
+  its author.
+- Web addresses of other sites: in texts and menus, in the lists of the sites
+  that a post has told or will tell about a link (the columns `pinged` and
+  `to_ping`), and the source of an image (the key `_source_url`). Such an
+  address can have the name of a person in it.
 - The comments of the dump. For example, `mysqldump` writes the names of the
   server and the database into the first lines.
 - The port of a web address, and a value that has only signs.
@@ -236,12 +273,20 @@ All this stays as it is, also when it holds personal data or a secret:
 ### What is different on the copy
 
 - Nobody is logged in, and no old password works. This is also true for
-  application passwords. The IDs of the users stay, so you can set a new
-  password with WP-CLI, such as
-  `wp user update 1 --user_pass=<new password> --skip-email`.
+  application passwords. The logins are invented too: `wp user list` of WP-CLI
+  shows the new ones. The IDs of the users stay, so you can set a new
+  password, such as `wp user update 1 --user_pass=<new password> --skip-email`.
+- The site still has its old address. When the copy runs at another one,
+  change the address with WP-CLI:
+
+  ```sh
+  wp search-replace https://old-address.example http://localhost:8080 --skip-columns=guid
+  ```
+
 - A post with a password stays protected, but it has another password.
 - These connections need their keys or passwords again: the AI services,
-  Akismet, and the mail server from which WordPress reads new posts.
+  Akismet, the mail server from which WordPress reads new posts, and each
+  service of a plugin that has its login in a `connectors_*` option.
 - The lists of blocked words, emails, and IP addresses for comments are
   empty.
 - A change of an email that waits for its confirmation is gone.
@@ -255,7 +300,12 @@ All this stays as it is, also when it holds personal data or a secret:
 The tool stops at each statement that it does not know, and when a dump is
 damaged or ends inside a statement. It also stops in these cases:
 
-- A row has a wrong number of values, or does not name its key.
+- A row has a wrong number of values.
+- A row does not name its key. The reason is then an `INSERT` with a list of
+  columns that leaves out `meta_key`, `option_name`, or `post_type`. Without
+  this column, the tool does not know which rule a value has.
+- The dump has too many different names of options and keys without a rule.
+  The limit is about 700,000 short names.
 - A row in a table with rules has more than 64 MB, or a statement has more
   than 16 MB. An `INSERT` can be longer.
 - A column is too short for a replacement.
@@ -264,8 +314,12 @@ The error names the reason, and the line in the dump where it can, but never
 a value of the dump. A stopped run leaves no new file.
 
 The tool needs at most 1 GB of memory for a dump of 1 GB with one million
-users and one million comments of other people. It can need more when a dump
-has many millions of different names, emails, and addresses.
+users and one million comments of other people. It can need more in these
+cases:
+
+- The dump has many millions of different names, emails, and addresses.
+- The dump has very many tables. For example, a network of about 4,000 sites
+  or more can need several GB with `--report`.
 
 The tool cannot read these dumps yet:
 

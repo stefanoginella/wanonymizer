@@ -78,7 +78,7 @@ show an old result.
 
 ```text
 changed.sql
-planted values found in the unchanged export: 230 of 230
+planted values found in the unchanged export: 240 of 240
 planted values that stay: 1
 open values that stay: 48
 failed checks: 2
@@ -316,7 +316,11 @@ image with only two colors, and the sound is silent, so the largest file has
 - `logo@2x.png`: 96 x 96 pixels, without a text inside.
 - `Tobiasz-Wroblowicz.jpg`: 400 x 300 pixels, with the texts of a
   photographer: the title, the caption, the credit, the copyright, and the
-  keywords (IPTC), and an alternative text (XMP).
+  keywords (IPTC), and an alternative text (XMP). The title and the caption in
+  the file have one more text than those of the post: `media.file_title` and
+  `media.file_caption`. Why: the title and the caption of a post stay until
+  `M-005`. So only these two values show that wanonymizer empties the title
+  and the caption in `_wp_attachment_metadata`.
 - `harbour-talk.mp3`: one second of silence. Its ID3 tag has each field that
   WordPress stores and that can hold a name, a text, or a web address.
 
@@ -331,13 +335,20 @@ tag has other names, such as `TPE1`. The list `$fields` in `fill/media.php`
 holds both names for each field. They come from the function
 `FrameNameShortLookup` of WordPress, in
 `wp-includes/ID3/module.tag.id3v2.php`. For a new field, add a line to
-`$fields`, an entry to `planted.json`, and a rule to
-`packs/wordpress.yaml`.
+`$fields`, an entry to `planted.json`, a rule to `packs/wordpress.yaml`, and
+the name of the field to one of the lists `mediaNames`, `mediaTexts`, and
+`mediaAddresses` in `cmd/wanonymizer/core_rules_test.go`.
 
-One field is not in `$fields`: WordPress 7.2 never stores `lyrics` from a
-file. It stores this field only when a plugin adds it to the form in which a
-person edits an audio file. So `fill/media.php` adds it there, with the
-filter `wp_get_attachment_id3_keys`, and then saves the form.
+Two fields are not in the list of the ID3 tag, because WordPress 7.2 never
+stores them from a file:
+
+- `lyrics`: WordPress stores this field only when a plugin adds it to the form
+  in which a person edits an audio file.
+- `unsychronised_lyric`, without the first `n`: WordPress up to 5.2 stored the
+  lyrics of an old tag under this wrong name.
+
+So `fill/media.php` adds both to this form, with the filter
+`wp_get_attachment_id3_keys`, and then saves the form.
 
 ### What a site folder needs
 
@@ -433,7 +444,17 @@ confirm an email. So such a hash is a planted value of its own:
 
 A test compares both hashes with their values.
 
-One more hash is only in the places of two planted values. When a plugin
+Three more hashes are only in the places of planted values. WordPress stores
+a copy of each feed in an option, and the name of this option ends with the MD5
+of the address of the feed. `fill/settings.php` holds these addresses. When the
+token of one of them changes, put the result of this command into the places
+of `setting.rss_link` or `setting.dashboard_feed.link`:
+
+```sh
+printf '%s' 'https://news.example.net/feed?token=<token>' | openssl md5
+```
+
+The third one is in the places of two planted values. When a plugin
 stops an admin page with an error, WordPress stores the error in an option.
 The name of this option starts with the SHA-1 of a random text.
 `fill/forms.php` uses the fixed text `made-up-session` there, so that each
@@ -463,17 +484,13 @@ places needs:
   number in a text, or an email in a setting of an unknown plugin.
 
 The milestone that removes a value also removes its mark. From then on,
-the run is red when the value stays. The mark is in one of two files:
+the run is red when the value stays.
 
 - For a value of `planted.json`, delete the line `open` there.
-- The marks of the recorded secrets come from
-  `testsites/core/record/secrets.php`, where `null` stands for no mark. Now
-  each of them is `null`, because a rule covers each of these secrets. When
-  a new secret has no rule yet, write its milestone there, such as
-  `'M-008'`. To remove the mark later, write `null` in its place, and run
-  `make sites-build`. When you only delete the line in
-  `secrets-<build>.json`, the next build writes it again. Then a secret that
-  stays does not make the run red.
+- The recorded secrets have no marks, because a rule covers each of them. When
+  a new secret has no rule yet, `testsites/core/record/secrets.php` must write
+  the field `open` for it. Do not write it into `secrets-<build>.json`,
+  because the next build replaces this file.
 
 ### Harmless values
 
@@ -524,7 +541,7 @@ has two lists. This is a part of it:
   unchanged export. A `*` stands for any text, and letter case makes no
   difference. A `NULL` fits no text, not even `*`. When `where` has several
   columns, each of them must fit. Without `where`, the entry is for each
-  row.
+  row. An empty `where`, or `null` in its place, is a mistake.
 
 The list says what can change, and not what must change: a value that stays
 by mistake is found by the planted values. Write an entry by hand from what
@@ -535,7 +552,8 @@ the list with the changes that the specification names.
 A line about this check shows the table, the column, the name of the option
 or key, the number of cells or rows, and the ID of the first one, but never a
 value. In the name of an option or key, an IP address, a hash, and a long
-number are shown as `*`. A missing row and a new row look like this:
+number are shown as `*`, also with other signs between their parts. A missing
+row and a new row look like this:
 
 ```text
 failed: expected changes: postmeta (contact_plain): missing rows: 1, first ID: 18
@@ -721,7 +739,10 @@ Dependabot does not propose the image of WP-CLI in
    | `*_paused_extensions` | `wp-includes/class-wp-recovery-mode.php`, `wp-includes/class-wp-paused-extensions-storage.php` |
    | `plugins_delete_result_*` | `wp-admin/plugins.php`, `wp-admin/includes/plugin.php` |
    | `_transient_dirsize_cache` | `wp-includes/functions.php` |
-   | `widget_text`, `widget_block`, `widget_rss` | `wp-includes/class-wp-widget.php`, `wp-includes/widgets/` |
+   | `widget_text`, `widget_block`, `widget_rss` | `wp-includes/class-wp-widget.php`, `wp-includes/widgets/`, `wp-includes/widgets.php` |
+   | `dashboard_widget_options` | `wp-includes/widgets.php` |
+   | `connectors_*_application_password` | `wp-includes/connectors.php`, `wp-includes/class-wp-connector-registry.php` |
+   | `recently_edited` | `wp-admin/includes/misc.php` |
    | `cron` | `wp-includes/cron.php` |
    | `footnotes` | `wp-includes/blocks.php` |
    | the menu as blocks | `wp-includes/class-wp-classic-to-block-menu-converter.php` |
@@ -736,6 +757,8 @@ Dependabot does not propose the image of WP-CLI in
      src/wp-includes/class-wp-recovery-mode-key-service.php \
      src/wp-includes/class-wp-classic-to-block-menu-converter.php \
      src/wp-includes/class-wp-widget.php src/wp-includes/widgets \
+     src/wp-includes/widgets.php src/wp-includes/connectors.php \
+     src/wp-includes/class-wp-connector-registry.php \
      src/wp-includes/user.php src/wp-includes/comment.php \
      src/wp-includes/media.php src/wp-includes/cron.php \
      src/wp-includes/blocks.php src/wp-admin/includes/image.php \
@@ -794,6 +817,9 @@ Dependabot does not propose the image of WP-CLI in
    - Else: give the place the rule `keep`, name it in the commit message,
      and say why it needs no value. Without a rule, wanonymizer names a
      column, an option, or a key as unknown in each run.
+   - A new comment type or post type in `names.txt` needs no rule of its own,
+     because the rules are for columns and keys. Only look if its rows hold
+     personal data in a column with the rule `keep`.
 
    The comment at the start of `packs/wordpress.yaml` describes the rules.
    Put a new column of an old table into the list `columns` there, but not
