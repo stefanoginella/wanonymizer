@@ -33,11 +33,11 @@ function user_secret( $name, $value, $user_id, $column ) {
 }
 
 function admin_meta_secret( $name, $value, $key ) {
-	return secret( $name, $value, 'M-004', 'usermeta', 'meta_value', array( 'user_id' => '1', 'meta_key' => $key ) );
+	return secret( $name, $value, null, 'usermeta', 'meta_value', array( 'user_id' => '1', 'meta_key' => $key ) );
 }
 
 function option_secret( $name, $value, $option ) {
-	return secret( $name, $value, 'M-004', 'options', 'option_value', array( 'option_name' => $option ) );
+	return secret( $name, $value, null, 'options', 'option_value', array( 'option_name' => $option ) );
 }
 
 $list = array();
@@ -72,7 +72,7 @@ foreach ( array( 'auth', 'secure_auth', 'logged_in', 'nonce' ) as $scheme ) {
 foreach ( array( 'export' => 'export_personal_data', 'erase' => 'remove_personal_data' ) as $request => $action ) {
 	$post   = must( get_page_by_path( $action, OBJECT, 'user_request' ) );
 	$where  = array( 'post_type' => 'user_request', 'post_name' => $action );
-	$list[] = secret( "request_key.$request", $post->post_password, 'M-004', 'posts', 'post_password', $where );
+	$list[] = secret( "request_key.$request", $post->post_password, null, 'posts', 'post_password', $where );
 }
 
 echo wp_json_encode( array( 'values' => $list ), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR ), "\n";

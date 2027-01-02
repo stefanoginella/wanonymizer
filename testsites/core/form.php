@@ -4,8 +4,8 @@
  */
 
 /**
- * Returns the address of the form that has this field, and the fields that
- * a browser sends when nobody changes them.
+ * Returns the address of the form that has this field, the fields that a
+ * browser sends when nobody changes them, and the method.
  */
 function read_form( $html, $field ) {
 	$page = new DOMDocument();
@@ -38,5 +38,5 @@ function read_form( $html, $field ) {
 		$pairs[] = rawurlencode( $owner->getAttribute( 'name' ) ) . '=' . rawurlencode( $value );
 	}
 	parse_str( implode( '&', $pairs ), $fields );
-	return array( $form->getAttribute( 'action' ), $fields );
+	return array( $form->getAttribute( 'action' ), $fields, strtoupper( $form->getAttribute( 'method' ) ?: 'get' ) );
 }

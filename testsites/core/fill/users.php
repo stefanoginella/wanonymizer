@@ -6,6 +6,12 @@
 
 require __DIR__ . '/common.php';
 
+// Old versions of WordPress had fields for the names of a user at these
+// services. A plugin can add such fields like this, and WordPress then stores
+// them with the user.
+const MESSENGERS = array( 'aim', 'icq', 'jabber', 'msn', 'yim' );
+add_filter( 'user_contactmethods', fn( $methods ) => $methods + array_combine( MESSENGERS, MESSENGERS ) );
+
 foreach ( PERSONS as $person ) {
 	$first = planted( "user.$person.first_name" );
 	$last  = planted( "user.$person.last_name" );
@@ -26,6 +32,9 @@ foreach ( PERSONS as $person ) {
 		'role'         => array_key_first( $role ),
 	);
 	if ( 'admin' === $person ) {
+		foreach ( MESSENGERS as $service ) {
+			$user[ $service ] = planted( "user.admin.messenger.$service" );
+		}
 		must( wp_update_user( wp_slash( array( 'ID' => 1 ) + $user ) ) );
 		continue;
 	}

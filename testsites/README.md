@@ -279,7 +279,43 @@ written by hand:
   to sites that no longer exist, so they are no real secrets.
 - `names.txt`: the names of all tables, columns, options, meta keys,
   comment types, and post types of the site.
-- `uploads/`: the images of the site.
+- `uploads/`: the images and the sound file of the site. See
+  [The media files](#the-media-files).
+
+### The media files
+
+`fill/media.php` makes each media file itself when the site is built. So no
+file comes from a camera, a person, or another website, and the planted and
+harmless values inside the files come from the two lists. PHP draws each
+image with only two colors, and the sound is silent, so the largest file has
+12 KB:
+
+- `beach.jpg`: 1200 x 1200 pixels, with the data that a camera writes
+  (EXIF). These are harmless values: the camera, the time, and the exposure.
+- `logo@2x.png`: 96 x 96 pixels, without a text inside.
+- `Tobiasz-Wroblowicz.jpg`: 400 x 300 pixels, with the texts of a
+  photographer: the title, the caption, the credit, the copyright, and the
+  keywords (IPTC), and an alternative text (XMP).
+- `harbour-talk.mp3`: one second of silence. Its ID3 tag has each field that
+  WordPress stores and that can hold a name, a text, or a web address.
+
+WordPress makes the smaller images, such as `beach-150x150.jpg`. In the
+database, the sound file is the post 5, and the three images are the posts
+11 to 13. All texts and technical data of a file are in its
+`_wp_attachment_metadata`.
+
+The planted values of the sound file have the name `media.audio.` and then
+the name of the field in the database, such as `media.audio.artist`. An ID3
+tag has other names, such as `TPE1`. The list `$fields` in `fill/media.php`
+holds both names for each field. They come from the function
+`FrameNameShortLookup` of WordPress, in
+`wp-includes/ID3/module.tag.id3v2.php`. For a new field, add a line to
+`$fields` and an entry to `planted.json`.
+
+One field is not in `$fields`: WordPress 7.2 never stores `lyrics` from a
+file. It stores this field only when a plugin adds it to the form in which a
+person edits an audio file. So `fill/media.php` adds it there, with the
+filter `wp_get_attachment_id3_keys`, and then saves the form.
 
 ### What a site folder needs
 
@@ -460,7 +496,7 @@ list holds no value, the check is `not measured`.
 
 The lists name users, posts, comments, terms, and one link by their IDs,
 so the IDs of the old ones must stay the same. Add a new user, comment,
-term, or link after the others. Give a new post a free ID below 10: 5 to 9
+term, or link after the others. Give a new post a free ID below 10: 6 to 9
 are free now. Why: after a higher ID, WordPress would give other IDs to the
 posts that follow.
 
@@ -573,7 +609,7 @@ Dependabot does not propose the image of WP-CLI in
    | `_new_email` | `wp-includes/user.php` |
    | `adminhash` | `wp-admin/includes/misc.php` |
    | `community-events-location`, and the stored events | `wp-admin/includes/class-wp-community-events.php` |
-   | `_wp_attachment_metadata` | `wp-admin/includes/image.php`, `wp-includes/media.php` |
+   | `_wp_attachment_metadata` | `wp-admin/includes/image.php`, `wp-admin/includes/media.php`, `wp-includes/media.php`, `wp-includes/ID3/module.tag.id3v2.php` |
    | `_export_data_raw` | `wp-admin/includes/privacy-tools.php`, and `user.php`, `comment.php`, and `media.php` in `wp-includes/` |
    | `ftp_credentials` | `wp-admin/includes/file.php` |
    | `widget_text`, `widget_block`, `widget_rss` | `wp-includes/class-wp-widget.php`, `wp-includes/widgets/` |
@@ -594,6 +630,7 @@ Dependabot does not propose the image of WP-CLI in
      src/wp-includes/user.php src/wp-includes/comment.php \
      src/wp-includes/media.php src/wp-includes/cron.php \
      src/wp-includes/blocks.php src/wp-admin/includes/image.php \
+     src/wp-admin/includes/media.php src/wp-includes/ID3/module.tag.id3v2.php \
      src/wp-admin/includes/misc.php src/wp-admin/includes/file.php \
      src/wp-admin/includes/privacy-tools.php \
      src/wp-admin/includes/class-wp-community-events.php

@@ -1,7 +1,7 @@
 <?php
 /**
- * The settings, the widgets, a scheduled task, and the secrets that are
- * settings.
+ * The settings, the widgets, a scheduled task, the secrets that are settings,
+ * and a failed update.
  */
 
 require __DIR__ . '/common.php';
@@ -63,7 +63,7 @@ $widgets = array(
 		'items' => 10,
 	),
 );
-answer_requests( '<rss version="2.0"><channel><title>News</title><link>https://news.example.net/</link><description>All news</description></channel></rss>', 'application/rss+xml' );
+answer_requests( sprintf( '<rss version="2.0"><channel><title>News</title><link>%s</link><description>All news</description></channel></rss>', planted( 'setting.rss_link' ) ), 'application/rss+xml' );
 foreach ( $widgets as $type => $settings ) {
 	rest_post(
 		1,
@@ -95,6 +95,13 @@ update_option( 'connectors_ai_google_api_key', planted( 'secret.ai.google' ) );
 update_option( 'connectors_ai_openai_api_key', planted( 'secret.ai.openai' ) );
 update_option( 'wordpress_api_key', planted( 'secret.akismet' ) ); // Akismet
 
+// The first one is for a plugin that asks for a salt of its own, and the
+// others are for the recovery mode. WordPress makes a key only when it is
+// missing, so it keeps these.
+update_option( 'secret_key', planted( 'secret.key' ) );
+update_option( 'recovery_mode_auth_key', planted( 'secret.recovery_mode.key' ) );
+update_option( 'recovery_mode_auth_salt', planted( 'secret.recovery_mode.salt' ) );
+
 // WordPress makes a key and a salt when something asks for them.
 foreach ( array( 'auth', 'secure_auth', 'logged_in', 'nonce' ) as $scheme ) {
 	wp_salt( $scheme );
@@ -103,3 +110,18 @@ foreach ( array( 'auth', 'secure_auth', 'logged_in', 'nonce' ) as $scheme ) {
 // WordPress sends this key to the administrator after a fatal PHP error.
 $recovery = new WP_Recovery_Mode_Key_Service();
 $recovery->generate_and_store_recovery_mode_key( $recovery->generate_recovery_mode_token() );
+
+// An update of WordPress that could not write a file. WordPress stores the
+// error, and the email that it wrote to. The function is protected, and a real
+// update would need the internet.
+require_once ABSPATH . 'wp-admin/includes/admin.php';
+require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+$update = array(
+	'item'   => (object) array(
+		'response' => 'autoupdate',
+		'version'  => '7.2.9',
+		'current'  => '7.2.9',
+	),
+	'result' => new WP_Error( 'copy_failed_copy_dir', 'Could not copy file.', planted( 'error.update.path' ) . '/wp-admin/about.php' ),
+);
+( new ReflectionMethod( 'WP_Automatic_Updater', 'after_core_update' ) )->invoke( new WP_Automatic_Updater(), (object) $update );

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds the core test site from nothing, three times: on MySQL, on
 # MariaDB, and on MariaDB with latin1 tables. When all three are complete,
-# it replaces these files of its folder: the exports, the images, the
+# it replaces these files of its folder: the exports, the media files, the
 # secrets of each build, and the names. It needs Docker, and the network
 # only when an image is not on this computer yet. At the end, also after an
 # error, it removes its containers, networks, volumes, and temporary files.
@@ -82,13 +82,14 @@ record_site() {
 		fail "the database of $1 has other names than the first build"
 }
 
-# media.php draws the images, so they are the same in each build.
-save_images() {
-	mkdir -p "$work/images/$1/2026"
+# media.php makes the images and the sound file, so they are the same in
+# each build.
+save_media() {
+	mkdir -p "$work/media/$1/2026"
 	compose cp wp-cli:/var/www/html/wp-content/uploads/2026/11 \
-		"$work/images/$1/2026"
-	diff -r "$work/images/mysql" "$work/images/$1" >&2 ||
-		fail "the images of $1 are not those of the first build"
+		"$work/media/$1/2026"
+	diff -r "$work/media/mysql" "$work/media/$1" >&2 ||
+		fail "the media files of $1 are not those of the first build"
 }
 
 # server_dump <program> [option]... runs a program of the database server.
@@ -169,7 +170,7 @@ build_site() {
 	install_wordpress
 	fill_site
 	record_site "$1"
-	save_images "$1"
+	save_media "$1"
 	make_exports "$1"
 	print_versions "$1"
 }
@@ -178,7 +179,7 @@ build_site() {
 # same disk, so this only gives them other names. Ctrl-C has to wait.
 replace_files() {
 	trap '' HUP INT TERM
-	mv "$work/images/mysql" "$new/uploads"
+	mv "$work/media/mysql" "$new/uploads"
 	replaced=$(ls "$new")
 	for file in $replaced; do
 		[ ! -e "$file" ] || mv "$file" "$old"

@@ -113,7 +113,7 @@ sites-test:
 		./cmd/sitecheck ./cmd/wanonymizer
 
 # sites-build builds the test site from nothing and replaces its files:
-# the exports, the images, the secrets of each build, and the names. It
+# the exports, the media files, the secrets of each build, and the names. It
 # needs Docker, and the network only when an image is not on this computer
 # yet. Run it when the site or a version changes.
 sites-build:

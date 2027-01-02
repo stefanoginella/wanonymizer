@@ -98,6 +98,7 @@ comment type: pingback
 comment type: reaction
 commentmeta: _wp_trash_meta_status
 commentmeta: _wp_trash_meta_time
+option: *_paused_extensions
 option: WPLANG
 option: _site_transient_community-events-*
 option: _site_transient_feed_*
@@ -111,8 +112,11 @@ option: _site_transient_timeout_wp_theme_files_patterns-*
 option: _site_transient_update_core
 option: _site_transient_update_plugins
 option: _site_transient_update_themes
+option: _site_transient_wp_plugin_dependencies_plugin_data
 option: _site_transient_wp_theme_files_patterns-*
+option: _transient_dirsize_cache
 option: _transient_settings_errors
+option: _transient_timeout_dirsize_cache
 option: _transient_timeout_settings_errors
 option: _transient_wp_core_block_css_files
 option: _transient_wp_styles_for_blocks
@@ -122,6 +126,8 @@ option: admin_email_lifespan
 option: adminhash
 option: auth_key
 option: auth_salt
+option: auto_core_update_failed
+option: auto_core_update_notified
 option: auto_plugin_theme_update_emails
 option: auto_update_core_dev
 option: auto_update_core_major
@@ -195,14 +201,19 @@ option: page_on_front
 option: permalink_structure
 option: phone_format
 option: ping_sites
+option: plugins_delete_result_1
 option: posts_per_page
 option: posts_per_rss
+option: recently_activated
 option: recently_edited
 option: recovery_keys
+option: recovery_mode_auth_key
+option: recovery_mode_auth_salt
 option: require_name_email
 option: rewrite_rules
 option: rss_use_excerpt
 option: sales_report
+option: secret_key
 option: secure_auth_key
 option: secure_auth_salt
 option: show_avatars
@@ -271,6 +282,8 @@ post type: wp_font_family
 post type: wp_global_styles
 post type: wp_navigation
 post type: wp_template_part
+postmeta: _edit_last
+postmeta: _edit_lock
 postmeta: _encloseme
 postmeta: _export_data_raw
 postmeta: _menu_item_classes
@@ -310,14 +323,18 @@ table: users
 usermeta: _application_passwords
 usermeta: _new_email
 usermeta: admin_color
+usermeta: aim
 usermeta: comment_shortcuts
 usermeta: community-events-location
 usermeta: description
 usermeta: dismissed_wp_pointers
 usermeta: first_name
+usermeta: icq
 usermeta: infinite_scrolling
+usermeta: jabber
 usermeta: last_name
 usermeta: locale
+usermeta: msn
 usermeta: nickname
 usermeta: rich_editing
 usermeta: session_tokens
@@ -327,3 +344,5 @@ usermeta: syntax_highlighting
 usermeta: use_ssl
 usermeta: wp_capabilities
 usermeta: wp_user_level
+usermeta: wporg_favorites
+usermeta: yim

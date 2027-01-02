@@ -241,6 +241,21 @@
       "place": { "table": "postmeta", "column": "meta_value", "where": { "post_id": "12", "meta_key": "_wp_attachment_metadata" } }
     },
     {
+      "name": "media.audio.genre",
+      "value": "Speech",
+      "place": { "table": "postmeta", "column": "meta_value", "where": { "post_id": "5", "meta_key": "_wp_attachment_metadata" } }
+    },
+    {
+      "name": "media.audio.bitrate",
+      "value": "s:7:\"bitrate\";i:32000;",
+      "place": { "table": "postmeta", "column": "meta_value", "where": { "post_id": "5", "meta_key": "_wp_attachment_metadata" } }
+    },
+    {
+      "name": "media.audio.length",
+      "value": "s:6:\"length\";i:1;s:16:\"length_formatted\";s:4:\"0:01\";",
+      "place": { "table": "postmeta", "column": "meta_value", "where": { "post_id": "5", "meta_key": "_wp_attachment_metadata" } }
+    },
+    {
       "name": "block.image",
       "value": "<!-- wp:image {\"id\":11,",
       "place": { "table": "posts", "column": "post_content", "where": { "ID": "18" } }

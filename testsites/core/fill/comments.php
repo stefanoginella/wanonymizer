@@ -106,3 +106,4 @@ update_option(
 	'disallowed_keys',
 	implode( "\n", array( 'casino', planted( 'setting.blocked_email' ), planted( 'setting.blocked_ip' ) ) )
 );
+update_option( 'moderation_keys', "lottery\n" . planted( 'setting.moderated_name' ) );

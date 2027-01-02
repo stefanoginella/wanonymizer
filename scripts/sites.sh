@@ -15,13 +15,18 @@ fail() {
 }
 
 # change_export <export> <output> runs wanonymizer. It leaves out the lines
-# that each complete run prints. So all that is shown is an error, or a
-# warning about this export.
+# that a complete run normally prints: what happened to each table, all that
+# has no rule, the warning not to share the output, and the number of things
+# to check. So all that is shown is an error, a warning about this export, or
+# a value that wanonymizer could not read. The last two name no file
+# themselves, so they get the name of the export.
 change_export() {
 	code=0
 	"$work/wanonymizer" "$1" -o "$2" 2>"$work/text" || code=$?
-	sed -e '/^changed: /d' -e '/^not changed: /d' -e '/Do not share it\.$/d' \
-		-e "s/^warning: /&${1##*/}: /" "$work/text" >&2
+	sed -e '/^changed: /d' -e '/^kept by its rules: /d' -e '/^emptied, no rule: /d' \
+		-e '/^not changed, no rule: /d' -e '/^not changed: /d' \
+		-e '/Do not share it\.$/d' -e '/^check: /d' \
+		-e "s/^warning: /&${1##*/}: /" -e "s/^emptied, not readable: /&${1##*/}: /" "$work/text" >&2
 	return "$code"
 }
 

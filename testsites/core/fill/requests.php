@@ -9,11 +9,13 @@ require_once ABSPATH . 'wp-admin/includes/privacy-tools.php';
 wp_set_current_user( 1 );
 
 // Each person gets an email with a key, and WordPress stores its hash. The
-// second one has no account here.
+// second one has no account here, and the request has data of its own, as a
+// plugin can add them.
 $email  = planted( 'user.mail.email' );
 $export = must( wp_create_user_request( $email, 'export_personal_data' ) );
 must( wp_send_user_request( $export ) );
-must( wp_send_user_request( must( wp_create_user_request( planted( 'request.erase' ), 'remove_personal_data' ) ) ) );
+$erase = must( wp_create_user_request( planted( 'request.erase' ), 'remove_personal_data', array( 'phone' => planted( 'request.phone' ) ) ) );
+must( wp_send_user_request( $erase ) );
 
 // The first person confirmed the request. The export of it stopped before
 // the last step, because that one deletes the collected data.
