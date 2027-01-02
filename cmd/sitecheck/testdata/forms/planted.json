@@ -1,0 +1,50 @@
+{
+  "values": [
+    {
+      "name": "person.name",
+      "value": "Zoë Müller-O'Connor",
+      "product": "wordpress",
+      "kind": "unique",
+      "places": [{ "table": "users", "column": "display_name", "where": { "ID": "2" } }]
+    },
+    {
+      "name": "person.email",
+      "value": "zoe.mueller@example.net",
+      "product": "wordpress",
+      "kind": "unique",
+      "places": [{ "table": "users", "column": "user_email", "where": { "ID": "2" } }]
+    },
+    {
+      "name": "person.url",
+      "value": "https://zoe.example.net/café?a=1&b=\"x\"",
+      "product": "wordpress",
+      "kind": "unique",
+      "places": [{ "table": "users", "column": "user_url", "where": { "ID": "2" } }]
+    },
+    {
+      "name": "person.address",
+      "value": "Via Esempio 1\n00100 Roma",
+      "product": "wordpress",
+      "kind": "unique",
+      "places": [
+        { "table": "usermeta", "column": "meta_value", "where": { "umeta_id": "21" } }
+      ]
+    },
+    {
+      "name": "person.japan",
+      "value": "山田 あきら",
+      "product": "wordpress",
+      "kind": "unique",
+      "places": [{ "table": "users", "column": "display_name", "where": { "ID": "3" } }]
+    },
+    {
+      "name": "setting.password",
+      "value": "Blue\\Horse\"7'",
+      "product": "wordpress",
+      "kind": "unique",
+      "places": [
+        { "table": "options", "column": "option_value", "where": { "option_id": "12" } }
+      ]
+    }
+  ]
+}

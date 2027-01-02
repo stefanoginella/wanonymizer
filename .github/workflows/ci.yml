@@ -1,0 +1,137 @@
+# The checks of each pull request, whatever its base branch, and of each
+# push to main. The jobs call the same make targets as a local run.
+name: CI
+
+on:
+  pull_request:
+    # A new base branch is an "edited" event. It needs a new run,
+    # because a pull request can have only Markdown changes against one
+    # branch and code changes against another. An edit of the title or
+    # the text starts a run too. Do not skip it with a condition on the
+    # jobs: a skipped job counts as passed and could hide a red result.
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main]
+
+# A pull request from a stranger runs this workflow too. So the token can
+# only read, and no job uses a secret.
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    name: changed files
+    runs-on: ubuntu-latest
+    outputs:
+      markdown_only: ${{ steps.decide.outputs.markdown_only }}
+    steps:
+      # The checkout of a pull request is its merge into the base branch.
+      # The script also needs the two parents of that merge.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      # A push to main gets no answer here, so its checks run in full.
+      - name: Are only Markdown files added or changed?
+        id: decide
+        if: github.event_name == 'pull_request'
+        run: |
+          answer=$(sh scripts/markdown-only.sh HEAD)
+          echo "markdown_only=$answer" | tee -a "$GITHUB_OUTPUT"
+
+  # GitHub counts a skipped job as passed. So only the answer "true" skips
+  # the jobs below, and they also run after a failure of the job above.
+  check:
+    name: make check (Linux)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.markdown_only != 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: make tools
+      - run: make check
+
+  # An Intel Mac, because GitHub has few free Macs with an Apple chip. The
+  # owner's Mac tests that chip. This job is short: the Linux job runs the
+  # race detector.
+  test-macos:
+    name: test (macOS)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.markdown_only != 'true' }}
+    runs-on: macos-26-intel
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: make test-short build
+
+  # This check has no make target: it needs the network at each run, to
+  # read the list of known vulnerabilities.
+  govulncheck:
+    name: govulncheck
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.markdown_only != 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: GOBIN="$PWD/bin" go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+      - run: bin/govulncheck ./...
+
+  workflows:
+    name: workflow files
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.markdown_only != 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: make tools
+      - run: make workflows
+
+  # "make sites" is first, because it downloads the Docker images that
+  # sitecheck starts. The tests then find them, also those that start at the
+  # same time.
+  sites:
+    name: test sites
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.markdown_only != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: make sites
+      - run: make sites-test
+
+  release-dry-run:
+    name: release dry run
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.markdown_only != 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: make tools
+      - run: make snapshot

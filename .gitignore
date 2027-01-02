@@ -1,1 +1,7 @@
 .specstral/.local/
+/bin/
+/dist/
+# Dumps, their copies, and the report, as in the examples of the README.
+/*.sql
+/*.sql.gz
+/report.json

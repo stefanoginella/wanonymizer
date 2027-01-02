@@ -1,0 +1,59 @@
+# Weekly pull requests for new versions that are at least 7 days old. These
+# change by hand: the tools of scripts/install-tools.sh, govulncheck in
+# ci.yml, the Go version in go.mod, and the WP-CLI image in
+# testsites/core/Dockerfile. Dependabot cannot compare a version name such
+# as "cli-3.0.1-php8.3", with a word before the number and another number
+# after it.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    # The commit messages start with "ci(deps): ".
+    commit-message:
+      prefix: ci
+      include: scope
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    # The commit messages start with "build(deps): ".
+    commit-message:
+      prefix: build
+      include: scope
+  # The images in compose.yaml. Such a pull request changes only a version,
+  # not the exports. So "test sites" can be red until a person has run
+  # "make sites-build".
+  - package-ecosystem: docker-compose
+    directory: /testsites/core
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    # One pull request for all images. Why: after each new version, a person
+    # builds the exports again, and two rebuilt sets of them cannot be
+    # merged.
+    groups:
+      test-site-images:
+        patterns: ["*"]
+    # The databases stay on their long-term versions, MySQL 8.4 and MariaDB
+    # 11.8. WordPress needs no rule to stay on PHP 8.3: Dependabot keeps the
+    # text after the version number, "-php8.3-apache".
+    ignore:
+      - dependency-name: mysql
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+      - dependency-name: mariadb
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+    # The commit messages start with "test(deps): ".
+    commit-message:
+      prefix: test
+      include: scope

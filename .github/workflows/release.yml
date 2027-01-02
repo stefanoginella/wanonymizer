@@ -1,0 +1,61 @@
+# A pushed v* tag publishes the release files, a build proof for each of
+# them, and the Homebrew recipe. A pre-release tag such as v1.0.0-rc.1
+# does not change the recipe, and neither does a version that is older
+# than the one in the recipe.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+# Only the job below gets rights.
+permissions: {}
+
+jobs:
+  release:
+    name: publish the release
+    runs-on: ubuntu-latest
+    # The job waits here for the owner's approval, and only then can it
+    # read HOMEBREW_TAP_TOKEN, a secret of this environment. The approval
+    # is a setting of the environment on GitHub, not of this file.
+    # Approve after the GitHub release with its notes exists: GoReleaser
+    # adds the files to that release and keeps the notes.
+    environment: release
+    permissions:
+      contents: write # adds the files to the GitHub release
+      id-token: write # signs the build proof
+      attestations: write # stores the build proof
+    steps:
+      # GoReleaser reads the tags and the history.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # No cache, because another run could have written it.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: make tools
+      # GoReleaser does not compare versions. Without this step, a late or
+      # second run of an older release would replace the newer recipe.
+      - name: Does the Homebrew tap hold a newer version?
+        id: tap
+        run: |
+          answer=$(sh scripts/tap-is-newer.sh "$GITHUB_REF_NAME" \
+            https://github.com/stefanoginella/homebrew-tap)
+          echo "is_newer=$answer" | tee -a "$GITHUB_OUTPUT"
+      - run: bin/goreleaser release --clean
+        env:
+          TAP_IS_NEWER: ${{ steps.tap.outputs.is_newer }}
+          # The tag that started this run. Without this line, GoReleaser
+          # takes the highest tag of the commit.
+          GORELEASER_CURRENT_TAG: ${{ github.ref_name }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+      # The input subject-checksums would leave out checksums.txt itself.
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            dist/*.tar.gz
+            dist/checksums.txt

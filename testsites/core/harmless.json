@@ -1,0 +1,334 @@
+{
+  "values": [
+    {
+      "name": "role.admin",
+      "value": "a:1:{s:13:\"administrator\";b:1;}",
+      "place": { "table": "usermeta", "column": "meta_value", "where": { "user_id": "1", "meta_key": "wp_capabilities" } }
+    },
+    {
+      "name": "role.zoe",
+      "value": "a:1:{s:6:\"editor\";b:1;}",
+      "place": { "table": "usermeta", "column": "meta_value", "where": { "user_id": "2", "meta_key": "wp_capabilities" } }
+    },
+    {
+      "name": "role.rose",
+      "value": "a:1:{s:6:\"author\";b:1;}",
+      "place": { "table": "usermeta", "column": "meta_value", "where": { "user_id": "3", "meta_key": "wp_capabilities" } }
+    },
+    {
+      "name": "role.rose2",
+      "value": "a:1:{s:11:\"contributor\";b:1;}",
+      "place": { "table": "usermeta", "column": "meta_value", "where": { "user_id": "4", "meta_key": "wp_capabilities" } }
+    },
+    {
+      "name": "role.mail",
+      "value": "a:1:{s:10:\"subscriber\";b:1;}",
+      "place": { "table": "usermeta", "column": "meta_value", "where": { "user_id": "5", "meta_key": "wp_capabilities" } }
+    },
+    {
+      "name": "role.japan",
+      "value": "a:1:{s:10:\"subscriber\";b:1;}",
+      "place": { "table": "usermeta", "column": "meta_value", "where": { "user_id": "6", "meta_key": "wp_capabilities" } }
+    },
+    {
+      "name": "role.reset",
+      "value": "a:1:{s:10:\"subscriber\";b:1;}",
+      "place": { "table": "usermeta", "column": "meta_value", "where": { "user_id": "7", "meta_key": "wp_capabilities" } }
+    },
+    {
+      "name": "role.definitions",
+      "value": "a:5:{s:13:\"administrator\";a:2:{s:4:\"name\";s:13:\"Administrator\";s:12:\"capabilities\";a:61:{s:13:\"switch_themes\";b:1;s:11:\"edit_themes\";b:1;s:16:\"activate_plugins\";b:1;s:12:\"edit_plugins\";b:1;s:10:\"edit_users\";b:1;s:10:\"edit_files\";b:1;s:14:\"manage_options\";b:1;s:17:\"moderate_comments\";b:1;s:17:\"manage_categories\";b:1;s:12:\"manage_links\";b:1;s:12:\"upload_files\";b:1;s:6:\"import\";b:1;s:15:\"unfiltered_html\";b:1;s:10:\"edit_posts\";b:1;s:17:\"edit_others_posts\";b:1;s:20:\"edit_published_posts\";b:1;s:13:\"publish_posts\";b:1;s:10:\"edit_pages\";b:1;s:4:\"read\";b:1;s:8:\"level_10\";b:1;s:7:\"level_9\";b:1;s:7:\"level_8\";b:1;s:7:\"level_7\";b:1;s:7:\"level_6\";b:1;s:7:\"level_5\";b:1;s:7:\"level_4\";b:1;s:7:\"level_3\";b:1;s:7:\"level_2\";b:1;s:7:\"level_1\";b:1;s:7:\"level_0\";b:1;s:17:\"edit_others_pages\";b:1;s:20:\"edit_published_pages\";b:1;s:13:\"publish_pages\";b:1;s:12:\"delete_pages\";b:1;s:19:\"delete_others_pages\";b:1;s:22:\"delete_published_pages\";b:1;s:12:\"delete_posts\";b:1;s:19:\"delete_others_posts\";b:1;s:22:\"delete_published_posts\";b:1;s:20:\"delete_private_posts\";b:1;s:18:\"edit_private_posts\";b:1;s:18:\"read_private_posts\";b:1;s:20:\"delete_private_pages\";b:1;s:18:\"edit_private_pages\";b:1;s:18:\"read_private_pages\";b:1;s:12:\"delete_users\";b:1;s:12:\"create_users\";b:1;s:17:\"unfiltered_upload\";b:1;s:14:\"edit_dashboard\";b:1;s:14:\"update_plugins\";b:1;s:14:\"delete_plugins\";b:1;s:15:\"install_plugins\";b:1;s:13:\"update_themes\";b:1;s:14:\"install_themes\";b:1;s:11:\"update_core\";b:1;s:10:\"list_users\";b:1;s:12:\"remove_users\";b:1;s:13:\"promote_users\";b:1;s:18:\"edit_theme_options\";b:1;s:13:\"delete_themes\";b:1;s:6:\"export\";b:1;}}s:6:\"editor\";a:2:{s:4:\"name\";s:6:\"Editor\";s:12:\"capabilities\";a:34:{s:17:\"moderate_comments\";b:1;s:17:\"manage_categories\";b:1;s:12:\"manage_links\";b:1;s:12:\"upload_files\";b:1;s:15:\"unfiltered_html\";b:1;s:10:\"edit_posts\";b:1;s:17:\"edit_others_posts\";b:1;s:20:\"edit_published_posts\";b:1;s:13:\"publish_posts\";b:1;s:10:\"edit_pages\";b:1;s:4:\"read\";b:1;s:7:\"level_7\";b:1;s:7:\"level_6\";b:1;s:7:\"level_5\";b:1;s:7:\"level_4\";b:1;s:7:\"level_3\";b:1;s:7:\"level_2\";b:1;s:7:\"level_1\";b:1;s:7:\"level_0\";b:1;s:17:\"edit_others_pages\";b:1;s:20:\"edit_published_pages\";b:1;s:13:\"publish_pages\";b:1;s:12:\"delete_pages\";b:1;s:19:\"delete_others_pages\";b:1;s:22:\"delete_published_pages\";b:1;s:12:\"delete_posts\";b:1;s:19:\"delete_others_posts\";b:1;s:22:\"delete_published_posts\";b:1;s:20:\"delete_private_posts\";b:1;s:18:\"edit_private_posts\";b:1;s:18:\"read_private_posts\";b:1;s:20:\"delete_private_pages\";b:1;s:18:\"edit_private_pages\";b:1;s:18:\"read_private_pages\";b:1;}}s:6:\"author\";a:2:{s:4:\"name\";s:6:\"Author\";s:12:\"capabilities\";a:10:{s:12:\"upload_files\";b:1;s:10:\"edit_posts\";b:1;s:20:\"edit_published_posts\";b:1;s:13:\"publish_posts\";b:1;s:4:\"read\";b:1;s:7:\"level_2\";b:1;s:7:\"level_1\";b:1;s:7:\"level_0\";b:1;s:12:\"delete_posts\";b:1;s:22:\"delete_published_posts\";b:1;}}s:11:\"contributor\";a:2:{s:4:\"name\";s:11:\"Contributor\";s:12:\"capabilities\";a:5:{s:10:\"edit_posts\";b:1;s:4:\"read\";b:1;s:7:\"level_1\";b:1;s:7:\"level_0\";b:1;s:12:\"delete_posts\";b:1;}}s:10:\"subscriber\";a:2:{s:4:\"name\";s:10:\"Subscriber\";s:12:\"capabilities\";a:2:{s:4:\"read\";b:1;s:7:\"level_0\";b:1;}}}",
+      "place": { "table": "options", "column": "option_value", "where": { "option_name": "wp_user_roles" } }
+    },
+    {
+      "name": "setting.site_address",
+      "value": "http://core-site.test",
+      "place": { "table": "options", "column": "option_value", "where": { "option_name": "siteurl" } }
+    },
+    {
+      "name": "setting.home_address",
+      "value": "http://core-site.test",
+      "place": { "table": "options", "column": "option_value", "where": { "option_name": "home" } }
+    },
+    {
+      "name": "setting.site_title",
+      "value": "Core test site",
+      "place": { "table": "options", "column": "option_value", "where": { "option_name": "blogname" } }
+    },
+    {
+      "name": "setting.theme",
+      "value": "ipsum",
+      "place": { "table": "options", "column": "option_value", "where": { "option_name": "stylesheet" } }
+    },
+    {
+      "name": "setting.theme_template",
+      "value": "ipsum",
+      "place": { "table": "options", "column": "option_value", "where": { "option_name": "template" } }
+    },
+    {
+      "name": "setting.theme_mods",
+      "value": "a:1:{s:18:\"custom_css_post_id\";i:-1;}",
+      "place": { "table": "options", "column": "option_value", "where": { "option_name": "theme_mods_ipsum" } }
+    },
+    {
+      "name": "theme.term_name",
+      "value": "ipsum",
+      "place": { "table": "terms", "column": "name", "where": { "term_id": "6" } }
+    },
+    {
+      "name": "theme.term_slug",
+      "value": "ipsum",
+      "place": { "table": "terms", "column": "slug", "where": { "term_id": "6" } }
+    },
+    {
+      "name": "theme.header",
+      "value": "header",
+      "place": { "table": "posts", "column": "post_name", "where": { "post_type": "wp_template_part" } }
+    },
+    {
+      "name": "theme.header_area_name",
+      "value": "header",
+      "place": { "table": "terms", "column": "name", "where": { "term_id": "7" } }
+    },
+    {
+      "name": "theme.header_area_slug",
+      "value": "header",
+      "place": { "table": "terms", "column": "slug", "where": { "term_id": "7" } }
+    },
+    {
+      "name": "theme.styles",
+      "value": "wp-global-styles-ipsum",
+      "place": { "table": "posts", "column": "post_name", "where": { "post_type": "wp_global_styles" } }
+    },
+    {
+      "name": "setting.time_zone",
+      "value": "Europe/Paris",
+      "place": { "table": "options", "column": "option_value", "where": { "option_name": "timezone_string" } }
+    },
+    {
+      "name": "setting.permalinks",
+      "value": "/%year%/%postname%/",
+      "place": { "table": "options", "column": "option_value", "where": { "option_name": "permalink_structure" } }
+    },
+    {
+      "name": "setting.permalink_rule",
+      "value": "s:35:\"([0-9]{4})/([^/]+)(?:/([0-9]+))?/?$\";s:60:\"index.php?year=$matches[1]&name=$matches[2]&page=$matches[3]\";",
+      "place": { "table": "options", "column": "option_value", "where": { "option_name": "rewrite_rules" } }
+    },
+    {
+      "name": "setting.rss_title",
+      "value": "s:5:\"title\";s:4:\"News\";",
+      "place": { "table": "options", "column": "option_value", "where": { "option_name": "widget_rss" } }
+    },
+    {
+      "name": "setting.rss_settings",
+      "value": "s:5:\"items\";i:10;s:5:\"error\";b:0;s:12:\"show_summary\";i:0;s:11:\"show_author\";i:0;s:9:\"show_date\";i:0;}",
+      "place": { "table": "options", "column": "option_value", "where": { "option_name": "widget_rss" } }
+    },
+    {
+      "name": "setting.dashboard_feed_title",
+      "value": "s:5:\"title\";s:14:\"WordPress Blog\";",
+      "place": { "table": "options", "column": "option_value", "where": { "option_name": "dashboard_widget_options" } }
+    },
+    {
+      "name": "setting.dashboard_feed_settings",
+      "value": "s:5:\"items\";i:2;s:5:\"error\";b:0;s:12:\"show_summary\";i:1;s:11:\"show_author\";i:0;s:9:\"show_date\";i:1;s:6:\"number\";i:1;}",
+      "place": { "table": "options", "column": "option_value", "where": { "option_name": "dashboard_widget_options" } }
+    },
+    {
+      "name": "setting.email",
+      "value": "no",
+      "place": { "table": "options", "column": "option_value", "where": { "option_name": "email" } }
+    },
+    {
+      "name": "setting.phone_format",
+      "value": "international",
+      "place": { "table": "options", "column": "option_value", "where": { "option_name": "phone_format" } }
+    },
+    {
+      "name": "report.amount",
+      "value": "1234567.89",
+      "place": { "table": "options", "column": "option_value", "where": { "option_name": "sales_report" } }
+    },
+    {
+      "name": "report.map_position",
+      "value": "45.4642035, 9.1899820",
+      "place": { "table": "options", "column": "option_value", "where": { "option_name": "sales_report" } }
+    },
+    {
+      "name": "report.order",
+      "value": "order-2026-12-24-0815",
+      "place": { "table": "options", "column": "option_value", "where": { "option_name": "sales_report" } }
+    },
+    {
+      "name": "report.version",
+      "value": "10.4.12.1",
+      "place": { "table": "options", "column": "option_value", "where": { "option_name": "sales_report" } }
+    },
+    {
+      "name": "report.time",
+      "value": "1798000000",
+      "place": { "table": "options", "column": "option_value", "where": { "option_name": "sales_report" } }
+    },
+    {
+      "name": "task.time",
+      "value": "1893456000",
+      "place": { "table": "options", "column": "option_value", "where": { "option_name": "cron" } }
+    },
+    {
+      "name": "post.title",
+      "value": "A long weekend in the garden",
+      "place": { "table": "posts", "column": "post_title", "where": { "ID": "10" } }
+    },
+    {
+      "name": "text.info",
+      "value": "Info for visitors",
+      "place": { "table": "posts", "column": "post_title", "where": { "ID": "17" } }
+    },
+    {
+      "name": "text.info_address",
+      "value": "info-for-visitors",
+      "place": { "table": "posts", "column": "post_name", "where": { "ID": "17" } }
+    },
+    {
+      "name": "text.paris",
+      "value": "A quiet week in Paris",
+      "place": { "table": "posts", "column": "post_title", "where": { "ID": "19" } }
+    },
+    {
+      "name": "text.paris_address",
+      "value": "a-quiet-week-in-paris",
+      "place": { "table": "posts", "column": "post_name", "where": { "ID": "19" } }
+    },
+    {
+      "name": "text.accents",
+      "value": "crème brûlée à l’ancienne",
+      "place": { "table": "posts", "column": "post_content", "where": { "ID": "19" } }
+    },
+    {
+      "name": "text.rose",
+      "value": "the old climbing rose",
+      "place": { "table": "posts", "column": "post_content", "where": { "ID": "20" } }
+    },
+    {
+      "name": "image.beach.name",
+      "value": "beach-1024x1024.jpg",
+      "place": { "table": "postmeta", "column": "meta_value", "where": { "post_id": "11", "meta_key": "_wp_attachment_metadata" } }
+    },
+    {
+      "name": "image.beach.file",
+      "value": "2026/11/beach.jpg",
+      "place": { "table": "postmeta", "column": "meta_value", "where": { "post_id": "11", "meta_key": "_wp_attached_file" } }
+    },
+    {
+      "name": "image.beach.file_data",
+      "value": "s:4:\"file\";s:17:\"2026/11/beach.jpg\";",
+      "place": { "table": "postmeta", "column": "meta_value", "where": { "post_id": "11", "meta_key": "_wp_attachment_metadata" } }
+    },
+    {
+      "name": "image.beach.size",
+      "value": "s:5:\"width\";i:1024;s:6:\"height\";i:1024;",
+      "place": { "table": "postmeta", "column": "meta_value", "where": { "post_id": "11", "meta_key": "_wp_attachment_metadata" } }
+    },
+    {
+      "name": "image.beach.camera",
+      "value": "Canon EOS 5D",
+      "place": { "table": "postmeta", "column": "meta_value", "where": { "post_id": "11", "meta_key": "_wp_attachment_metadata" } }
+    },
+    {
+      "name": "image.beach.time",
+      "value": "1793605200",
+      "place": { "table": "postmeta", "column": "meta_value", "where": { "post_id": "11", "meta_key": "_wp_attachment_metadata" } }
+    },
+    {
+      "name": "image.beach.shutter",
+      "value": "0.0015625",
+      "place": { "table": "postmeta", "column": "meta_value", "where": { "post_id": "11", "meta_key": "_wp_attachment_metadata" } }
+    },
+    {
+      "name": "image.logo.name",
+      "value": "logo@2x.png",
+      "place": { "table": "posts", "column": "post_content", "where": { "ID": "17" } }
+    },
+    {
+      "name": "image.logo.file",
+      "value": "2026/11/logo@2x.png",
+      "place": { "table": "postmeta", "column": "meta_value", "where": { "post_id": "12", "meta_key": "_wp_attached_file" } }
+    },
+    {
+      "name": "image.logo.file_data",
+      "value": "s:4:\"file\";s:19:\"2026/11/logo@2x.png\";",
+      "place": { "table": "postmeta", "column": "meta_value", "where": { "post_id": "12", "meta_key": "_wp_attachment_metadata" } }
+    },
+    {
+      "name": "media.audio.genre",
+      "value": "Speech",
+      "place": { "table": "postmeta", "column": "meta_value", "where": { "post_id": "5", "meta_key": "_wp_attachment_metadata" } }
+    },
+    {
+      "name": "media.audio.bitrate",
+      "value": "s:7:\"bitrate\";i:32000;",
+      "place": { "table": "postmeta", "column": "meta_value", "where": { "post_id": "5", "meta_key": "_wp_attachment_metadata" } }
+    },
+    {
+      "name": "media.audio.length",
+      "value": "s:6:\"length\";i:1;s:16:\"length_formatted\";s:4:\"0:01\";",
+      "place": { "table": "postmeta", "column": "meta_value", "where": { "post_id": "5", "meta_key": "_wp_attachment_metadata" } }
+    },
+    {
+      "name": "block.image",
+      "value": "<!-- wp:image {\"id\":11,",
+      "place": { "table": "posts", "column": "post_content", "where": { "ID": "18" } }
+    },
+    {
+      "name": "block.image_class",
+      "value": "class=\"wp-image-11\"",
+      "place": { "table": "posts", "column": "post_content", "where": { "ID": "18" } }
+    },
+    {
+      "name": "block.photo",
+      "value": "<!-- wp:image {\"id\":13,",
+      "place": { "table": "posts", "column": "post_content", "where": { "ID": "15" } }
+    },
+    {
+      "name": "block.contact",
+      "value": "<!-- wp:block {\"ref\":16",
+      "place": { "table": "posts", "column": "post_content", "where": { "ID": "17" } }
+    },
+    {
+      "name": "block.footnote",
+      "value": "6f1c2a9e-4b7d-4e35-9c08-2d5b7a41e0c3",
+      "place": { "table": "posts", "column": "post_content", "where": { "ID": "18" } }
+    },
+    {
+      "name": "block.footnote_text",
+      "value": "\"id\":\"6f1c2a9e-4b7d-4e35-9c08-2d5b7a41e0c3\"",
+      "place": { "table": "postmeta", "column": "meta_value", "where": { "post_id": "18", "meta_key": "footnotes" } }
+    },
+    {
+      "name": "block.menu",
+      "value": "{\"ref\":30",
+      "place": { "table": "posts", "column": "post_content", "where": { "post_type": "wp_template_part" } }
+    },
+    {
+      "name": "block.menu_page",
+      "value": "\"id\":\"18\"",
+      "place": { "table": "posts", "column": "post_content", "where": { "ID": "30" } }
+    },
+    {
+      "name": "font.name",
+      "value": "Playfair Display",
+      "place": { "table": "posts", "column": "post_title", "where": { "post_type": "wp_font_family" } }
+    },
+    {
+      "name": "font.settings",
+      "value": "{\"fontFamily\":\"\\\"Playfair Display\\\", serif\"}",
+      "place": { "table": "posts", "column": "post_content", "where": { "post_type": "wp_font_family" } }
+    },
+    {
+      "name": "font.family",
+      "value": "\"fontFamily\":\"\\\"Playfair Display\\\", serif\"",
+      "place": { "table": "posts", "column": "post_content", "where": { "post_type": "wp_global_styles" } }
+    }
+  ]
+}

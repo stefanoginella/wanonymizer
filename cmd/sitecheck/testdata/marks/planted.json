@@ -1,0 +1,38 @@
+{
+  "values": [
+    {
+      "name": "user.anna.email",
+      "value": "anna.rossi@example.net",
+      "product": "wordpress",
+      "kind": "unique",
+      "places": [{ "table": "users", "column": "user_email", "where": { "ID": "2" } }]
+    },
+    {
+      "name": "user.anna.login",
+      "value": "info",
+      "product": "wordpress",
+      "kind": "common",
+      "places": [{ "table": "users", "column": "user_login", "where": { "ID": "2" } }]
+    },
+    {
+      "name": "user.anna.phone",
+      "value": "+39 02 5550 0101",
+      "product": "wordpress",
+      "kind": "unique",
+      "open": "M-005",
+      "places": [
+        { "table": "usermeta", "column": "meta_value", "where": { "umeta_id": "21" } }
+      ]
+    },
+    {
+      "name": "comment.ben.name",
+      "value": "Ben Steinfeld-Ott",
+      "product": "wordpress",
+      "kind": "unique",
+      "open": "M-004",
+      "places": [
+        { "table": "comments", "column": "comment_author", "where": { "comment_ID": "5" } }
+      ]
+    }
+  ]
+}

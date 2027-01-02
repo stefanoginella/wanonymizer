@@ -1,0 +1,31 @@
+version: "2"
+
+run:
+  # The tests that need Docker.
+  build-tags:
+    - sites
+
+linters:
+  # standard: errcheck, govet, ineffassign, staticcheck, unused.
+  default: standard
+  enable:
+    - errorlint
+    - forbidigo
+    - gosec
+    - nolintlint
+  settings:
+    forbidigo:
+      # A print that was left in could show an original value.
+      analyze-types: true
+      forbid:
+        - pattern: ^(fmt\.Print.*|print|println)$
+          msg: write to an explicit io.Writer
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+  exclusions:
+    rules:
+      # The tests start the program that they have built.
+      - path: _test\.go$
+        linters: [gosec]
+        text: ^G204

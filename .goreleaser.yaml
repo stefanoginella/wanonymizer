@@ -1,0 +1,71 @@
+# The release files and where they go. "make snapshot" builds and checks
+# them without publishing.
+version: 2
+
+project_name: wanonymizer
+
+# A release without the token of the Homebrew tap stops here. Otherwise it
+# would stop only after the files are on GitHub. The dry run needs no
+# token.
+before:
+  hooks:
+    - >-
+      sh -c '{{ if not .IsSnapshot }}: "${HOMEBREW_TAP_TOKEN:?is not set}"{{ end }}'
+
+builds:
+  - main: ./cmd/wanonymizer
+    env:
+      - CGO_ENABLED=0
+    ldflags:
+      - -X main.version={{ .Version }}
+    # The same list as in scripts/check-deps.sh: the dry run compares them.
+    goos:
+      - darwin
+      - linux
+    goarch:
+      - amd64
+      - arm64
+
+archives:
+  - formats:
+      - tar.gz
+    files:
+      - LICENSE
+      - README.md
+      - THIRD_PARTY_LICENSES
+
+checksum:
+  name_template: checksums.txt
+
+release:
+  github:
+    owner: stefanoginella
+    name: wanonymizer
+  # The GitHub release exists before this runs. Its notes stay.
+  mode: keep-existing
+  # A second run of a failed release replaces the files that the first
+  # run uploaded. Without this line, it stops at the first of them.
+  replace_existing_artifacts: true
+  # GitHub shows a version such as 1.0.0-rc.1 as a pre-release.
+  prerelease: auto
+
+homebrew_casks:
+  - homepage: https://github.com/stefanoginella/wanonymizer
+    description: Replaces or removes personal data and secrets in WordPress SQL dumps
+    repository:
+      owner: stefanoginella
+      name: homebrew-tap
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+    # The tap has one recipe, for the stable version. So a pre-release
+    # writes its recipe only into dist/, and so does a release that is
+    # older than the version in the tap. The release workflow sets
+    # TAP_IS_NEWER; the dry run does not.
+    skip_upload: '{{ if eq (envOrDefault "TAP_IS_NEWER" "") "true" }}true{{ else }}auto{{ end }}'
+    # The program is not signed, so macOS blocks it after a download. This
+    # step removes the block.
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/wanonymizer"]
+          end

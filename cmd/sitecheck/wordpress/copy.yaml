@@ -1,0 +1,27 @@
+# sitecheck adds this to the compose.yaml of the site when it starts a copy.
+services:
+  wordpress:
+    volumes:
+      # Read-only, because WordPress makes a new folder here each month.
+      - type: bind
+        source: ./uploads
+        target: /var/www/html/wp-content/uploads
+        read_only: true
+        bind:
+          create_host_path: false
+    configs: &log
+      - source: php-log
+        target: /usr/local/etc/php/conf.d/sitecheck.ini
+
+  wp-cli:
+    configs: *log
+
+configs:
+  # The images already keep PHP errors out of the pages. With a file, they
+  # are apart from the messages of the web server. Both containers share the
+  # folder.
+  php-log:
+    content: |
+      display_errors = Off
+      log_errors = On
+      error_log = /var/www/html/wp-content/debug.log
