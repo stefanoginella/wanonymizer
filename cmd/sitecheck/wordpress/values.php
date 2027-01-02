@@ -1,7 +1,8 @@
 <?php
 /**
- * The check of the serialized and the JSON values. The argument is the name
- * of the database with the unchanged export.
+ * The check of the serialized and the JSON values. The arguments are the name
+ * of the database with the unchanged export, and the list of the expected
+ * changes of the site as JSON, or an empty text when the site has none.
  *
  * It uses only the small part of WordPress that reads the database. The rest
  * repairs some values when it starts, such as a broken list of its tasks.
@@ -30,20 +31,44 @@ function read_value( $text ): ?array {
 }
 
 /**
- * Says what is wrong with a changed value, or nothing: PHP can read it, and
- * each value inside it, in the same form as the unchanged one. It adds the
- * number of these values to the last argument.
+ * Returns the SQL that tells if the list of expected changes names a cell. A
+ * pattern of the list fits in any letter case, and a * in it is any text.
  */
-function value_problem( $old, $new, int &$looked ): string {
+function is_expected( array $changes, string $table, string $column ): string {
+	$entries = array( '0' );
+	foreach ( $changes as $change ) {
+		if ( $GLOBALS['wpdb']->prefix . $change['table'] !== $table || $change['column'] !== $column ) {
+			continue;
+		}
+		$parts = array( '1' );
+		foreach ( $change['where'] ?? array() as $name => $text ) {
+			$text    = strtr( $text, array( '\\' => '\\\\', '%' => '\%', '_' => '\_', '*' => '%' ) );
+			$parts[] = 'old.' . quoted( $name ) . " LIKE '" . mysqli_real_escape_string( $GLOBALS['wpdb']->dbh, $text ) . "'";
+		}
+		$entries[] = implode( ' AND ', $parts );
+	}
+	return '(' . implode( ' OR ', $entries ) . ')';
+}
+
+/**
+ * Says what is wrong with a changed value, or nothing: PHP can read it, and
+ * each value inside it, in the same form as the unchanged one. When the list
+ * names the cell, an empty value is right too. It adds the number of these
+ * values to the last argument.
+ */
+function value_problem( $old, $new, bool $expected, int &$looked ): string {
 	$read = read_value( $old );
 	if ( $read ) {
 		++$looked;
+		if ( $expected && '' === $new ) {
+			return '';
+		}
 		list( $form, $old ) = $read;
 		$read               = read_value( $new );
 		if ( ! $read || $form !== $read[0] ) {
 			return "PHP cannot read a $form value";
 		}
-		return value_problem( $old, $read[1], $looked );
+		return value_problem( $old, $read[1], $expected, $looked );
 	}
 
 	$old = is_object( $old ) ? (array) $old : $old;
@@ -62,7 +87,7 @@ function value_problem( $old, $new, int &$looked ): string {
 	}
 	// An entry that is gone is no problem.
 	foreach ( array_intersect_key( $old, $new ) as $key => $value ) {
-		$problem = value_problem( $value, $new[ $key ], $looked );
+		$problem = value_problem( $value, $new[ $key ], $expected, $looked );
 		if ( $problem ) {
 			return $problem;
 		}
@@ -75,7 +100,7 @@ function value_problem( $old, $new, int &$looked ): string {
  * row that is gone is no problem. Without a primary key, nothing tells which
  * rows belong together.
  */
-function check_values( string $unchanged ): Finding {
+function check_values( string $unchanged, array $changes ): Finding {
 	$finding = new Finding();
 	$columns = rows(
 		"SELECT TABLE_NAME, COLUMN_NAME, old.COLUMN_KEY, old.DATA_TYPE
@@ -110,11 +135,11 @@ function check_values( string $unchanged ): Finding {
 		$keys = implode( ', ', array_map( 'quoted', $columns['keys'] ) );
 		// A text in the key can be personal data, such as an email.
 		$id    = isset( $text_id[ $table ] ) ? "''" : "CONCAT(' ', CONCAT_WS(' ', $keys))";
-		$texts = implode( ', ', array_map( fn( $column ) => 'old.' . quoted( $column ) . ', new.' . quoted( $column ), $columns['texts'] ) );
+		$texts = implode( ', ', array_map( fn( $column ) => 'old.' . quoted( $column ) . ', new.' . quoted( $column ) . ', ' . is_expected( $changes, $table, $column ), $columns['texts'] ) );
 		foreach ( each_row( "SELECT $id, $texts FROM " . quoted( $unchanged ) . ".$new old JOIN $new new USING ($keys)" ) as $row ) {
 			$row_id = array_shift( $row );
-			foreach ( array_chunk( $row, 2 ) as $i => list( $old_text, $new_text ) ) {
-				$problem = value_problem( $old_text, $new_text, $finding->looked );
+			foreach ( array_chunk( $row, 3 ) as $i => list( $old_text, $new_text, $expected ) ) {
+				$problem = value_problem( $old_text, $new_text, (bool) $expected, $finding->looked );
 				if ( $problem ) {
 					$finding->problems[] = "$name$row_id ({$columns['texts'][ $i ]}): $problem";
 				}
@@ -128,4 +153,4 @@ function check_values( string $unchanged ): Finding {
 	return $finding;
 }
 
-print_findings( array( 'readable values' => check_values( $argv[1] ) ) );
+print_findings( array( 'readable values' => check_values( $argv[1], json_decode( $argv[2], true )['changes'] ?? array() ) ) );

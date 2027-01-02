@@ -100,8 +100,12 @@ func measure(c call) (s *summary, err error) {
 		return nil, err
 	}
 	var harmlessValues []harmlessValue
+	var expected expectedChanges
 	if !c.onlyPlanted {
 		if harmlessValues, err = readHarmless(c.site); err != nil {
+			return nil, err
+		}
+		if expected, err = readExpectedChanges(c.site); err != nil {
 			return nil, err
 		}
 	}
@@ -169,7 +173,7 @@ func measure(c call) (s *summary, err error) {
 	var copyErr error
 	if err = docker.start(ctx); err == nil {
 		var both sync.WaitGroup
-		both.Go(func() { unchanged, changed, err = docker.readExports(ctx, c, places) })
+		both.Go(func() { unchanged, changed, err = docker.readExports(ctx, c, places, expected) })
 		both.Go(func() { wayOut, copyErr = docker.startCopy(ctx) })
 		both.Wait()
 	}
@@ -206,6 +210,7 @@ func measure(c call) (s *summary, err error) {
 	s.checks["structure"] = checkStructure(unchanged.tables, changed.tables)
 	s.checks["duplicate users"] = checkUsers(changed)
 	s.checks["harmless values"] = checkHarmless(harmlessValues, unchanged, changed)
+	s.checks["expected changes"] = checkChanges(expected, unchanged, changed)
 	switch {
 	case s.checks["import"].state != passed:
 		s.skipChecks("the import failed")
@@ -213,7 +218,7 @@ func measure(c call) (s *summary, err error) {
 		s.skipChecks(copyErr.Error())
 	default:
 		home := strings.Join(unchanged.cells[homeSpot.key()], " ")
-		s.checkWordPress(ctx, docker, home, personImages(entries))
+		s.checkWordPress(ctx, docker, home, personImages(entries), expected)
 	}
 	if ctx.Err() != nil {
 		return nil, context.Cause(ctx)

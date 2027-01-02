@@ -28,6 +28,9 @@ type imported struct {
 	cells    map[string][]string // by spot.key; a place without a row has none
 	users    int
 	same     []string // the users that share a login, an email, or a page address
+
+	contents map[string]*content // by table, when the site has a list of expected changes
+	unread   error               // why there are no contents
 }
 
 // A structure holds the parts of each table, such as "key user_email". A
@@ -37,7 +40,7 @@ type structure map[string]map[string]string
 // readExports imports both exports at the same time, and reads all that the
 // checks need. An error is one of Docker or of this program. A mistake in an
 // export is in its result.
-func (d *containers) readExports(ctx context.Context, c call, places []spot) (unchanged, changed imported, err error) {
+func (d *containers) readExports(ctx context.Context, c call, places []spot, expected expectedChanges) (unchanged, changed imported, err error) {
 	ctx, cancel := limited(ctx)
 	defer cancel()
 	if err := d.makeDatabase(ctx); err != nil {
@@ -45,8 +48,8 @@ func (d *containers) readExports(ctx context.Context, c call, places []spot) (un
 	}
 	var errs [2]error
 	var both sync.WaitGroup
-	both.Go(func() { unchanged, errs[0] = d.readExport(ctx, unchangedDatabase, c.unchanged, places) })
-	both.Go(func() { changed, errs[1] = d.readExport(ctx, changedDatabase, c.changed, places) })
+	both.Go(func() { unchanged, errs[0] = d.readExport(ctx, unchangedDatabase, c.unchanged, places, expected) })
+	both.Go(func() { changed, errs[1] = d.readExport(ctx, changedDatabase, c.changed, places, expected) })
 	both.Wait()
 	for _, err := range errs {
 		if err != nil {
@@ -56,7 +59,7 @@ func (d *containers) readExports(ctx context.Context, c call, places []spot) (un
 	return unchanged, changed, nil
 }
 
-func (d *containers) readExport(ctx context.Context, database, path string, places []spot) (imported, error) {
+func (d *containers) readExport(ctx context.Context, database, path string, places []spot, expected expectedChanges) (imported, error) {
 	text, file, err := openExport(path)
 	if err != nil {
 		return imported{}, err
@@ -80,6 +83,10 @@ func (d *containers) readExport(ctx context.Context, database, path string, plac
 	}
 	if len(i.tables) == 0 {
 		return imported{broken: "it makes no table"}, nil
+	}
+	if expected.file != "" {
+		// Only one check needs the contents, so an error stops no other one.
+		i.contents, i.unread = d.readContents(ctx, database, expected)
 	}
 	return i, d.readRows(ctx, database, places, &i)
 }

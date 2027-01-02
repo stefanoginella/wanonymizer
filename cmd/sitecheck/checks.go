@@ -12,6 +12,7 @@ var checkNames = []string{
 	"import", "structure", "duplicate users", "start", "pages",
 	"links and images", "login", "admin pages", "rest api", "writing",
 	"readable values", "blocks", "php log", "harmless values",
+	"expected changes",
 }
 
 // A state tells how a check ended. The zero value means that it did not

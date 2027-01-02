@@ -153,17 +153,23 @@ func (p spot) mistake() string {
 	return ""
 }
 
-// readList reads the values of a list. The errors of the JSON library can
-// quote the file, so they are not passed on.
+// readList reads the values of a list.
 func readList[T any](path string) ([]T, error) {
+	var list struct {
+		Values []T `json:"values"`
+	}
+	_, err := decodeFile(path, &list)
+	return list.Values, err
+}
+
+// decodeFile reads a JSON file, and returns its text too. The errors of the
+// JSON library can quote the file, so they are not passed on.
+func decodeFile(path string, into any) ([]byte, error) {
 	text, err := os.ReadFile(path) //nolint:gosec // the user names the folder
 	if err != nil {
 		return nil, err
 	}
-	var list struct {
-		Values []T `json:"values"`
-	}
-	if err := json.Unmarshal(text, &list, json.RejectUnknownMembers(true)); err != nil {
+	if err := json.Unmarshal(text, into, json.RejectUnknownMembers(true)); err != nil {
 		reason, offset := "this is no JSON, or it is cut", int64(len(text))
 		if syntax := (*jsontext.SyntacticError)(nil); errors.As(err, &syntax) {
 			offset = syntax.ByteOffset
@@ -180,5 +186,5 @@ func readList[T any](path string) ([]T, error) {
 		line := 1 + bytes.Count(text[:min(offset, int64(len(text)))], []byte("\n"))
 		return nil, fmt.Errorf("%s: near line %d: %s", path, line, reason)
 	}
-	return list.Values, nil
+	return text, nil
 }

@@ -45,7 +45,7 @@ func personImages(entries []entry) []string {
 	return slices.Compact(ids)
 }
 
-// A finding is what a PHP file says about a check.
+// A finding is what a check found, such as one of a PHP file.
 type finding struct {
 	Looked   int      `json:"looked"`   // the number of things that it looked at
 	Problems []string `json:"problems"` // without any data of the site
@@ -111,11 +111,11 @@ func (d *containers) startCopy(ctx context.Context) (wayOut string, err error) {
 // come first, because a write can repair or change what they look at. The
 // first one runs before WordPress starts, which writes too. The log comes
 // last, because it has the errors of all requests.
-func (s *summary) checkWordPress(ctx context.Context, d *containers, home string, leftOut []string) {
+func (s *summary) checkWordPress(ctx context.Context, d *containers, home string, leftOut []string, expected expectedChanges) {
 	ctx, cancel := limited(ctx)
 	defer cancel()
 	wp := []string{"wp", "eval-file", "-"}
-	s.runPHP(ctx, d, "values.php", []string{"readable values"}, "php", "--", unchangedDatabase)
+	s.runPHP(ctx, d, "values.php", []string{"readable values"}, "php", "--", unchangedDatabase, expected.file)
 	s.checks["start"] = d.openHome(ctx, home)
 	if s.checks["start"].state == passed {
 		s.runPHP(ctx, d, "read.php", []string{"start", "blocks", "pages", "links and images", "rest api"},
