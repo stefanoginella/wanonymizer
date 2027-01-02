@@ -7,17 +7,13 @@
 
 require dirname( __DIR__ ) . '/fill/common.php';
 
-/**
- * Returns an entry of the list. Each secret is in one place only. The open
- * mark is the milestone that will remove the secret, or null after that.
- */
-function secret( $name, $value, $open, $table, $column, $where ) {
+/** Returns an entry of the list. Each secret is in one place only. */
+function secret( $name, $value, $table, $column, $where ) {
 	return array(
 		'name'    => "secret.$name",
 		'value'   => must( $value ),
 		'product' => 'wordpress',
 		'kind'    => 'unique',
-		...( $open ? array( 'open' => $open ) : array() ),
 		'places'  => array(
 			array(
 				'table'  => $table,
@@ -29,15 +25,15 @@ function secret( $name, $value, $open, $table, $column, $where ) {
 }
 
 function user_secret( $name, $value, $user_id, $column ) {
-	return secret( $name, $value, null, 'users', $column, array( 'ID' => (string) $user_id ) );
+	return secret( $name, $value, 'users', $column, array( 'ID' => (string) $user_id ) );
 }
 
 function admin_meta_secret( $name, $value, $key ) {
-	return secret( $name, $value, null, 'usermeta', 'meta_value', array( 'user_id' => '1', 'meta_key' => $key ) );
+	return secret( $name, $value, 'usermeta', 'meta_value', array( 'user_id' => '1', 'meta_key' => $key ) );
 }
 
 function option_secret( $name, $value, $option ) {
-	return secret( $name, $value, null, 'options', 'option_value', array( 'option_name' => $option ) );
+	return secret( $name, $value, 'options', 'option_value', array( 'option_name' => $option ) );
 }
 
 $list = array();
@@ -72,7 +68,7 @@ foreach ( array( 'auth', 'secure_auth', 'logged_in', 'nonce' ) as $scheme ) {
 foreach ( array( 'export' => 'export_personal_data', 'erase' => 'remove_personal_data' ) as $request => $action ) {
 	$post   = must( get_page_by_path( $action, OBJECT, 'user_request' ) );
 	$where  = array( 'post_type' => 'user_request', 'post_name' => $action );
-	$list[] = secret( "request_key.$request", $post->post_password, null, 'posts', 'post_password', $where );
+	$list[] = secret( "request_key.$request", $post->post_password, 'posts', 'post_password', $where );
 }
 
 echo wp_json_encode( array( 'values' => $list ), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR ), "\n";

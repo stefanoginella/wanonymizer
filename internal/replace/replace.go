@@ -24,9 +24,10 @@ const domain = "example.com"
 var errNoRoom = errors.New("a value cannot be shortened to fit its column")
 
 // A Replacer makes the replacements of one run. The same value always gets
-// the same one, unless its columns have other lengths. Two values that differ
-// by more than letter case never do, except in Browser, and when IP returns an
-// empty text. Only one goroutine can use it at a time.
+// the same one, unless its columns have other lengths, or one of them is a
+// password. Two values that differ by more than letter case never do, except
+// in Browser, and when IP returns an empty text. Only one goroutine can use it
+// at a time.
 type Replacer struct {
 	mac hash.Hash // has the only copy of the key, where a print does not show it
 	// given holds a hash of each replacement, and a hash of its original.
@@ -58,6 +59,14 @@ func (r *Replacer) Name(value string, limit int) (string, error) {
 		return r.Email(value, limit)
 	}
 	return r.Words(value, limit)
+}
+
+// Password replaces a password, which then has other words than each other
+// value, also than another password. The words of a name can be known: the live
+// site shows the name, and the copy has the same row. With them, a reader could
+// turn a password back that is made of names.
+func (r *Replacer) Password(value string, limit int) (string, error) {
+	return r.replace(value, form{text: value, password: true}, limit)
 }
 
 // Email replaces an email address. Text that is none is read as words.
@@ -140,8 +149,8 @@ func (r *Replacer) replace(value string, f form, limit int) (string, error) {
 	if !f.hasWord() {
 		return value, nil
 	}
-	original := short(r.hash('v', value, fold))
-	extra := r.source('x', value)
+	original := short(r.hash(f.use('v'), value, fold))
+	extra := r.source(f.use('x'), value)
 	for attempt := range 50 { // More than 5 only in a very short column.
 		text, ok := r.write(f, limit, extra, min(2*attempt, 8))
 		if !ok {

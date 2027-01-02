@@ -151,7 +151,9 @@ option: comments_per_page
 option: connectors_ai_anthropic_api_key
 option: connectors_ai_google_api_key
 option: connectors_ai_openai_api_key
+option: connectors_mail_service_made_up_application_password
 option: cron
+option: dashboard_widget_options
 option: date_format
 option: db_version
 option: default_category

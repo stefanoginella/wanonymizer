@@ -179,9 +179,19 @@ func (s *source) letters(length int) []byte {
 
 // A form is what stays of a value, and the text that gets new words.
 type form struct {
-	start []part // always stays, and has its new words already
-	text  string
-	end   string // always stays too
+	start    []part // always stays, and has its new words already
+	text     string
+	end      string // always stays too
+	password bool
+}
+
+// use returns the letter of a use of the hash. A password has its own ones, so
+// it has nothing in common with a name that is the same text.
+func (f form) use(letter byte) byte {
+	if f.password {
+		return letter - 'a' + 'A'
+	}
+	return letter
 }
 
 // parts goes through the parts of a form. Those of the text have no new words
@@ -216,19 +226,19 @@ func (f form) hasWord() bool {
 }
 
 // invent goes through the parts of a form, and makes the new ones. A word
-// gets the same new word everywhere. Digits depend on the whole text. If each
-// digit always became the same one, a person who knows a few originals could
-// read all other digits.
+// gets the same new word everywhere. Digits, and the words of a password,
+// depend on the whole text. If each digit always became the same one, a person
+// who knows a few originals could read all other digits.
 func (r *Replacer) invent(f form) iter.Seq2[int, part] {
 	return func(yield func(int, part) bool) {
-		inText := r.source('t', f.text)
+		inText := r.source(f.use('t'), f.text)
 		for i, p := range f.parts() {
 			if i >= len(f.start) {
 				length := utf8.RuneCount(p.old)
-				switch p.kind {
-				case digits:
+				switch {
+				case p.kind == digits, p.kind == word && f.password:
 					p.new = inText.like(p, length)
-				case word:
+				case p.kind == word:
 					p.new = r.source('w', string(p.old)).like(p, length)
 				}
 			}

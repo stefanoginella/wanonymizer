@@ -309,10 +309,31 @@ func (t *rows) setFields(row *dump.Row, fields []rewrite.Field, notReadable *int
 	return true, nil
 }
 
-// changeFields changes the fields of a serialized value. WordPress serializes
+// changeFields changes the fields of a serialized value. In a table with a
+// one-byte character set, a length in the value has two meanings. It counts
+// characters of the dump when WordPress reads the table in this set, and bytes
+// when it reads the table as UTF-8. The dump does not say which, so the way
+// that fits is the right one. When both fit and give different values, nobody
+// can tell what is a personal value, so the value is not readable.
+func changeFields(value string, oneByte bool, fields []rewrite.Field) (string, error) {
+	changed, err := changeFieldsIn(value, oneByte, fields)
+	if !oneByte || utf8.RuneCountInString(value) == len(value) { // Each character is one byte, so both ways are the same.
+		return changed, err
+	}
+	other, otherErr := changeFieldsIn(value, false, fields)
+	switch {
+	case errors.Is(err, rewrite.ErrNotReadable):
+		return other, otherErr
+	case !errors.Is(otherErr, rewrite.ErrNotReadable) && changed != other:
+		return "", rewrite.ErrNotReadable
+	}
+	return changed, err
+}
+
+// changeFieldsIn is changeFields for one of the two ways. WordPress serializes
 // a text that is serialized already one more time, and then the fields are in
 // the inner value. Any other text has no field, so it is not readable.
-func changeFields(value string, oneByte bool, fields []rewrite.Field) (string, error) {
+func changeFieldsIn(value string, oneByte bool, fields []rewrite.Field) (string, error) {
 	if !isText(value) {
 		return rewrite.Serialized(value, oneByte, fields)
 	}

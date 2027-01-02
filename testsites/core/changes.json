@@ -43,6 +43,7 @@
     { "table": "options", "column": "option_value", "where": { "option_name": "mailserver_login" } },
     { "table": "options", "column": "option_value", "where": { "option_name": "mailserver_pass" } },
     { "table": "options", "column": "option_value", "where": { "option_name": "widget_rss" } },
+    { "table": "options", "column": "option_value", "where": { "option_name": "dashboard_widget_options" } },
     { "table": "options", "column": "option_value", "where": { "option_name": "auth_key" } },
     { "table": "options", "column": "option_value", "where": { "option_name": "auth_salt" } },
     { "table": "options", "column": "option_value", "where": { "option_name": "secure_auth_key" } },
@@ -55,6 +56,7 @@
     { "table": "options", "column": "option_value", "where": { "option_name": "recovery_mode_auth_key" } },
     { "table": "options", "column": "option_value", "where": { "option_name": "recovery_mode_auth_salt" } },
     { "table": "options", "column": "option_value", "where": { "option_name": "connectors_*_api_key" } },
+    { "table": "options", "column": "option_value", "where": { "option_name": "connectors_*_application_password" } },
     { "table": "options", "column": "option_value", "where": { "option_name": "wordpress_api_key" } },
     { "table": "options", "column": "option_value", "where": { "option_name": "moderation_keys" } },
     { "table": "options", "column": "option_value", "where": { "option_name": "disallowed_keys" } }
@@ -74,6 +76,7 @@
     { "table": "options", "where": { "option_name": "auto_core_update_failed" } },
     { "table": "options", "where": { "option_name": "plugins_delete_result_*" } },
     { "table": "options", "where": { "option_name": "*_paused_extensions" } },
+    { "table": "options", "where": { "option_name": "recently_edited" } },
     { "table": "options", "where": { "option_name": "_transient_*" } },
     { "table": "options", "where": { "option_name": "_site_transient_*" } }
   ]

@@ -116,6 +116,26 @@
       "place": { "table": "options", "column": "option_value", "where": { "option_name": "rewrite_rules" } }
     },
     {
+      "name": "setting.rss_title",
+      "value": "s:5:\"title\";s:4:\"News\";",
+      "place": { "table": "options", "column": "option_value", "where": { "option_name": "widget_rss" } }
+    },
+    {
+      "name": "setting.rss_settings",
+      "value": "s:5:\"items\";i:10;s:5:\"error\";b:0;s:12:\"show_summary\";i:0;s:11:\"show_author\";i:0;s:9:\"show_date\";i:0;}",
+      "place": { "table": "options", "column": "option_value", "where": { "option_name": "widget_rss" } }
+    },
+    {
+      "name": "setting.dashboard_feed_title",
+      "value": "s:5:\"title\";s:14:\"WordPress Blog\";",
+      "place": { "table": "options", "column": "option_value", "where": { "option_name": "dashboard_widget_options" } }
+    },
+    {
+      "name": "setting.dashboard_feed_settings",
+      "value": "s:5:\"items\";i:2;s:5:\"error\";b:0;s:12:\"show_summary\";i:1;s:11:\"show_author\";i:0;s:9:\"show_date\";i:1;s:6:\"number\";i:1;}",
+      "place": { "table": "options", "column": "option_value", "where": { "option_name": "dashboard_widget_options" } }
+    },
+    {
       "name": "setting.email",
       "value": "no",
       "place": { "table": "options", "column": "option_value", "where": { "option_name": "email" } }

@@ -135,7 +135,8 @@ upload( 12, harmless( 'image.logo.name' ), $logo, array( 'post_title' => 'Logo' 
 
 // The photo of a person. The credit, the copyright, and one keyword name
 // people of the comments in another form, as "last name, first name" or
-// without accents.
+// without accents. The title and the caption in the file have one more text
+// than those of the post.
 $title   = sprintf( '%s %s and %s %s', planted( 'media.title' ), planted( 'user.zoe.last_name' ), planted( 'user.reset.first_name' ), planted( 'user.reset.last_name' ) );
 $caption = sprintf( '%s %s throws the rope to %s.', planted( 'media.caption' ), planted( 'user.rose2.last_name' ), planted( 'user.reset.first_name' ) );
 $photo   = wp_tempnam();
@@ -143,8 +144,8 @@ imagejpeg( draw( 400, 300, array( 170, 180, 190 ), array( 60, 90, 110 ) ), $phot
 add_photo_texts(
 	$photo,
 	array(
-		array( 105, $title ),
-		array( 120, $caption ),
+		array( 105, $title . ', ' . planted( 'media.file_title' ) ),
+		array( 120, $caption . ' ' . planted( 'media.file_caption' ) ),
 		array( 110, planted( 'media.credit' ) ),
 		array( 116, '© 2026 ' . planted( 'media.copyright' ) ),
 		array( 25, 'harbour' ), // a keyword
@@ -237,7 +238,13 @@ $sound = wp_tempnam();
 make_sound( $sound, $frames );
 upload( 5, 'harbour-talk.mp3', $sound, array( 'post_title' => 'A talk at the harbour' ) );
 
-// WordPress stores no field with the name "lyrics" itself. It does when a
-// plugin adds this field to the form of an audio file, such as here.
-add_filter( 'wp_get_attachment_id3_keys', fn( $keys ) => $keys + array( 'lyrics' => 'Lyrics' ) );
-edit_post( wp_slash( array( 'post_ID' => 5, 'id3_lyrics' => planted( 'media.audio.lyrics' ) ) ) );
+// WordPress 7.2 stores no field with these two names itself: "lyrics", and the
+// name with a mistake under which WordPress up to 5.2 stored the lyrics of an
+// old tag. It does when a plugin adds them to the form of an audio file.
+$fields = array( 'lyrics', 'unsychronised_lyric' );
+add_filter( 'wp_get_attachment_id3_keys', fn( $keys ) => $keys + array_combine( $fields, $fields ) );
+$form = array( 'post_ID' => 5 );
+foreach ( $fields as $field ) {
+	$form[ "id3_$field" ] = planted( "media.audio.$field" );
+}
+edit_post( wp_slash( $form ) );

@@ -1156,6 +1156,24 @@
       ]
     },
     {
+      "name": "media.file_title",
+      "value": "Regatta with Wendelin Achterberg",
+      "product": "wordpress",
+      "kind": "unique",
+      "places": [
+        { "table": "postmeta", "column": "meta_value", "where": { "post_id": "13", "meta_key": "_wp_attachment_metadata" } }
+      ]
+    },
+    {
+      "name": "media.file_caption",
+      "value": "Taken from the boat of Gesine Moorkamp.",
+      "product": "wordpress",
+      "kind": "unique",
+      "places": [
+        { "table": "postmeta", "column": "meta_value", "where": { "post_id": "13", "meta_key": "_wp_attachment_metadata" } }
+      ]
+    },
+    {
       "name": "media.alt",
       "value": "Paris",
       "product": "wordpress",
@@ -1498,6 +1516,15 @@
     {
       "name": "media.audio.unsynchronised_lyric",
       "value": "Where is Florentýna, the keeper asks",
+      "product": "wordpress",
+      "kind": "unique",
+      "places": [
+        { "table": "postmeta", "column": "meta_value", "where": { "post_id": "5", "meta_key": "_wp_attachment_metadata" } }
+      ]
+    },
+    {
+      "name": "media.audio.unsychronised_lyric",
+      "value": "Nobody saw Florentýna, the gulls reply",
       "product": "wordpress",
       "kind": "unique",
       "places": [
@@ -1902,7 +1929,54 @@
       "product": "wordpress",
       "kind": "unique",
       "places": [
+        { "table": "options", "column": "option_value", "where": { "option_name": "widget_rss" } },
+        { "table": "options", "column": "option_value", "where": { "option_name": "_site_transient_feed_ebf99466ca77ebfbd09c341f91a83965" } }
+      ]
+    },
+    {
+      "name": "setting.rss_error_token",
+      "value": "feedtoken-3n6c8b5pj1",
+      "product": "wordpress",
+      "kind": "unique",
+      "places": [
         { "table": "options", "column": "option_value", "where": { "option_name": "widget_rss" } }
+      ]
+    },
+    {
+      "name": "setting.dashboard_feed.token",
+      "value": "dashtoken-4h8r1v6tz9",
+      "product": "wordpress",
+      "kind": "unique",
+      "places": [
+        { "table": "options", "column": "option_value", "where": { "option_name": "dashboard_widget_options" } }
+      ]
+    },
+    {
+      "name": "setting.dashboard_feed.link",
+      "value": "https://segelverein-ost.test/neues",
+      "product": "wordpress",
+      "kind": "unique",
+      "places": [
+        { "table": "options", "column": "option_value", "where": { "option_name": "dashboard_widget_options" } },
+        { "table": "options", "column": "option_value", "where": { "option_name": "_site_transient_feed_3777e10128f3b67ed639daf54ffc1e29" } }
+      ]
+    },
+    {
+      "name": "setting.dashboard_feed.error_token",
+      "value": "dashtoken-9s2f7k3mx5",
+      "product": "wordpress",
+      "kind": "unique",
+      "places": [
+        { "table": "options", "column": "option_value", "where": { "option_name": "dashboard_widget_options" } }
+      ]
+    },
+    {
+      "name": "setting.edited_path",
+      "value": "/home/k.rabenhorst/htdocs",
+      "product": "wordpress",
+      "kind": "unique",
+      "places": [
+        { "table": "options", "column": "option_value", "where": { "option_name": "recently_edited" } }
       ]
     },
     {
@@ -1997,6 +2071,24 @@
       "kind": "unique",
       "places": [
         { "table": "options", "column": "option_value", "where": { "option_name": "connectors_ai_openai_api_key" } }
+      ]
+    },
+    {
+      "name": "secret.connector.login",
+      "value": "versand-moorkamp",
+      "product": "wordpress",
+      "kind": "unique",
+      "places": [
+        { "table": "options", "column": "option_value", "where": { "option_name": "connectors_mail_service_made_up_application_password" } }
+      ]
+    },
+    {
+      "name": "secret.connector.password",
+      "value": "made-up-mail-password-6e1f93a7d2",
+      "product": "wordpress",
+      "kind": "unique",
+      "places": [
+        { "table": "options", "column": "option_value", "where": { "option_name": "connectors_mail_service_made_up_application_password" } }
       ]
     },
     {

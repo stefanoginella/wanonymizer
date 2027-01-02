@@ -38,7 +38,7 @@ type condition struct {
 }
 
 // A rule says what happens to a value. Its name is keep, empty, remove, name,
-// email, url, ip, browser, or serialized.
+// password, email, url, ip, browser, or serialized.
 type rule struct {
 	name   string
 	change change  // nil for a value that stays, and for a serialized one
@@ -55,14 +55,15 @@ type field struct {
 }
 
 var changes = map[string]change{
-	"keep":    nil,
-	"empty":   func(*replace.Replacer, string, int) (string, error) { return "", nil },
-	"remove":  nil,
-	"name":    (*replace.Replacer).Name,
-	"email":   (*replace.Replacer).Email,
-	"url":     (*replace.Replacer).URL,
-	"ip":      (*replace.Replacer).IP,
-	"browser": (*replace.Replacer).Browser,
+	"keep":     nil,
+	"empty":    func(*replace.Replacer, string, int) (string, error) { return "", nil },
+	"remove":   nil,
+	"name":     (*replace.Replacer).Name,
+	"password": (*replace.Replacer).Password,
+	"email":    (*replace.Replacer).Email,
+	"url":      (*replace.Replacer).URL,
+	"ip":       (*replace.Replacer).IP,
+	"browser":  (*replace.Replacer).Browser,
 }
 
 // WordPress returns the built-in pack for the tables of WordPress.
