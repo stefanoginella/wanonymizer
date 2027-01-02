@@ -61,20 +61,31 @@ func (r *Replacer) Name(value string, limit int) (string, error) {
 	return r.Words(value, limit)
 }
 
-// Password replaces a password, which then has other words than each other
-// value, also than another password. The words of a name can be known: the live
-// site shows the name, and the copy has the same row. With them, a reader could
-// turn a password back that is made of names.
-//
-// A password of only signs becomes a word, because its signs are the secret.
+const passwordLetters = 12
+
+// Password replaces a password with one word that shows nothing of it, also
+// not its length. If the form of the password stayed, a few tries could find
+// it. If a name in it had the same invented word as elsewhere, a reader of the
+// copy could turn it back, because the live site shows the names. Two
+// passwords that differ only in letter case get two words too.
 func (r *Replacer) Password(value string, limit int) (string, error) {
-	f := form{text: value, password: true}
-	if value != "" && !f.hasWord() {
-		p := part{kind: word, old: []byte(value[:min(len(value), maxPart)])}
-		p.new = r.source(f.use('t'), value).like(p, shortestWord)
-		f.start, f.text = []part{p}, ""
+	if value == "" {
+		return "", nil
 	}
-	return r.replace(value, f, limit)
+	length := passwordLetters
+	if limit > 0 {
+		length = min(length, limit)
+	}
+	old := fold(value[:min(len(value), maxPart)]) // A longer one does not fit into the word anyway.
+	original := r.hash('p', value, strings.Clone)
+	from := r.source('l', string(original[:]))
+	for range 50 { // More than 5 only in a very short column.
+		made := string(from.letters(length))
+		if !strings.Contains(made, old) && r.give(made, short(original)) {
+			return made, nil
+		}
+	}
+	return "", errNoRoom
 }
 
 // Email replaces an email address. Text that is none is read as words.
@@ -157,8 +168,8 @@ func (r *Replacer) replace(value string, f form, limit int) (string, error) {
 	if !f.hasWord() {
 		return value, nil
 	}
-	original := short(r.hash(f.use('v'), value, fold))
-	extra := r.source(f.use('x'), value)
+	original := short(r.hash('v', value, fold))
+	extra := r.source('x', value)
 	for attempt := range 50 { // More than 5 only in a very short column.
 		text, ok := r.write(f, limit, extra, min(2*attempt, 8))
 		if !ok {

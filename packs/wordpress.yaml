@@ -25,10 +25,9 @@
 #             dump. Each number becomes another one, but a single digit of a
 #             longer number can stay the same. A value that is an email as a
 #             whole becomes an invented email.
-#   password  As name, but the new words belong only to this password. The same
-#             word in a name or in another password gets another new word. So
-#             nobody can find a password that is made of public names. A
-#             password of only signs becomes an invented word.
+#   password  The password becomes one invented word of 12 small letters, or of
+#             fewer letters in a shorter column. The word shows nothing of the
+#             password, and no other value gets it.
 #   email     The email becomes an invented one at example.com. A value
 #             without an @ is read as words.
 #   url       The web address becomes an invented one under example.com. Any
@@ -149,7 +148,12 @@ tables:
         # on the pages of the network.
         primary_blog: keep
         source_domain: keep
-        "*_network_per_page": keep
+        sites_network_per_page: keep
+        users_network_per_page: keep
+        site_users_network_per_page: keep
+        plugins_network_per_page: keep
+        themes_network_per_page: keep
+        site_themes_network_per_page: keep
 
   - table: comments
     match: [comment_ID, comment_post_ID, comment_author, comment_author_email, comment_author_url, comment_author_IP,
@@ -355,7 +359,15 @@ tables:
         # Parts of the text of a post.
         enclosure: keep
         footnotes: keep
-        "_format_*": keep
+        _format_url: keep
+        _format_link_url: keep
+        _format_quote: keep
+        _format_quote_source_name: keep
+        _format_quote_source_url: keep
+        _format_image: keep
+        _format_gallery: keep
+        _format_audio_embed: keep
+        _format_video_embed: keep
 
   - table: terms
     match: [term_id, name, slug, term_group]
@@ -591,10 +603,10 @@ tables:
         recovery_mode_email_last_sent: keep
         upgrade_500_was_gutenberg_active: keep
         using_application_passwords: keep
-        # Numbers of categories, tags, and their like. Each of these kinds has a
-        # name, such as category, and WordPress puts it into the name here.
-        "*_children": keep
-        "default_term_*": keep
+        # Numbers of categories. For a kind of category that a plugin adds, such
+        # as genre, WordPress writes genre_children and default_term_genre.
+        # These have no rule, because a plugin can use such a name for a text.
+        category_children: keep
         user_count: keep
         _wp_suggested_policy_text_has_changed: keep
         # The settings of each theme, and the widgets that WordPress has. The

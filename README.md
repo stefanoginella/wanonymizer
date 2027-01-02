@@ -92,14 +92,21 @@ The lines start with these words:
 | `warning` | What you must know before you use the new dump |
 | `check` | The number of things that you must check: the columns, options, and keys without a rule, what the tool never changes, and what was not readable. The emptied tables do not count. When there is nothing to check, this line is missing |
 
-Look at each value that a line with `not changed` names. The text never
-shows a value, and neither does an error. But a plugin can put a personal
-value into the name of an option or key. So an IP address, a hash, or a long
-number in such a name is shown as `*`, also with other signs between its
-parts, such as `420-555-0142`. A date from the year 2000 on stays. A name with
-an unusual character, such as the `@` of an email, is shown as `*` as a whole.
-Other personal values in a name are still shown, such as the name of a
-person. So read the names before you give the text to somebody.
+Look at each value that a line with `not changed` names. A few of these names
+can come from WordPress itself. For a kind of category that a plugin adds,
+such as `genre`, it writes the options `genre_children` and
+`default_term_genre`, which hold only numbers.
+
+The text never shows a value, and neither does an error. But a plugin can put
+a personal value into the name of an option or key. So these parts of a name
+are shown as `*`: an IP address, a hardware address, a hash, and a number with
+six or more digits. Other signs can stand between their parts, as in
+`420-555-0142` or `2001_db8__17`. Sometimes a harmless part becomes a `*` too,
+such as `feed` in `feed_420-555-0142`. A time stays, and so does a date from
+the year 2000 on. A name with an unusual character, such as the `@` of an
+email, is shown as `*` as a whole. Other personal values in a name are still
+shown, such as the name of a person or a shorter number. So read the names
+before you give the text to somebody.
 
 Some dumps have two tables with the same name:
 
@@ -185,6 +192,9 @@ dump above, this is the entry of the option with the email of the site:
   `gbk`, `big5`, or a similar set for Chinese, Japanese, or Korean, the tool
   cannot read some values that PHP has serialized, such as the data of an
   image with such letters. These values become empty, and the text names them.
+- The same happens to serialized values with accents when the site uses UTF-8,
+  but the dump was made with `--default-character-set=latin1`. So make the dump
+  without this option.
 - The SQL modes `ANSI_QUOTES` and `NO_BACKSLASH_ESCAPES` stop the run. So
   does a mode that includes one of them, such as `ANSI`, and a mode that the
   tool does not know.
@@ -222,7 +232,7 @@ The invented values have these forms:
 | Old value | New value |
 |---|---|
 | A name or another text | Invented words, such as `Lehaze Mutava` for `Rose Paris`. Digits become other digits |
-| The password of a post | Invented words and other digits in the same form. The words are only for this password, so nobody can find a password that is made of public names. A password of only signs becomes an invented word |
+| The password of a post | One invented word of 12 small letters, or of fewer letters in a shorter column. It shows nothing of the old password, also not its length. No other value gets this word |
 | An email, also as a login or as a whole name | An invented address at `example.com` |
 | A web address | An invented address under `example.com`. A login and a password in the address are left out |
 | An IP address | An address in `240.0.0.0/4`, or in `2001:db8::/32` for IPv6. No real computer uses them. Text that is no IP address becomes empty |
@@ -256,7 +266,8 @@ All this stays as it is, also when it holds personal data or a secret:
   the license key of a plugin. The tool prints their names.
 - Views, triggers, and stored programs.
 - The address and the title of the site, the settings of WordPress, and the
-  ID, the role, and the date of registration of each user.
+  ID, the role, and the date of registration of each user. The setting
+  `upload_path` can hold a full path of the server, and a login name in it.
 - The settings of each theme (the options `theme_mods_*`). They can hold any
   text, such as a phone number in the header of the site.
 - The previews of pages of other sites that WordPress keeps for a post (the

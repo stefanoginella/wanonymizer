@@ -183,15 +183,17 @@ func (c *content) nameOf(row []string) string {
 	return ""
 }
 
+const signInName = `[-_.:/\\]`
+
 var (
 	rareInName = regexp.MustCompile(`[^\w.:/\\-]`)
-	// A hash, a long number, or an IP address, when it has a digit.
-	personalInName = regexp.MustCompile(`[0-9A-Fa-f.:]{6,}`)
-	// The same with other signs between its parts, such as 420-555-0142: the
-	// six parts of a hardware address, at least six digits, or the four
-	// numbers of an IPv4 address.
-	partsInName = regexp.MustCompile(`([[:xdigit:]]{2}[-_.:]){5,}[[:xdigit:]]{2}|(\d[-_.:]*){5,}\d|(\d{1,3}[-_.:]){3,}\d{1,3}`)
-	dateInName  = regexp.MustCompile(`^20\d\d[-_]\d\d[-_]\d\d$`)
+	// A word with a letter that is no hex digit. The parts between two such
+	// words can be a number, a hash, or an address.
+	wordInName = regexp.MustCompile(`[A-Za-z]*[G-Zg-z][A-Za-z]*`)
+	// At least six hex digits, the four numbers of an IPv4 address, or the two
+	// signs inside a short IPv6 address. One of the parts must have a digit.
+	personalInName = regexp.MustCompile(`([[:xdigit:]]` + signInName + `*){6}|(\d+` + signInName + `+){3}\d|` + signInName + `{2}`)
+	dateInName     = regexp.MustCompile(`^([A-Fa-f]+` + signInName + `)?20\d\d[-_/\\]\d\d[-_/\\]\d\d(` + signInName + `[A-Fa-f]+)?$`)
 )
 
 // shownName returns the name of an option or key as the output can hold it.
@@ -202,16 +204,16 @@ func shownName(name string) string {
 	if rareInName.MatchString(name) {
 		return "*"
 	}
-	name = partsInName.ReplaceAllStringFunc(name, func(part string) string {
-		if dateInName.MatchString(part) {
-			return part
+	shown, from := "", 0
+	end := []int{len(name), len(name)}
+	for _, word := range append(wordInName.FindAllStringIndex(name, -1), end) {
+		between := name[from:word[0]]
+		parts := strings.Trim(between, `-_.:/\`)
+		if strings.ContainsAny(parts, "0123456789") && personalInName.MatchString(parts) && !dateInName.MatchString(parts) {
+			between = strings.Replace(between, parts, "*", 1)
 		}
-		return "*"
-	})
-	return personalInName.ReplaceAllStringFunc(name, func(part string) string {
-		if strings.ContainsAny(part, "0123456789") {
-			return "*"
-		}
-		return part
-	})
+		shown += between + name[word[0]:word[1]]
+		from = word[1]
+	}
+	return shown
 }

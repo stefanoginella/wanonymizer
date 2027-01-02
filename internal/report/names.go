@@ -5,37 +5,35 @@ import (
 	"strings"
 )
 
-// personal finds the parts of a name that can be a personal value. It is only
-// for a name with a digit.
-var personal = []struct {
-	run *regexp.Regexp
-	is  func(run string) bool
-}{
-	// a hash, such as that of an email, or a long number
-	{regexp.MustCompile(`[0-9A-Fa-f]{6,}`), hasDigit},
-	// a long number in parts, such as a phone number, or an IPv4 address
-	{regexp.MustCompile(`[0-9](?:[-_.:0-9]*[0-9])?`), func(run string) bool {
-		return (sixDigits.MatchString(run) || ipv4.MatchString(run)) && !dateOrTime.MatchString(run)
-	}},
-	// a hardware address, such as 00-00-5e-00-53-af; one without a letter is a
-	// long number in parts
-	{regexp.MustCompile(`[0-9A-Fa-f]{2}(?:[-_.:][0-9A-Fa-f]{2}){5,}`), func(run string) bool {
-		return strings.ContainsAny(run, "ABCDEFabcdef")
-	}},
-	// an IPv6 address, or its first half, which stands for one household
-	{regexp.MustCompile(`[0-9A-Fa-f:]{4,}`), func(run string) bool {
-		groups := len(strings.FieldsFunc(run, func(c rune) bool { return c == ':' }))
-		return hasDigit(run) && (groups >= 8 || groups >= 2 && strings.Contains(run, "::"))
-	}},
-}
+// A number or an address in a name has parts of hex digits with signs between
+// them. All these patterns read a name in small letters, in which a hyphen
+// stands for most signs.
+const (
+	// A part without a digit, such as the cafe of an IPv6 address, must be a
+	// whole word. If not, the last letter of acme would be one too.
+	part = `(?:[0-9a-f]*[0-9][0-9a-f]*|\b[a-f]+\b)`
+
+	hour  = `(?:[01][0-9]|2[0-3])`
+	sixty = `[0-5][0-9]` // a minute or a second
+	day   = `(?:0[1-9]|[12][0-9]|3[01])(?:[-:]` + hour + `[-:]` + sixty + `(?:[-:]` + sixty + `)?)?`
+	date  = `20[0-9]{2}-(?:0[1-9]|1[0-2])(?:-` + day + `)?` // an earlier one can be a day of birth
+)
 
 var (
-	sixDigits = regexp.MustCompile(`(?:[0-9][-_.:]*){6}`)
-	ipv4      = regexp.MustCompile(`[0-9]{1,3}(?:[-_.:][0-9]{1,3}){3}`)
-	// A date before the year 2000 can be a day of birth.
-	dateOrTime = regexp.MustCompile(`^(?:20[0-9]{2}[-_](?:0[1-9]|1[0-2])[-_](?:0[1-9]|[12][0-9]|3[01])` +
-		`(?:[-_:](?:[01][0-9]|2[0-3])[-_:][0-5][0-9](?:[-_:][0-5][0-9])?)?` +
-		`|(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9])$`)
+	oneSign = strings.NewReplacer("_", "-", "/", "-", `\`, "-")
+	parts   = regexp.MustCompile(`(?:::)?` + part + `(?:[-.:]+` + part + `)*(?:::)?`)
+
+	// personal is only for parts of which one has a digit.
+	personal = regexp.MustCompile(
+		`(?:[0-9][-.:a-f]*){6}` + // a long number, such as a phone number
+			`|(?:[0-9]+[-.:]+){3}[0-9]` + // an IPv4 address
+			`|[0-9a-f]{6}` + // a hash, such as that of an email
+			`|(?:[0-9a-f][-.:]*){11}` + // a hardware address, or an IPv6 address in full
+			`|[0-9a-f][-.:]{2,}[0-9a-f]|[-.:][0-9a-f]+::$`) // an IPv6 address in short form, or its first half
+
+	// One word can stand on each side, such as feed. With more of them, the
+	// parts can be a hardware address.
+	dateOrTime = regexp.MustCompile(`^[a-f]*[-.:]?(?:` + date + `|` + hour + `:` + sixty + `:` + sixty + `)[-.:]?[a-f]*$`)
 )
 
 // ShownKey returns the name of an option or key in the form that a report can
@@ -46,35 +44,17 @@ func ShownKey(name string) string {
 	if strings.ContainsFunc(name, isRare) {
 		return "*"
 	}
-	if !hasDigit(name) {
-		return name
-	}
-	hidden := make([]bool, len(name)) // Two parts can overlap.
-	for _, p := range personal {
-		for from := 0; ; {
-			at := p.run.FindStringIndex(name[from:])
-			if at == nil {
-				break
-			}
-			start, end := from+at[0], from+at[1]
-			if p.is(name[start:end]) {
-				for i := start; i < end; i++ {
-					hidden[i] = true
-				}
-			}
-			from = end
-		}
-	}
+	form := oneSign.Replace(strings.ToLower(name))
 	var shown strings.Builder
-	for i := range len(name) {
-		switch {
-		case !hidden[i]:
-			shown.WriteByte(name[i])
-		case i == 0 || !hidden[i-1]:
-			shown.WriteByte('*')
+	from := 0
+	for _, at := range parts.FindAllStringIndex(form, -1) {
+		found := form[at[0]:at[1]]
+		if strings.ContainsAny(found, "0123456789") && personal.MatchString(found) && !dateOrTime.MatchString(found) {
+			shown.WriteString(name[from:at[0]] + "*")
+			from = at[1]
 		}
 	}
-	return shown.String()
+	return shown.String() + name[from:]
 }
 
 func isRare(c rune) bool {
@@ -84,5 +64,3 @@ func isRare(c rune) bool {
 	}
 	return !strings.ContainsRune(`_-.:/\`, c)
 }
-
-func hasDigit(text string) bool { return strings.ContainsAny(text, "0123456789") }
